@@ -50,8 +50,9 @@ describe('barState', () => {
     }
   })
 
-  it('does not fade while the menu is open', () => {
-    expect(barState(inputs({ visibility: controlsVisibility('full', true), idle: true }))).toBe('shown')
+  it('is off in Full while a sheet is open', () => {
+    expect(barState(inputs({ visibility: controlsVisibility('full', true) }))).toBe('off')
+    expect(barState(inputs({ visibility: controlsVisibility('full', true), idle: true }))).toBe('off')
   })
 })
 
