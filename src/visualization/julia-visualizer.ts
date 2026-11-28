@@ -12,6 +12,7 @@ import { LUT_SIZE } from '../config/paletteLut'
 import { JULIA_SCALE, SCALE_UNITS_PER_SLIDER_STEP } from '../config/juliaScale.config'
 import { ghostKey, ghostStore } from '../utils/ghostStore'
 import { stepToward } from './step-toward'
+import { frameMass } from './frame-mass'
 import { startupTimeline } from './perf/startup'
 import { SHAPE_EASE_SECONDS, SHAPE_MAX_TRANSITION_SECONDS, SHAPE_VELOCITY_HALF_LIFE_SECONDS, ShapeGlider } from './shape-glider'
 
@@ -184,56 +185,16 @@ const tourPoint = (tour: FractalFamily['tour'], position: number): Complex => {
   return { re: spline(p0.re, p1.re, p2.re, p3.re), im: spline(p0.im, p1.im, p2.im, p3.im) }
 }
 
-// Lock Layout keeps the black area (and the set around it) at the bottom of what is actually on screen: a coarse grid over the visible frame
-// (before the user's Rotation) is run through the map each frame, and the view eases toward putting the frame's black
-// area straight down. Measuring the frame itself, at the zoom depth being shown, is what keeps it down through the
-// whole loop and tour: the black area's shape changes within each self-similarity period and from shape to shape, so
-// a single measurement near the zoom point (below) left it tilted, wobbling and now and then upside down.
-const FRAME_SAMPLES_X = 20
-const FRAME_SAMPLES_Y = 12
-const FRAME_MAX_ITER = 80
-// How one-sided the black area must be (the length of its mean position, as a share of the samples' mean distance
-// from the center) before the view follows it, ramping to full following over the next FRAME_STRENGTH_RAMP. Below
-// that (no black, black everywhere, or black on opposite sides) the view holds still.
-const FRAME_MIN_STRENGTH = 0.01
-const FRAME_STRENGTH_RAMP = 0.04
+// Lock Layout keeps the black area at the bottom of what is on screen, measured by frameMass (frame-mass.ts).
+// How one-sided the black area must be before the view follows it, ramping to full following over the next
+// FRAME_STRENGTH_RAMP. Below that (no black, black everywhere, or black on opposite sides) the view holds still.
+const FRAME_MIN_STRENGTH = 0.003
+const FRAME_STRENGTH_RAMP = 0.02
 const LOCK_ORIENT_HALF_LIFE_SECONDS = 0.35
-// The frame is measured at most this often (a few hundred escape-time runs on the main thread each time).
 const FRAME_MEASURE_INTERVAL_SECONDS = 1 / 15
-// Locked, the shown turn follows Lock Layout's quickly; otherwise it eases at ORIENT_HALF_LIFE_SECONDS.
 const LOCKED_SHOWN_HALF_LIFE_SECONDS = 0.12
-const frameOrbit: [number, number] = [0, 0]
-const frameMass = (family: FractalFamily, c: Complex, fixed: FixedPointResult, angle: number, radius: number, aspect: number): { angle: number; strength: number } => {
-  const cosA = Math.cos(angle)
-  const sinA = Math.sin(angle)
-  let sumX = 0
-  let sumY = 0
-  let spread = 0
-  for (let i = 0; i < FRAME_SAMPLES_X; i++) {
-    const px = ((i + 0.5) / FRAME_SAMPLES_X * 2 - 1) * aspect
-    for (let j = 0; j < FRAME_SAMPLES_Y; j++) {
-      const py = (j + 0.5) / FRAME_SAMPLES_Y * 2 - 1
-      spread += Math.hypot(px, py)
-      // The shader's sampling: the screen point turned by the angle, scaled to the zoom, through the inverse Koenigs coordinate.
-      const start = koenigsPoint(fixed, { re: (px * cosA - py * sinA) * radius, im: (px * sinA + py * cosA) * radius })
-      frameOrbit[0] = start.re
-      frameOrbit[1] = start.im
-      // Points that escape late lie close to the set and count for some of a black point, so a set with little or no black
-      // inside (a dendrite, a dust) still has a side; early escapers are far from it and barely count.
-      let weight = 1
-      for (let n = 0; n < FRAME_MAX_ITER; n++) {
-        family.step(frameOrbit, c.re, c.im)
-        if (family.escaped(frameOrbit[0], frameOrbit[1])) {
-          weight = 0.6 * (n / FRAME_MAX_ITER) ** 2
-          break
-        }
-      }
-      sumX += weight * px
-      sumY += weight * py
-    }
-  }
-  return { angle: Math.atan2(sumY, sumX), strength: spread > 0 ? Math.hypot(sumX, sumY) / spread : 0 }
-}
+const LOCK_IDLE_HALF_LIFE_SECONDS = 2
+const LOCK_MASS_HALF_LIFE_SECONDS = 0.8
 
 // Direction (in the complex plane, radians) from the zoom point toward where the filled region is, found by
 // sampling the escape-time on rings around the zoom point at the loop's starting radius and averaging the
@@ -309,6 +270,9 @@ export class JuliaVisualizer {
   // Lock Layout's turn, kept so the visible frame's black area sits at the bottom (see frameMass).
   private lockOrient: number | null = null
   private frameMeasureWait = 0
+  // The frame's black area, averaged over the last second or so, in the lock's own frame (see the Lock Layout step in update).
+  private lockMassX = 0
+  private lockMassY = 0
   private hasOrient = false
   private huePhase = 0
   // The chosen Color palette, as a one-row texture the shader reads; paletteKey is the palette it was last filled for.
@@ -529,6 +493,8 @@ export class JuliaVisualizer {
     this.previousShapeFixedPoint = null
     this.massOrient = null
     this.lockOrient = null
+    this.lockMassX = 0
+    this.lockMassY = 0
     this.hasOrient = false
     // The drift and audio offset on c was in the old family's units; take the new family's at the next frame instead of easing over.
     this.hasStartedLoop = false
@@ -962,10 +928,23 @@ export class JuliaVisualizer {
       this.frameMeasureWait = FRAME_MEASURE_INTERVAL_SECONDS
       const diveRadius = this.viewRadius * Math.exp(this.logZoom)
       const seen = frameMass(this.family, { re: effectiveCx, im: effectiveCy }, fixed, this.lockOrient + this.spinAngle, diveRadius, window.innerWidth / window.innerHeight)
-      const follow = Math.max(0, Math.min(1, (seen.strength - FRAME_MIN_STRENGTH) / FRAME_STRENGTH_RAMP))
-      // Turning the sampling by d moves the black area from screen direction seen.angle to seen.angle - d, so d = seen.angle + pi/2 puts it straight down.
-      const correction = angleBetween(0, seen.angle + Math.PI / 2)
-      this.lockOrient += correction * follow * (1 - Math.pow(0.5, Math.min(measuredDt, 0.25) / LOCK_ORIENT_HALF_LIFE_SECONDS))
+      // Each measurement is a vector (direction and how one-sided), put in the lock's own frame (independent of the turn applied
+      // when it was taken: the screen direction is the lock-frame direction minus the lock's turn). The vectors are averaged over
+      // about a second, so a measurement that flips between two sides, or the shape changing within each loop, averages out
+      // instead of making the view twitch; a black area on opposite sides cancels out and the view holds.
+      const measuredAgo = Math.min(measuredDt, 0.25)
+      const lockFrameAngle = seen.angle + this.lockOrient
+      const keep = Math.pow(0.5, measuredAgo / LOCK_MASS_HALF_LIFE_SECONDS)
+      this.lockMassX = this.lockMassX * keep + seen.strength * Math.cos(lockFrameAngle) * (1 - keep)
+      this.lockMassY = this.lockMassY * keep + seen.strength * Math.sin(lockFrameAngle) * (1 - keep)
+      const strength = Math.hypot(this.lockMassX, this.lockMassY)
+      const follow = Math.max(0, Math.min(1, (strength - FRAME_MIN_STRENGTH) / FRAME_STRENGTH_RAMP))
+      // The black area is straight down once the lock's turn is its lock-frame direction plus a quarter turn.
+      const target = Math.atan2(this.lockMassY, this.lockMassX) + Math.PI / 2
+      this.lockOrient += angleBetween(this.lockOrient, target) * follow * (1 - Math.pow(0.5, measuredAgo / LOCK_ORIENT_HALF_LIFE_SECONDS))
+      // With nothing one-sided to follow (no black and no clear set, like Bouquet's Fireworks side), settle slowly on the
+      // Type's north instead of keeping whatever turn the last shape left, so the same settings look the same every time.
+      this.lockOrient += angleBetween(this.lockOrient, northAngle) * (1 - follow) * (1 - Math.pow(0.5, measuredAgo / LOCK_IDLE_HALF_LIFE_SECONDS))
       this.lockOrient = Math.atan2(Math.sin(this.lockOrient), Math.cos(this.lockOrient))
     }
     const diveOrient = (this.massOrient ?? northAngle) + angleBetween(this.massOrient ?? northAngle, this.lockOrient) * this.lockAmount
