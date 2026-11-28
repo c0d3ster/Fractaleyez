@@ -115,6 +115,8 @@ export const sineFamily: FractalFamily = {
   wholeSetRadius: 4,
   parameterScale: 1,
   wholeSetCenter: complex(0),
+  // The filled ribbons run down the left and right with the black band in the middle.
+  northAngle: Math.PI / 2,
   // Where the wrap error matches the classic family's at 0.2.
   seamSafeRadius: 0.14,
   referenceMultiplier: 2.8,

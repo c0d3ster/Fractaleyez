@@ -120,6 +120,7 @@ export const quadraticFamily: FractalFamily = {
   wholeSetRadius: 1.75,
   parameterScale: 1,
   wholeSetCenter: complex(0),
+  northAngle: 0,
   seamSafeRadius: 0.2,
   fixedPoint,
   step: (z, cRe, cIm) => {
