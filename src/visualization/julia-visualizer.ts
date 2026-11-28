@@ -50,7 +50,12 @@ const ORIENT_HALF_LIFE_SECONDS = 0.6
 // Lock Layout: how quickly a dive left off from its usual turn (after a shape change) is drawn back, how quickly the zoomed-out
 // views take the turn away, and how quickly switching the setting takes effect.
 const SPIN_PULL_HALF_LIFE_SECONDS = 10
-const WIDE_SPIN_PULL_HALF_LIFE_SECONDS = 0.5
+const WIDE_SPIN_PULL_HALF_LIFE_SECONDS = 0.15
+// Fully zoomed out from here on: the turn is set exactly, not eased.
+const WIDE_EXACT_BLEND = 0.999
+
+// The signed angle from one direction to another, the short way round: in (-pi, pi].
+const angleBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 const LOCK_HALF_LIFE_SECONDS = 0.3
 
 const C_DRIFT_RADIUS = 0.015
@@ -248,6 +253,8 @@ export class JuliaVisualizer {
   private previousShapeFixedPoint: Complex | null = null
   private logZoom = 0
   private orientAngle = 0
+  // Which way the dive's black area faces (the turn that puts it at the bottom); null until measured.
+  private massOrient: number | null = null
   private hasOrient = false
   private huePhase = 0
   // The chosen Color palette, as a one-row texture the shader reads; paletteKey is the palette it was last filled for.
@@ -466,6 +473,7 @@ export class JuliaVisualizer {
     this.hasTourPosition = false
     this.previousFixedPoint = null
     this.previousShapeFixedPoint = null
+    this.massOrient = null
     this.hasOrient = false
     // The drift and audio offset on c was in the old family's units; take the new family's at the next frame instead of easing over.
     this.hasStartedLoop = false
@@ -808,16 +816,13 @@ export class JuliaVisualizer {
     const spinPerLoop = lambdaArg * LOOP_PERIODS
     const logZoomPerLoop = Math.log(lambdaMag) * LOOP_PERIODS
     this.lockAmount += ((window.config.fractal.lockLayout.value ? 1 : 0) - this.lockAmount) * (1 - Math.pow(0.5, dt / LOCK_HALF_LIFE_SECONDS))
-    this.spinAngle += -spinPerLoop * this.lockAmount * progressDelta + wrapSteps * spinPerLoop
-    // Ease the turn toward its usual value: locked, where an unchanged shape would have it (slowly, since a shape change
-    // leaves it off by a little); in the zoomed-out views, none at all (quickly), so zooming out always ends at the same
-    // orientation and zooming back in starts a dive from there.
+    // The dive's part fades out as the view widens; the zoomed-out views' turn is set below, from the breathing zoom.
+    const diveWeight = 1 - this.wideBlend
+    this.spinAngle += diveWeight * (-spinPerLoop * this.lockAmount * progressDelta + wrapSteps * spinPerLoop)
+    // Locked, ease the turn back to where an unchanged shape would have it (slowly, since a shape change leaves it off by a little).
     const canonicalSpin = -spinPerLoop * this.loopT * this.lockAmount
-    const lockPull = this.lockAmount * (1 - Math.pow(0.5, dt / SPIN_PULL_HALF_LIFE_SECONDS))
-    const widePull = this.wideBlend * (1 - Math.pow(0.5, dt / WIDE_SPIN_PULL_HALF_LIFE_SECONDS))
-    const spinPull = 1 - (1 - lockPull) * (1 - widePull)
-    this.spinAngle += Math.atan2(Math.sin(canonicalSpin - this.spinAngle), Math.cos(canonicalSpin - this.spinAngle)) * spinPull
-    this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
+    const lockPull = this.lockAmount * diveWeight * (1 - Math.pow(0.5, dt / SPIN_PULL_HALF_LIFE_SECONDS))
+    this.spinAngle += angleBetween(this.spinAngle, canonicalSpin) * lockPull
     this.logZoom += -logZoomPerLoop * progressDelta + wrapSteps * logZoomPerLoop
     // A gentle pull back toward where an unchanged shape would have the zoom, so repeated shape changes
     // can't walk the zoom depth away from the range where the zoom coordinate is accurate.
@@ -871,6 +876,12 @@ export class JuliaVisualizer {
     const breathSpin = (lambdaArg / lnLambda) * breathZoom * this.lockAmount
     const breathIterOffset = -breathZoom / lnLambda
     const blend = this.wideBlend
+    // Zoomed out, the turn follows the breathing zoom's (none unlocked), so zooming out always ends at the same orientation
+    // and zooming back in starts a dive from there. It eases in as the view widens, so a Scale change never jumps, and is
+    // exact once fully zoomed out. The uniform is the angle itself, never a scaled one, so wrapping it changes nothing.
+    const wideSpinPull = blend >= WIDE_EXACT_BLEND ? 1 : blend * (1 - Math.pow(0.5, dt / WIDE_SPIN_PULL_HALF_LIFE_SECONDS))
+    this.spinAngle += angleBetween(this.spinAngle, breathSpin) * wideSpinPull
+    this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
     uniforms.uWStart!.value = this.viewRadius
     uniforms.uIterOffset!.value = this.loopT * LOOP_PERIODS * (1 - blend) + breathIterOffset * blend
     uniforms.uRotation!.value = this.rotation
@@ -886,18 +897,19 @@ export class JuliaVisualizer {
     const shapeFixed = this.family.fixedPoint(shapeC, this.previousShapeFixedPoint)
     this.previousShapeFixedPoint = { re: shapeFixed.fixedPointX, im: shapeFixed.fixedPointY }
     const mass = massDirection(this.family, shapeC, shapeFixed)
-    if (mass !== null) {
-      const targetOrient = mass + Math.PI / 2
-      if (!this.hasOrient) {
-        this.orientAngle = targetOrient
-        this.hasOrient = true
-      }
-      const orientError = Math.atan2(Math.sin(targetOrient - this.orientAngle), Math.cos(targetOrient - this.orientAngle))
-      this.orientAngle += orientError * (1 - Math.pow(0.5, dt / ORIENT_HALF_LIFE_SECONDS))
-    }
+    if (mass !== null) this.massOrient = mass + Math.PI / 2
+    // Between the two the target mixes them, and the view eases toward it, so even when the mix flips to the other way
+    // round (the black area crossing the side opposite north) the view turns smoothly instead of jumping.
     const { northAngle } = this.family
-    uniforms.uOrient!.value = northAngle + Math.atan2(Math.sin(this.orientAngle - northAngle), Math.cos(this.orientAngle - northAngle)) * settle
-    uniforms.uSpin!.value = this.spinAngle * (1 - blend) + breathSpin * blend
+    const targetOrient = northAngle + angleBetween(northAngle, this.massOrient ?? northAngle) * settle
+    if (!this.hasOrient) {
+      this.orientAngle = targetOrient
+      this.hasOrient = true
+    }
+    this.orientAngle += angleBetween(this.orientAngle, targetOrient) * (1 - Math.pow(0.5, dt / ORIENT_HALF_LIFE_SECONDS))
+    this.orientAngle = Math.atan2(Math.sin(this.orientAngle), Math.cos(this.orientAngle))
+    uniforms.uOrient!.value = this.orientAngle
+    uniforms.uSpin!.value = this.spinAngle
     uniforms.uLogZoom!.value = this.logZoom * (1 - blend) + breathZoom * blend
     uniforms.uHuePhase!.value = this.huePhase
     this.cycloneAmount += ((effects.cyclone.value ? 1 : 0) - this.cycloneAmount) * (1 - Math.pow(0.5, dt / CYCLONE_HALF_LIFE_SECONDS))
