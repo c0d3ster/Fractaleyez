@@ -195,11 +195,11 @@ const FRAME_MAX_ITER = 80
 // How one-sided the black area must be (the length of its mean position, as a share of the samples' mean distance
 // from the center) before the view follows it, ramping to full following over the next FRAME_STRENGTH_RAMP. Below
 // that (no black, black everywhere, or black on opposite sides) the view holds still.
-const FRAME_MIN_STRENGTH = 0.03
-const FRAME_STRENGTH_RAMP = 0.1
+const FRAME_MIN_STRENGTH = 0.01
+const FRAME_STRENGTH_RAMP = 0.04
 const LOCK_ORIENT_HALF_LIFE_SECONDS = 0.35
-// The frame is measured at most this often (it is a few hundred escape-time runs on the main thread).
-const FRAME_MEASURE_INTERVAL_SECONDS = 1 / 30
+// The frame is measured at most this often (a few hundred escape-time runs on the main thread each time).
+const FRAME_MEASURE_INTERVAL_SECONDS = 1 / 15
 // Locked, the shown turn follows Lock Layout's quickly; otherwise it eases at ORIENT_HALF_LIFE_SECONDS.
 const LOCKED_SHOWN_HALF_LIFE_SECONDS = 0.12
 const frameOrbit: [number, number] = [0, 0]
