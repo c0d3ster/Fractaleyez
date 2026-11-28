@@ -47,11 +47,11 @@ const CYCLONE_HALF_LIFE_SECONDS = 0.4
 
 const ZOOM_PULL_HALF_LIFE_SECONDS = 15
 const ORIENT_HALF_LIFE_SECONDS = 0.6
-// Hold Orientation: how quickly a dive left off from its usual turn (after a shape change) is drawn back, how quickly the zoomed-out
+// Lock Layout: how quickly a dive left off from its usual turn (after a shape change) is drawn back, how quickly the zoomed-out
 // views take the turn away, and how quickly switching the setting takes effect.
 const SPIN_PULL_HALF_LIFE_SECONDS = 10
 const WIDE_SPIN_PULL_HALF_LIFE_SECONDS = 0.5
-const HOLD_HALF_LIFE_SECONDS = 0.3
+const LOCK_HALF_LIFE_SECONDS = 0.3
 
 const C_DRIFT_RADIUS = 0.015
 const C_DRIFT_SPEED = 0.04
@@ -241,9 +241,9 @@ export class JuliaVisualizer {
   private loopProgress = 0
   private lastWrapIndex = 0
   private loopT = 0
-  // The dive's own turn (see the zoom step in update). 1 while Hold Orientation is on, 0 off, easing between.
+  // The dive's own turn (see the zoom step in update). 1 while Lock Layout is on, 0 off, easing between.
   private spinAngle = 0
-  private holdAmount = 1
+  private lockAmount = 1
   // The fixed point of the shape without the drift and audio offset, which the black-faces-down turn is measured from.
   private previousShapeFixedPoint: Complex | null = null
   private logZoom = 0
@@ -801,21 +801,21 @@ export class JuliaVisualizer {
     // add back exactly one loop's worth with the current lambda, which keeps the picture continuous there
     // (self-similarity makes t = 1 and t = 0 the same view).
     // One self-similarity period deeper, the picture is the same one turned by arg(lambda): the zoom point is the
-    // center of a spiral. With Hold Orientation on (the default), the view turns with the spiral as it zooms, so the
+    // center of a spiral. With Lock Layout on (the default), the view turns with the spiral as it zooms, so the
     // black area keeps its place on screen and the detail swirls around the center as it streams out. Off, the view
     // zooms straight in without turning: nothing swirls, the layout turns with the spiral instead, and the turn a
     // seamless wrap needs happens all at once at the wrap, where self-similarity hides it.
     const spinPerLoop = lambdaArg * LOOP_PERIODS
     const logZoomPerLoop = Math.log(lambdaMag) * LOOP_PERIODS
-    this.holdAmount += ((window.config.fractal.holdOrientation.value ? 1 : 0) - this.holdAmount) * (1 - Math.pow(0.5, dt / HOLD_HALF_LIFE_SECONDS))
-    this.spinAngle += -spinPerLoop * this.holdAmount * progressDelta + wrapSteps * spinPerLoop
-    // Ease the turn toward its usual value: on hold, where an unchanged shape would have it (slowly, since a shape change
+    this.lockAmount += ((window.config.fractal.lockLayout.value ? 1 : 0) - this.lockAmount) * (1 - Math.pow(0.5, dt / LOCK_HALF_LIFE_SECONDS))
+    this.spinAngle += -spinPerLoop * this.lockAmount * progressDelta + wrapSteps * spinPerLoop
+    // Ease the turn toward its usual value: locked, where an unchanged shape would have it (slowly, since a shape change
     // leaves it off by a little); in the zoomed-out views, none at all (quickly), so zooming out always ends at the same
     // orientation and zooming back in starts a dive from there.
-    const canonicalSpin = -spinPerLoop * this.loopT * this.holdAmount
-    const holdPull = this.holdAmount * (1 - Math.pow(0.5, dt / SPIN_PULL_HALF_LIFE_SECONDS))
+    const canonicalSpin = -spinPerLoop * this.loopT * this.lockAmount
+    const lockPull = this.lockAmount * (1 - Math.pow(0.5, dt / SPIN_PULL_HALF_LIFE_SECONDS))
     const widePull = this.wideBlend * (1 - Math.pow(0.5, dt / WIDE_SPIN_PULL_HALF_LIFE_SECONDS))
-    const spinPull = 1 - (1 - holdPull) * (1 - widePull)
+    const spinPull = 1 - (1 - lockPull) * (1 - widePull)
     this.spinAngle += Math.atan2(Math.sin(canonicalSpin - this.spinAngle), Math.cos(canonicalSpin - this.spinAngle)) * spinPull
     this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
     this.logZoom += -logZoomPerLoop * progressDelta + wrapSteps * logZoomPerLoop
@@ -867,8 +867,8 @@ export class JuliaVisualizer {
     const settle = 1 - wideFraction * wideFraction * (3 - 2 * wideFraction)
     const breathDepth = settle * Math.min(logZoomPerLoop, Math.max(0, Math.log(this.viewRadius / Math.max(seamSafeRadius * WIDE_DIVE_FLOOR_FACTOR, SERIES_BLEND_START_RADIUS))))
     const breathZoom = -breathDepth * 0.5 * (1 - Math.cos(Math.PI * 2 * this.loopT))
-    // On hold the breathing zoom turns with the spiral too, there and back, so the black area keeps its place.
-    const breathSpin = (lambdaArg / lnLambda) * breathZoom * this.holdAmount
+    // Locked, the breathing zoom turns with the spiral too, there and back, so the black area keeps its place.
+    const breathSpin = (lambdaArg / lnLambda) * breathZoom * this.lockAmount
     const breathIterOffset = -breathZoom / lnLambda
     const blend = this.wideBlend
     uniforms.uWStart!.value = this.viewRadius
