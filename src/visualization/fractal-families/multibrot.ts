@@ -72,6 +72,7 @@ const multibrotFamily = ({ degree, rotateParameter, ...family }: MultibrotOption
   return {
     ...family,
     wholeSetCenter: complex(0),
+    northAngle: 0,
     referenceMultiplier: 2.8,
     fixedPoint,
     step: (z, cRe, cIm) => {

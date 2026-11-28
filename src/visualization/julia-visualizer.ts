@@ -47,6 +47,11 @@ const CYCLONE_HALF_LIFE_SECONDS = 0.4
 
 const ZOOM_PULL_HALF_LIFE_SECONDS = 15
 const ORIENT_HALF_LIFE_SECONDS = 0.6
+// Hold Orientation: how quickly a dive left off from its usual turn (after a shape change) is drawn back, how quickly the zoomed-out
+// views take the turn away, and how quickly switching the setting takes effect.
+const SPIN_PULL_HALF_LIFE_SECONDS = 10
+const WIDE_SPIN_PULL_HALF_LIFE_SECONDS = 0.5
+const HOLD_HALF_LIFE_SECONDS = 0.3
 
 const C_DRIFT_RADIUS = 0.015
 const C_DRIFT_SPEED = 0.04
@@ -236,9 +241,11 @@ export class JuliaVisualizer {
   private loopProgress = 0
   private lastWrapIndex = 0
   private loopT = 0
-  // The view's turn at the loop wrap: zooming one self-similarity period deeper shows the same picture turned by arg(lambda), so each wrap
-  // turns the view by a loop's worth to match, and between wraps it does not turn at all.
+  // The dive's own turn (see the zoom step in update). 1 while Hold Orientation is on, 0 off, easing between.
   private spinAngle = 0
+  private holdAmount = 1
+  // The fixed point of the shape without the drift and audio offset, which the black-faces-down turn is measured from.
+  private previousShapeFixedPoint: Complex | null = null
   private logZoom = 0
   private orientAngle = 0
   private hasOrient = false
@@ -458,6 +465,7 @@ export class JuliaVisualizer {
     this.switcherooHop = 0
     this.hasTourPosition = false
     this.previousFixedPoint = null
+    this.previousShapeFixedPoint = null
     this.hasOrient = false
     // The drift and audio offset on c was in the old family's units; take the new family's at the next frame instead of easing over.
     this.hasStartedLoop = false
@@ -787,18 +795,29 @@ export class JuliaVisualizer {
     this.previousFixedPoint = { re: fixedPointX, im: fixedPointY }
     this.lastLambdaMag = lambdaMag
 
-    // The zoom is carried as a running total instead of being recomputed from the current shape. Recomputing
-    // (radius = |lambda|^-t) made the zoom lurch whenever c changed mid-loop, since lambda depends on c. Integrating
-    // means a shape change only alters the future rate. At a wrap we add back exactly one loop's worth with the
-    // current lambda, which keeps the picture continuous there (self-similarity makes t = 1 and t = 0 the same view).
-    // The view does not turn while it zooms: the picture one period deeper is the same one turned by arg(lambda),
-    // and turning the view along with the zoom to follow that made every Type spin (Bouquet and Ribbon fastest,
-    // where arg(lambda) is largest) even at a Rotation speed of 0. Zoomed straight in, the shapes stream straight
-    // out from the center instead, and the turn a seamless wrap needs happens all at once at the wrap, where
-    // self-similarity hides it. In the wide views (blend) the zoom breathes without wrapping, so nothing turns there.
+    // Spin and zoom are carried as running totals instead of being recomputed from the current shape. Recomputing
+    // (angle = -t * arg(lambda), radius = |lambda|^-t) made the whole view swing and the zoom lurch whenever c changed
+    // mid-loop, since lambda depends on c. Integrating means a shape change only alters the future rate. At a wrap we
+    // add back exactly one loop's worth with the current lambda, which keeps the picture continuous there
+    // (self-similarity makes t = 1 and t = 0 the same view).
+    // One self-similarity period deeper, the picture is the same one turned by arg(lambda): the zoom point is the
+    // center of a spiral. With Hold Orientation on (the default), the view turns with the spiral as it zooms, so the
+    // black area keeps its place on screen and the detail swirls around the center as it streams out. Off, the view
+    // zooms straight in without turning: nothing swirls, the layout turns with the spiral instead, and the turn a
+    // seamless wrap needs happens all at once at the wrap, where self-similarity hides it.
     const spinPerLoop = lambdaArg * LOOP_PERIODS
     const logZoomPerLoop = Math.log(lambdaMag) * LOOP_PERIODS
-    this.spinAngle = (this.spinAngle + wrapSteps * spinPerLoop * (1 - this.wideBlend)) % (Math.PI * 2)
+    this.holdAmount += ((window.config.fractal.holdOrientation.value ? 1 : 0) - this.holdAmount) * (1 - Math.pow(0.5, dt / HOLD_HALF_LIFE_SECONDS))
+    this.spinAngle += -spinPerLoop * this.holdAmount * progressDelta + wrapSteps * spinPerLoop
+    // Ease the turn toward its usual value: on hold, where an unchanged shape would have it (slowly, since a shape change
+    // leaves it off by a little); in the zoomed-out views, none at all (quickly), so zooming out always ends at the same
+    // orientation and zooming back in starts a dive from there.
+    const canonicalSpin = -spinPerLoop * this.loopT * this.holdAmount
+    const holdPull = this.holdAmount * (1 - Math.pow(0.5, dt / SPIN_PULL_HALF_LIFE_SECONDS))
+    const widePull = this.wideBlend * (1 - Math.pow(0.5, dt / WIDE_SPIN_PULL_HALF_LIFE_SECONDS))
+    const spinPull = 1 - (1 - holdPull) * (1 - widePull)
+    this.spinAngle += Math.atan2(Math.sin(canonicalSpin - this.spinAngle), Math.cos(canonicalSpin - this.spinAngle)) * spinPull
+    this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
     this.logZoom += -logZoomPerLoop * progressDelta + wrapSteps * logZoomPerLoop
     // A gentle pull back toward where an unchanged shape would have the zoom, so repeated shape changes
     // can't walk the zoom depth away from the range where the zoom coordinate is accurate.
@@ -848,6 +867,8 @@ export class JuliaVisualizer {
     const settle = 1 - wideFraction * wideFraction * (3 - 2 * wideFraction)
     const breathDepth = settle * Math.min(logZoomPerLoop, Math.max(0, Math.log(this.viewRadius / Math.max(seamSafeRadius * WIDE_DIVE_FLOOR_FACTOR, SERIES_BLEND_START_RADIUS))))
     const breathZoom = -breathDepth * 0.5 * (1 - Math.cos(Math.PI * 2 * this.loopT))
+    // On hold the breathing zoom turns with the spiral too, there and back, so the black area keeps its place.
+    const breathSpin = (lambdaArg / lnLambda) * breathZoom * this.holdAmount
     const breathIterOffset = -breathZoom / lnLambda
     const blend = this.wideBlend
     uniforms.uWStart!.value = this.viewRadius
@@ -857,9 +878,14 @@ export class JuliaVisualizer {
     uniforms.uKoenigs3!.value.set(koenigs3.re, koenigs3.im)
     uniforms.uC!.value.set(effectiveCx, effectiveCy)
     uniforms.uFixedPoint!.value.set(fixedPointX, fixedPointY)
-    // Turn the shape so its filled region faces down, easing so a shape change (or a flip in which side
-    // dominates) turns the view smoothly instead of snapping.
-    const mass = massDirection(this.family, { re: effectiveCx, im: effectiveCy }, fixed)
+    // Diving, turn the shape so its filled region faces down, easing so a shape change (or a flip in which side dominates)
+    // turns the view smoothly instead of snapping. It is measured on the shape alone, without the drift and audio
+    // offset, so the music does not turn the view. The zoomed-out views use the Type's fixed north instead, the same
+    // on every load and through the whole tour.
+    const shapeC = { re: baseC.re, im: baseC.im }
+    const shapeFixed = this.family.fixedPoint(shapeC, this.previousShapeFixedPoint)
+    this.previousShapeFixedPoint = { re: shapeFixed.fixedPointX, im: shapeFixed.fixedPointY }
+    const mass = massDirection(this.family, shapeC, shapeFixed)
     if (mass !== null) {
       const targetOrient = mass + Math.PI / 2
       if (!this.hasOrient) {
@@ -869,8 +895,9 @@ export class JuliaVisualizer {
       const orientError = Math.atan2(Math.sin(targetOrient - this.orientAngle), Math.cos(targetOrient - this.orientAngle))
       this.orientAngle += orientError * (1 - Math.pow(0.5, dt / ORIENT_HALF_LIFE_SECONDS))
     }
-    uniforms.uOrient!.value = this.orientAngle * settle
-    uniforms.uSpin!.value = this.spinAngle
+    const { northAngle } = this.family
+    uniforms.uOrient!.value = northAngle + Math.atan2(Math.sin(this.orientAngle - northAngle), Math.cos(this.orientAngle - northAngle)) * settle
+    uniforms.uSpin!.value = this.spinAngle * (1 - blend) + breathSpin * blend
     uniforms.uLogZoom!.value = this.logZoom * (1 - blend) + breathZoom * blend
     uniforms.uHuePhase!.value = this.huePhase
     this.cycloneAmount += ((effects.cyclone.value ? 1 : 0) - this.cycloneAmount) * (1 - Math.pow(0.5, dt / CYCLONE_HALF_LIFE_SECONDS))

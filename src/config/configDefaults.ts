@@ -52,6 +52,7 @@ export type UserConfigSection = {
 export type FractalConfigSection = {
   tour: SliderItem
   family: SliderItem // index into FRACTAL_FAMILIES; picked on the Type row above the Shape pad, not a slider
+  holdOrientation: CheckboxItem
 }
 
 export type AudioConfigSection = {
@@ -237,6 +238,13 @@ export const configDefaults: AppConfig = {
       min: fractalConfig.family_MIN,
       max: fractalConfig.family_MAX,
       step: fractalConfig.family_STEP_SIZE,
+    },
+    holdOrientation: {
+      name: 'Hold Orientation',
+      description: 'Keeps the black area in the same place on screen while the fractal dives, so a layer behind it stays visible; the detail swirls around the center as it streams out. Off, the fractal zooms straight in without swirling, and the black area slowly travels around the screen.',
+      type: 'checkbox',
+      defaultValue: fractalConfig.holdOrientation_DEFAULT,
+      value: fractalConfig.holdOrientation_DEFAULT,
     },
   },
   audio: {

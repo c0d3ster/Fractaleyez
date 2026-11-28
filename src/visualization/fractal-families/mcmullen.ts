@@ -108,6 +108,7 @@ export const mcmullenFamily: FractalFamily = {
   wholeSetRadius: 1.5,
   parameterScale: 0.22,
   wholeSetCenter: complex(0),
+  northAngle: 0,
   // Where the wrap error matches the classic family's at 0.2.
   seamSafeRadius: 0.12,
   referenceMultiplier: 2.8,

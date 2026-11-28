@@ -142,6 +142,8 @@ export const exponentialFamily: FractalFamily = {
   wholeSetRadius: 4,
   parameterScale: 3,
   wholeSetCenter: complex(1, 0),
+  // The plumes hang from the top of the screen over the black area.
+  northAngle: -Math.PI / 2,
   shapeOffset,
   // Where the wrap error matches the classic family's at 0.2.
   seamSafeRadius: 0.25,

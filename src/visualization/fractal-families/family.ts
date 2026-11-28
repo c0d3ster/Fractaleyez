@@ -61,6 +61,11 @@ export type FractalFamily = {
   /** Where the widest views center, in the plane. */
   wholeSetCenter: Complex
   /**
+   * How the zoomed-out views turn this family's Julia sets (radians; the shader's convention, a positive angle turns the picture clockwise),
+   * so its black area sits the same way on every load, through the whole tour and whatever the music does.
+   */
+  northAngle: number
+  /**
    * The widest view radius whose loop still wraps without a visible pop (the third-order zoom coordinate's error grows with the cube of
    * the radius); wider views breathe instead of looping. 0.2 was measured for z^2 + c.
    */
