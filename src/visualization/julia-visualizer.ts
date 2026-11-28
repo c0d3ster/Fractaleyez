@@ -184,6 +184,57 @@ const tourPoint = (tour: FractalFamily['tour'], position: number): Complex => {
   return { re: spline(p0.re, p1.re, p2.re, p3.re), im: spline(p0.im, p1.im, p2.im, p3.im) }
 }
 
+// Lock Layout keeps the black area (and the set around it) at the bottom of what is actually on screen: a coarse grid over the visible frame
+// (before the user's Rotation) is run through the map each frame, and the view eases toward putting the frame's black
+// area straight down. Measuring the frame itself, at the zoom depth being shown, is what keeps it down through the
+// whole loop and tour: the black area's shape changes within each self-similarity period and from shape to shape, so
+// a single measurement near the zoom point (below) left it tilted, wobbling and now and then upside down.
+const FRAME_SAMPLES_X = 20
+const FRAME_SAMPLES_Y = 12
+const FRAME_MAX_ITER = 80
+// How one-sided the black area must be (the length of its mean position, as a share of the samples' mean distance
+// from the center) before the view follows it, ramping to full following over the next FRAME_STRENGTH_RAMP. Below
+// that (no black, black everywhere, or black on opposite sides) the view holds still.
+const FRAME_MIN_STRENGTH = 0.03
+const FRAME_STRENGTH_RAMP = 0.1
+const LOCK_ORIENT_HALF_LIFE_SECONDS = 0.35
+// The frame is measured at most this often (it is a few hundred escape-time runs on the main thread).
+const FRAME_MEASURE_INTERVAL_SECONDS = 1 / 30
+// Locked, the shown turn follows Lock Layout's quickly; otherwise it eases at ORIENT_HALF_LIFE_SECONDS.
+const LOCKED_SHOWN_HALF_LIFE_SECONDS = 0.12
+const frameOrbit: [number, number] = [0, 0]
+const frameMass = (family: FractalFamily, c: Complex, fixed: FixedPointResult, angle: number, radius: number, aspect: number): { angle: number; strength: number } => {
+  const cosA = Math.cos(angle)
+  const sinA = Math.sin(angle)
+  let sumX = 0
+  let sumY = 0
+  let spread = 0
+  for (let i = 0; i < FRAME_SAMPLES_X; i++) {
+    const px = ((i + 0.5) / FRAME_SAMPLES_X * 2 - 1) * aspect
+    for (let j = 0; j < FRAME_SAMPLES_Y; j++) {
+      const py = (j + 0.5) / FRAME_SAMPLES_Y * 2 - 1
+      spread += Math.hypot(px, py)
+      // The shader's sampling: the screen point turned by the angle, scaled to the zoom, through the inverse Koenigs coordinate.
+      const start = koenigsPoint(fixed, { re: (px * cosA - py * sinA) * radius, im: (px * sinA + py * cosA) * radius })
+      frameOrbit[0] = start.re
+      frameOrbit[1] = start.im
+      // Points that escape late lie close to the set and count for some of a black point, so a set with little or no black
+      // inside (a dendrite, a dust) still has a side; early escapers are far from it and barely count.
+      let weight = 1
+      for (let n = 0; n < FRAME_MAX_ITER; n++) {
+        family.step(frameOrbit, c.re, c.im)
+        if (family.escaped(frameOrbit[0], frameOrbit[1])) {
+          weight = 0.6 * (n / FRAME_MAX_ITER) ** 2
+          break
+        }
+      }
+      sumX += weight * px
+      sumY += weight * py
+    }
+  }
+  return { angle: Math.atan2(sumY, sumX), strength: spread > 0 ? Math.hypot(sumX, sumY) / spread : 0 }
+}
+
 // Direction (in the complex plane, radians) from the zoom point toward where the filled region is, found by
 // sampling the escape-time on rings around the zoom point at the loop's starting radius and averaging the
 // directions of the points that stay bounded (points that escape late count for a bit less). Used to turn each
@@ -255,6 +306,9 @@ export class JuliaVisualizer {
   private orientAngle = 0
   // Which way the dive's black area faces (the turn that puts it at the bottom); null until measured.
   private massOrient: number | null = null
+  // Lock Layout's turn, kept so the visible frame's black area sits at the bottom (see frameMass).
+  private lockOrient: number | null = null
+  private frameMeasureWait = 0
   private hasOrient = false
   private huePhase = 0
   // The chosen Color palette, as a one-row texture the shader reads; paletteKey is the palette it was last filled for.
@@ -474,6 +528,7 @@ export class JuliaVisualizer {
     this.previousFixedPoint = null
     this.previousShapeFixedPoint = null
     this.massOrient = null
+    this.lockOrient = null
     this.hasOrient = false
     // The drift and audio offset on c was in the old family's units; take the new family's at the next frame instead of easing over.
     this.hasStartedLoop = false
@@ -898,15 +953,32 @@ export class JuliaVisualizer {
     this.previousShapeFixedPoint = { re: shapeFixed.fixedPointX, im: shapeFixed.fixedPointY }
     const mass = massDirection(this.family, shapeC, shapeFixed)
     if (mass !== null) this.massOrient = mass + Math.PI / 2
-    // Between the two the target mixes them, and the view eases toward it, so even when the mix flips to the other way
-    // round (the black area crossing the side opposite north) the view turns smoothly instead of jumping.
+    // Locked, follow the black area of the frame being shown instead, measured on the shape alone like the above.
     const { northAngle } = this.family
-    const targetOrient = northAngle + angleBetween(northAngle, this.massOrient ?? northAngle) * settle
+    if (this.lockOrient === null) this.lockOrient = this.massOrient ?? northAngle
+    this.frameMeasureWait -= dt
+    if (this.lockAmount > 0.01 && settle > 0.01 && this.frameMeasureWait <= 0) {
+      const measuredDt = FRAME_MEASURE_INTERVAL_SECONDS - this.frameMeasureWait
+      this.frameMeasureWait = FRAME_MEASURE_INTERVAL_SECONDS
+      const diveRadius = this.viewRadius * Math.exp(this.logZoom)
+      const seen = frameMass(this.family, { re: effectiveCx, im: effectiveCy }, fixed, this.lockOrient + this.spinAngle, diveRadius, window.innerWidth / window.innerHeight)
+      const follow = Math.max(0, Math.min(1, (seen.strength - FRAME_MIN_STRENGTH) / FRAME_STRENGTH_RAMP))
+      // Turning the sampling by d moves the black area from screen direction seen.angle to seen.angle - d, so d = seen.angle + pi/2 puts it straight down.
+      const correction = angleBetween(0, seen.angle + Math.PI / 2)
+      this.lockOrient += correction * follow * (1 - Math.pow(0.5, Math.min(measuredDt, 0.25) / LOCK_ORIENT_HALF_LIFE_SECONDS))
+      this.lockOrient = Math.atan2(Math.sin(this.lockOrient), Math.cos(this.lockOrient))
+    }
+    const diveOrient = (this.massOrient ?? northAngle) + angleBetween(this.massOrient ?? northAngle, this.lockOrient) * this.lockAmount
+    // Between the dive and the zoomed-out views the target mixes the two, and the view eases toward it, so even when the
+    // mix flips to the other way round (the black area crossing the side opposite north) the view turns smoothly instead of jumping.
+    const targetOrient = northAngle + angleBetween(northAngle, diveOrient) * settle
     if (!this.hasOrient) {
       this.orientAngle = targetOrient
       this.hasOrient = true
     }
-    this.orientAngle += angleBetween(this.orientAngle, targetOrient) * (1 - Math.pow(0.5, dt / ORIENT_HALF_LIFE_SECONDS))
+    const lockedShown = this.lockAmount * settle
+    const shownHalfLife = ORIENT_HALF_LIFE_SECONDS + (LOCKED_SHOWN_HALF_LIFE_SECONDS - ORIENT_HALF_LIFE_SECONDS) * lockedShown
+    this.orientAngle += angleBetween(this.orientAngle, targetOrient) * (1 - Math.pow(0.5, dt / shownHalfLife))
     this.orientAngle = Math.atan2(Math.sin(this.orientAngle), Math.cos(this.orientAngle))
     uniforms.uOrient!.value = this.orientAngle
     uniforms.uSpin!.value = this.spinAngle
