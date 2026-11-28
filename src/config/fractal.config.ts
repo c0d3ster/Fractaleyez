@@ -11,6 +11,6 @@ export const fractalConfig = {
   family_MAX: 5,
   family_STEP_SIZE: 1,
 
-  // On, the dive turns with the fractal's spiral so the black area keeps its place; off, it zooms straight in and the layout turns.
-  holdOrientation_DEFAULT: true,
+  // Lock Layout: on, the dive turns with the fractal's spiral so the black area keeps its place; off, it zooms straight in and the layout turns.
+  lockLayout_DEFAULT: true,
 } as const
