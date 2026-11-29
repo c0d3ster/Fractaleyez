@@ -213,106 +213,112 @@
   color: #B4B4B4;
 }
 
-/* Plan (no design): the desktop Plan page, laid out to fit the sheet without scrolling. The view's head already says Plan, so the
-   section title goes; the current plan sits on the first row with Manage billing beside it (for a subscriber); the tiers are cards
-   in a sideways row that runs out under the sheet's right edge, like the palettes; the notes and links follow on full rows. */
-.account-plan .plan-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 0;
-}
-
-.account-plan .plan-page > * {
-  grid-column: 1 / -1;
-}
-
-.account-plan .plan-page__section-title {
-  display: none;
-}
-
-.account-plan .plan-page__current {
-  grid-column: 1;
-  grid-row: 1;
-  gap: 2px;
-}
-
-.account-plan .plan-page__current-name {
-  font: 600 18px Inter, sans-serif;
-  color: #EDEDED;
-}
-
-.account-plan .plan-page__hint {
-  font-size: 12px;
-  color: #9A9A9A;
-}
-
-.account-plan .plan-page__row {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.account-plan .plan-page__row .plan-page__hint {
-  display: none;
-}
-
-.account-plan .plan-page__tiers {
+/* Plan (no design, SheetPlan): the three tiers stacked as rows, all in view at once, then the billing status when there is one; the
+   legal links sit in the view's head. The viewer's tier is outlined and marked Current; an upgrade is the orange button. */
+.sheet-plan {
   display: flex;
-  gap: 8px;
-  margin-right: -16px;
-  padding-right: 16px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  touch-action: pan-x;
-  scrollbar-width: none;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.account-plan .plan-page__tiers::-webkit-scrollbar {
-  display: none;
-}
-
-.account-plan .plan-page__tier {
-  flex: none;
-  width: 78%;
-  box-sizing: border-box;
-  gap: 8px;
-  padding: 12px;
+.sheet-plan__tier {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px;
   border-radius: 12px;
-  border-color: #2A2A2A;
+  border: 1px solid #2A2A2A;
   background: #181818;
-  scroll-snap-align: start;
 }
 
-.account-plan .plan-page__tier--current {
-  border-color: #FFA032;
+.sheet-plan__tier--current {
+  border: 1.5px solid #FFA032;
+  background: #2A1E0E;
 }
 
-.account-plan .plan-page__tier-name {
+.sheet-plan__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.sheet-plan__name {
   font: 600 15px Inter, sans-serif;
   color: #EDEDED;
 }
 
-.account-plan .plan-page__tier-price {
+.sheet-plan__price {
+  font-size: 12px;
   color: #B4B4B4;
 }
 
-.account-plan .plan-page__perks {
-  line-height: 1.45;
-  color: #B4B4B4;
+.sheet-plan__current {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FFA032;
+  color: #111;
+  font: 600 11px Inter, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.account-plan .plan-page__button {
-  min-height: 33px;
-}
-
-/* The buttons are 33px; each one's hit area reaches 6px past it into the padding around it (::before), a 45px target. */
-.account-plan .plan-page__button {
+/* 28px; the hit area reaches 8px past it into the row's padding and the gap (::before), a 44px target. */
+.sheet-plan__button {
   position: relative;
+  flex: none;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid #FFA032;
+  background: #FFA032;
+  color: #111;
+  font: 600 13px Inter, sans-serif;
 }
 
-.account-plan .plan-page__button::before {
+.sheet-plan__button::before {
   content: '';
   position: absolute;
-  inset: -6px 0;
+  inset: -8px 0;
+}
+
+.sheet-plan__button--manage {
+  border-color: #555;
+  background: transparent;
+  color: #EDEDED;
+}
+
+.sheet-plan__button:disabled {
+  opacity: 0.5;
+}
+
+.sheet-plan__perks {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #B4B4B4;
+}
+
+.sheet-plan__note,
+.sheet-plan__error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #9A9A9A;
+}
+
+.sheet-plan__error {
+  color: #FF8A80;
+}
+
+.sheet-plan__legal {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.sheet-plan__legal a {
+  color: #9A9A9A;
 }

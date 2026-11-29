@@ -3,16 +3,16 @@ import { useClerk, useUser } from '@clerk/clerk-react'
 
 import { CONTROLS_MODE_OPTIONS, type ControlsMode } from '../../config/mobileControls.config'
 import { useConfigContext } from '../config/context/ConfigProvider'
-import { PlanPage } from '../settings/PlanPage'
 import { useProfilePages } from '../settings/profilePages'
 import { ACCOUNT_VIEW_TITLES, accountIdentity, accountSheetReducer, type AccountView, CLOSED_ACCOUNT, controlsModeTitle } from './accountSheetState'
 import { BottomSheet } from './BottomSheet'
 import { useControlsMode } from './controlsMode'
 import { setMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './menuBus'
+import { SheetPlan, SheetPlanLegal } from './SheetPlan'
 import './AccountSheet.css'
 
 // The sheet the account badge opens (docs/mobile-design/AccountSheet.html signed in, AccountGuest.html signed out), the menu
-// sheet's frame and height. Its rows open in-sheet views (the On-screen controls picker, UIMode.html, and the Plan tab's content)
+// sheet's frame and height. Its rows open in-sheet views (the On-screen controls picker, UIMode.html, and the plans with their upgrades, SheetPlan)
 // or Clerk's modals, which sit above it. Opening the menu closes it, and opening it closes the menu.
 
 type AccountState = 'loading' | 'signed-in' | 'guest'
@@ -113,9 +113,10 @@ export const AccountSheet = (): React.ReactElement => {
           <ChevronLeft />
         </button>
         <span className='sheet-page-title'>{ACCOUNT_VIEW_TITLES[view]}</span>
+        {view === 'plan' && <SheetPlanLegal />}
       </div>
     )
-    body = view === 'controls' ? <ControlsPicker /> : <div className='account-plan'><PlanPage /></div>
+    body = view === 'controls' ? <ControlsPicker /> : <SheetPlan />
   } else if (state === 'signed-in' && identity) {
     head = (
       <div className='account-identity'>

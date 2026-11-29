@@ -14,12 +14,12 @@ import {
   PlanId,
 } from '../../config/plans.config'
 
-type BillingAction = { action: 'checkout'; plan: PaidPlanId } | { action: 'portal' }
+export type BillingAction = { action: 'checkout'; plan: PaidPlanId } | { action: 'portal' }
 
 const formatDate = (iso: string): string =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
-const describeStatus = ({ plan, status, currentPeriodEnd, cancelAtPeriodEnd }: BillingStatus): string | null => {
+export const describeStatus = ({ plan, status, currentPeriodEnd, cancelAtPeriodEnd }: BillingStatus): string | null => {
   if (plan === 'free') return null
   if (status === 'past_due') return 'Your last payment failed. Update your card to keep your plan.'
   if (!currentPeriodEnd) return null
@@ -40,13 +40,21 @@ const actionLabel = (current: PlanId, target: PaidPlanId): string => {
   return PLAN_ORDER.indexOf(target) > PLAN_ORDER.indexOf(current) ? `Upgrade to ${PLAN_LABELS[target]}` : `Switch to ${PLAN_LABELS[target]}`
 }
 
-const isSameAction = (a: BillingAction | null, b: BillingAction): boolean =>
+export const isSameAction = (a: BillingAction | null, b: BillingAction): boolean =>
   a !== null && a.action === b.action && (a.action === 'portal' || (b.action === 'checkout' && a.plan === b.plan))
 
-// Rendered as a custom tab inside Clerk's UserButton "Manage account" modal (see TopBar), so the viewer is signed in.
-// Subscribing redirects to Stripe Checkout, and a subscriber's plan buttons open the portal's confirm page for that plan.
-// Cancelling, the card and invoices go through the full Stripe Customer Portal (Manage billing).
-export const PlanPage = (): React.ReactElement => {
+export type PlanBilling = {
+  /** `/api/billing`'s answer, null until it loads. */
+  billing: BillingStatus | null
+  error: string | null
+  /** The action under way (a redirect is coming), which disables every button. */
+  pending: BillingAction | null
+  /** Starts Checkout or opens the Customer Portal, and redirects there. */
+  run: (action: BillingAction) => Promise<void>
+}
+
+/** The viewer's billing status and the one way to act on it, shared by the desktop Plan tab and the mobile account sheet's Plan view. */
+export const usePlanBilling = (): PlanBilling => {
   const { getToken } = useAuth()
   const [billing, setBilling] = useState<BillingStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -83,6 +91,15 @@ export const PlanPage = (): React.ReactElement => {
       setPending(null)
     }
   }, [getToken])
+
+  return { billing, error, pending, run }
+}
+
+// Rendered as a custom tab inside Clerk's UserButton "Manage account" modal (see TopBar), so the viewer is signed in.
+// Subscribing redirects to Stripe Checkout, and a subscriber's plan buttons open the portal's confirm page for that plan.
+// Cancelling, the card and invoices go through the full Stripe Customer Portal (Manage billing).
+export const PlanPage = (): React.ReactElement => {
+  const { billing, error, pending, run } = usePlanBilling()
 
   if (!billing) {
     return (
