@@ -72,13 +72,19 @@ const scheduleAfterInput: Schedule = (fn, ms) => {
 }
 
 let cancelActive: (() => void) | null = null
+let pageForPress: () => string | undefined = () => undefined
+
+/** Lets a press decide which menu page its long-press opens (the logo drag: a long-press on the logo opens the Logo page). */
+export const setLongPressPage = (resolve: () => string | undefined): void => {
+  pageForPress = resolve
+}
 
 /** Drops a held press without opening the menu: the logo drag calls it when it takes the finger (its moves never reach here). */
 export const cancelLongPressMenu = (): void => cancelActive?.()
 
 /** Starts the long-press on `canvas`. Returns the stop. */
 export const startLongPressMenu = (canvas: HTMLCanvasElement): (() => void) => {
-  const handlers = createLongPressMenu({ openMenu, cancelPendingTap, isMenuOpen, schedule: scheduleAfterInput })
+  const handlers = createLongPressMenu({ openMenu: () => openMenu(pageForPress()), cancelPendingTap, isMenuOpen, schedule: scheduleAfterInput })
   cancelActive = handlers.cancel
   canvas.addEventListener('pointerdown', handlers.down)
   canvas.addEventListener('pointermove', handlers.move)
