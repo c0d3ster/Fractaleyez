@@ -78,6 +78,21 @@ const bundle = () => {
   window.updateConfigItem('color', 'saturation', 0.7)
   window.updateConfigItem('user', 'speed', window.config.user.speed.value + 1)
 }
+// A real mouse drag on the logo on the visual (input/logoDrag.ts): down on its center, 40 moves over about two thirds of a second, up.
+// Each move writes the logo's position through the config, so it costs what a drag on the Logo Pad does, plus the hit test.
+const dragLogo = async (page) => {
+  const { x, y, width, height } = await page.evaluate(() => ({ x: window.config.logo.positionX.value, y: window.config.logo.positionY.value, width: innerWidth, height: innerHeight }))
+  const [startX, startY] = [x * width, y * height]
+  await page.mouse.move(startX, startY)
+  await page.mouse.down()
+  for (let i = 1; i <= 40; i++) {
+    await page.mouse.move(startX + i * 6, startY + i * 3)
+    await sleep(16)
+  }
+  await page.mouse.up()
+  const moved = await page.evaluate(() => ({ x: window.config.logo.positionX.value, y: window.config.logo.positionY.value }))
+  if (moved.x === x && moved.y === y) console.log('logo-drag: the logo did not move (is the Logo layer on?)')
+}
 const toggleLayer = (key) => window.setLayerEnabled(key, !window.config.layers.meta[key].enabled.value)
 const layer = (key) => action(toggleLayer, key)
 
@@ -93,6 +108,7 @@ const SCENARIOS = {
   'layer-orbit': { act: layer('orbit') },
   'layer-fractal': { act: layer('fractal') },
   'orbit-drag': { act: action(dragOrbit), measureMs: 5000 },
+  'logo-drag': { setup: action(() => window.setLayerEnabled('logo', true)), node: dragLogo, measureMs: 3000 },
   'particle-count': { act: scaleItem('particlesPerLayer', 1.5), measureMs: 5000 },
   'particle-levels': { act: scaleItem('levels', 2), measureMs: 5000 },
   bundle: { act: action(bundle), measureMs: 5000 },

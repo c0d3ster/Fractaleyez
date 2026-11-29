@@ -22,6 +22,7 @@ const READ = `(() => ({
   rotationSpeed: window.config.user.rotationSpeed.value,
   camera: window.getVirtualCameraPosition ? window.getVirtualCameraPosition() : null,
   gesture: window.getGesture ? window.getGesture() : null,
+  logo: { x: window.config.logo.positionX.value, y: window.config.logo.positionY.value },
   shell: document.documentElement.classList.contains('mobile-shell'),
   menuOpens: window.__menuOpens ?? 0,
   controlsMode: window.getControlsMode ? window.getControlsMode() : null,
@@ -321,8 +322,9 @@ const SCENARIOS = {
     run: async (cdp) => { await tap(cdp, W * 0.2, H * 0.25) },
   },
   'steer-drag': {
+    // Starts off the logo (which sits in the middle), so it steers; one that starts on it moves the logo (logo-drag).
     changes: ['camera'],
-    run: async (cdp) => { await drag(cdp, [[W * 0.5, H * 0.5]], [[W * 0.85, H * 0.8]]) },
+    run: async (cdp) => { await drag(cdp, [[W * 0.15, H * 0.85]], [[W * 0.85, H * 0.95]]) },
   },
   'long-press': {
     // A press held past a tap's length never steers, and opens the menu once.
@@ -400,7 +402,15 @@ const SCENARIOS = {
     changes: ['rotationSpeed'],
     run: async (cdp) => { await twist(cdp, C, 90, 0, 0.9) },
   },
+  'logo-drag': {
+    // A drag that starts on the logo moves it 1:1 with the finger and does not steer (input/logoDrag.ts). The logo sits at the
+    // middle by default; the press lands on its center, wherever it is.
+    changes: ['logo'],
+    run: async (cdp, page, start) => { await drag(cdp, [[start.logo.x * W, start.logo.y * H]], [[start.logo.x * W + 60, start.logo.y * H + 80]]) },
+    expect: (before, after) => Math.abs(after.logo.x - before.logo.x - 60 / W) < 0.01 && Math.abs(after.logo.y - before.logo.y - 80 / H) < 0.01,
+  },
   'double-tap': {
+    // On the logo, which only takes a press that moves past a tap's slop, so taps on it still reach the gestures.
     // Speed and rotation go back to the preset (set off it first); scale and steering stay.
     changes: ['speed', 'rotationSpeed'],
     prepare: async (page) => { await page.evaluate(() => { window.updateConfigItem('user', 'speed', 9); window.updateConfigItem('user', 'rotationSpeed', -6) }) },
@@ -1553,6 +1563,7 @@ function readoutScenarios() {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const close = (a, b) => a && b && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1
+// The camera is in pixels and the logo in fractions of the screen, so the logo compares exactly.
 
 const main = async () => {
   const wanted = flag('scenarios')
@@ -1590,13 +1601,13 @@ const main = async () => {
     const before = await page.evaluate(READ)
     await page.screenshot({ path: path.join(outDir, `${name}-0-before.png`) })
     clockMs = Date.now() - 2000
-    const mid = await scenario.run(cdp, page)
+    const mid = await scenario.run(cdp, page, before)
     // The camera eases toward its target; give it time to travel before the screenshot.
     await sleep(1500)
     const after = await page.evaluate(READ)
     await page.screenshot({ path: path.join(outDir, `${name}-1-after.png`) })
 
-    const changed = ['speed', 'scaleFactor', 'rotationSpeed', 'camera'].filter((key) => (key === 'camera' ? !close(before.camera, after.camera) : !same(before[key], after[key])))
+    const changed = ['speed', 'scaleFactor', 'rotationSpeed', 'camera', 'logo'].filter((key) => (key === 'camera' ? !close(before.camera, after.camera) : !same(before[key], after[key])))
     const unexpected = changed.filter((key) => !scenario.changes.includes(key))
     const missing = scenario.changes.filter((key) => !changed.includes(key))
     const ok = before.shell && unexpected.length === 0 && missing.length === 0 && (!scenario.expect || scenario.expect(before, after, mid))
