@@ -427,6 +427,24 @@ const SCENARIOS = {
     run: async (cdp, page, start) => { await drag(cdp, [[start.logo.x * W, start.logo.y * H]], [[start.logo.x * W + 60, start.logo.y * H + 80]]) },
     expect: (before, after) => Math.abs(after.logo.x - before.logo.x - 60 / W) < 0.01 && Math.abs(after.logo.y - before.logo.y - 80 / H) < 0.01,
   },
+  'logo-drag-hold': {
+    // A slow drag on the logo, held well past the long-press time, moves it and never opens the menu (the drag cancels the
+    // long-press when it takes the finger, since the finger's moves no longer reach the canvas).
+    changes: ['logo'],
+    prepare: countMenuOpens,
+    run: async (cdp, page, start) => {
+      const from = [start.logo.x * W, start.logo.y * H]
+      await touch(cdp, 'touchStart', [from])
+      await sleep(80)
+      await touch(cdp, 'touchMove', [[from[0] + 30, from[1] + 30]], 80)
+      await sleep(1400)
+      await touch(cdp, 'touchMove', [[from[0] + 40, from[1] + 50]], 1400)
+      await touch(cdp, 'touchEnd', [], 40)
+      await sleep(300)
+      return { menuOpens: await page.evaluate(() => window.__menuOpens) }
+    },
+    expect: (before, after, mid) => mid.menuOpens === 0 && after.logo.x > before.logo.x,
+  },
   'double-tap': {
     // On the logo, which only takes a press that moves past a tap's slop, so taps on it still reach the gestures.
     // Speed and rotation go back to the preset (set off it first); scale and steering stay.
@@ -1808,7 +1826,7 @@ const MEASURE_SHEET = () => {
       }
     })() : null,
     // The Presets tab's order, top to bottom: the packs, the presets, the save form.
-    presetsOrder: presets ? top('.menu-presets__save') < top('.pack-tabs') && top('.pack-tabs') < top('.presets-grid') : null,
+    presetsOrder: presets ? top('.pack-tabs') < top('.menu-presets__save') && top('.menu-presets__save') < top('.presets-grid') : null,
   }
 }
 

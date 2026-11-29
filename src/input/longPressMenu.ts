@@ -71,9 +71,15 @@ const scheduleAfterInput: Schedule = (fn, ms) => {
   }
 }
 
+let cancelActive: (() => void) | null = null
+
+/** Drops a held press without opening the menu: the logo drag calls it when it takes the finger (its moves never reach here). */
+export const cancelLongPressMenu = (): void => cancelActive?.()
+
 /** Starts the long-press on `canvas`. Returns the stop. */
 export const startLongPressMenu = (canvas: HTMLCanvasElement): (() => void) => {
   const handlers = createLongPressMenu({ openMenu, cancelPendingTap, isMenuOpen, schedule: scheduleAfterInput })
+  cancelActive = handlers.cancel
   canvas.addEventListener('pointerdown', handlers.down)
   canvas.addEventListener('pointermove', handlers.move)
   canvas.addEventListener('pointerup', handlers.up)
@@ -84,5 +90,6 @@ export const startLongPressMenu = (canvas: HTMLCanvasElement): (() => void) => {
     canvas.removeEventListener('pointerup', handlers.up)
     canvas.removeEventListener('pointercancel', handlers.up)
     handlers.cancel()
+    if (cancelActive === handlers.cancel) cancelActive = null
   }
 }
