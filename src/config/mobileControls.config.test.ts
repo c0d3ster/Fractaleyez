@@ -22,21 +22,22 @@ describe('controls mode', () => {
 })
 
 describe('controlsVisibility', () => {
-  it('shows the bar and badge in Full, fading at rest, with the full readout', () => {
-    expect(controlsVisibility('full', false)).toEqual({ bar: true, badge: true, fadeWhenIdle: true, readout: 'full' })
+  it('shows the bar and badge at rest in Full, fading when idle, with the full readout', () => {
+    expect(controlsVisibility('full', false)).toEqual({ bar: true, badge: true, fadeWhenIdle: true, restsShown: true, readout: 'full' })
   })
 
   it('hides the bar and keeps the badge, unfaded, in Full while a sheet is open', () => {
-    expect(controlsVisibility('full', true)).toEqual({ bar: false, badge: true, fadeWhenIdle: false, readout: 'full' })
+    expect(controlsVisibility('full', true)).toEqual({ bar: false, badge: true, fadeWhenIdle: false, restsShown: true, readout: 'full' })
   })
 
-  it.each([['limited', 'chip'], ['none', 'none']] as const)('shows nothing at rest in %s', (mode, readout) => {
-    expect(controlsVisibility(mode, false)).toEqual({ bar: false, badge: false, fadeWhenIdle: false, readout })
+  it.each([['limited', 'compact'], ['none', 'none']] as const)('has the bar and badge in %s, resting faded', (mode, readout) => {
+    expect(controlsVisibility(mode, false)).toEqual({ bar: true, badge: true, fadeWhenIdle: true, restsShown: false, readout })
   })
 
-  it.each(['limited', 'none'] as const)('brings the badge back while the menu is open in %s', (mode) => {
+  it.each(['limited', 'none'] as const)('keeps the badge and drops the bar while the menu is open in %s', (mode) => {
     const visibility = controlsVisibility(mode, true)
     expect(visibility.badge).toBe(true)
     expect(visibility.bar).toBe(false)
+    expect(visibility.fadeWhenIdle).toBe(false)
   })
 })

@@ -91,7 +91,7 @@ const SteerPanel = (): React.ReactElement => (
     <div className='gesture-panel__pad'><CameraTouchpad /></div>
     <div className='gesture-panel__text'>
       <div className='gesture-panel__label'>{LABEL.steer}</div>
-      <div className='gesture-panel__line'>Heading to target</div>
+      <div className='gesture-panel__line gesture-panel__line--detail'>Heading to target</div>
       <div className='gesture-panel__hint'>Crosshair is the target, ring is the camera</div>
     </div>
   </>
@@ -99,7 +99,7 @@ const SteerPanel = (): React.ReactElement => (
 
 const ResetPanel = (): React.ReactElement => (
   <>
-    <svg aria-hidden='true' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='#FFA032' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'>
+    <svg className='gesture-panel__reset-icon' aria-hidden='true' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='#FFA032' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'>
       <path d='M3 12a9 9 0 1 0 3-6.7' />
       <path d='M3 4v5h5' />
     </svg>
@@ -114,13 +114,6 @@ const PANELS: Record<ActiveGestureKind, () => React.ReactElement> = {
   rotation: RotationPanel,
   reset: ResetPanel,
 }
-
-const ChipValue = ({ kind }: { kind: ValueKind }): React.ReactElement => {
-  const { value } = useLiveValue(kind)
-  return <span className='gesture-chip__value'>{formatReadoutValue(kind, value)}</span>
-}
-
-const isValueKind = (kind: ActiveGestureKind): kind is ValueKind => kind in ITEM
 
 type FadingProps = { className: string; visible: boolean; data: Record<string, string>; children: React.ReactNode }
 
@@ -159,28 +152,21 @@ const GestureInfoLine = (): React.ReactElement | null => {
 
 /**
  * What shows while a gesture is active, per On-screen controls mode (mounted only in the mobile shell): in Full the desktop control
- * in a panel near the top and a one-line description at the bottom, in Limited a label and number chip in the top-left corner,
- * in None nothing. Values are read live from window.config on the UI tick. It sits under the menu sheet in the z-order.
+ * in a panel near the top and a one-line description at the bottom, in Limited the same control smaller in the top-left corner
+ * with no description, in None nothing. Values are read live from window.config on the UI tick. It sits under the menu sheet in
+ * the z-order.
  */
 export const GestureReadout = (): React.ReactElement | null => {
   const { readout } = useControlsVisibility()
   const { style, kind, visible } = useGestureReadout()
   if (readout === 'none') return null
   const data = { 'data-gesture-readout': style ?? 'none', 'data-kind': kind ?? '', 'data-visible': visible ? 'on' : 'off' }
-
-  if (style === 'chip' && kind) {
-    return (
-      <Fading className='gesture-chip' visible={visible} data={data}>
-        <span className='gesture-chip__label'>{LABEL[kind]}</span>
-        {isValueKind(kind) ? <ChipValue kind={kind} /> : null}
-      </Fading>
-    )
-  }
-  const Panel = style === 'full' && kind ? PANELS[kind] : null
+  const Panel = style && kind ? PANELS[kind] : null
+  const className = style === 'compact' ? 'gesture-panel gesture-panel--compact' : 'gesture-panel'
   return (
     <>
-      {Panel ? <Fading className='gesture-panel' visible={visible} data={data}><Panel /></Fading> : null}
-      <GestureInfoLine />
+      {Panel ? <Fading className={className} visible={visible} data={data}><Panel /></Fading> : null}
+      {readout === 'full' ? <GestureInfoLine /> : null}
     </>
   )
 }

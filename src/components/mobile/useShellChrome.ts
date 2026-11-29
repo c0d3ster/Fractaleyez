@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { getGesture, subscribeGesture } from '../../input/touchController'
 import { useGestureInfoActive } from './gestureReadoutStore'
-import { badgeState, barState, type BadgeState, type BarState, createIdleFade, FIRST_FADE_MS, wakeTouch } from './shellChrome'
+import { badgeState, barState, type BadgeState, type BarState, createIdleFade, FIRST_FADE_MS, restFade, wakeTouch } from './shellChrome'
 import { CONTROLS_FADE_MS } from '../../config/mobileControls.config'
 import { useControlsVisibility } from './useControlsVisibility'
 
@@ -16,11 +16,16 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
   const visibility = useControlsVisibility()
   const infoActive = useGestureInfoActive()
   const gesture = useSyncExternalStore(subscribeGesture, gestureActive, gestureActive)
-  // scripts/bench/mobile-check.js stretches the fade (software GL there can take seconds per touch); the app never sets it.
-  const fade = useMemo(() => {
+  // scripts/bench/mobile-check.js stretches the fade (software GL there can take seconds per touch); the app never sets it. Limited
+  // and None start at rest, faded.
+  const [fade] = useState(() => {
     const benchMs = (window as { benchControlsFadeMs?: number }).benchControlsFadeMs
-    return benchMs ? createIdleFade(undefined, benchMs, benchMs) : createIdleFade(undefined, CONTROLS_FADE_MS, FIRST_FADE_MS)
-  }, [])
+    const startIdle = !visibility.restsShown
+    return benchMs ? createIdleFade(undefined, benchMs, benchMs, startIdle) : createIdleFade(undefined, CONTROLS_FADE_MS, FIRST_FADE_MS, startIdle)
+  })
+  // The badge's corner wakes them only where the badge shows at rest (Full); in Limited and None only the bar's strip does.
+  const badgeWakes = useRef(visibility.restsShown)
+  badgeWakes.current = visibility.restsShown
   const idle = useSyncExternalStore(fade.subscribe, fade.isIdle, fade.isIdle)
 
   // While the bar and badge show, every touch restarts the countdown (letting go too, so a long hold is not idle time). Once they
@@ -42,7 +47,7 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
         x: event.clientX,
         y: event.clientY,
         barTop: bar ? bar.getBoundingClientRect().top : null,
-        badge: badge ? badge.getBoundingClientRect() : null,
+        badge: badge && badgeWakes.current ? badge.getBoundingClientRect() : null,
       })
       if (what === 'keep-faded') return
       fade.touch()
@@ -85,10 +90,16 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
     }
   }, [fade])
 
-  // Closing the menu, or switching to Full, starts a fresh countdown rather than fading at once.
+  // Closing the menu or switching modes goes back to that mode's rest: a fresh countdown in Full, faded at once in Limited and None.
+  // Only a change does this, so the first countdown after load keeps its longer FIRST_FADE_MS.
+  const rest = restFade(visibility)
+  const lastRest = useRef(rest)
   useEffect(() => {
-    if (visibility.fadeWhenIdle) fade.touch()
-  }, [fade, visibility.fadeWhenIdle])
+    if (rest === lastRest.current) return
+    lastRest.current = rest
+    if (rest === 'touch') fade.touch()
+    else if (rest === 'hide') fade.hide()
+  }, [fade, rest])
 
   const inputs = { visibility, idle, gestureActive: gesture, infoActive }
   return { bar: barState(inputs), badge: badgeState(inputs) }

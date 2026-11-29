@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { ActiveGesture } from '../../input/touchController'
 import {
-  CHIP_FADE_MS,
+  COMPACT_FADE_MS,
   createGestureReadout,
   fillFraction,
   formatReadoutValue,
@@ -59,21 +59,26 @@ describe('createGestureReadout', () => {
     expect(readout.get().info).toBeNull()
   })
 
-  it('fades the Limited chip CHIP_FADE_MS after release, with no info line', () => {
+  it('fades the Limited compact readout COMPACT_FADE_MS after release, with no info line', () => {
+    expect(COMPACT_FADE_MS).toBe(1000)
     const { clock, readout } = setup()
-    readout.update({ kind: 'rotation', value: 0.6 }, 'chip')
-    expect(readout.get()).toEqual({ style: 'chip', kind: 'rotation', visible: true, info: null })
-    readout.update(null, 'chip')
-    clock.advance(CHIP_FADE_MS - 1)
+    readout.update({ kind: 'rotation', value: 0.6 }, 'compact')
+    expect(readout.get()).toEqual({ style: 'compact', kind: 'rotation', visible: true, info: null })
+    readout.update(null, 'compact')
+    clock.advance(COMPACT_FADE_MS - 1)
     expect(readout.get().visible).toBe(true)
     clock.advance(1)
     expect(readout.get().visible).toBe(false)
   })
 
-  it('shows nothing for steering in Limited, and nothing at all in None', () => {
+  it.each(['steer', 'speed', 'scale', 'rotation', 'reset'] as const)('shows %s in Limited without an info line', (kind) => {
     const { readout } = setup()
-    readout.update({ kind: 'steer', value: 0 }, 'chip')
-    expect(readout.get()).toEqual(HIDDEN_READOUT)
+    readout.update({ kind, value: 0 }, 'compact')
+    expect(readout.get()).toEqual({ style: 'compact', kind, visible: true, info: null })
+  })
+
+  it('shows nothing at all in None', () => {
+    const { readout } = setup()
     readout.update(speed(2), 'none')
     expect(readout.get()).toEqual(HIDDEN_READOUT)
   })
@@ -89,12 +94,20 @@ describe('createGestureReadout', () => {
     expect(readout.get()).toEqual({ style: 'full', kind: 'scale', visible: true, info: 'scale' })
   })
 
-  it('takes down a fading chip when a gesture it shows nothing for starts', () => {
+  it('takes down a fading readout when a gesture starts in a mode that shows nothing', () => {
     const { readout } = setup()
-    readout.update(speed(1.4), 'chip')
-    readout.update(null, 'chip')
-    readout.update({ kind: 'steer', value: 0 }, 'chip')
+    readout.update(speed(1.4), 'compact')
+    readout.update(null, 'compact')
+    readout.update({ kind: 'steer', value: 0 }, 'none')
     expect(readout.get()).toEqual(HIDDEN_READOUT)
+  })
+
+  it('replaces a fading compact readout with the steer pad at once', () => {
+    const { readout } = setup()
+    readout.update(speed(1.4), 'compact')
+    readout.update(null, 'compact')
+    readout.update({ kind: 'steer', value: 0 }, 'compact')
+    expect(readout.get()).toEqual({ style: 'compact', kind: 'steer', visible: true, info: null })
   })
 
   it('starts each timer once however many releases arrive', () => {
@@ -125,11 +138,10 @@ describe('createGestureReadout', () => {
 })
 
 describe('showsReadout', () => {
-  it('Full shows every gesture, the chip all but steering, None nothing', () => {
-    expect(showsReadout('full', 'steer')).toBe(true)
-    expect(showsReadout('chip', 'steer')).toBe(false)
-    expect(showsReadout('chip', 'reset')).toBe(true)
-    expect(showsReadout('none', 'speed')).toBe(false)
+  it('Full and Limited show gestures, None does not', () => {
+    expect(showsReadout('full')).toBe(true)
+    expect(showsReadout('compact')).toBe(true)
+    expect(showsReadout('none')).toBe(false)
   })
 })
 
