@@ -42,7 +42,7 @@ describe('ZoomTransit', () => {
   }
 
   it('flying in starts on the plume view and ends on the spiral\'s live view, seen at its copy', () => {
-    const frames = run(new ZoomTransit({ zoomIn: true, chain, strong: plume, start }))
+    const frames = run(new ZoomTransit({ zoomIn: true, chain, strong: plume, start, weakSwirl: 0 }))
     const [first, last] = [frames[0]!, frames.at(-1)!]
     expect(cAbs(cSub(cAdd(chain.points[0]!, first.centerOffset), plume))).toBeLessThan(1e-5)
     expect(first.radius).toBeCloseTo(0.003, 4)
@@ -54,7 +54,7 @@ describe('ZoomTransit', () => {
   })
 
   it('flying out starts at the copy matching the spiral view and ends on the plume\'s live view', () => {
-    const frames = run(new ZoomTransit({ zoomIn: false, chain, strong: plume, start }))
+    const frames = run(new ZoomTransit({ zoomIn: false, chain, strong: plume, start, weakSwirl: 0 }))
     expect(frames[0]!.radius * scale).toBeCloseTo(0.003, 4)
     expect(frames[0]!.iterOffset).toBeCloseTo(1.5 + steps, 1)
     const last = frames.at(-1)!
@@ -66,11 +66,27 @@ describe('ZoomTransit', () => {
 
   it('moves at the old view\'s pace at the start and the new one\'s at the end, so there is no pause either side', () => {
     const fine = 1 / 5000
-    const frames = run(new ZoomTransit({ zoomIn: true, chain, strong: plume, start }), fine)
+    const frames = run(new ZoomTransit({ zoomIn: true, chain, strong: plume, start, weakSwirl: 0 }), fine)
     const rate = (a: { radius: number }, b: { radius: number }): number => Math.log(b.radius / a.radius) / fine
     expect(rate(frames[0]!, frames[1]!)).toBeCloseTo(start.radiusRate, 1)
     expect(rate(frames.at(-2)!, frames.at(-1)!)).toBeCloseTo(-0.05, 1)
     const zoomSteps = frames.slice(1).map((frame, i) => Math.abs(Math.log(frame.radius / frames[i]!.radius)))
     expect(Math.max(...zoomSteps)).toBeLessThan(0.01)
+  })
+
+  it('inside the spiral turns against its swirl, so the picture turns only as fast as the spiral point\'s own dive, and adds no turn at the end', () => {
+    const swirl = 50
+    const plain = run(new ZoomTransit({ zoomIn: true, chain, strong: plume, start, weakSwirl: 0 }))
+    const swirled = run(new ZoomTransit({ zoomIn: true, chain, strong: plume, start, weakSwirl: swirl }))
+    const extra = swirled.map((frame, i) => frame.angle - plain[i]!.angle)
+    expect(Math.abs(extra.at(-1)!)).toBeLessThan(1e-6)
+    // Seen as the spiral, the picture turns by the view's turn minus swirl times the zoom; the fly cancels the zoom's part beyond the
+    // live dive's, deep inside the spiral (the last frames), leaving about swirl times the live dive's zoom rate.
+    const apparent = (k: number): number => {
+      const [a, b] = [swirled[k - 1]!, swirled[k]!]
+      return (b.angle - a.angle - swirl * Math.log(b.radius / a.radius)) / dt
+    }
+    const liveSwirl = -swirl * -0.05
+    expect(Math.abs(apparent(swirled.length - 10) - liveSwirl)).toBeLessThan(0.3)
   })
 })

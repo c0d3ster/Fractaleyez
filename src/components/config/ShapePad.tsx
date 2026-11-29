@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { activeFractalFamily, type FractalFamily } from '../../visualization/fractal-families'
+import { pathToSlider } from '../../visualization/tour-path'
 import './ShapePad.css'
 import '../upgrade/premiumOutline.css'
 import { mainWindow, Pad, PadPoint } from './Pad'
@@ -227,7 +228,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   const pickNamedShape = useCallback((tourStop: number): void => {
     const { min, max } = mainWindow().config.fractal.tour
     mainWindow().clearJuliaShape?.()
-    updateConfigItem('fractal', 'tour', min + (tourStop / (family.tour.length - 1)) * (max - min))
+    updateConfigItem('fractal', 'tour', min + pathToSlider(family, tourStop) * (max - min))
   }, [family, updateConfigItem])
 
   const modeSwitch = <ShapeModeSwitch manual={readout.manual} manualLocked={manualLocked} onTour={handleReset} onManual={handleManual} />

@@ -192,6 +192,7 @@ export const exponentialFamily: FractalFamily = {
     polish: polishFixedPoint,
     resultAt: (_c, z) => fixedPointResult(z, z, complex(z.re / 2, z.im / 2), complex(z.re / 6, z.im / 6)),
   },
-  explosion: { shape: complex(ONE_OVER_E), window: 0.02 },
+  // The crossing of 1/e takes 10 of the Tour slider's 100, within its first 28; above 28 the slider is as before.
+  explosion: { shape: complex(ONE_OVER_E), window: 0.02, slider: { sliderEnd: 0.28, sliderShare: 0.1 } },
   slowEscapeFade: true,
 }
