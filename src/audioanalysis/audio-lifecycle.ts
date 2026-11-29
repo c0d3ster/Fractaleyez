@@ -92,14 +92,21 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     if (!this.started) return
     this.settled = true
     this.resumeContext()
-    if (this.wantsMicrophone()) this.connect(true)
+    // A tap anywhere never prompts: it only reopens a microphone the system closed (a lock or a call ended its track). Asking for one
+    // that was never granted is the sound hint's and the mute icon's job (retry).
+    if (this.mic === 'live' && this.track?.readyState === 'ended') this.mic = 'ended'
+    if (this.mic === 'ended') this.connect(true)
     this.publish()
   }
 
-  /** A press on the sound hint or its mute icon: the same request as a tap, made inside that press's handler. A hard-denied microphone
-   * is asked for too, since it opens once the site's setting allows it. */
+  /** A press on the sound hint or its mute icon: resumes the context and asks for the microphone, inside that press's handler. A
+   * hard-denied microphone is asked for too, since it opens once the site's setting allows it. */
   retry = (): void => {
-    this.gesture()
+    if (!this.started) return
+    this.settled = true
+    this.resumeContext()
+    if (this.wantsMicrophone()) this.connect(true)
+    this.publish()
   }
 
   /** The page was hidden (locked, another tab, another app) or shown again. */
