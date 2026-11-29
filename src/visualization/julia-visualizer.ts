@@ -13,6 +13,7 @@ import { JULIA_SCALE, SCALE_UNITS_PER_SLIDER_STEP } from '../config/juliaScale.c
 import { ghostKey, ghostStore } from '../utils/ghostStore'
 import { stepToward } from './step-toward'
 import { frameAxis } from './frame-axis'
+import { DiveTransit, TRANSIT_RELEASE_RADIUS } from './dive-transit'
 import { startupTimeline } from './perf/startup'
 import { SHAPE_EASE_SECONDS, SHAPE_MAX_TRANSITION_SECONDS, SHAPE_VELOCITY_HALF_LIFE_SECONDS, ShapeGlider } from './shape-glider'
 
@@ -126,6 +127,10 @@ const SHARED_UNIFORMS = [
 ] as const
 const WIDE_BLEND_HALF_LIFE_SECONDS = 0.4
 const RADIUS_HALF_LIFE_SECONDS = 0.15
+// A zoom point that moves farther than this many view radii (and at least DIVE_JUMP_MIN_DISTANCE) in one frame jumped to
+// another point, which gets a pull-out and dive (DiveTransit) instead of a cut. Shape changes move it far less per frame.
+const DIVE_JUMP_RADII = 20
+const DIVE_JUMP_MIN_DISTANCE = 0.1
 
 
 const scaleToRadius = (scale: number, wholeSetRadius: number): number => {
@@ -279,6 +284,11 @@ export class JuliaVisualizer {
   private lastWrapIndex = 0
   private loopT = 0
   private loopPeriods = LOOP_PERIODS
+  private readonly diveTransit = new DiveTransit()
+  // The zoom point and c used last frame, held by a transit, and the radius the shader drew (to tell when the view is wide).
+  private lastFixed: FixedPointResult | null = null
+  private lastEffectiveC: Complex | null = null
+  private shownRadius = W_START
   // The dive's own turn (see the zoom step in update). 1 while Lock Layout is on, 0 off, easing between.
   private spinAngle = 0
   private lockAmount = 1
@@ -513,6 +523,9 @@ export class JuliaVisualizer {
     this.hasTourPosition = false
     this.previousFixedPoint = null
     this.previousShapeFixedPoint = null
+    this.diveTransit.reset()
+    this.lastFixed = null
+    this.lastEffectiveC = null
     this.massOrient = null
     this.lockOrient = null
     this.lockMassX = 0
@@ -802,6 +815,9 @@ export class JuliaVisualizer {
     if (!this.hasViewRadius) {
       this.viewRadius = targetRadius
       this.hasViewRadius = true
+    } else if (this.diveTransit.active) {
+      const peak = Math.max(targetRadius, scaleToRadius(SCALE_WHOLE_SET, this.family.wholeSetRadius))
+      this.viewRadius = this.diveTransit.step(dt, targetRadius, peak, this.shownRadius)
     } else {
       const kRadius = 1 - Math.pow(0.5, dt / RADIUS_HALF_LIFE_SECONDS)
       this.viewRadius = Math.exp(Math.log(this.viewRadius) + (Math.log(targetRadius) - Math.log(this.viewRadius)) * kRadius)
@@ -814,6 +830,8 @@ export class JuliaVisualizer {
     // around the slider's home position); in manual mode it is a short step in the c plane on the same side of
     // the Mandelbrot boundary as the point you chose, bounded around that point.
     let baseC: Complex
+    // While a transit pulls out, the shape waits where it was and carries on from there once the new point takes over.
+    const shapeDt = this.diveTransit.held ? 0 : dt
     if (!this.manual) {
       if (!effects.switcheroo.value) {
         this.switcherooHop = 0
@@ -828,7 +846,7 @@ export class JuliaVisualizer {
         this.tourGlider.reset(targetTourPosition)
         this.hasTourPosition = true
       }
-      const tourPosition = this.tourGlider.step(targetTourPosition, SHAPE_POINTS_PER_SEC_PER_SPEED * Math.max(SHAPE_MIN_SPEED, speed.value), dt)
+      const tourPosition = this.tourGlider.step(targetTourPosition, SHAPE_POINTS_PER_SEC_PER_SPEED * Math.max(SHAPE_MIN_SPEED, speed.value), shapeDt)
       baseC = tourPoint(this.family.tour, tourPosition)
     } else {
       if (!effects.switcheroo.value) {
@@ -837,16 +855,29 @@ export class JuliaVisualizer {
       } else if (freshBeat) {
         this.hopManualShape(speed.value)
       }
-      baseC = this.stepManualShape(speed.value, dt)
+      baseC = this.stepManualShape(speed.value, shapeDt)
     }
     this.publishTourGhost()
     this.shapeRe = baseC.re
     this.shapeIm = baseC.im
     this.hasShape = true
     const offset = this.family.shapeOffset?.(baseC, { re: this.loopOffsetX, im: this.loopOffsetY }) ?? { re: this.loopOffsetX, im: this.loopOffsetY }
-    const effectiveCx = baseC.re + offset.re
-    const effectiveCy = baseC.im + offset.im
-    const fixed = this.family.fixedPoint({ re: effectiveCx, im: effectiveCy }, this.previousFixedPoint)
+    let effectiveCx = baseC.re + offset.re
+    let effectiveCy = baseC.im + offset.im
+    let fixed = this.diveTransit.held?.fixed ?? this.family.fixedPoint({ re: effectiveCx, im: effectiveCy }, this.previousFixedPoint)
+    const jump = this.previousFixedPoint === null ? 0 : Math.hypot(fixed.fixedPointX - this.previousFixedPoint.re, fixed.fixedPointY - this.previousFixedPoint.im)
+    const jumped = jump > Math.max(DIVE_JUMP_MIN_DISTANCE, DIVE_JUMP_RADII * this.shownRadius) && this.shownRadius < TRANSIT_RELEASE_RADIUS
+    if (jumped && this.diveTransit.canStart() && this.lastFixed && this.lastEffectiveC) {
+      this.diveTransit.start(this.viewRadius, this.lastEffectiveC, this.lastFixed)
+    }
+    const held = this.diveTransit.held
+    if (held) {
+      effectiveCx = held.c.re
+      effectiveCy = held.c.im
+      fixed = held.fixed
+    }
+    this.lastFixed = fixed
+    this.lastEffectiveC = { re: effectiveCx, im: effectiveCy }
     const { fixedPointX, fixedPointY, lambdaMag, lambdaArg, koenigs2, koenigs3 } = fixed
     this.previousFixedPoint = { re: fixedPointX, im: fixedPointY }
     this.lastLambdaMag = lambdaMag
@@ -1006,6 +1037,7 @@ export class JuliaVisualizer {
     uniforms.uOrient!.value = this.orientAngle
     uniforms.uSpin!.value = this.spinAngle
     uniforms.uLogZoom!.value = this.logZoom * (1 - blend) + breathZoom * blend
+    this.shownRadius = this.viewRadius * Math.exp(uniforms.uLogZoom!.value)
     uniforms.uHuePhase!.value = this.huePhase
     this.cycloneAmount += ((effects.cyclone.value ? 1 : 0) - this.cycloneAmount) * (1 - Math.pow(0.5, dt / CYCLONE_HALF_LIFE_SECONDS))
     uniforms.uCyclone!.value = this.cycloneAmount
