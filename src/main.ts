@@ -159,7 +159,8 @@ let idleMouseTimer: ReturnType<typeof setTimeout> | number = 0
 let forceMouseHide = false
 let idleSoundTimer = 0
 
-// The mobile shell (touch first, at most 820px wide) starts the sound on the first tap instead of at load; decided once, at load.
+// The mobile shell (touch first, at most 820px wide) runs the sound through AudioLifecycle: asked for at load like desktop, with a first-tap
+// fallback and the lock/background handling; decided once, at load.
 const mobileShell = isMobileShell()
 
 // The draw loop's next frame, so a locked phone or a background tab can stop it (mobile only) and its return start it once.
@@ -193,8 +194,8 @@ const queryMicPermission = async (): Promise<MicPermission | null> => {
   }
 }
 
-// Mobile: the visual starts at load on silence, and the first tap starts the context and opens the microphone (see AudioLifecycle).
-const initForFirstTap = (): void => {
+// Mobile: the microphone is asked for at load; if that does not get running sound, the next tap starts it (see AudioLifecycle).
+const initMobile = (): void => {
   const captureReady = capture.start().then(() => true, (err: unknown) => {
     console.error('Audio capture setup failed:', err)
     return false
@@ -216,6 +217,8 @@ const initForFirstTap = (): void => {
     onContextResumed: audioFeed.resetClock,
     setHint: soundHint.set,
   })
+  // Asked for at load, like desktop; the tap hint shows only if this does not get running sound.
+  lifecycle.start()
   audioLifecycle = lifecycle
   void captureReady.then(() => connectAudio(null))
 }
@@ -223,7 +226,7 @@ const initForFirstTap = (): void => {
 // Starts the capture worklet and asks for the microphone, right after the visuals start (they run on silence until it connects).
 const initWithMicrophone = (): void => {
   if (mobileShell) {
-    initForFirstTap()
+    initMobile()
     return
   }
   capture.start()
@@ -390,7 +393,7 @@ const analyze = (): void => {
   const visualizationData = audioFeed.tick(deltaTime)
   perfProbe.end('audio')
 
-  // If the user hasnt clicked the page, the audio context wont be allowed to start automatically. On mobile the first tap starts it instead.
+  // If the user hasnt clicked the page, the audio context wont be allowed to start automatically. On mobile AudioLifecycle retries on the next tap instead.
   if (!mobileShell && audioFeed.isSilent()) {
     idleSoundTimer++
     if (idleSoundTimer > 100) {

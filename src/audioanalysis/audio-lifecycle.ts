@@ -1,9 +1,9 @@
-// Starts and keeps the sound going on phones. iOS Safari starts an audio context only from inside a tap, and Android Chrome holds a new
-// one suspended until the page is touched, so on the mobile shell nothing is asked for at load: the first tap resumes the context and
-// opens the microphone in the same handler. A denied microphone is asked for again on the next tap, on return to the page and when the
+// Starts and keeps the sound going on phones. `start` asks for the microphone and resumes the context at load, as on desktop. Only when
+// that does not get running sound (iOS Safari can hold the context suspended until a tap, or the request fails for want of a gesture)
+// does the tap hint show, and the next tap resumes the context and opens the microphone in the same handler. A denied microphone is asked for again on the next tap, on return to the page and when the
 // browser's permission changes; a locked phone or a background tab pauses the drawing and picks the sound back up on return.
 
-/** The line at the bottom of the screen: tap to start the sound, sound blocked in the browser settings, or nothing. */
+/** The line near the top of the screen: tap to start the sound, sound blocked in the browser settings, or nothing. */
 export type SoundHint = 'tap' | 'blocked' | null
 
 /** The parts of an AudioContext used here. `state` is a string because iOS adds `interrupted` (a call, Siri, the lock screen). */
@@ -45,6 +45,8 @@ type EventTargetLike = {
 
 /** The events that count as a user gesture for starting audio (touchend on iOS; pointerup, click and keydown elsewhere). */
 const GESTURE_EVENTS = ['touchend', 'pointerup', 'click', 'keydown']
+/** How long the load-time resume may stay unanswered before the tap hint shows. */
+const SETTLE_TIMEOUT_MS = 1000
 const GESTURE_OPTIONS: AddEventListenerOptions = { capture: true, passive: true }
 
 // A denied permission fails with NotAllowedError (SecurityError in older WebKit). No microphone, or no getUserMedia at all (a page not
@@ -58,7 +60,9 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   private mic: MicState = 'none'
   private track: MicTrack | null = null
   private blocked = false
-  private tapped = false
+  private started = false
+  /** The load-time attempt is over (the microphone answered and the context's resume settled): until then no hint shows. */
+  private settled = false
   private visible = true
   private wasRunning: boolean
   private hint: SoundHint | undefined = undefined
@@ -70,9 +74,18 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     this.publish()
   }
 
+  /** Asks for the microphone and resumes the context at load. The tap hint shows only if this does not get running sound. */
+  start = (): void => {
+    if (this.started) return
+    this.started = true
+    this.resumeContext()
+    this.connect()
+  }
+
   /** A tap, a click or a key. Resumes the context and opens the microphone in this same call stack, with nothing awaited before either. */
   gesture = (): void => {
-    this.tapped = true
+    if (!this.started) return
+    this.settled = true
     this.resumeContext()
     if (this.wantsMicrophone()) this.connect()
     this.publish()
@@ -119,7 +132,7 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   private shown = (): void => {
     this.visible = true
     this.resumeContext()
-    if (this.tapped && this.wantsMicrophone()) this.connect()
+    if (this.started && this.wantsMicrophone()) this.connect()
     this.deps.resumeDrawing()
     this.publish()
   }
@@ -142,6 +155,20 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     this.publish()
   }
 
+  // The load-time request answered. A granted microphone can let the context run without a tap (iOS allows audio while capturing), so
+  // resume once more and settle when that resume does, or after a second if it never answers (held for a gesture).
+  private settle = (resumeFirst: boolean): void => {
+    if (this.settled) return
+    const done = (): void => {
+      if (this.settled) return
+      this.settled = true
+      this.publish()
+    }
+    if (!resumeFirst || this.deps.context.state === 'running') return done()
+    this.deps.context.resume().then(done, done)
+    setTimeout(done, SETTLE_TIMEOUT_MS)
+  }
+
   private connect = (): void => {
     this.mic = 'connecting'
     // An ended event from the previous track must not reset the state while this request is pending.
@@ -159,15 +186,18 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
           this.publish()
         })
         this.publish()
+        this.settle(true)
       }).catch((error: unknown) => {
         console.error('Microphone routing failed:', error)
         this.mic = 'unavailable'
+        this.settle(false)
         this.publish()
       })
     }, (error: unknown) => {
       const name = errorName(error)
       this.mic = UNAVAILABLE_ERRORS.has(name) ? 'unavailable' : 'failed'
       if (!DENIED_ERRORS.has(name)) {
+        this.settle(false)
         console.error('Microphone failed:', error)
         this.publish()
         return
@@ -175,9 +205,11 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
       // Denied: blocked in the settings when the Permissions API says so, or cannot tell. A dismissed prompt reads `prompt` and the next tap asks again.
       void this.deps.queryMicPermission().then((permission) => {
         this.blocked = permission === null || permission.state === 'denied'
+        this.settle(false)
         this.publish()
       }, () => {
         this.blocked = true
+        this.settle(false)
         this.publish()
       })
     })
@@ -190,7 +222,7 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     permission.onchange = (): void => {
       this.blocked = permission.state === 'denied'
       // Allowed in the settings: open it now, with no reload and no tap (an open microphone needs none once it is allowed).
-      if (permission.state === 'granted' && this.tapped && this.wantsMicrophone()) this.connect()
+      if (permission.state === 'granted' && this.started && this.wantsMicrophone()) this.connect()
       this.publish()
     }
     this.publish()
@@ -199,7 +231,7 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   private currentHint = (): SoundHint => {
     if (this.mic === 'connecting' || this.mic === 'unavailable') return null
     if (this.blocked && this.mic !== 'live') return 'blocked'
-    if (!this.tapped) return 'tap'
+    if (!this.settled) return null
     if (this.deps.context.state !== 'running' || this.mic !== 'live') return 'tap'
     return null
   }
