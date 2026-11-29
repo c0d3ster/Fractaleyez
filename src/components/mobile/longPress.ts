@@ -2,7 +2,7 @@
 // moving it more than `LONG_PRESS_SLOP_PX`, lifting it, or a second finger landing cancels the press (and after a second finger,
 // nothing fires again until every finger is up). The canvas's long-press (opening the menu) and the bar's layer buttons use it.
 
-export const LONG_PRESS_MS = 500
+export const LONG_PRESS_MS = 750
 export const LONG_PRESS_SLOP_PX = 10
 
 export type LongPressPoint = { x: number; y: number }

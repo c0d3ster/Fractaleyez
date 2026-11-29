@@ -92,7 +92,7 @@ const SCENARIOS = {
     // A press held past a tap's length never steers, and opens the menu once.
     changes: [],
     prepare: countMenuOpens,
-    run: async (cdp) => { await tap(cdp, W * 0.8, H * 0.2, 700) },
+    run: async (cdp) => { await tap(cdp, W * 0.8, H * 0.2, 950) },
     expect: (before, after) => after.menuOpens === 1,
   },
   'long-press-ring': {
@@ -103,7 +103,7 @@ const SCENARIOS = {
       await touch(cdp, 'touchStart', [C])
       // Under software GL a capture takes longer than the hold, so the ring's animations are frozen half-filled and the frame is
       // captured straight through CDP, before the menu opens and the ring goes.
-      await page.evaluate(() => document.getAnimations().forEach((a) => { if (a.animationName?.startsWith('long-press-ring')) { a.pause(); a.currentTime = 350 } }))
+      await page.evaluate(() => document.getAnimations().forEach((a) => { if (a.animationName?.startsWith('long-press-ring')) { a.pause(); a.currentTime = 450 } }))
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
       fs.writeFileSync(path.join(outDir, 'long-press-ring-mid.png'), Buffer.from(data, 'base64'))
       await sleep(600)
@@ -133,8 +133,8 @@ const SCENARIOS = {
     run: async (cdp) => {
       await touch(cdp, 'touchStart', [[C[0] - 60, C[1]]])
       await touch(cdp, 'touchStart', [[C[0] - 60, C[1]], [C[0] + 60, C[1]]], 40)
-      await sleep(700)
-      await touch(cdp, 'touchEnd', [], 700)
+      await sleep(950)
+      await touch(cdp, 'touchEnd', [], 950)
     },
     expect: (before, after) => after.menuOpens === 0,
   },
@@ -149,7 +149,7 @@ const SCENARIOS = {
     changes: [],
     init: (ctx) => ctx.addInitScript((m) => localStorage.setItem('onScreenControls', m), mode),
     prepare: countMenuOpens,
-    run: async (cdp) => { await tap(cdp, W * 0.5, H * 0.4, 700) },
+    run: async (cdp) => { await tap(cdp, W * 0.5, H * 0.4, 950) },
     expect: (before, after) => before.controlsMode === mode && after.menuOpens === 1,
   }])),
   speed: {
