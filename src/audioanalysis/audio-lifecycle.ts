@@ -25,8 +25,8 @@ export type AudioLifecycleDeps<Mic extends LifecycleMic> = {
   context: LifecycleContext
   /** Opens the microphone. Must call `getUserMedia` before it awaits anything, so a call from a tap counts as that tap. */
   connectMicrophone: () => Promise<Mic>
-  /** Routes a newly opened microphone into the analysis. */
-  onMicrophone: (mic: Mic) => void
+  /** Routes a newly opened microphone into the analysis. A throw or a rejection means it cannot be routed (the capture failed to set up), so the lifecycle stops asking for it. */
+  onMicrophone: (mic: Mic) => void | Promise<void>
   /** The microphone permission, where the Permissions API has it; null where it does not. */
   queryMicPermission: () => Promise<MicPermission | null>
   pauseDrawing: () => void
@@ -106,6 +106,8 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     doc.addEventListener('visibilitychange', onVisibility)
     win.addEventListener('pageshow', onPageShow)
     win.addEventListener('pagehide', onPageHide)
+    // Already hidden (loaded in a background tab): pause now, so the return restarts the frame clocks.
+    if (!this.visible) this.deps.pauseDrawing()
     return () => {
       GESTURE_EVENTS.forEach((type) => win.removeEventListener(type, onGesture, GESTURE_OPTIONS))
       doc.removeEventListener('visibilitychange', onVisibility)
@@ -142,18 +144,26 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
 
   private connect = (): void => {
     this.mic = 'connecting'
+    // An ended event from the previous track must not reset the state while this request is pending.
+    this.track = null
     this.deps.connectMicrophone().then((mic) => {
-      this.mic = 'live'
-      this.blocked = false
-      const track = mic.mediaStream.getAudioTracks()[0] ?? null
-      this.track = track
-      track?.addEventListener('ended', () => {
-        if (this.track !== track) return
-        this.mic = 'ended'
+      // Live only once the microphone reaches the analysis: a failed routing leaves it unavailable, not falsely live.
+      Promise.resolve().then(() => this.deps.onMicrophone(mic)).then(() => {
+        this.mic = 'live'
+        this.blocked = false
+        const track = mic.mediaStream.getAudioTracks()[0] ?? null
+        this.track = track
+        track?.addEventListener('ended', () => {
+          if (this.track !== track) return
+          this.mic = 'ended'
+          this.publish()
+        })
+        this.publish()
+      }).catch((error: unknown) => {
+        console.error('Microphone routing failed:', error)
+        this.mic = 'unavailable'
         this.publish()
       })
-      this.deps.onMicrophone(mic)
-      this.publish()
     }, (error: unknown) => {
       const name = errorName(error)
       this.mic = UNAVAILABLE_ERRORS.has(name) ? 'unavailable' : 'failed'
