@@ -1,6 +1,40 @@
 import { FRACTAL_MAX_ITERATIONS } from '../../config/quality.config'
 import type { FractalFamily } from '../fractal-families'
 
+// The longest chain of copies the shader can follow (see zoom-transit.ts).
+export const CHAIN_MAX = 12
+// A chain offset past this has grown big enough to carry on in plain coordinates without losing precision.
+const CHAIN_EXIT = 0.01
+
+// Uniforms and helpers for flying into a copy of a zoom point (families with a perturb step only).
+const chainDeclarations = (perturb: string | undefined): string => (perturb === undefined ? '' : /* glsl */ `
+  uniform float uChainLen;
+  uniform vec2 uChainPoints[${CHAIN_MAX + 1}];
+  uniform vec2 uChainOffset;
+  uniform float uSeriesWeight;
+
+  vec2 familyPerturb(vec2 next, vec2 d) {
+    ${perturb}
+  }
+`)
+
+// While uChainLen is set, the view is around chain point 0 (a tiny copy of the last point), drawn as an offset that steps along
+// the chain exactly until it is big enough for plain coordinates; the count then carries on from there, k steps in.
+const chainBranch = (perturb: string | undefined): string => (perturb === undefined ? '' : /* glsl */ `
+    if (uChainLen > 0.5) {
+      vec2 d = uChainOffset + w + uSeriesWeight * series;
+      vec2 base = uChainPoints[0];
+      float steps = 0.0;
+      for (int i = 0; i < ${CHAIN_MAX}; i++) {
+        if (float(i) >= uChainLen || length(d) > ${CHAIN_EXIT}) break;
+        d = familyPerturb(uChainPoints[i + 1], d);
+        base = uChainPoints[i + 1];
+        steps += 1.0;
+      }
+      nu = juliaSmoothIter(base + d, uC, steps);
+      if (nu >= 0.0) nu += steps;
+    } else`)
+
 
 export const juliaVertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -69,14 +103,15 @@ export const buildJuliaFragmentShader = ({ glsl, wholeSetCenter }: FractalFamily
   float familySmooth(vec2 z, float n) {
     ${glsl.smooth}
   }
-
+${chainDeclarations(glsl.perturb)}
   // Continuous/smooth escape-time count. Returns -1.0 for points that never escape (inside the set).
-  float juliaSmoothIter(vec2 z, vec2 c) {
+  // \`done\` steps were already taken elsewhere and count against the cap.
+  float juliaSmoothIter(vec2 z, vec2 c, float done) {
     float n = float(MAX_ITER);
     bool escaped = false;
 
     for (int i = 0; i < MAX_ITER; i++) {
-      if (float(i) >= uMaxIter) break;
+      if (float(i) + done >= uMaxIter) break;
       z = familyStep(z, c);
       if (familyEscaped(z)) {
         n = float(i);
@@ -128,9 +163,11 @@ export const buildJuliaFragmentShader = ({ glsl, wholeSetCenter }: FractalFamily
     vec2 w = rotated * radius;
     vec2 w2 = complexMul(w, w);
     vec2 series = complexMul(uKoenigs2, w2) + complexMul(uKoenigs3, complexMul(w2, w));
-    vec2 z0 = mix(uFixedPoint, WIDE_CENTER, wide) + w + (1.0 - wide) * series;
-
-    float nu = juliaSmoothIter(z0, uC);
+    float nu;
+${chainBranch(glsl.perturb)}    {
+      vec2 z0 = mix(uFixedPoint, WIDE_CENTER, wide) + w + (1.0 - wide) * series;
+      nu = juliaSmoothIter(z0, uC, 0.0);
+    }
 
     // Zooming one self-similarity period deeper adds exactly one escape iteration, so without this
     // the palette jumps by (periods * 0.05) of a color cycle at every loop wrap.

@@ -14,6 +14,8 @@ import { ghostKey, ghostStore } from '../utils/ghostStore'
 import { stepToward } from './step-toward'
 import { frameAxis } from './frame-axis'
 import { DiveTransit, TRANSIT_RELEASE_RADIUS } from './dive-transit'
+import { CHAIN_ON_SCREEN, findChain, ZoomTransit } from './zoom-transit'
+import { CHAIN_MAX } from './shaders/julia-fragment.glsl'
 import { startupTimeline } from './perf/startup'
 import { SHAPE_EASE_SECONDS, SHAPE_MAX_TRANSITION_SECONDS, SHAPE_VELOCITY_HALF_LIFE_SECONDS, ShapeGlider } from './shape-glider'
 
@@ -285,6 +287,16 @@ export class JuliaVisualizer {
   private loopT = 0
   private loopPeriods = LOOP_PERIODS
   private readonly diveTransit = new DiveTransit()
+  // Flying between two far zoom points through a copy of the weaker one (families with copies; see zoom-transit.ts).
+  private zoomTransit: ZoomTransit | null = null
+  private zoomTransitC: Complex | null = null
+  private zoomTransitFixed: FixedPointResult | null = null
+  private zoomTransitKoenigs: { k2: Complex; k3: Complex } | null = null
+  // Added to the palette's iteration offset, so a fly that ends on a copy's point keeps its colors (see ZoomTransit.endIterOffset).
+  private iterShift = 0
+  // The view's angle (orient plus spin) and palette offset drawn last frame, where a fly starts from.
+  private lastViewAngle = 0
+  private lastIterOffset = 0
   // The zoom point and c used last frame, held by a transit, and the radius the shader drew (to tell when the view is wide).
   private lastFixed: FixedPointResult | null = null
   private lastEffectiveC: Complex | null = null
@@ -415,6 +427,10 @@ export class JuliaVisualizer {
         uShockStrength: { value: 0 },
         uMaxIter: { value: this.iterationCurrent ?? QUALITY_PROFILES.quality.fractalIterations },
         uOpacity: { value: 1 },
+        uChainLen: { value: 0 },
+        uChainPoints: { value: Array.from({ length: CHAIN_MAX + 1 }, () => new THREE.Vector2()) },
+        uChainOffset: { value: new THREE.Vector2() },
+        uSeriesWeight: { value: 1 },
       },
     })
   }
@@ -524,6 +540,7 @@ export class JuliaVisualizer {
     this.previousFixedPoint = null
     this.previousShapeFixedPoint = null
     this.diveTransit.reset()
+    this.zoomTransit = null
     this.lastFixed = null
     this.lastEffectiveC = null
     this.massOrient = null
@@ -534,6 +551,43 @@ export class JuliaVisualizer {
     this.hasOrient = false
     // The drift and audio offset on c was in the old family's units; take the new family's at the next frame instead of easing over.
     this.hasStartedLoop = false
+  }
+
+  /**
+   * Starts a fly from last frame's zoom point to `to` through a copy of the weaker one, when the family has copies and the view is
+   * a dive (not zoomed out). Returns false when it cannot, so the caller falls back to pulling out.
+   */
+  private startZoomTransit(c: Complex, to: FixedPointResult): boolean {
+    const { copies } = this.family
+    const last = this.lastFixed
+    if (!copies || !last || this.wideBlend > 0.01) return false
+    const from = copies.polish(c, { re: last.fixedPointX, im: last.fixedPointY })
+    if (!from) return false
+    const toPoint = { re: to.fixedPointX, im: to.fixedPointY }
+    const fromMultiplier = Math.hypot(copies.derivative(from, c).re, copies.derivative(from, c).im)
+    const zoomIn = to.lambdaMag < fromMultiplier
+    // The view resumes at the new point's place in the loop, which is frozen during the fly.
+    const toLogZoom = -Math.log(to.lambdaMag) * this.loopPeriods * this.loopT
+    const toRadius = this.viewRadius * Math.exp(toLogZoom)
+    const strong = zoomIn ? from : toPoint
+    const strongRadius = zoomIn ? this.shownRadius : toRadius
+    const chain = findChain(copies, c, strong, zoomIn ? toPoint : from, CHAIN_ON_SCREEN * strongRadius)
+    if (!chain) return false
+    this.zoomTransit = new ZoomTransit({
+      zoomIn,
+      chain,
+      strong,
+      strongRadius,
+      weakRadius: zoomIn ? toRadius : this.shownRadius,
+      startAngle: this.lastViewAngle,
+      startIterOffset: this.lastIterOffset,
+    })
+    this.zoomTransitC = c
+    this.zoomTransitFixed = to
+    const koenigsSource = zoomIn ? last : to
+    this.zoomTransitKoenigs = { k2: koenigsSource.koenigs2, k3: koenigsSource.koenigs3 }
+    this.logZoom = toLogZoom
+    return true
   }
 
   // How much faster or slower than the base pace the loop runs, so families with much bigger or smaller multipliers than z^2 + c keep its
@@ -773,7 +827,7 @@ export class JuliaVisualizer {
 
     // Wob Wob: like Hopalong's backward jerk on a beat, the zoom recoils (briefly reverses) while the peak decays.
     const wobWobFactor = effects.wobWob.value ? 1 - WOBWOB_RECOIL * peakValue : 1
-    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (LOOP_PERIODS / this.loopPeriods) * dt
+    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (LOOP_PERIODS / this.loopPeriods) * (this.zoomTransit ? 0 : dt)
     this.loopProgress += progressDelta
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
     const turn = this.headingFollower.takeTurn(this.rotation)
@@ -831,7 +885,7 @@ export class JuliaVisualizer {
     // the Mandelbrot boundary as the point you chose, bounded around that point.
     let baseC: Complex
     // While a transit pulls out, the shape waits where it was and carries on from there once the new point takes over.
-    const shapeDt = this.diveTransit.held ? 0 : dt
+    const shapeDt = this.diveTransit.held || this.zoomTransit ? 0 : dt
     if (!this.manual) {
       if (!effects.switcheroo.value) {
         this.switcherooHop = 0
@@ -867,8 +921,13 @@ export class JuliaVisualizer {
     let fixed = this.diveTransit.held?.fixed ?? this.family.fixedPoint({ re: effectiveCx, im: effectiveCy }, this.previousFixedPoint)
     const jump = this.previousFixedPoint === null ? 0 : Math.hypot(fixed.fixedPointX - this.previousFixedPoint.re, fixed.fixedPointY - this.previousFixedPoint.im)
     const jumped = jump > Math.max(DIVE_JUMP_MIN_DISTANCE, DIVE_JUMP_RADII * this.shownRadius) && this.shownRadius < TRANSIT_RELEASE_RADIUS
-    if (jumped && this.diveTransit.canStart() && this.lastFixed && this.lastEffectiveC) {
-      this.diveTransit.start(this.viewRadius, this.lastEffectiveC, this.lastFixed)
+    if (jumped && !this.zoomTransit && this.lastFixed && this.lastEffectiveC && !this.startZoomTransit({ re: effectiveCx, im: effectiveCy }, fixed)) {
+      if (this.diveTransit.canStart()) this.diveTransit.start(this.viewRadius, this.lastEffectiveC, this.lastFixed)
+    }
+    if (this.zoomTransit) {
+      effectiveCx = this.zoomTransitC!.re
+      effectiveCy = this.zoomTransitC!.im
+      fixed = this.zoomTransitFixed!
     }
     const held = this.diveTransit.held
     if (held) {
@@ -968,7 +1027,8 @@ export class JuliaVisualizer {
     this.spinAngle += angleBetween(this.spinAngle, breathSpin) * wideSpinPull
     this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
     uniforms.uWStart!.value = this.viewRadius
-    uniforms.uIterOffset!.value = this.loopT * this.loopPeriods * (1 - blend) + breathIterOffset * blend
+    const loopIterOffset = this.loopT * this.loopPeriods * (1 - blend) + breathIterOffset * blend
+    uniforms.uIterOffset!.value = loopIterOffset + this.iterShift
     uniforms.uRotation!.value = this.rotation
     uniforms.uKoenigs2!.value.set(koenigs2.re, koenigs2.im)
     uniforms.uKoenigs3!.value.set(koenigs3.re, koenigs3.im)
@@ -1038,6 +1098,32 @@ export class JuliaVisualizer {
     uniforms.uSpin!.value = this.spinAngle
     uniforms.uLogZoom!.value = this.logZoom * (1 - blend) + breathZoom * blend
     this.shownRadius = this.viewRadius * Math.exp(uniforms.uLogZoom!.value)
+    uniforms.uChainLen!.value = 0
+    if (this.zoomTransit) {
+      const frame = this.zoomTransit.step(dt, this.orientAngle + this.spinAngle)
+      const { chain } = this.zoomTransit.plan
+      const points = uniforms.uChainPoints!.value as THREE.Vector2[]
+      chain.points.forEach((point, k) => points[k]!.set(point.re, point.im))
+      uniforms.uChainLen!.value = chain.points.length - 1
+      uniforms.uChainOffset!.value.set(frame.centerOffset.re, frame.centerOffset.im)
+      uniforms.uSeriesWeight!.value = frame.seriesWeight
+      uniforms.uWStart!.value = frame.radius
+      uniforms.uLogZoom!.value = 0
+      uniforms.uOrient!.value = frame.angle
+      uniforms.uSpin!.value = 0
+      uniforms.uIterOffset!.value = frame.iterOffset
+      const { k2, k3 } = this.zoomTransitKoenigs!
+      uniforms.uKoenigs2!.value.set(k2.re, k2.im)
+      uniforms.uKoenigs3!.value.set(k3.re, k3.im)
+      this.shownRadius = frame.radius
+      if (frame.done) {
+        // The weaker point is drawn directly from the next frame: carry the palette over so its colors do not jump.
+        this.iterShift = this.zoomTransit.endIterOffset - loopIterOffset
+        this.zoomTransit = null
+      }
+    }
+    this.lastViewAngle = (uniforms.uOrient!.value as number) + (uniforms.uSpin!.value as number)
+    this.lastIterOffset = uniforms.uIterOffset!.value as number
     uniforms.uHuePhase!.value = this.huePhase
     this.cycloneAmount += ((effects.cyclone.value ? 1 : 0) - this.cycloneAmount) * (1 - Math.pow(0.5, dt / CYCLONE_HALF_LIFE_SECONDS))
     uniforms.uCyclone!.value = this.cycloneAmount

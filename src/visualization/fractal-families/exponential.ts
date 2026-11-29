@@ -160,5 +160,19 @@ export const exponentialFamily: FractalFamily = {
     step: 'float e = exp(min(z.x, 60.0)); return complexMul(c, e * vec2(cos(z.y), sin(z.y)));',
     escaped: `return z.x > ${ESCAPE_REAL}.0;`,
     smooth: `return n + 1.0 - clamp(log(log(z.x) / ${LOG_ESCAPE}) / ${Math.log(ESCAPE_REAL / LOG_ESCAPE)}, 0.0, 1.0);`,
+    // f(p + d) = c e^p e^d = next e^d, so the offset steps as next (e^d - 1), with e^d - 1 worked out so tiny offsets keep their digits.
+    perturb: `
+      float ex = abs(d.x) < 0.01 ? d.x * (1.0 + d.x * (0.5 + d.x / 6.0)) : exp(min(d.x, 60.0)) - 1.0;
+      float h = sin(0.5 * d.y);
+      return complexMul(next, vec2(ex * cos(d.y) - 2.0 * h * h, (ex + 1.0) * sin(d.y)));`,
+  },
+  copies: {
+    inverseNear: (w, c, near) => {
+      const base = cLog(cDiv(w, c))
+      const turns = Math.round((near.im - base.im) / (2 * Math.PI))
+      return complex(base.re, base.im + 2 * Math.PI * turns)
+    },
+    derivative: (z, c) => cMul(c, cExp(z)),
+    polish: polishFixedPoint,
   },
 }

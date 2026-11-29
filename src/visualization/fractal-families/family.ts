@@ -23,6 +23,26 @@ export type FamilyGlsl = {
   escaped: string
   /** Body of `float familySmooth(vec2 z, float n)`: the smooth escape count for a z that escaped on step n (0-based). */
   smooth: string
+  /**
+   * Body of `vec2 familyPerturb(vec2 next, vec2 d)`, for families with `copies`: given a point p on a chain (f(p) = next) and a
+   * small offset d, returns f(p + d) - next, computed without losing d to rounding. Lets the shader draw a tiny copy of a zoom
+   * point deep inside another point's view at full precision.
+   */
+  perturb?: string
+}
+
+/**
+ * What the zoom needs to fly into a copy of one zoom point that sits near another (see zoom-transit.ts). Every point near a
+ * repelling fixed point has preimages piling up on it, and the picture around a copy is the picture around the point itself,
+ * scaled and turned by the chain's derivative.
+ */
+export type FamilyCopies = {
+  /** The preimage of w (f(z) = w) nearest to `near`. */
+  inverseNear: (w: Complex, c: Complex, near: Complex) => Complex
+  /** f'(z). */
+  derivative: (z: Complex, c: Complex) => Complex
+  /** The fixed point Newton's method reaches from `seed`, or null. */
+  polish: (c: Complex, seed: Complex) => Complex | null
 }
 
 /**
@@ -84,4 +104,6 @@ export type FractalFamily = {
   /** The shape pad's picture: a smooth escape count of the critical orbit for parameter c, or -1 when it never escapes. */
   mapIterations: (c: Complex, maxIterations: number) => number
   glsl: FamilyGlsl
+  /** Set when the zoom point can jump between far fixed points (Bouquet's Peacock spiral), so the view flies between them. */
+  copies?: FamilyCopies
 }
