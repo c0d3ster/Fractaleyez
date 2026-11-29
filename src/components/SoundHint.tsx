@@ -9,16 +9,15 @@ const hintText = (hint: 'tap' | 'blocked', verb: 'Tap' | 'Click'): string => hin
   : `Microphone blocked. ${verb} the lock or tune icon by the address bar, allow the microphone, then ${verb.toLowerCase()} here.`
 
 // Inline, because the global `button` rules (App.css, base.css) are unlayered and win over Tailwind's layered utilities: as classes, the
-// padding, radius and font would be theirs. The text keeps the look of the earlier info line (a dark pill, white medium text), at a
-// readable 16px.
+// padding, radius and font would be theirs. The text keeps the look of the earlier info line (a dark pill, white medium text), at 12px.
 const TEXT_STYLE: React.CSSProperties = {
   pointerEvents: 'auto',
-  padding: '10px 18px',
+  padding: '8px 14px',
   borderRadius: 9999,
   border: 'none',
   background: 'rgba(0, 0, 0, 0.7)',
   color: '#fff',
-  fontSize: 16,
+  fontSize: 12,
   fontWeight: 500,
   lineHeight: 1.375,
   boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)',

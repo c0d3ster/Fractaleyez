@@ -161,12 +161,12 @@ describe('AudioLifecycle', () => {
     }
   })
 
-  it('shows the tap hint when the load-time request is rejected, and the tap asks again inside the gesture', async () => {
+  it('shows the tap hint when the load-time request is rejected, and a press on it asks again inside the gesture', async () => {
     const { lifecycle, context, deps, mics, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError', 'ok'], resume: 'reject' })
     await flush()
     expect(lastHint()).toBe('tap')
     context.resumeResult = 'ok'
-    lifecycle.gesture()
+    lifecycle.retry()
     expect(context.resume).toHaveBeenCalledTimes(2)
     expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
     await flush()
@@ -183,11 +183,11 @@ describe('AudioLifecycle', () => {
     expect(deps.connectMicrophone).toHaveBeenCalledOnce()
   })
 
-  it('asks again on the next tap after the prompt was dismissed', async () => {
+  it('asks again on a press of the hint after the prompt was dismissed', async () => {
     const { lifecycle, deps, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError', 'ok'] })
     await flush()
     expect(lastHint()).toBe('tap')
-    lifecycle.gesture()
+    lifecycle.retry()
     await flush()
     expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
     expect(deps.onMicrophone).toHaveBeenCalledOnce()
@@ -200,7 +200,7 @@ describe('AudioLifecycle', () => {
     await flush()
     // The load-time refusal is not a tap's: a dismissed prompt, so a tap asks again.
     expect(lastHint()).toBe('tap')
-    lifecycle.gesture()
+    lifecycle.retry()
     clock += 20
     await flush()
     expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
@@ -215,7 +215,7 @@ describe('AudioLifecycle', () => {
     deps.connectMicrophone.mockImplementationOnce(() => new Promise((_resolve, reject) => {
       answer = () => reject(Object.assign(new Error('dismissed'), { name: 'NotAllowedError' }))
     }))
-    lifecycle.gesture()
+    lifecycle.retry()
     clock += 2000
     answer!()
     await flush()
@@ -394,5 +394,16 @@ describe('AudioLifecycle', () => {
     expect(deps.pauseDrawing).toHaveBeenCalledTimes(2)
     detach()
     expect([...win.listeners.values(), ...doc.listeners.values()].every((set) => set.size === 0)).toBe(true)
+  })
+
+  it('never asks for the microphone on a tap anywhere: only the hint and the icon ask', async () => {
+    const { lifecycle, deps } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError', 'ok'] })
+    await flush()
+    const calls = deps.connectMicrophone.mock.calls.length
+    lifecycle.gesture()
+    lifecycle.gesture()
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(calls)
+    lifecycle.retry()
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(calls + 1)
   })
 })
