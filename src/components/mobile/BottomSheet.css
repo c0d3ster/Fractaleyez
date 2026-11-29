@@ -67,13 +67,49 @@
   display: none;
 }
 
-/* Tabs as pills in a row that scrolls sideways, running out under the sheet's right edge. */
+/* A frame around a sideways-scrolling row: a fade on each edge that has more of the row past it (`data-fade-left` and
+   `data-fade-right`, set by useScrollFades). The fades never take a touch. Set --scroll-fade-color to the background behind the
+   row; the width matches SCROLL_FADE_PX (scrollFades.ts). */
+.scroll-fades {
+  --scroll-fade-color: rgb(14, 14, 14);
+  --scroll-fade-width: 32px;
+  position: relative;
+  min-width: 0;
+}
+
+.scroll-fades::before,
+.scroll-fades::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: var(--scroll-fade-width);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.scroll-fades::before {
+  left: 0;
+  background: linear-gradient(to right, var(--scroll-fade-color), transparent);
+}
+
+.scroll-fades::after {
+  right: 0;
+  background: linear-gradient(to left, var(--scroll-fade-color), transparent);
+}
+
+.scroll-fades[data-fade-left='on']::before,
+.scroll-fades[data-fade-right='on']::after {
+  opacity: 1;
+}
+
+/* Tabs as pills in a row that scrolls sideways inside the sheet's padding. */
 .sheet-pills {
   position: relative;
   display: flex;
   gap: 8px;
-  margin-right: -16px;
-  padding-right: 16px;
   overflow-x: auto;
   touch-action: pan-x;
   scrollbar-width: none;
@@ -137,7 +173,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bottom-sheet {
+  .bottom-sheet,
+  .scroll-fades::before,
+  .scroll-fades::after {
     transition: none;
     animation: none;
   }
