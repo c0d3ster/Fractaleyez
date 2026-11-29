@@ -159,7 +159,7 @@ const GestureInfoLine = (): React.ReactElement | null => {
 
 /**
  * What shows while a gesture is active, per On-screen controls mode (mounted only in the mobile shell): in Full the desktop control
- * in a panel near the top and a one-line description at the bottom, in Limited a label and number chip in the top-right corner,
+ * in a panel near the top and a one-line description at the bottom, in Limited a label and number chip in the top-left corner,
  * in None nothing. Values are read live from window.config on the UI tick. It sits under the menu sheet in the z-order.
  */
 export const GestureReadout = (): React.ReactElement | null => {
