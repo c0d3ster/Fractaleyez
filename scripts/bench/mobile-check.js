@@ -385,7 +385,7 @@ function shellScenarios() {
     prepare: async (page) => { await countMenuOpens(page); await wake(page) },
     run: async (cdp, page) => {
       const [x, y] = await centerOf(page, '[data-layer="orbit"]')
-      await tap(cdp, x, y, 700)
+      await tap(cdp, x, y, 950)
     },
     expect: (before, after) => after.menuOpens === 1 && after.menuPage === 'orbit' && after.ui.layers.orbit === before.ui.layers.orbit,
   }
