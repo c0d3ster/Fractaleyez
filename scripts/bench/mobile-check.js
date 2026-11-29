@@ -385,9 +385,10 @@ const SCENARIOS = {
     // A second finger cancels the long-press: a slow two-finger hold opens nothing and changes nothing.
     changes: [],
     prepare: countMenuOpens,
+    // Both contacts are sent together (like long-press-moved): under software GL an awaited first touch can let the hold time pass
+    // before the second finger arrives.
     run: async (cdp) => {
-      await touch(cdp, 'touchStart', [[C[0] - 60, C[1]]])
-      await touch(cdp, 'touchStart', [[C[0] - 60, C[1]], [C[0] + 60, C[1]]], 40)
+      await Promise.all([touch(cdp, 'touchStart', [[C[0] - 60, C[1]]]), touch(cdp, 'touchStart', [[C[0] - 60, C[1]], [C[0] + 60, C[1]]], 40)])
       await sleep(950)
       await touch(cdp, 'touchEnd', [], 950)
     },
