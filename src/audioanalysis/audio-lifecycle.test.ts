@@ -8,7 +8,7 @@ const flush = async (): Promise<void> => {
 
 type FakeContext = {
   state: string
-  resumeResult: 'ok' | 'reject'
+  resumeResult: 'ok' | 'reject' | 'hang'
   resume: ReturnType<typeof vi.fn<() => Promise<void>>>
   addEventListener: (type: 'statechange', listener: () => void) => void
   setState: (state: string) => void
@@ -21,6 +21,7 @@ const makeContext = (): FakeContext => {
     resumeResult: 'ok',
     resume: vi.fn((): Promise<void> => {
       if (context.resumeResult === 'reject') return Promise.reject(new Error('not allowed'))
+      if (context.resumeResult === 'hang') return new Promise<void>(() => undefined)
       context.setState('running')
       return Promise.resolve()
     }),
@@ -80,10 +81,11 @@ const makeTarget = (): FakeTarget => {
   }
 }
 
-type Options = { permission?: MicPermission | null; micResults?: ('ok' | string)[] }
+type Options = { permission?: MicPermission | null; micResults?: ('ok' | string)[]; resume?: 'ok' | 'reject' | 'hang'; start?: boolean }
 
-const setup = ({ permission = null, micResults = ['ok'] }: Options = {}) => {
+const setup = ({ permission = null, micResults = ['ok'], resume = 'ok', start = true }: Options = {}) => {
   const context = makeContext()
+  context.resumeResult = resume
   const mics: FakeMic[] = []
   const hints: SoundHint[] = []
   const results = [...micResults]
@@ -107,23 +109,65 @@ const setup = ({ permission = null, micResults = ['ok'] }: Options = {}) => {
     },
   }
   const lifecycle = new AudioLifecycle(deps)
+  if (start) lifecycle.start()
   return { lifecycle, context, mics, hints, deps, lastHint: (): SoundHint | undefined => hints[hints.length - 1] }
 }
 
 describe('AudioLifecycle', () => {
-  it('asks for nothing before the first tap and shows the tap hint', () => {
-    const { context, deps, lastHint } = setup()
-    expect(context.resume).not.toHaveBeenCalled()
-    expect(deps.connectMicrophone).not.toHaveBeenCalled()
-    expect(lastHint()).toBe('tap')
-  })
-
-  it('resumes the context and asks for the microphone in the same call as the tap', async () => {
-    const { lifecycle, context, deps, mics, lastHint } = setup()
-    lifecycle.gesture()
-    // Both happened synchronously, inside the tap.
+  it('asks for the microphone and resumes the context at load, and shows no hint when that gets running sound', async () => {
+    const { context, deps, mics, hints } = setup()
+    // Both asked for synchronously, at load, with no tap.
     expect(context.resume).toHaveBeenCalledOnce()
     expect(deps.connectMicrophone).toHaveBeenCalledOnce()
+    await flush()
+    expect(deps.onMicrophone).toHaveBeenCalledWith(mics[0])
+    expect(context.state).toBe('running')
+    expect(hints.every((hint) => hint === null)).toBe(true)
+  })
+
+  it('asks for nothing before start', () => {
+    const { lifecycle, context, deps } = setup({ start: false })
+    lifecycle.gesture()
+    expect(context.resume).not.toHaveBeenCalled()
+    expect(deps.connectMicrophone).not.toHaveBeenCalled()
+  })
+
+  it('shows the tap hint when the context stays suspended at load, and the tap resumes it', async () => {
+    const { lifecycle, context, deps, lastHint } = setup({ resume: 'reject' })
+    await flush()
+    expect(deps.onMicrophone).toHaveBeenCalledOnce()
+    expect(context.state).toBe('suspended')
+    expect(lastHint()).toBe('tap')
+    context.resumeResult = 'ok'
+    lifecycle.gesture()
+    // Resumed synchronously, inside the tap; the microphone is live, so not asked for again.
+    expect(context.resume).toHaveBeenCalledTimes(3)
+    expect(deps.connectMicrophone).toHaveBeenCalledOnce()
+    await flush()
+    expect(lastHint()).toBeNull()
+  })
+
+  it('shows the tap hint a second after the microphone opened when the context resume never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      const { lastHint } = setup({ resume: 'hang' })
+      await flush()
+      expect(lastHint()).toBeNull()
+      vi.advanceTimersByTime(1000)
+      expect(lastHint()).toBe('tap')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the tap hint when the load-time request is rejected, and the tap asks again inside the gesture', async () => {
+    const { lifecycle, context, deps, mics, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError', 'ok'], resume: 'reject' })
+    await flush()
+    expect(lastHint()).toBe('tap')
+    context.resumeResult = 'ok'
+    lifecycle.gesture()
+    expect(context.resume).toHaveBeenCalledTimes(2)
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
     await flush()
     expect(deps.onMicrophone).toHaveBeenCalledWith(mics[0])
     expect(lastHint()).toBeNull()
@@ -141,8 +185,6 @@ describe('AudioLifecycle', () => {
   it('asks again on the next tap after the prompt was dismissed', async () => {
     const { lifecycle, deps, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError', 'ok'] })
     await flush()
-    lifecycle.gesture()
-    await flush()
     expect(lastHint()).toBe('tap')
     lifecycle.gesture()
     await flush()
@@ -153,10 +195,7 @@ describe('AudioLifecycle', () => {
 
   it('says sound is blocked when the permission is denied, and opens the microphone without a reload once it is allowed', async () => {
     const permission: MicPermission & { state: string } = { state: 'denied', onchange: null }
-    const { lifecycle, deps, lastHint } = setup({ permission, micResults: ['NotAllowedError', 'ok'] })
-    await flush()
-    expect(lastHint()).toBe('blocked')
-    lifecycle.gesture()
+    const { deps, lastHint } = setup({ permission, micResults: ['NotAllowedError', 'ok'] })
     await flush()
     expect(lastHint()).toBe('blocked')
     permission.state = 'granted'
@@ -168,15 +207,13 @@ describe('AudioLifecycle', () => {
   })
 
   it('says sound is blocked after a denial where the Permissions API is missing', async () => {
-    const { lifecycle, lastHint } = setup({ permission: null, micResults: ['NotAllowedError'] })
-    lifecycle.gesture()
+    const { lastHint } = setup({ permission: null, micResults: ['NotAllowedError'] })
     await flush()
     expect(lastHint()).toBe('blocked')
   })
 
   it('retries a denied microphone on return to the page', async () => {
     const { lifecycle, deps } = setup({ micResults: ['NotAllowedError', 'ok'] })
-    lifecycle.gesture()
     await flush()
     lifecycle.setVisible(false)
     lifecycle.setVisible(true)
@@ -188,7 +225,6 @@ describe('AudioLifecycle', () => {
   it('stops asking and hides the hint when there is no microphone to open', async () => {
     const { lifecycle, deps, lastHint } = setup({ micResults: ['NotFoundError'] })
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    lifecycle.gesture()
     await flush()
     lifecycle.gesture()
     expect(deps.connectMicrophone).toHaveBeenCalledOnce()
@@ -198,7 +234,6 @@ describe('AudioLifecycle', () => {
 
   it('pauses the drawing when hidden and on return resumes the context, the drawing and the clock', async () => {
     const { lifecycle, context, deps } = setup()
-    lifecycle.gesture()
     await flush()
     expect(deps.onContextResumed).toHaveBeenCalledOnce()
     lifecycle.setVisible(false)
@@ -214,7 +249,6 @@ describe('AudioLifecycle', () => {
 
   it('reopens the microphone on return when the system ended its track', async () => {
     const { lifecycle, deps, mics } = setup()
-    lifecycle.gesture()
     await flush()
     lifecycle.setVisible(false)
     mics[0]!.track.end()
@@ -226,7 +260,6 @@ describe('AudioLifecycle', () => {
 
   it('ignores the old track ending while a new microphone request is pending', async () => {
     const { lifecycle, deps, mics } = setup()
-    lifecycle.gesture()
     await flush()
     // The system ended the track, and the browser reports it before the ended event fires.
     mics[0]!.track.readyState = 'ended'
@@ -244,14 +277,14 @@ describe('AudioLifecycle', () => {
     }],
     ['rejects', (): Promise<void> => Promise.reject(new Error('capture not set up'))],
   ])('is not live, and stops asking, when routing the microphone %s', async (_name, onMicrophone) => {
-    const { lifecycle, deps, hints, lastHint } = setup()
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { lifecycle, deps, hints, lastHint } = setup({ start: false })
     deps.onMicrophone.mockImplementation(onMicrophone)
-    lifecycle.gesture()
+    lifecycle.start()
     await flush()
     expect(error).toHaveBeenCalled()
-    // The hint went from tap to nothing only because the request was pending, and stays off: tapping cannot fix it.
-    expect(hints).toEqual(['tap', null])
+    // No hint at any point: tapping cannot fix it.
+    expect(hints).toEqual([null])
     lifecycle.gesture()
     await flush()
     expect(deps.connectMicrophone).toHaveBeenCalledOnce()
@@ -272,7 +305,6 @@ describe('AudioLifecycle', () => {
 
   it('shows the tap hint while iOS holds the context interrupted, and the next tap resumes it', async () => {
     const { lifecycle, context, lastHint } = setup()
-    lifecycle.gesture()
     await flush()
     context.resumeResult = 'reject'
     context.setState('interrupted')
@@ -285,12 +317,13 @@ describe('AudioLifecycle', () => {
   })
 
   it('wires taps, visibility and the back-forward cache, and unwires them', async () => {
-    const { lifecycle, deps } = setup()
+    const { lifecycle, context, deps } = setup({ resume: 'reject' })
+    await flush()
     const doc = makeTarget()
     const win = makeTarget()
     const detach = lifecycle.attach(doc, win)
     win.fire('touchend')
-    expect(deps.connectMicrophone).toHaveBeenCalledOnce()
+    expect(context.resume).toHaveBeenCalledTimes(3)
     await flush()
     doc.visibilityState = 'hidden'
     doc.fire('visibilitychange')
