@@ -196,7 +196,7 @@ const LOCK_ORIENT_HALF_LIFE_SECONDS = 0.35
 const FRAME_MEASURE_INTERVAL_SECONDS = 0.1
 const LOCKED_SHOWN_HALF_LIFE_SECONDS = 0.12
 const LOCK_IDLE_HALF_LIFE_SECONDS = 2
-const LOCK_MASS_HALF_LIFE_SECONDS = 0.4
+const LOCK_MASS_HALF_LIFE_SECONDS = 0.5
 
 // Direction (in the complex plane, radians) from the zoom point toward where the filled region is, found by
 // sampling the escape-time on rings around the zoom point at the loop's starting radius and averaging the
