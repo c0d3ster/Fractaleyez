@@ -3,6 +3,8 @@ export const SHAPE_MAX_TRANSITION_SECONDS = 15
 export const SHAPE_EASE_SECONDS = 0.4
 const SHAPE_EASE_MAX_JUMP_FRACTION = 0.35
 export const SHAPE_VELOCITY_HALF_LIFE_SECONDS = 0.1
+// A paced glide moves in steps no longer than this, so a slow stretch is never jumped over in one long frame.
+const PACED_STEP_SECONDS = 1 / 120
 
 // Moves a scalar toward a target at a steady rate (in units per second) with eased ends, finishing any
 // jump within SHAPE_MAX_TRANSITION_SECONDS by speeding up when the base rate would be too slow. Used for
@@ -27,7 +29,9 @@ export class ShapeGlider {
     this.lastTarget = Number.POSITIVE_INFINITY
   }
 
-  step(target: number, baseRate: number, dt: number): number {
+  // `pace` gives how fast the glide may move at a position (1 is normal), for stretches that should play out slower. It scales the
+  // movement itself rather than the smoothed velocity, so the glide cannot carry momentum into a slow stretch and overshoot it.
+  step(target: number, baseRate: number, dt: number, pace: (position: number) => number = () => 1): number {
     // When the target moves, remember how fast we'd need to go to finish within the cap; the glide runs at
     // whichever is faster, the Speed-based rate or that cap rate.
     if (Math.abs(target - this.lastTarget) > 1e-6) {
@@ -42,7 +46,8 @@ export class ShapeGlider {
     const easeDistance = Math.max(1e-6, Math.min(rate * SHAPE_EASE_SECONDS, SHAPE_EASE_MAX_JUMP_FRACTION * this.jumpDistance))
     const desiredVelocity = Math.sign(remaining) * rate * Math.min(1, Math.abs(remaining) / easeDistance)
     this.velocity += (desiredVelocity - this.velocity) * (1 - Math.pow(0.5, dt / SHAPE_VELOCITY_HALF_LIFE_SECONDS))
-    this.position += this.velocity * dt
+    const steps = Math.max(1, Math.ceil(dt / PACED_STEP_SECONDS))
+    for (let i = 0; i < steps; i++) this.position += this.velocity * pace(this.position) * (dt / steps)
     // Land on the target instead of overshooting it (the smoothed velocity can carry a little momentum).
     if (Math.sign(target - this.position) !== Math.sign(remaining) || Math.abs(remaining) < 0.002) {
       this.position = target

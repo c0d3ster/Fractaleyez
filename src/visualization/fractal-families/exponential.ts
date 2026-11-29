@@ -87,12 +87,20 @@ const asymptoticOrbit = (c: Complex, maxIterations: number): { escaped: boolean;
   return { escaped: false, n: maxIterations, re: 0 }
 }
 
-// Right of 1/e on the real axis every point escapes, but just off the axis black islands come and go, so there the drift and audio offset
-// stays on the axis. Everywhere it is a third of the usual size, which keeps Bouquet (0.3) on its side of 1/e at full bass.
+// Right of 1/e on the real axis every point escapes, but just off the axis black islands come and go, and the black region narrows to a
+// cusp at 1/e, so near it too an offset off the axis lands on them. So on the axis the drift and audio offset stays on the axis until the
+// shape actually drawn is well inside the black region, easing off the axis over OFFSET_AXIS_EASE (deciding by the tour's shape alone let
+// the offset step off the axis while the drawn shape was still right of 1/e, which flashed an island). Everywhere it is a third of the
+// usual size, which keeps Bouquet (0.3) on its side of 1/e at full bass.
 const ONE_OVER_E = 1 / Math.E
 const OFFSET_SCALE = 1 / 3
-const shapeOffset = (shape: Complex, offset: Complex): Complex =>
-  complex(offset.re * OFFSET_SCALE, shape.im === 0 && shape.re > ONE_OVER_E ? 0 : offset.im * OFFSET_SCALE)
+const OFFSET_AXIS_EASE = 0.05
+const shapeOffset = (shape: Complex, offset: Complex): Complex => {
+  const re = offset.re * OFFSET_SCALE
+  if (shape.im !== 0) return complex(re, offset.im * OFFSET_SCALE)
+  const inside = Math.max(0, Math.min(1, (ONE_OVER_E - (shape.re + re)) / OFFSET_AXIS_EASE))
+  return complex(re, offset.im * OFFSET_SCALE * inside * inside * (3 - 2 * inside))
+}
 
 const smoothCount = (n: number, re: number): number =>
   n + 1 - Math.max(0, Math.min(1, Math.log(Math.log(re) / LOG_ESCAPE) / Math.log(ESCAPE_REAL / LOG_ESCAPE)))
@@ -184,4 +192,6 @@ export const exponentialFamily: FractalFamily = {
     polish: polishFixedPoint,
     resultAt: (_c, z) => fixedPointResult(z, z, complex(z.re / 2, z.im / 2), complex(z.re / 6, z.im / 6)),
   },
+  explosion: { shape: complex(ONE_OVER_E), window: 0.02 },
+  slowEscapeFade: true,
 }

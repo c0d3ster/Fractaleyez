@@ -108,4 +108,12 @@ export type FractalFamily = {
   glsl: FamilyGlsl
   /** Set when the zoom point can jump between far fixed points (Bouquet's Peacock spiral), so the view flies between them. */
   copies?: FamilyCopies
+  /**
+   * A shape where the picture changes all at once (Bouquet's 1/e, where the black area vanishes and every point escapes). Within about
+   * `window` of it the tour slows, by how fast the distance to it shrinks on a log scale, so the change plays out over seconds instead
+   * of a flash.
+   */
+  explosion?: { shape: Complex; window: number }
+  /** Fades slow-escaping points toward black, so colors grow in as escapes speed up past an explosionShape instead of all at once. */
+  slowEscapeFade?: boolean
 }

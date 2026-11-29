@@ -5,6 +5,8 @@ import type { FractalFamily } from '../fractal-families'
 export const CHAIN_MAX = 12
 // A chain offset past this has grown big enough to carry on in plain coordinates without losing precision.
 const CHAIN_EXIT = 0.01
+// With slowEscapeFade, points fade toward black from this fraction of the iteration cap up to the cap.
+const SLOW_ESCAPE_FADE_FROM = 0.3
 
 // Uniforms and helpers for flying into a copy of a zoom point (families with a perturb step only).
 const chainDeclarations = (perturb: string | undefined): string => (perturb === undefined ? '' : /* glsl */ `
@@ -48,7 +50,7 @@ export const juliaVertexShader = /* glsl */ `
 // The fragment shader for one fractal family: the family's map, escape test and smooth count are spliced in (see FamilyGlsl).
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value))
 
-export const buildJuliaFragmentShader = ({ glsl, wholeSetCenter }: FractalFamily): string => /* glsl */ `
+export const buildJuliaFragmentShader = ({ glsl, wholeSetCenter, slowEscapeFade }: FractalFamily): string => /* glsl */ `
   precision highp float;
 
   uniform vec2 uC;
@@ -172,7 +174,10 @@ ${chainBranch(glsl.perturb)}    {
     // Zooming one self-similarity period deeper adds exactly one escape iteration, so without this
     // the palette jumps by (periods * 0.05) of a color cycle at every loop wrap.
     vec3 color = nu < 0.0 ? vec3(0.0) : palette((nu - uIterOffset * (1.0 - wide)) * 0.05);
-
+${slowEscapeFade ? `
+    // Points that escape late fade toward black (counted past the loop's offset, so a wrap does not shift the fade).
+    color *= 1.0 - smoothstep(uMaxIter * ${SLOW_ESCAPE_FADE_FROM}, uMaxIter, nu - uIterOffset * (1.0 - wide));
+` : ''}
     // Glow: brighten on beats, strongest near the set's edge (points that escape late).
     float edge = nu < 0.0 ? 0.0 : exp(-nu * 0.1);
     color += color * uGlow * (0.3 + 1.0 * edge);

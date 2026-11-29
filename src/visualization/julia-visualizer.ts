@@ -184,6 +184,12 @@ const SHOCKWAVE_MAX_RADIUS = 3
 const GLOW_ENERGY_REFERENCE = 30
 
 const HUE_DRIFT_PER_SEC = 0.015
+// Near a family's explosion the tour slows to PACE_LOG_RATE of log-distance per tour point, never below PACE_MIN, so the distance to it
+// shrinks or grows by a steady factor per second instead of flashing past; the slowing fades out past the family's window. At Speed 2
+// Bouquet's crossing of 1/e takes about 7 s instead of 1.7, with the colors growing in over about 2.
+const PACE_LOG_RATE = 3
+const PACE_MIN = 0.002
+const PACE_PROBE = 1e-4
 const HUE_PEAK_JUMP = 0.12
 
 // Position along the tour in stop units (0 to tour.length - 1), smoothly interpolated between stops
@@ -294,6 +300,8 @@ export class JuliaVisualizer {
   private loopT = 0
   private loopPeriods = LOOP_PERIODS
   private readonly diveTransit = new DiveTransit()
+  // The drift and audio offset added to the tour's shape last frame; tour pacing measures the shape actually drawn.
+  private shapeOffset: Complex = { re: 0, im: 0 }
   // Flying between two far zoom points through a copy of the weaker one (families with copies; see zoom-transit.ts).
   private zoomTransit: ZoomTransit | null = null
   private zoomTransitC: Complex | null = null
@@ -613,6 +621,21 @@ export class JuliaVisualizer {
     this.zoomTransitKoenigs = { k2: koenigsSource.koenigs2, k3: koenigsSource.koenigs3 }
     this.logZoom = toLogZoom
     return true
+  }
+
+  // How fast the tour may glide here (1 is normal): slower near the family's explosion, by how fast the log-distance to it changes.
+  private tourPace(position: number): number {
+    const { explosion } = this.family
+    if (!explosion) return 1
+    const distanceAt = (at: number): number => {
+      const c = tourPoint(this.family.tour, at)
+      return Math.hypot(c.re + this.shapeOffset.re - explosion.shape.re, c.im + this.shapeOffset.im - explosion.shape.im)
+    }
+    const distance = distanceAt(position)
+    const logChange = Math.abs(Math.log(distanceAt(position + PACE_PROBE) + 1e-12) - Math.log(distanceAt(position - PACE_PROBE) + 1e-12))
+    const sensitivity = Math.max(logChange / (2 * PACE_PROBE), 1e-9)
+    const pace = (PACE_LOG_RATE / sensitivity) * (1 + (distance / explosion.window) ** 2)
+    return Math.max(PACE_MIN, Math.min(1, pace))
   }
 
   // Keeps last frame's view of the zoom point and how fast it was changing, for a fly to carry on from. A wrap or a jump between frames
@@ -942,7 +965,7 @@ export class JuliaVisualizer {
         this.tourGlider.reset(targetTourPosition)
         this.hasTourPosition = true
       }
-      const tourPosition = this.tourGlider.step(targetTourPosition, SHAPE_POINTS_PER_SEC_PER_SPEED * Math.max(SHAPE_MIN_SPEED, speed.value), shapeDt)
+      const tourPosition = this.tourGlider.step(targetTourPosition, SHAPE_POINTS_PER_SEC_PER_SPEED * Math.max(SHAPE_MIN_SPEED, speed.value), shapeDt, (at) => this.tourPace(at))
       baseC = tourPoint(this.family.tour, tourPosition)
     } else {
       if (!effects.switcheroo.value) {
@@ -960,6 +983,7 @@ export class JuliaVisualizer {
     const offset = this.family.shapeOffset?.(baseC, { re: this.loopOffsetX, im: this.loopOffsetY }) ?? { re: this.loopOffsetX, im: this.loopOffsetY }
     let effectiveCx = baseC.re + offset.re
     let effectiveCy = baseC.im + offset.im
+    this.shapeOffset = offset
     let fixed = this.diveTransit.held?.fixed ?? this.family.fixedPoint({ re: effectiveCx, im: effectiveCy }, this.previousFixedPoint)
     const jump = this.previousFixedPoint === null ? 0 : Math.hypot(fixed.fixedPointX - this.previousFixedPoint.re, fixed.fixedPointY - this.previousFixedPoint.im)
     const jumped = jump > Math.max(DIVE_JUMP_MIN_DISTANCE, DIVE_JUMP_RADII * this.shownRadius) && this.shownRadius < TRANSIT_RELEASE_RADIUS
