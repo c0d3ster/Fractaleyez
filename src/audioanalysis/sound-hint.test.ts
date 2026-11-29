@@ -35,35 +35,62 @@ describe('createSoundPrompt', () => {
     expect(prompt.get()).toEqual({ hint: 'tap', mode: 'icon' })
   })
 
-  it('does not restart the timer when the hint changes while the text is up', () => {
+  it('restarts the text when the hint turns blocked', () => {
     const { prompt } = setup()
     prompt.set('tap')
     vi.advanceTimersByTime(3000)
     prompt.set('blocked')
     expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'text' })
-    vi.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(HINT_TEXT_MS - 1)
+    expect(prompt.get().mode).toBe('text')
+    vi.advanceTimersByTime(1)
     expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'icon' })
   })
 
-  it('asks for the sound again on a press of the text and shrinks to the icon at once', () => {
+  it('asks for the sound again on a press of the tap text and shrinks to the icon at once', () => {
     const { prompt, retry } = setup()
-    prompt.set('blocked')
+    prompt.set('tap')
     prompt.press()
     expect(retry).toHaveBeenCalledOnce()
-    expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'icon' })
+    expect(prompt.get()).toEqual({ hint: 'tap', mode: 'icon' })
   })
 
-  it('asks again on a press of the icon and stays an icon while the sound is off', () => {
+  it('asks again on a press of the icon and stays an icon while a dismissed prompt keeps failing', () => {
     const { prompt, retry } = setup()
     prompt.set('tap')
     vi.advanceTimersByTime(HINT_TEXT_MS)
     prompt.press()
     expect(retry).toHaveBeenCalledOnce()
-    // The retry failed as blocked: still the icon, no text again.
-    prompt.set('blocked')
-    expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'icon' })
+    prompt.set('tap')
+    expect(prompt.get()).toEqual({ hint: 'tap', mode: 'icon' })
     vi.advanceTimersByTime(HINT_TEXT_MS * 2)
     expect(prompt.get().mode).toBe('icon')
+  })
+
+  it('shows the blocked text again on every press while blocked, still asking in the same press', () => {
+    const { prompt, retry } = setup()
+    prompt.set('blocked')
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    expect(prompt.get().mode).toBe('icon')
+    prompt.press()
+    expect(retry).toHaveBeenCalledOnce()
+    expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'text' })
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    expect(prompt.get().mode).toBe('icon')
+    // A retry after a press that ends blocked again keeps the hint; the next press brings the text back.
+    prompt.set('blocked')
+    expect(prompt.get().mode).toBe('icon')
+    prompt.press()
+    expect(prompt.get().mode).toBe('text')
+  })
+
+  it('shows the blocked text when a press of the tap icon turns out blocked', () => {
+    const { prompt } = setup()
+    prompt.set('tap')
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    prompt.press()
+    prompt.set('blocked')
+    expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'text' })
   })
 
   it('hides both once the sound runs, and shows the text afresh if the sound stops later', () => {

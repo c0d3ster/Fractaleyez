@@ -81,9 +81,9 @@ const makeTarget = (): FakeTarget => {
   }
 }
 
-type Options = { permission?: MicPermission | null; micResults?: ('ok' | string)[]; resume?: 'ok' | 'reject' | 'hang'; start?: boolean }
+type Options = { permission?: MicPermission | null; micResults?: ('ok' | string)[]; resume?: 'ok' | 'reject' | 'hang'; start?: boolean; now?: () => number }
 
-const setup = ({ permission = null, micResults = ['ok'], resume = 'ok', start = true }: Options = {}) => {
+const setup = ({ permission = null, micResults = ['ok'], resume = 'ok', start = true, now }: Options = {}) => {
   const context = makeContext()
   context.resumeResult = resume
   const mics: FakeMic[] = []
@@ -107,6 +107,7 @@ const setup = ({ permission = null, micResults = ['ok'], resume = 'ok', start = 
     setHint: (hint: SoundHint): void => {
       hints.push(hint)
     },
+    now,
   }
   const lifecycle = new AudioLifecycle(deps)
   if (start) lifecycle.start()
@@ -191,6 +192,34 @@ describe('AudioLifecycle', () => {
     expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
     expect(deps.onMicrophone).toHaveBeenCalledOnce()
     expect(lastHint()).toBeNull()
+  })
+
+  it('reads a tap\'s request refused with no prompt shown as blocked, though the permission still reads prompt', async () => {
+    let clock = 0
+    const { lifecycle, deps, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError', 'NotAllowedError'], now: () => clock })
+    await flush()
+    // The load-time refusal is not a tap's: a dismissed prompt, so a tap asks again.
+    expect(lastHint()).toBe('tap')
+    lifecycle.gesture()
+    clock += 20
+    await flush()
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
+    expect(lastHint()).toBe('blocked')
+  })
+
+  it('keeps the tap hint when a tap\'s prompt is dismissed after a person could answer it', async () => {
+    let clock = 0
+    let answer: (() => void) | null = null
+    const { lifecycle, deps, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError'], now: () => clock })
+    await flush()
+    deps.connectMicrophone.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      answer = () => reject(Object.assign(new Error('dismissed'), { name: 'NotAllowedError' }))
+    }))
+    lifecycle.gesture()
+    clock += 2000
+    answer!()
+    await flush()
+    expect(lastHint()).toBe('tap')
   })
 
   it('says sound is blocked when the permission is denied, and opens the microphone without a reload once it is allowed', async () => {
