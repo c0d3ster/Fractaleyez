@@ -14,7 +14,7 @@
 // Anything else that reacts to presses or moves on the canvas should ask isLogoDragActive() or listen after these.
 
 import { previewLock } from '../components/presets/previewLock'
-import { cancelLongPressMenu } from './longPressMenu'
+import { cancelLongPressMenu, setLongPressPage } from './longPressMenu'
 import { cancelPendingTap, hasActiveTouches } from './touchController'
 import { TAP_SLOP_PX } from './touchGestures'
 import { dragPosition, grabOffset, hitsLogo, ScreenPoint, toFraction } from './logoDragGeometry'
@@ -189,7 +189,10 @@ export const startLogoDrag = (next: LogoDragSource): (() => void) => {
   window.addEventListener('pointerup', onPointerEnd, options)
   window.addEventListener('pointercancel', onPointerEnd, options)
   const unsubscribeLock = previewLock.subscribe(onLockChange)
+  // A long-press that started on the logo (and never moved enough to become a drag) opens the menu on the Logo page.
+  setLongPressPage(() => (armed ? 'logo' : undefined))
   return () => {
+    setLongPressPage(() => undefined)
     endDrag(null)
     window.removeEventListener('pointerdown', onPointerDown, options)
     window.removeEventListener('pointermove', onPointerMove, options)

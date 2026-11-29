@@ -427,6 +427,17 @@ const SCENARIOS = {
     run: async (cdp, page, start) => { await drag(cdp, [[start.logo.x * W, start.logo.y * H]], [[start.logo.x * W + 60, start.logo.y * H + 80]]) },
     expect: (before, after) => Math.abs(after.logo.x - before.logo.x - 60 / W) < 0.01 && Math.abs(after.logo.y - before.logo.y - 80 / H) < 0.01,
   },
+  'logo-long-press': {
+    // A long-press on the logo, held still, opens the menu on the Logo page and leaves the logo where it was.
+    changes: [],
+    prepare: countMenuOpens,
+    run: async (cdp, page, start) => {
+      await tap(cdp, start.logo.x * W, start.logo.y * H, 950)
+      await sleep(400)
+      return page.evaluate(() => ({ menuOpens: window.__menuOpens, menuPage: window.__menuPage }))
+    },
+    expect: (before, after, mid) => mid.menuOpens === 1 && mid.menuPage === 'logo',
+  },
   'logo-drag-hold': {
     // A slow drag on the logo, held well past the long-press time, moves it and never opens the menu (the drag cancels the
     // long-press when it takes the finger, since the finger's moves no longer reach the canvas).
