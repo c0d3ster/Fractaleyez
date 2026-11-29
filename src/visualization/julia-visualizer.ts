@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT, getParticleCrossfadeDurationMs } from '../config/visualizer.config'
 import type { AudioSnapshot } from '../audioanalysis/audio-snapshot'
 import { buildJuliaFragmentShader, juliaVertexShader } from './shaders/julia-fragment.glsl'
-import { activeFractalFamily, FRACTAL_FAMILIES, fractalTypesEnabled, koenigsPoint, quadraticFamily, type Complex, type FixedPointResult, type FractalFamily } from './fractal-families'
+import { activeFractalFamily, FRACTAL_FAMILIES, fractalTypesEnabled, koenigsPoint, quadraticFamily, type Complex, type FamilyCopies, type FixedPointResult, type FractalFamily } from './fractal-families'
 import { userConfig } from '../config/user.config'
 import { userHeading } from '../config/heading'
 import { HeadingFollower } from '../config/headingFollower'
@@ -133,6 +133,9 @@ const RADIUS_HALF_LIFE_SECONDS = 0.15
 // another point, which gets a pull-out and dive (DiveTransit) instead of a cut. Shape changes move it far less per frame.
 const DIVE_JUMP_RADII = 20
 const DIVE_JUMP_MIN_DISTANCE = 0.1
+// A point followed across a frame's shape change, in POLISH_STEPS steps, must land this close each step, or it is another point.
+const POLISH_REACH = 0.05
+const POLISH_STEPS = 16
 
 
 const scaleToRadius = (scale: number, wholeSetRadius: number): number => {
@@ -560,18 +563,42 @@ export class JuliaVisualizer {
   private startZoomTransit(c: Complex, to: FixedPointResult): boolean {
     const { copies } = this.family
     const last = this.lastFixed
-    if (!copies || !last || this.wideBlend > 0.01) return false
-    const from = copies.polish(c, { re: last.fixedPointX, im: last.fixedPointY })
-    if (!from) return false
+    const lastC = this.lastEffectiveC
+    if (!copies || !last || !lastC || this.wideBlend > 0.01) return false
+    const lastPoint = { re: last.fixedPointX, im: last.fixedPointY }
     const toPoint = { re: to.fixedPointX, im: to.fixedPointY }
-    const fromMultiplier = Math.hypot(copies.derivative(from, c).re, copies.derivative(from, c).im)
-    const zoomIn = to.lambdaMag < fromMultiplier
+    // Plan at last frame's shape, where the old point surely still exists (a jump is often forced by it merging away), holding
+    // that shape through the fly; failing that, at this frame's shape.
+    // Follows a point from one shape to the other in small steps, since near a merge it moves fast; null if it stops existing.
+    const track = (seed: Complex, start: Complex, end: Complex): Complex | null => {
+      let point: Complex | null = seed
+      for (let step = 1; step <= POLISH_STEPS && point; step++) {
+        const k = step / POLISH_STEPS
+        const found: Complex | null = copies.polish({ re: start.re + (end.re - start.re) * k, im: start.im + (end.im - start.im) * k }, point)
+        point = found && Math.hypot(found.re - point.re, found.im - point.im) < POLISH_REACH ? found : null
+      }
+      return point
+    }
+    const toThen = track(toPoint, c, lastC)
+    const fromNow = track(lastPoint, lastC, c)
+    const options = [
+      ...(toThen ? [{ shape: lastC, from: last, target: copies.resultAt(lastC, toThen) }] : []),
+      ...(fromNow ? [{ shape: c, from: copies.resultAt(c, fromNow), target: to }] : []),
+    ]
+    return options.some(({ shape, from, target }) => this.planZoomTransit(copies, shape, from, target))
+  }
+
+  private planZoomTransit(copies: FamilyCopies, c: Complex, from: FixedPointResult, to: FixedPointResult): boolean {
+    const fromPoint = { re: from.fixedPointX, im: from.fixedPointY }
+    const toPoint = { re: to.fixedPointX, im: to.fixedPointY }
+    if (Math.hypot(fromPoint.re - toPoint.re, fromPoint.im - toPoint.im) < DIVE_JUMP_MIN_DISTANCE) return false
+    const zoomIn = to.lambdaMag < from.lambdaMag
     // The view resumes at the new point's place in the loop, which is frozen during the fly.
     const toLogZoom = -Math.log(to.lambdaMag) * this.loopPeriods * this.loopT
     const toRadius = this.viewRadius * Math.exp(toLogZoom)
-    const strong = zoomIn ? from : toPoint
+    const strong = zoomIn ? fromPoint : toPoint
     const strongRadius = zoomIn ? this.shownRadius : toRadius
-    const chain = findChain(copies, c, strong, zoomIn ? toPoint : from, CHAIN_ON_SCREEN * strongRadius)
+    const chain = findChain(copies, c, strong, zoomIn ? toPoint : fromPoint, CHAIN_ON_SCREEN * strongRadius)
     if (!chain) return false
     this.zoomTransit = new ZoomTransit({
       zoomIn,
@@ -584,7 +611,7 @@ export class JuliaVisualizer {
     })
     this.zoomTransitC = c
     this.zoomTransitFixed = to
-    const koenigsSource = zoomIn ? last : to
+    const koenigsSource = zoomIn ? from : to
     this.zoomTransitKoenigs = { k2: koenigsSource.koenigs2, k3: koenigsSource.koenigs3 }
     this.logZoom = toLogZoom
     return true

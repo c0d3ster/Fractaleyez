@@ -43,6 +43,8 @@ export type FamilyCopies = {
   derivative: (z: Complex, c: Complex) => Complex
   /** The fixed point Newton's method reaches from `seed`, or null. */
   polish: (c: Complex, seed: Complex) => Complex | null
+  /** Everything the zoom needs about a given fixed point (what `fixedPoint` returns when it picks that one). */
+  resultAt: (c: Complex, point: Complex) => FixedPointResult
 }
 
 /**
