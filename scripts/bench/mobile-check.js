@@ -447,7 +447,9 @@ const SCENARIOS = {
   // AccountSheet.html (signed in, which needs a real Clerk key) and UIMode.html (the picker).
   ...accountScenarios(),
   // No screen of the menu or the account sheet scrolls on an iPhone 13 (the sheet is 374px): every tab, layer page, sub-tab and
-  // one-slider setting, and the account views. A preset list may scroll (it shows a fade while more is below); nothing else may.
+  // one-slider setting, and the account views. A preset list may scroll (it shows a fade while more is below); nothing else may. The
+  // Plan view, for a free, a Lucid, a Third Eye and a billing-less account, shows all three tiers at once, marks the current one, and
+  // offers an upgrade on each tier above it (none for Third Eye or without billing) and Manage billing to a subscriber.
   'sheet-fit': {
     changes: [],
     init: async (ctx) => { await fakeClerk(true)(ctx); await mockApi(true)(ctx) },
@@ -1692,7 +1694,8 @@ const fakeClerk = (signedIn) => (ctx) => ctx.addInitScript((signed) => {
 // What the mocked /api/billing answers; sheet-fit switches it to measure the Plan view for each kind of account.
 const BILLING_STATES = {
   free: { plan: 'free', status: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, canManageBilling: false, available: true },
-  subscriber: { plan: 'tier1', status: 'active', currentPeriodEnd: '2026-12-28T00:00:00.000Z', cancelAtPeriodEnd: false, canManageBilling: true, available: true },
+  lucid: { plan: 'tier1', status: 'active', currentPeriodEnd: '2026-12-28T00:00:00.000Z', cancelAtPeriodEnd: false, canManageBilling: true, available: true },
+  thirdEye: { plan: 'tier2', status: 'active', currentPeriodEnd: '2026-12-28T00:00:00.000Z', cancelAtPeriodEnd: false, canManageBilling: true, available: true },
   unavailable: { plan: 'free', status: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, canManageBilling: false, available: false },
 }
 let billingState = BILLING_STATES.free
@@ -1745,6 +1748,20 @@ const MEASURE_SHEET = () => {
     over: Math.max(0, body.scrollHeight - body.clientHeight),
     inner,
     list: list ? { over: Math.max(0, list.scrollHeight - list.clientHeight), fade: list.dataset.more ?? null } : null,
+    // The Plan view: how many tiers are fully inside the body's visible box, which one is current, which offer an upgrade, and
+    // whether Manage billing shows.
+    plan: body.querySelector('.sheet-plan') ? (() => {
+      const view = body.getBoundingClientRect()
+      const tiers = [...body.querySelectorAll('[data-plan-tier]')]
+      const inView = (el) => { const r = el.getBoundingClientRect(); return r.top >= view.top - 1 && r.bottom <= view.bottom + 1 && r.left >= view.left - 1 && r.right <= view.right + 1 }
+      return {
+        tiers: tiers.length,
+        tiersInView: tiers.filter(inView).length,
+        current: body.querySelector('[data-plan-tier][aria-current="true"]')?.dataset.planTier ?? null,
+        upgrades: tiers.filter((el) => el.querySelector('[data-plan-action="upgrade"]')).map((el) => el.dataset.planTier),
+        manage: !!body.querySelector('[data-plan-action="manage"]'),
+      }
+    })() : null,
     // The Presets tab's order, top to bottom: the packs, the presets, the save form.
     presetsOrder: presets ? top('.pack-tabs') < top('.presets-grid') && top('.presets-grid') < top('.menu-presets__save') : null,
   }
@@ -1818,8 +1835,22 @@ const sheetFitScreens = async (page, { menu = true } = {}) => {
 
 // The screens whose fixed content runs past the sheet: anything but a preset list may not scroll, and a preset list that does
 // scroll shows its fade.
-const overflowing = (screens) => Object.entries(screens).filter(([, m]) => !m || m.over > 0 || m.inner.some((i) => !i.list)
-  || (m.list && m.list.over > 0 && m.list.fade !== 'yes') || m.presetsOrder === false)
+// The Plan view shows every tier at once, marks the current one, offers the upgrades above it and Manage billing to a subscriber.
+const PLAN_EXPECTED = {
+  free: { current: 'free', upgrades: 'tier1,tier2', manage: false },
+  lucid: { current: 'tier1', upgrades: 'tier2', manage: true },
+  thirdEye: { current: 'tier2', upgrades: '', manage: true },
+  unavailable: { current: 'free', upgrades: '', manage: false },
+}
+const planWrong = (key, m) => {
+  const expected = PLAN_EXPECTED[key.split(':')[2]]
+  if (!expected) return false
+  const plan = m.plan
+  return !plan || plan.tiers !== 3 || plan.tiersInView !== 3 || plan.current !== expected.current
+    || plan.upgrades.join() !== expected.upgrades || plan.manage !== expected.manage
+}
+const overflowing = (screens) => Object.entries(screens).filter(([key, m]) => !m || m.over > 0 || m.inner.some((i) => !i.list)
+  || (m.list && m.list.over > 0 && m.list.fade !== 'yes') || m.presetsOrder === false || planWrong(key, m))
 
 // Logs each screen's overflow and passes when none overflows.
 const sheetFits = (screens) => {
@@ -1827,7 +1858,8 @@ const sheetFits = (screens) => {
     const inner = m?.inner.length ? ` inner ${JSON.stringify(m.inner)}` : ''
     const list = m?.list ? ` list ${JSON.stringify(m.list)}` : ''
     const order = m?.presetsOrder === null || m?.presetsOrder === undefined ? '' : ` packs-first ${m.presetsOrder}`
-    console.log(`  ${key.padEnd(40)} ${m ? `over ${String(m.over).padStart(4)}px${inner}${list}${order}` : 'not shown'}`)
+    const plan = m?.plan ? ` plan ${JSON.stringify(m.plan)}` : ''
+    console.log(`  ${key.padEnd(40)} ${m ? `over ${String(m.over).padStart(4)}px${inner}${list}${order}${plan}` : 'not shown'}`)
   }
   return Object.keys(screens).length > 0 && overflowing(screens).length === 0
 }
