@@ -159,8 +159,8 @@ let idleMouseTimer: ReturnType<typeof setTimeout> | number = 0
 let forceMouseHide = false
 let idleSoundTimer = 0
 
-// The mobile shell (touch first, at most 820px wide) runs the sound through AudioLifecycle: asked for at load like desktop, with a first-tap
-// fallback and the lock/background handling; decided once, at load.
+// The mobile shell (touch first, at most 820px wide), decided once at load: there AudioLifecycle also pauses the drawing on lock and in
+// the background. Both shells run the sound through it (asked for at load, a first-tap fallback, the sound hint).
 const mobileShell = isMobileShell()
 
 // The draw loop's next frame, so a locked phone or a background tab can stop it (mobile only) and its return start it once.
@@ -182,7 +182,7 @@ const resumeDrawing = (): void => {
   frameRequest = window.requestAnimationFrame(analyze)
 }
 
-// The mobile shell's lifecycle, attached once the visuals have started so a page that loads hidden pauses the draw loop.
+// The sound's lifecycle, attached once the visuals have started so a page that loads hidden pauses the draw loop.
 let audioLifecycle: AudioLifecycle<MediaStreamAudioSourceNode> | null = null
 
 const queryMicPermission = async (): Promise<MicPermission | null> => {
@@ -194,8 +194,9 @@ const queryMicPermission = async (): Promise<MicPermission | null> => {
   }
 }
 
-// Mobile: the microphone is asked for at load; if that does not get running sound, the next tap starts it (see AudioLifecycle).
-const initMobile = (): void => {
+// The microphone is asked for at load; if that does not get running sound, the next tap or click (or a press on the sound hint) starts it
+// (see AudioLifecycle). Desktop runs the same lifecycle for its hints and retries, but keeps drawing while hidden as it always has.
+const initWithMicrophone = (): void => {
   const captureReady = capture.start().then(() => true, (err: unknown) => {
     console.error('Audio capture setup failed:', err)
     return false
@@ -212,30 +213,16 @@ const initMobile = (): void => {
       visualTap.connect(microphone, capture.input)
     }),
     queryMicPermission,
-    pauseDrawing,
-    resumeDrawing,
+    pauseDrawing: mobileShell ? pauseDrawing : () => undefined,
+    resumeDrawing: mobileShell ? resumeDrawing : () => undefined,
     onContextResumed: audioFeed.resetClock,
     setHint: soundHint.set,
   })
-  // Asked for at load, like desktop; the tap hint shows only if this does not get running sound.
+  soundHint.setRetry(lifecycle.retry)
+  // Asked for at load; the tap hint shows only if this does not get running sound.
   lifecycle.start()
   audioLifecycle = lifecycle
   void captureReady.then(() => connectAudio(null))
-}
-
-// Starts the capture worklet and asks for the microphone, right after the visuals start (they run on silence until it connects).
-const initWithMicrophone = (): void => {
-  if (mobileShell) {
-    initMobile()
-    return
-  }
-  capture.start()
-    .then(() => capture.connectMicrophone())
-    .then(connectAudio)
-    .catch((err: unknown) => {
-      console.error('Audio capture setup failed:', err)
-      connectAudio(null)
-    })
 }
 
 const connectAudio = (microphone: MediaStreamAudioSourceNode | null): void => {

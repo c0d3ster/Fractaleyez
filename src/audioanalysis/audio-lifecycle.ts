@@ -1,9 +1,9 @@
-// Starts and keeps the sound going on phones. `start` asks for the microphone and resumes the context at load, as on desktop. Only when
+// Starts and keeps the sound going (both shells; the drawing pause is mobile only). `start` asks for the microphone and resumes the context at load. Only when
 // that does not get running sound (iOS Safari can hold the context suspended until a tap, or the request fails for want of a gesture)
 // does the tap hint show, and the next tap resumes the context and opens the microphone in the same handler. A denied microphone is asked for again on the next tap, on return to the page and when the
 // browser's permission changes; a locked phone or a background tab pauses the drawing and picks the sound back up on return.
 
-/** The line near the top of the screen: tap to start the sound, sound blocked in the browser settings, or nothing. */
+/** The sound hint: tap to start the sound, sound blocked in the browser settings, or nothing (shown as text, then a mute icon; see sound-hint.ts). */
 export type SoundHint = 'tap' | 'blocked' | null
 
 /** The parts of an AudioContext used here. `state` is a string because iOS adds `interrupted` (a call, Siri, the lock screen). */
@@ -89,6 +89,12 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     this.resumeContext()
     if (this.wantsMicrophone()) this.connect()
     this.publish()
+  }
+
+  /** A press on the sound hint or its mute icon: the same request as a tap, made inside that press's handler. A hard-denied microphone
+   * is asked for too, since it opens once the site's setting allows it. */
+  retry = (): void => {
+    this.gesture()
   }
 
   /** The page was hidden (locked, another tab, another app) or shown again. */
@@ -229,7 +235,9 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   }
 
   private currentHint = (): SoundHint => {
-    if (this.mic === 'connecting' || this.mic === 'unavailable') return null
+    if (this.mic === 'unavailable') return null
+    // A request in flight keeps what is shown (none at load; the hint or its icon after a press on it), so a retry does not flash it away and back.
+    if (this.mic === 'connecting') return this.hint ?? null
     if (this.blocked && this.mic !== 'live') return 'blocked'
     if (!this.settled) return null
     if (this.deps.context.state !== 'running' || this.mic !== 'live') return 'tap'
