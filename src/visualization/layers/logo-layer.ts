@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
+import { FULL_BOUNDS, loadImageShape, type Bounds } from '../../utils/opaqueBounds'
 import { getResolvedSpriteUrl } from '../../utils/spriteCache'
 import { acquireSpriteTexture, releaseSpriteTexture } from '../../utils/textureCache'
 import { logoConfig } from '../../config/logo.config'
@@ -8,6 +9,7 @@ import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { userConfig } from '../../config/user.config'
 import { logoHeading, wrapAngle } from '../../config/heading'
 import { HeadingFollower } from '../../config/headingFollower'
+import { logoBoxCorners, type ScreenPoint } from '../../input/logoDragGeometry'
 import { CameraManager } from '../camera-manager'
 import { getMusicSpeedMultiplier } from '../music-speed'
 import { createBicubicUniforms, enableBicubicMap } from './bicubic-map'
@@ -68,6 +70,13 @@ const ZOOM_COPIES = 4 // the levels from full size down to a speck, with the fad
 const ZOOM_FADE_IN_START = -3 // levels below the logo's own size where the next copy starts to fade in; down here it is a speck
 const ZOOM_FADE_IN_END = -2
 const ZOOM_FIRST_COPY = 0 // the biggest copy is the one at full size, since the one above it would already be gone
+
+// The on-screen outline (for dragging the logo) is only given while the logo was drawn this recently: a layer switched off keeps its
+// last matrices but is no longer on screen.
+const OUTLINE_STALE_MS = 1000
+// Faces of the box the outline is taken from, in the unit space: both faces in 3D (a turned logo shows its thickness), the near one flat.
+const OUTLINE_DEPTHS_3D = [-0.5, 0.5]
+const OUTLINE_DEPTHS_FLAT = [0.5]
 
 const clamp = (value: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, value))
 
@@ -174,6 +183,12 @@ export class LogoLayer implements Layer {
   private capTexture: THREE.Texture | null = null
   // Ultra samples the faces and the zoom copies bicubically where the image is drawn larger than its own size.
   private readonly bicubic = createBicubicUniforms()
+  // The visible part of the image (its opaque bounds, as the Logo Pad draws it), for the on-screen outline; the whole frame until read.
+  private visibleBounds: Bounds = FULL_BOUNDS
+  // When the logo was last drawn (performance.now), so the outline is not given for a layer no longer drawn.
+  private drawnAt = -Infinity
+  private readonly outlineMatrix = new THREE.Matrix4()
+  private readonly outlineCorner = new THREE.Vector3()
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     // The bicubic lookup needs fragment derivatives, which only WebGL2 has without an extension.
@@ -201,6 +216,7 @@ export class LogoLayer implements Layer {
   render = (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot): void => {
     this.syncSprite()
     if (this.texture) this.animate(deltaTime, audio)
+    if (this.logo.visible) this.drawnAt = performance.now()
     const camera = this.cameraManager.getCamera()
     this.renderer.setRenderTarget(target)
     // Transparent, not black: the compositor covers what is behind the logo by its alpha (the `over` blend).
@@ -228,6 +244,34 @@ export class LogoLayer implements Layer {
     this.cameraManager.onResize()
   }
 
+  /**
+   * The logo's outline on screen as of the last frame drawn, for dragging it on the visual: the corners of the box around its
+   * visible part (through its thickness in 3D), put through the same matrices it was drawn with (size and beat swell, shake, spin,
+   * 3D turn, lean, position), as 0..1 fractions of the view (y down). Their convex hull is exactly the box as drawn; the image's
+   * see-through parts inside the box count as the logo, as on the pad. With Zoom mostly in, the box is the logo's own size where the
+   * chain passes through it (turned about the focus with the chain), not the bigger copies fading out around it. Null when the logo
+   * is not drawn (no image yet, or not drawn lately).
+   */
+  getScreenOutline = (): ScreenPoint[] | null => {
+    const image: unknown = this.texture?.image
+    if (!this.logo.visible || !hasSize(image) || performance.now() - this.drawnAt > OUTLINE_STALE_MS) return null
+    const { logo } = window.config
+    const zoomed = this.zoomMix >= 0.5
+    if (zoomed) {
+      const aspect = image.width / image.height
+      this.outlineMatrix.fromArray(copyMatrix(1, this.zoomRoll, aspect, logo.focusX.value - 0.5, 0.5 - logo.focusY.value))
+    } else {
+      this.outlineMatrix.copy(this.plain.group.matrix)
+    }
+    this.outlineMatrix.premultiply(this.logo.matrixWorld)
+    const camera = this.cameraManager.getCamera()
+    const depths = logo.threeD.value && !zoomed ? OUTLINE_DEPTHS_3D : OUTLINE_DEPTHS_FLAT
+    return logoBoxCorners(this.visibleBounds, depths).map(([x, y, z]) => {
+      this.outlineCorner.set(x, y, z).applyMatrix4(this.outlineMatrix).project(camera)
+      return { x: (this.outlineCorner.x + 1) / 2, y: (1 - this.outlineCorner.y) / 2 }
+    })
+  }
+
   dispose = (): void => {
     this.releaseTexture()
     this.solids.forEach((solid) => solid.dispose())
@@ -241,8 +285,12 @@ export class LogoLayer implements Layer {
     if (url === this.spriteUrl) return
     this.releaseTexture()
     this.spriteUrl = url
+    this.visibleBounds = FULL_BOUNDS
     if (!url) return
-    this.texture = acquireSpriteTexture(getResolvedSpriteUrl(url))
+    const resolved = getResolvedSpriteUrl(url)
+    this.texture = acquireSpriteTexture(resolved)
+    // Read once per image and shared with the Logo Pad, which draws the same box.
+    void loadImageShape(resolved).then(({ bounds }) => { if (this.spriteUrl === url) this.visibleBounds = bounds })
     this.applyMaps()
   }
 
