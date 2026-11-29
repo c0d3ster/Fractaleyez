@@ -17,7 +17,14 @@ const allOff = { video: false, fractal: false, orbit: false, logo: false }
 describe('toStoredConfig', () => {
   it('leaves out the sections of layers that are off', () => {
     const stored = toStoredConfig(withLayers({ ...allOff, orbit: true }))
-    expect(Object.keys(stored)).toEqual(['user', 'audio', 'effects', 'color', 'particle', 'orbit'])
+    expect(Object.keys(stored)).toEqual(['user', 'audio', 'effects', 'color', 'particle', 'orbit', 'auto'])
+  })
+
+  it('stores which Auto areas are on, whatever the layers', () => {
+    const config = withLayers(allOff)
+    expect(toStoredConfig(config).auto).toEqual({ effects: true })
+    config.auto.effects.value = false
+    expect(toStoredConfig(config).auto).toEqual({ effects: false })
   })
 
   it('stores no enabled flags and no layers section when everything is default', () => {
@@ -56,7 +63,7 @@ describe('toStoredConfig', () => {
   it('stores the default config with every layer included and no layers section', () => {
     const stored = toStoredConfig(configDefaults)
     expect(stored.layers).toBeUndefined()
-    expect(Object.keys(stored)).toEqual(['user', 'fractal', 'audio', 'effects', 'color', 'particle', 'orbit', 'video', 'logo'])
+    expect(Object.keys(stored)).toEqual(['user', 'fractal', 'audio', 'effects', 'color', 'particle', 'orbit', 'video', 'logo', 'auto'])
     expect(presentLayers(stored, stored.video?.clips.length ?? 0)).toEqual({ video: true, fractal: true, orbit: true, logo: true })
   })
 

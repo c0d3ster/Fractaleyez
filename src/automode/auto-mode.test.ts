@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SectionState } from 'beatsense'
 import { GhostStore } from '../utils/ghostStore'
-import { AutoMode, isAutomatedEffectItem } from './auto-mode'
+import { AutoMode, autoAreaOf } from './auto-mode'
 import { DEFAULT_TUNING, KaleidoscopeAuto, type KaleidoscopeTuning, wantedFold } from './kaleidoscope-target'
 
 // The hold the first version used, kept under test so it can be switched back on (the default is no hold).
@@ -219,31 +219,32 @@ describe('AutoMode', () => {
     const off = new AutoMode(new GhostStore())
     off.kaleidoscope(state({}), 0, true)
     off.kaleidoscope(drop, 100, true)
-    off.takeOver()
+    off.setAreas({ effects: false })
     expect(off.dropShockwave()).toBe(false)
   })
 
-  it('is on by default and gives a fold only while on', () => {
+  it('is on by default and gives a fold only while the Effects area is on', () => {
     const mode = new AutoMode()
     const drop = state({ section: 'drop', dropCount: 1, sinceDropMs: 0 })
+    expect(mode.isAreaOn('effects')).toBe(true)
     mode.kaleidoscope(state({}), 0, true)
     expect(mode.kaleidoscope(drop, 100, true)?.on).toBe(true)
-    mode.takeOver()
-    expect(mode.isEnabled()).toBe(false)
+    mode.setAreas({ effects: false })
+    expect(mode.isAreaOn('effects')).toBe(false)
     expect(mode.kaleidoscope(drop, 200, true)).toBeNull()
   })
 
-  it('tells listeners when it switches, and only then', () => {
+  it('tells listeners when an area switches, and only then', () => {
     const mode = new AutoMode()
     let calls = 0
     const stop = mode.subscribe(() => { calls++ })
-    mode.setEnabled(true)
-    mode.takeOver()
-    mode.takeOver()
-    mode.setEnabled(true)
+    mode.setAreas({ effects: true })
+    mode.setAreas({ effects: false })
+    mode.setAreas({ effects: false })
+    mode.setAreas({ effects: true })
     expect(calls).toBe(2)
     stop()
-    mode.takeOver()
+    mode.setAreas({ effects: false })
     expect(calls).toBe(2)
   })
 
@@ -256,18 +257,20 @@ describe('AutoMode', () => {
     mode.kaleidoscope(state({ section: 'drop', dropCount: 1, sinceDropMs: 0 }), 100, true)
     expect(ghosts.get('effects.kaleidoscope')).toBe(true)
     expect(ghosts.get('effects.kaleidoscopeCount')).toBe(16)
-    mode.takeOver()
+    mode.setAreas({ effects: false })
     expect(ghosts.get('effects.kaleidoscope')).toBeNull()
     expect(ghosts.get('effects.kaleidoscopeCount')).toBeNull()
   })
 
-  it('treats only the kaleidoscope items as automated for now', () => {
-    expect(isAutomatedEffectItem('effects', 'kaleidoscope')).toBe(true)
-    expect(isAutomatedEffectItem('effects', 'kaleidoscopeCount')).toBe(true)
+  it('puts only the kaleidoscope items in the Effects area for now', () => {
+    expect(autoAreaOf('effects', 'kaleidoscope')).toBe('effects')
+    expect(autoAreaOf('effects', 'kaleidoscopeCount')).toBe('effects')
     // The mirror direction and the source strip stay the user's: changing them keeps Auto on.
-    expect(isAutomatedEffectItem('effects', 'kaleidoscopeMode')).toBe(false)
-    expect(isAutomatedEffectItem('effects', 'kaleidoscopeSource')).toBe(false)
-    expect(isAutomatedEffectItem('effects', 'glow')).toBe(false)
-    expect(isAutomatedEffectItem('user', 'kaleidoscope')).toBe(false)
+    expect(autoAreaOf('effects', 'kaleidoscopeMode')).toBeNull()
+    expect(autoAreaOf('effects', 'kaleidoscopeSource')).toBeNull()
+    expect(autoAreaOf('effects', 'glow')).toBeNull()
+    expect(autoAreaOf('user', 'kaleidoscope')).toBeNull()
+    // The switches themselves are not items an area steers.
+    expect(autoAreaOf('auto', 'effects')).toBeNull()
   })
 })
