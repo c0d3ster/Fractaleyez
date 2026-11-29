@@ -14,6 +14,7 @@ import { createBicubicUniforms, enableBicubicMap } from './bicubic-map'
 import { fillFromEdges } from './edge-fill'
 import { Layer } from './layer'
 import { LogoSolid } from './logo-solid'
+import { shiftProjection } from './logo-projection'
 import { copyMatrix, followTwist, rigidTurn, twistForSpin } from './logo-spiral'
 import { traceWalls, type WallMesh } from './logo-walls'
 
@@ -330,11 +331,10 @@ export class LogoLayer implements Layer {
     this.logo.scale.set(size * (image.width / image.height), size, size * DEPTH_FRACTION)
     this.logo.visible = true
 
-    // The pad's spot on the screen, 0..1 across the view with y down. The pivot sits at LOGO_DISTANCE, so a fraction of
-    // the view there is a fraction of the screen.
-    const viewWidth = viewHeight * camera.aspect
-    this.pivot.position.x = (logo.positionX.value - 0.5) * viewWidth
-    this.pivot.position.y = (0.5 - logo.positionY.value) * viewHeight
+    // The pad's spot on the screen, 0..1 across the view with y down. The logo stays straight ahead of the camera and the
+    // projection is shifted to put it there, so it is seen head-on wherever it sits: moved to a corner, a face-on logo
+    // still shows no walls (it would look turned) and its face fade below reads the angle it is really seen at.
+    shiftProjection(camera, (logo.positionX.value - 0.5) * 2, (0.5 - logo.positionY.value) * 2)
 
     const shake = beat.value * logo.shake.value * viewHeight * SHAKE_VIEWPORT_FRACTION
     this.logo.position.x = shake ? (Math.random() - 0.5) * 2 * shake : 0
