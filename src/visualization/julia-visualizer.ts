@@ -13,6 +13,7 @@ import { JULIA_SCALE, SCALE_UNITS_PER_SLIDER_STEP } from '../config/juliaScale.c
 import { ghostKey, ghostStore } from '../utils/ghostStore'
 import { stepToward } from './step-toward'
 import { frameAxis } from './frame-axis'
+import { pathToSlider, sliderToPath, tourPoint } from './tour-path'
 import { DiveTransit, TRANSIT_RELEASE_RADIUS } from './dive-transit'
 import { CHAIN_ON_SCREEN, findChain, ZoomTransit, type View, type ViewMotion } from './zoom-transit'
 import { CHAIN_MAX } from './shaders/julia-fragment.glsl'
@@ -192,25 +193,6 @@ const PACE_MIN = 0.002
 const PACE_PROBE = 1e-4
 const HUE_PEAK_JUMP = 0.12
 
-// Position along the tour in stop units (0 to tour.length - 1), smoothly interpolated between stops
-// with a Catmull-Rom spline so dragging the slider morphs continuously instead of snapping.
-const tourPoint = (tour: FractalFamily['tour'], position: number): Complex => {
-  const last = tour.length - 1
-  const clamped = Math.max(0, Math.min(last, position))
-  const index = Math.min(last - 1, Math.floor(clamped))
-  const t = clamped - index
-  const stop = (i: number): Complex => {
-    const [re, im] = tour[Math.max(0, Math.min(last, i))]!
-    return { re, im }
-  }
-  const p0 = stop(index - 1)
-  const p1 = stop(index)
-  const p2 = stop(index + 1)
-  const p3 = stop(index + 2)
-  const spline = (a: number, b: number, c: number, d: number): number =>
-    0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t)
-  return { re: spline(p0.re, p1.re, p2.re, p3.re), im: spline(p0.im, p1.im, p2.im, p3.im) }
-}
 
 // Lock Layout keeps the black area at the bottom of what is on screen, measured by frameAxis (frame-axis.ts).
 // How one-sided the black area must be before the view follows it, ramping to full following over the next
@@ -614,7 +596,8 @@ export class JuliaVisualizer {
     if (!chain) return false
     const start = this.viewMotion
     if (!start) return false
-    this.zoomTransit = new ZoomTransit({ zoomIn, chain, strong, start })
+    const weak = zoomIn ? to : from
+    this.zoomTransit = new ZoomTransit({ zoomIn, chain, strong, start, weakSwirl: weak.lambdaArg / Math.log(weak.lambdaMag) })
     this.zoomTransitC = c
     this.zoomTransitFixed = to
     const koenigsSource = zoomIn ? from : to
@@ -758,7 +741,7 @@ export class JuliaVisualizer {
       const targetIm = this.manual ? this.manualHomeIm + this.manualHopIm : tourTarget.im
       return { re: this.shapeRe, im: this.shapeIm, manual: this.manual, hue, saturation, targetRe, targetIm }
     }
-    const start = tourPoint(this.family.tour, getShapePosition() * (this.family.tour.length - 1))
+    const start = tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition()))
     return { re: start.re, im: start.im, manual: false, hue, saturation, targetRe: start.re, targetIm: start.im }
   }
 
@@ -767,7 +750,7 @@ export class JuliaVisualizer {
   private publishTourGhost(): void {
     const { tour } = window.config.fractal
     const hopped = !this.manual && this.switcherooHop !== 0
-    const along = this.currentTourTarget() / (this.family.tour.length - 1)
+    const along = pathToSlider(this.family, this.currentTourTarget())
     ghostStore.set(TOUR_GHOST, hopped ? tour.min + along * (tour.max - tour.min) : null)
   }
 
@@ -778,7 +761,7 @@ export class JuliaVisualizer {
 
   private currentTourTarget(): number {
     const last = this.family.tour.length - 1
-    return Math.max(0, Math.min(last, getShapePosition() * last + this.switcherooHop))
+    return Math.max(0, Math.min(last, sliderToPath(this.family, getShapePosition()) + this.switcherooHop))
   }
 
   private hopManualShape(speed: number): void {

@@ -111,9 +111,10 @@ export type FractalFamily = {
   /**
    * A shape where the picture changes all at once (Bouquet's 1/e, where the black area vanishes and every point escapes). Within about
    * `window` of it the tour slows, by how fast the distance to it shrinks on a log scale, so the change plays out over seconds instead
-   * of a flash.
+   * of a flash. With `slider`, the Tour slider is stretched there too: the part within `window` takes `sliderShare` of the slider, all
+   * within its first `sliderEnd`; past that the slider runs evenly along the path as everywhere else (see tour-path.ts).
    */
-  explosion?: { shape: Complex; window: number }
+  explosion?: { shape: Complex; window: number; slider?: { sliderEnd: number; sliderShare: number } }
   /** Fades slow-escaping points toward black, so colors grow in as escapes speed up past an explosionShape instead of all at once. */
   slowEscapeFade?: boolean
 }

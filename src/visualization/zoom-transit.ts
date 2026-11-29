@@ -10,6 +10,10 @@ import { CHAIN_MAX } from './shaders/julia-fragment.glsl'
 
 // How long the fly takes.
 export const ZOOM_TRANSIT_SECONDS = 3.2
+// The weaker point's spiral fills about this radius around it (in its own coordinates); the fly cancels the swirl inside it.
+export const SWIRL_REGION = 0.3
+// How sharply the swirl cancelling switches on at the region's edge (per e-fold of zoom).
+const SWIRL_EDGE = 1.5
 // The copy flown into must sit within this fraction of the view's radius from the center, so it is on screen.
 export const CHAIN_ON_SCREEN = 0.5
 
@@ -42,6 +46,12 @@ export type ZoomTransitPlan = {
   strong: Complex
   /** The old view at the start, on its own screen: radius, angle and palette offset, and how fast each was changing per second. */
   start: ViewMotion
+  /**
+   * The weaker point's swirl: arg(lambda) / ln|lambda|, how far its picture appears to turn per e-fold of zoom. Near a barely repelling
+   * point (Peacock) that is tens of radians, so a fast zoom there whips the spiral round faster than the frame rate shows. Inside its
+   * region the fly turns the view against it, as Lock Layout does, leaving only the swirl the point's own dive has.
+   */
+  weakSwirl: number
 }
 
 /** A view of one zoom point on its own screen. */
@@ -60,6 +70,7 @@ export type ZoomTransitFrame = {
 }
 
 const smooth = (k: number): number => k * k * (3 - 2 * k)
+const softplus = (x: number): number => (x > 30 ? x : Math.log1p(Math.exp(SWIRL_EDGE * x)) / SWIRL_EDGE)
 const angleBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
 /**
@@ -106,10 +117,16 @@ export class ZoomTransit {
     const depth = zoomIn ? weight : 1 - weight
     const toStrong = cSub(strong, chain.points[0]!)
     const along = (radius / strongRadius) * (1 - depth)
+    // How many e-folds bigger the view is than the weaker point's own view, in its coordinates (0 where the fly hands over to or from
+    // it); inside the swirl region the view turns by the swirl per e-fold, so the spiral holds still apart from its own dive's swirl.
+    const weakRadius = zoomIn ? live.radius : carried.radius
+    const beyond = Math.log((radius * this.scale) / weakRadius)
+    const region = Math.log(SWIRL_REGION / weakRadius)
+    const swirlTurn = this.plan.weakSwirl * (softplus(region) - softplus(region - beyond))
     return {
       centerOffset: complex(toStrong.re * along, toStrong.im * along),
       radius,
-      angle: from.angle + angleBetween(from.angle, to.angle) * weight,
+      angle: from.angle + angleBetween(from.angle, to.angle) * weight + swirlTurn,
       seriesWeight: 1 - depth,
       iterOffset: from.iterOffset + (to.iterOffset - from.iterOffset) * weight,
       done: t >= ZOOM_TRANSIT_SECONDS - 1e-9,
