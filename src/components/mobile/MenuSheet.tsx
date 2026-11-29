@@ -13,13 +13,13 @@ import { BottomSheet } from './BottomSheet'
 import { BAR_LAYERS } from './BottomBar'
 import { setMenuOpen, subscribeOpenMenu } from './menuBus'
 import { CLOSED_MENU, MENU_TAB_LABELS, MENU_TABS, type MenuTab, menuSheetReducer, scrollLeftToShow } from './menuSheetState'
+import { SCROLL_FADE_PX } from './scrollFades'
+import { useScrollFades } from './useScrollFades'
 import './MenuSheet.css'
 
 // The mobile menu (docs/mobile-design/MenuHalf.html): a bottom sheet with a tab per part of the config. Opened through the menu
 // bus (the bar's menu button, the long-press, a layer button's long-press onto that layer's page). While it is open the menu bus
 // says so, which pauses the gestures (main.ts) and brings the badge back in Limited and None.
-
-const PILL_MARGIN_PX = 16
 
 const Chevron = ({ back = false }: { back?: boolean }): React.ReactElement => (
   <svg aria-hidden='true' width={back ? 18 : 16} height={back ? 18 : 16} viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'>
@@ -29,35 +29,41 @@ const Chevron = ({ back = false }: { back?: boolean }): React.ReactElement => (
 
 type TabPillsProps = { tab: MenuTab; onTab: (tab: MenuTab) => void }
 
-/** The tab row. The active pill is always scrolled fully into view, since the sheet can open on a later tab. */
+/**
+ * The tab row, clipped inside the sheet with a fade on each edge that has more pills past it. The active pill is always scrolled
+ * fully into view, clear of the fades, since the sheet can open on a later tab.
+ */
 const TabPills = ({ tab, onTab }: TabPillsProps): React.ReactElement => {
   const rowRef = useRef<HTMLDivElement>(null)
   const firstRef = useRef(true)
+  const fades = useScrollFades(rowRef)
 
   useLayoutEffect(() => {
     const row = rowRef.current
     const pill = row?.querySelector<HTMLElement>(`[data-menu-tab="${tab}"]`)
     if (!row || !pill) return
-    const left = scrollLeftToShow({ scrollLeft: row.scrollLeft, viewWidth: row.clientWidth, left: pill.offsetLeft, width: pill.offsetWidth }, PILL_MARGIN_PX)
+    const left = scrollLeftToShow({ scrollLeft: row.scrollLeft, viewWidth: row.clientWidth, left: pill.offsetLeft, width: pill.offsetWidth }, SCROLL_FADE_PX)
     if (left !== row.scrollLeft) row.scrollTo({ left, behavior: firstRef.current ? 'auto' : 'smooth' })
     firstRef.current = false
   }, [tab])
 
   return (
-    <div ref={rowRef} className='sheet-pills' role='tablist' aria-label='Menu tabs'>
-      {MENU_TABS.map((key) => (
-        <button
-          key={key}
-          type='button'
-          role='tab'
-          className='sheet-pill'
-          aria-selected={key === tab}
-          data-menu-tab={key}
-          onClick={() => onTab(key)}
-        >
-          {MENU_TAB_LABELS[key]}
-        </button>
-      ))}
+    <div className='scroll-fades' data-fade-left={fades.left ? 'on' : 'off'} data-fade-right={fades.right ? 'on' : 'off'}>
+      <div ref={rowRef} className='sheet-pills' role='tablist' aria-label='Menu tabs'>
+        {MENU_TABS.map((key) => (
+          <button
+            key={key}
+            type='button'
+            role='tab'
+            className='sheet-pill'
+            aria-selected={key === tab}
+            data-menu-tab={key}
+            onClick={() => onTab(key)}
+          >
+            {MENU_TAB_LABELS[key]}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

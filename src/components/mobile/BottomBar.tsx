@@ -14,7 +14,7 @@ import { openMenu } from './menuBus'
 import type { BarState } from './shellChrome'
 
 // The mobile shell's bottom bar (docs/mobile-design/TopC.html): the layer buttons and the menu button on the first row, one
-// button per effect on the second.
+// button per effect on the second. A long-press on a layer button opens that layer's page, on an effect button the Effects tab.
 
 /** In order of importance, not the desktop's hotkey order. */
 export const BAR_LAYERS: readonly LayerKey[] = ['fractal', 'orbit', 'logo', 'video']
@@ -26,22 +26,54 @@ export const TOGGLE_NOTE_MS = 1200
 /** The note a tap leaves above the bar, so a new user sees what the button did. */
 export const toggleNote = (name: string, on: boolean): string => `${name} ${on ? 'on' : 'off'}`
 
+type LongPressHandlers = Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onContextMenu' | 'onClick'>
+
+/**
+ * A bar button's touch handling: a tap runs `onTap`, a long-press runs `onLongPress` instead, and the click that ends a
+ * long-press is swallowed, so a long-press never also taps.
+ */
+const useLongPressButton = (onTap: () => void, onLongPress: () => void): LongPressHandlers => {
+  const firedRef = useRef(false)
+  const longPressRef = useRef(onLongPress)
+  useEffect(() => {
+    longPressRef.current = onLongPress
+  })
+
+  const longPress = useMemo(() => createLongPress({
+    onFire: () => {
+      firedRef.current = true
+      longPressRef.current()
+    },
+  }), [])
+  useEffect(() => () => longPress.cancel(), [longPress])
+
+  return {
+    onPointerDown: (event) => {
+      firedRef.current = false
+      longPress.down(event.pointerId, { x: event.clientX, y: event.clientY })
+    },
+    onPointerMove: (event) => longPress.move(event.pointerId, { x: event.clientX, y: event.clientY }),
+    onPointerUp: (event) => longPress.up(event.pointerId),
+    onPointerCancel: () => longPress.cancel(),
+    onContextMenu: (event) => event.preventDefault(),
+    onClick: () => {
+      // The click that ends a long-press is not a tap.
+      if (firedRef.current) {
+        firedRef.current = false
+        return
+      }
+      onTap()
+    },
+  }
+}
+
 type LayerButtonProps = { layerKey: LayerKey; onNote: (text: string) => void }
 
 /** A tap toggles the layer like its hotkey; a long-press opens the menu on the layer's page instead. */
 const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layerKey].enabled.value)
   const [shaking, setShaking] = useState(false)
-  const firedRef = useRef(false)
   const { label, hotkey } = LAYER_REGISTRY[layerKey]
-
-  const longPress = useMemo(() => createLongPress({
-    onFire: () => {
-      firedRef.current = true
-      openMenu(layerKey)
-    },
-  }), [layerKey])
-  useEffect(() => () => longPress.cancel(), [longPress])
 
   useEffect(() => {
     if (!shaking) return undefined
@@ -49,12 +81,7 @@ const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement
     return () => window.clearTimeout(timer)
   }, [shaking])
 
-  const handleClick = useCallback(() => {
-    // The click that ends a long-press is not a tap.
-    if (firedRef.current) {
-      firedRef.current = false
-      return
-    }
+  const toggle = useCallback(() => {
     // A premium preview locks the config, the layer hotkeys included.
     if (previewLock.isLocked()) return
     const next = !window.config.layers.meta[layerKey].enabled.value
@@ -66,6 +93,7 @@ const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement
     }
     onNote(toggleNote(label, next))
   }, [layerKey, label, onNote])
+  const handlers = useLongPressButton(toggle, () => openMenu(layerKey))
 
   return (
     <button
@@ -74,15 +102,7 @@ const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement
       aria-label={`${label} layer`}
       aria-pressed={enabled}
       data-layer={layerKey}
-      onPointerDown={(event) => {
-        firedRef.current = false
-        longPress.down(event.pointerId, { x: event.clientX, y: event.clientY })
-      }}
-      onPointerMove={(event) => longPress.move(event.pointerId, { x: event.clientX, y: event.clientY })}
-      onPointerUp={(event) => longPress.up(event.pointerId)}
-      onPointerCancel={() => longPress.cancel()}
-      onContextMenu={(event) => event.preventDefault()}
-      onClick={handleClick}
+      {...handlers}
     >
       {hotkey.toUpperCase()}
     </button>
@@ -155,6 +175,35 @@ const useBeatPulse = (active: boolean, effects: BarEffects, buttons: React.RefOb
   }, [active, buttons])
 }
 
+type EffectButtonProps = {
+  effect: EffectIconKey
+  on: boolean
+  name: string
+  onNote: (text: string) => void
+  buttonRef?: (element: HTMLButtonElement | null) => void
+}
+
+/** A tap toggles the effect; a long-press opens the menu on the Effects tab instead. */
+const EffectButton = ({ effect, on, name, onNote, buttonRef }: EffectButtonProps): React.ReactElement => {
+  const handlers = useLongPressButton(() => {
+    const next = toggleEffect(effect)
+    if (next !== null) onNote(toggleNote(name, next))
+  }, () => openMenu('effects'))
+  return (
+    <button
+      ref={buttonRef}
+      type='button'
+      className={`mobile-bar__button mobile-bar__effect${on ? ' mobile-bar__effect--on' : ''}`}
+      aria-label={name}
+      aria-pressed={on}
+      data-effect={effect}
+      {...handlers}
+    >
+      <EffectIcon effect={effect} />
+    </button>
+  )
+}
+
 export const BottomBar = ({ state }: { state: BarState }): React.ReactElement => {
   const effects = useConfigSelector(selectEffects, shallowEqual)
   const names = useConfigSelector(selectEffectNames, shallowEqual)
@@ -173,21 +222,14 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
       </div>
       <div className='mobile-bar__row' role='group' aria-label='Effects'>
         {BAR_EFFECTS.map((key) => (
-          <button
+          <EffectButton
             key={key}
-            ref={key === 'kaleidoscope' ? undefined : (element) => { buttons.current[key] = element }}
-            type='button'
-            className={`mobile-bar__button mobile-bar__effect${effects[key] ? ' mobile-bar__effect--on' : ''}`}
-            aria-label={names[key]}
-            aria-pressed={effects[key]}
-            data-effect={key}
-            onClick={() => {
-              const on = toggleEffect(key)
-              if (on !== null) showNote(toggleNote(names[key], on))
-            }}
-          >
-            <EffectIcon effect={key} />
-          </button>
+            effect={key}
+            on={effects[key]}
+            name={names[key]}
+            onNote={showNote}
+            buttonRef={key === 'kaleidoscope' ? undefined : (element) => { buttons.current[key] = element }}
+          />
         ))}
       </div>
     </div>

@@ -58,11 +58,29 @@ const READ = `(() => ({
     const row = el.querySelector('.sheet-pills')
     const pill = el.querySelector('.sheet-pill[aria-selected="true"]')
     const box = (node) => node.getBoundingClientRect()
+    // The tab row's edge fades: on or off by the frame's data attributes, and shown when the pseudo-element is drawn.
+    const frame = row?.closest('.scroll-fades')
+    const fade = (side) => {
+      if (!frame) return null
+      const style = getComputedStyle(frame, side === 'left' ? '::before' : '::after')
+      return { on: frame.dataset[side === 'left' ? 'fadeLeft' : 'fadeRight'] === 'on', opacity: Number(style.opacity), width: parseFloat(style.width), pointerEvents: style.pointerEvents }
+    }
+    const fades = frame ? { left: fade('left'), right: fade('right') } : null
+    // In view means inside the row and clear of any fade that is on.
+    const inView = (node) => {
+      const r = box(row)
+      const b = box(node)
+      const leftEdge = r.left + (fades.left.on ? fades.left.width : 0)
+      const rightEdge = r.right - (fades.right.on ? fades.right.width : 0)
+      return b.left >= leftEdge - 1 && b.right <= rightEdge + 1
+    }
     return {
       state: el.dataset.bottomSheet,
       page: el.querySelector('[data-menu-page]')?.dataset.menuPage ?? null,
       tab: pill ? pill.dataset.menuTab : null,
-      pillInView: row && pill ? box(pill).left >= box(row).left - 1 && box(pill).right <= window.innerWidth + 1 : null,
+      pillInView: row && pill && fades ? inView(pill) : null,
+      fades,
+      pillRow: row ? { scrollLeft: row.scrollLeft, maxScroll: row.scrollWidth - row.clientWidth, inside: box(row).left >= box(el).left && box(row).right <= box(el).right - 15 } : null,
       height: Math.round(box(el).height),
       bottom: Math.round(box(el).bottom),
       rows: [...el.querySelectorAll('[data-menu-layer]')].map((node) => node.dataset.menuLayer),
@@ -263,11 +281,18 @@ const SCENARIOS = {
   ...sheetScenarios(),
 }
 
-// Opens the sheet with the bar's menu button and waits for it to slide in.
+// Opens the sheet with the bar's menu button and waits for it to slide in (and its tab row's fades to ease in), so a touch
+// that follows lands where the sheet rests; under software GL the slide can outlast a fixed wait.
 const openSheet = async (cdp, page) => {
   const [x, y] = await centerOf(page, '[aria-label="Open menu"]')
   await tap(cdp, x, y)
   await sleep(500)
+  await page.evaluate(() => {
+    const sheet = document.querySelector('[data-bottom-sheet]')
+    // Finite ones only: a looping spinner would never finish.
+    const finite = sheet ? sheet.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().endTime !== Infinity) : []
+    return Promise.all(finite.map((a) => a.finished.catch(() => null)))
+  })
 }
 
 // A tap on the visible part of an element (a pill can run off either edge of its row).
@@ -330,6 +355,51 @@ function sheetScenarios() {
       return seen
     },
     expect: (before, after, mid) => mid.every(({ tab, sheet }) => sheet?.tab === tab && sheet.page === tab && sheet.pillInView && sheet.height === sheetHeight()),
+  }
+  // The tab row stays inside the sheet. A fade shows on the right at the start, on the left once a swipe reaches the end, and on
+  // neither side past an end; the fades take no touches.
+  scenarios['sheet-tab-fades'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      // A fade eases in and out over 0.15s, which can take seconds of frames under software GL; read once it has finished.
+      const settle = () => page.evaluate(() => Promise.all(document.querySelector('.scroll-fades').getAnimations({ subtree: true }).map((a) => a.finished)))
+      await openSheet(cdp, page)
+      await settle()
+      const start = await snap(cdp, page, 'sheet-tab-fades-start')
+      const rowBox = () => page.evaluate(() => {
+        const box = document.querySelector('.sheet-pills').getBoundingClientRect()
+        return [box.left, box.right, box.top + box.height / 2]
+      })
+      // A swipe left well past the end (the row is much less than a screen wider than its box).
+      const [left, right, y] = await rowBox()
+      await drag(cdp, [[right - 10, y]], [[left + 10, y]], 12, 16)
+      await sleep(800)
+      await settle()
+      const end = await snap(cdp, page, 'sheet-tab-fades-end')
+      await drag(cdp, [[left + 10, y]], [[right - 10, y]], 12, 16)
+      await sleep(800)
+      await settle()
+      const back = await snap(cdp, page, 'sheet-tab-fades-back')
+      // A tap where the right fade is drawn still reaches the pill under it.
+      const underFade = await page.evaluate(() => {
+        const box = document.querySelector('.sheet-pills').getBoundingClientRect()
+        return document.elementFromPoint(box.right - 6, box.top + box.height / 2)?.closest('[data-menu-tab]')?.dataset.menuTab ?? null
+      })
+      return { start, end, back, underFade }
+    },
+    expect: (before, after, mid) => {
+      const shows = (fade, on) => fade.on === on && (on ? fade.opacity > 0.9 : fade.opacity < 0.1) && fade.pointerEvents === 'none'
+      const { start, end, back } = mid
+      // A swipe may take the active pill out of view; only selecting a tab brings it back.
+      return [start, end, back].every((read) => read.sheet?.state === 'open' && read.sheet.pillRow.inside)
+        && start.sheet.pillInView && back.sheet.pillInView
+        && start.sheet.pillRow.maxScroll > 0
+        && shows(start.sheet.fades.left, false) && shows(start.sheet.fades.right, true)
+        && end.sheet.pillRow.scrollLeft >= end.sheet.pillRow.maxScroll - 1 && shows(end.sheet.fades.left, true) && shows(end.sheet.fades.right, false)
+        && back.sheet.pillRow.scrollLeft <= 1 && shows(back.sheet.fades.left, false) && shows(back.sheet.fades.right, true)
+        && mid.underFade !== null && after.sheet?.state === 'open' && after.sheet.tab === 'layers'
+    },
   }
   // The power button in a row toggles its layer, like the bar's button.
   scenarios['sheet-layer-toggle'] = {
@@ -560,6 +630,20 @@ function shellScenarios() {
       await tap(cdp, x, y, 950)
     },
     expect: (before, after) => after.menuOpens === 1 && after.menuPage === 'orbit' && after.ui.layers.orbit === before.ui.layers.orbit,
+  }
+  // A long-press on an effect button opens the menu on the Effects tab and does not toggle the effect.
+  scenarios['bar-effect-long-press'] = {
+    changes: [],
+    prepare: async (page) => { await countMenuOpens(page); await wake(page) },
+    run: async (cdp, page) => {
+      const [x, y] = await centerOf(page, '[data-effect="glow"]')
+      await tap(cdp, x, y, 700)
+      await sleep(500)
+      return snap(cdp, page, 'bar-effect-long-press')
+    },
+    expect: (before, after, mid) => after.menuOpens === 1 && after.menuPage === 'effects'
+      && mid.sheet?.state === 'open' && mid.sheet.tab === 'effects' && mid.sheet.page === 'effects' && mid.sheet.pillInView
+      && Object.keys(before.ui.effects).every((key) => after.ui.effects[key] === before.ui.effects[key]),
   }
   scenarios['bar-menu-button'] = {
     changes: [],
