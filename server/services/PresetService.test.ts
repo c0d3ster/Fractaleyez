@@ -4,6 +4,7 @@ import { PresetMeta } from '../repositories/PresetRepository.js'
 import { presetRepository } from '../repositories/PresetRepository.js'
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
 import { IPreset } from '../models/Preset.js'
+import { IPack } from '../models/Pack.js'
 import { defaultFirst, PresetService, toUpdatedAt } from './PresetService.js'
 import { userRepository } from '../repositories/UserRepository.js'
 import { IUser, PlanId } from '../models/User.js'
@@ -13,7 +14,7 @@ vi.mock('../repositories/PresetRepository.js', () => ({
   presetRepository: { create: vi.fn(), upsert: vi.fn(), findAll: vi.fn(), findById: vi.fn(), countByUserId: vi.fn(), existsForUser: vi.fn() },
 }))
 vi.mock('../repositories/PackRepository.js', () => ({
-  packRepository: { findAll: vi.fn(), countByUserId: vi.fn(), findByPresetId: vi.fn(), findByName: vi.fn() },
+  packRepository: { findAll: vi.fn(), countByUserId: vi.fn(), findByPresetId: vi.fn(), findByName: vi.fn(), findBySlug: vi.fn(), create: vi.fn(), addPreset: vi.fn() },
 }))
 vi.mock('../repositories/UploadRepository.js', () => ({
   uploadRepository: { countByUserId: vi.fn() },
@@ -288,5 +289,71 @@ describe('PresetService#savePreset premium preview', () => {
     inPacks(pack())
     await expect(service.savePreset({ name: 'x', pack: '', config: {}, userId: 'user_1', force: false })).resolves.toBe(saved)
     expect(presetRepository.findById).not.toHaveBeenCalled()
+  })
+})
+
+describe('PresetService#savePreset pack', () => {
+  const service = new PresetService()
+  const saved = { _id: new Types.ObjectId(), name: 'x' } as unknown as IPreset
+  const save = (pack: string): Promise<IPreset> =>
+    service.savePreset({ name: 'x', pack, config: { particle: { sprites: ['a.png'] } }, userId: 'user_1', force: false })
+  const existing = (userId: string): IPack => ({ _id: new Types.ObjectId(), name: 'Reddit', slug: 'reddit', userId }) as unknown as IPack
+
+  beforeEach(() => {
+    vi.mocked(presetRepository.create).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.existsForUser).mockReset().mockResolvedValue(false)
+    vi.mocked(presetRepository.countByUserId).mockReset().mockResolvedValue(0)
+    vi.mocked(packRepository.countByUserId).mockReset().mockResolvedValue(0)
+    vi.mocked(packRepository.findBySlug).mockReset().mockResolvedValue(null)
+    vi.mocked(packRepository.create).mockReset().mockImplementation(async (data) => ({ _id: new Types.ObjectId(), ...data }) as unknown as IPack)
+    vi.mocked(packRepository.addPreset).mockReset()
+    asUser('free')
+  })
+
+  it('creates the named pack when none exists and adds the preset to it', async () => {
+    await expect(save('Reddit')).resolves.toBe(saved)
+    expect(packRepository.findBySlug).toHaveBeenCalledWith('reddit')
+    expect(packRepository.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Reddit', slug: 'reddit', userId: 'user_1', origin: 'creator' }))
+    const created = await vi.mocked(packRepository.create).mock.results[0]?.value
+    expect(packRepository.addPreset).toHaveBeenCalledWith(created._id, saved._id)
+  })
+
+  it('makes an admin-created pack built-in', async () => {
+    asUser('free', true)
+    await save('Reddit')
+    expect(packRepository.create).toHaveBeenCalledWith(expect.objectContaining({ origin: 'builtIn' }))
+  })
+
+  it('adds the preset to an existing pack of the user, matched by slug', async () => {
+    const pack = existing('user_1')
+    vi.mocked(packRepository.findBySlug).mockResolvedValue(pack)
+    await save('reddit!')
+    expect(packRepository.create).not.toHaveBeenCalled()
+    expect(packRepository.addPreset).toHaveBeenCalledWith(pack._id, saved._id)
+  })
+
+  it("leaves someone else's pack alone, unless the saver is an admin", async () => {
+    const pack = existing('someone_else')
+    vi.mocked(packRepository.findBySlug).mockResolvedValue(pack)
+    await save('Reddit')
+    expect(packRepository.addPreset).not.toHaveBeenCalled()
+    asUser('free', true)
+    await save('Reddit')
+    expect(packRepository.addPreset).toHaveBeenCalledWith(pack._id, saved._id)
+  })
+
+  it('refuses the save before writing anything when a new pack would go over the pack quota', async () => {
+    vi.mocked(packRepository.countByUserId).mockResolvedValue(1)
+    await expect(save('Reddit')).rejects.toMatchObject({ status: 403, quota: 'privatePacks', limit: 1 })
+    expect(presetRepository.create).not.toHaveBeenCalled()
+    expect(packRepository.create).not.toHaveBeenCalled()
+  })
+
+  it('does nothing with packs when no pack is named', async () => {
+    await save('')
+    await save('!!!')
+    expect(packRepository.findBySlug).not.toHaveBeenCalled()
+    expect(packRepository.create).not.toHaveBeenCalled()
+    expect(packRepository.addPreset).not.toHaveBeenCalled()
   })
 })
