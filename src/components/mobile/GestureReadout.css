@@ -146,10 +146,10 @@
   height: 60px;
 }
 
-/* Limited: label and number, top-right. */
+/* Limited: label and number, top-left, away from the account badge. */
 .gesture-chip {
   top: calc(20px + env(safe-area-inset-top, 0px));
-  right: 16px;
+  left: max(16px, env(safe-area-inset-left, 0px));
   height: 44px;
   box-sizing: border-box;
   display: flex;
