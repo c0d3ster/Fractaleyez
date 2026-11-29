@@ -197,6 +197,9 @@ const FRAME_MEASURE_INTERVAL_SECONDS = 0.1
 const LOCKED_SHOWN_HALF_LIFE_SECONDS = 0.12
 const LOCK_IDLE_HALF_LIFE_SECONDS = 2
 const LOCK_MASS_HALF_LIFE_SECONDS = 0.5
+// Lock Layout fades out below LOCK_FULL_LAMBDA and is off at LOCK_MIN_LAMBDA: the zoom per self-similarity period. Every other tour stop is above 1.45.
+const LOCK_MIN_LAMBDA = 1.15
+const LOCK_FULL_LAMBDA = 1.4
 
 // Direction (in the complex plane, radians) from the zoom point toward where the filled region is, found by
 // sampling the escape-time on rings around the zoom point at the loop's starting radius and averaging the
@@ -844,7 +847,11 @@ export class JuliaVisualizer {
     // seamless wrap needs happens all at once at the wrap, where self-similarity hides it.
     const spinPerLoop = lambdaArg * LOOP_PERIODS
     const logZoomPerLoop = Math.log(lambdaMag) * LOOP_PERIODS
-    this.lockAmount += ((window.config.fractal.lockLayout.value ? 1 : 0) - this.lockAmount) * (1 - Math.pow(0.5, dt / LOCK_HALF_LIFE_SECONDS))
+    // Where the dive barely zooms (|lambda| near 1, Bouquet's last stretch), locking would turn the view a full spiral turn per
+    // loop to hold a black side the frame does not have, so the lock fades out there and the view dives straight.
+    const lockReach = Math.max(0, Math.min(1, (lambdaMag - LOCK_MIN_LAMBDA) / (LOCK_FULL_LAMBDA - LOCK_MIN_LAMBDA)))
+    const lockTarget = window.config.fractal.lockLayout.value ? lockReach : 0
+    this.lockAmount += (lockTarget - this.lockAmount) * (1 - Math.pow(0.5, dt / LOCK_HALF_LIFE_SECONDS))
     // The dive's part fades out as the view widens; the zoomed-out views' turn is set below, from the breathing zoom.
     const diveWeight = 1 - this.wideBlend
     this.spinAngle += diveWeight * (-spinPerLoop * this.lockAmount * progressDelta + wrapSteps * spinPerLoop)
