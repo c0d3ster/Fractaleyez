@@ -6,12 +6,12 @@ import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
 
 import { cameraStart, keepDisabledLayerSections, toStoredConfig } from '../../../config/storedConfig'
-import { bootConfig } from '../../../config/bootConfig'
-import { AppConfig, BlendMode, ConfigItem, LayerKey, ParticleConfigSection, configDefaults } from '../../../config/configDefaults'
+import { bootConfig, bootPresetId } from '../../../config/bootConfig'
+import { normalizeLoadedPreset, normalizeParticleSpritesValue } from '../../../config/loadedPreset'
+import { AppConfig, BlendMode, ConfigItem, LayerKey, configDefaults } from '../../../config/configDefaults'
 import { LAYER_CAP } from '../../../config/layers'
-import { mergeLayers, presentLayers } from '../../../config/mergeLayers'
 import { particleConfig } from '../../../config/particle.config'
-import { isLiveClip, LIVE_CLIP, normalizeClips } from '../../../config/video.config'
+import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { getResolvedSpriteUrl, warmSpriteCache } from '../../../utils/spriteCache'
 import { ApiPack, ApiPreset, readPresetListCache, updatePresetListCache } from '../../../utils/presetListCache'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../../../utils/presetBodyCache'
@@ -114,101 +114,6 @@ export type ConfigSectionKey = 'user' | 'fractal' | 'audio' | 'effects' | 'color
 
 /** The sections that are a layer's own (video is not a plain section and resets through resetVideoClips). */
 const SECTION_LAYER: Partial<Record<ConfigSectionKey, LayerKey>> = { fractal: 'fractal', orbit: 'orbit', logo: 'logo' }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === 'string')
-
-/** A preset item is stored as a bare value; older presets stored the whole item object, so unwrap its `value`. */
-const unwrapStoredValue = (stored: unknown): unknown => (isRecord(stored) && 'value' in stored ? stored.value : stored)
-
-/** Applies a stored value onto a default item, or returns null when the value is the wrong type for that item. */
-const withStoredValue = (item: ConfigItem, stored: unknown): ConfigItem | null => {
-  const value = unwrapStoredValue(stored)
-  switch (item.type) {
-  case 'slider':
-    return typeof value === 'number' && Number.isFinite(value) ? { ...item, value } : null
-  case 'checkbox':
-    return typeof value === 'boolean' ? { ...item, value } : null
-  case 'multiselect':
-    return isStringArray(value) ? { ...item, value } : null
-  }
-}
-
-// Out-of-range slider values are kept on purpose: a preset may go beyond min/max, which only bound the UI.
-const mergeConfigSection = <C extends ConfigSectionKey | 'auto'>(category: C, loaded: Record<string, unknown> | undefined | null): AppConfig[C] => {
-  const def = configDefaults[category] as Record<string, ConfigItem>
-  if (!loaded || typeof loaded !== 'object') {
-    return configDefaults[category]
-  }
-  const out = { ...def } as Record<string, ConfigItem>
-  for (const [key, defaultItem] of Object.entries(def)) {
-    const merged = withStoredValue(defaultItem, loaded[key])
-    if (merged) out[key] = merged
-  }
-  return out as AppConfig[C]
-}
-
-const normalizeParticleSpritesValue = (sprites: unknown): string[] => {
-  const raw = Array.isArray(sprites) ? sprites.filter((s): s is string => typeof s === 'string') : []
-  const { sprites_MIN: spritesMin, sprites_MAX: spritesMax } = particleConfig
-  const deduped = [...new Set(raw)].slice(0, spritesMax)
-  let next = deduped
-  if (next.length < spritesMin) {
-    const pad = configDefaults.particle.sprites.value[0] ?? 'fractaleye.png'
-    next = [...next, ...Array(spritesMin - next.length).fill(pad)].slice(0, spritesMax)
-  }
-  return next
-}
-
-const mergeVideo = (loaded: unknown): AppConfig['video'] => {
-  const catalog = [...configDefaults.video.allClips]
-  if (!loaded || typeof loaded !== 'object') {
-    return { clips: [], allClips: catalog, index: 0 }
-  }
-  const l = loaded as Record<string, unknown>
-  const clips = Array.isArray(l.clips) ? normalizeClips(l.clips as string[]) : []
-  const allClips = [...new Set([...catalog, ...clips])]
-  const indexRaw = typeof l.index === 'number' && Number.isFinite(l.index) ? Math.floor(l.index) : 0
-  const index = clips.length === 0 ? 0 : Math.min(Math.max(0, indexRaw), clips.length - 1)
-  return { clips, allClips, index }
-}
-
-/** Saturation used to live in the particle section; older presets (bundled, cached or stored) still carry it there. */
-const colorSectionFrom = (cfg: Record<string, unknown>): Record<string, unknown> | undefined => {
-  const legacySaturation = isRecord(cfg.particle) ? cfg.particle.saturation : undefined
-  const color = isRecord(cfg.color) ? cfg.color : undefined
-  if (legacySaturation === undefined) return color
-  return { saturation: legacySaturation, ...color }
-}
-
-/** Presets from disk/API may omit multiselect metadata or use older shapes — merge with defaults so UI + viz stay valid. */
-const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig => {
-  const particle = mergeConfigSection('particle', cfg.particle as Record<string, unknown> | undefined) as ParticleConfigSection
-  const video = mergeVideo(cfg.video)
-  return {
-    user: mergeConfigSection('user', cfg.user as Record<string, unknown> | undefined),
-    fractal: mergeConfigSection('fractal', cfg.fractal as Record<string, unknown> | undefined),
-    audio: mergeConfigSection('audio', cfg.audio as Record<string, unknown> | undefined),
-    effects: mergeConfigSection('effects', cfg.effects as Record<string, unknown> | undefined),
-    color: mergeConfigSection('color', colorSectionFrom(cfg)),
-    particle: {
-      ...particle,
-      sprites: {
-        ...particle.sprites,
-        value: normalizeParticleSpritesValue(particle.sprites.value),
-      },
-    },
-    orbit: mergeConfigSection('orbit', cfg.orbit as Record<string, unknown> | undefined),
-    video,
-    layers: mergeLayers(cfg.layers, presentLayers(cfg, video.clips.length)),
-    logo: mergeConfigSection('logo', cfg.logo as Record<string, unknown> | undefined),
-    // A preset that stores no `auto` (every one saved before it existed) gets every area on.
-    auto: mergeConfigSection('auto', cfg.auto as Record<string, unknown> | undefined),
-  }
-}
 
 /** Aims the logo's zoom at a point of its image. */
 const withLogoFocus = (cfg: AppConfig, { x, y }: FocusPoint): AppConfig => ({
@@ -366,7 +271,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   // Values the active preset had when it loaded (or was last saved); the target of per-item and per-section reset.
   const baselineRef = useRef<AppConfig>(config)
   // The preset the live config was loaded from (null for the default look). Sent with a save so the server can refuse one from a premium preview.
-  const activePresetIdRef = useRef<string | null>(null)
+  // A shared link's preset the visuals already booted on (main.ts) counts as loaded.
+  const activePresetIdRef = useRef<string | null>(bootPresetId())
 
   const [presetList, setPresetList] = useState<PresetMeta[]>([])
   const presetListRef = useRef(presetList)
@@ -891,7 +797,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [toggleLiveVideo])
 
   // Set once a preset load starts, so a shared link never replaces a choice the viewer has made (see the link effect below).
-  const presetLinkHandledRef = useRef(false)
+  // Handled already when the visuals booted on the link's preset (main.ts), so it is not loaded a second time.
+  const presetLinkHandledRef = useRef(bootPresetId() !== null)
   // Each load takes the next token; a load that finds a newer one after an await was overtaken and writes nothing.
   const presetLoadTokenRef = useRef(0)
 
