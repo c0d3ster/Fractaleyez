@@ -55,6 +55,8 @@ declare global {
     subscribeOpenAccount?: (listener: () => void) => () => void
     toggleLiveVideo?: () => void
     getCameraSteer?: () => { x: number; y: number } | null
+    /** The logo's drawn outline as fractions of the canvas (y down), or null while it is not on screen; what a drag on the logo is hit-tested against (input/logoDrag.ts). For scripts/bench. */
+    getLogoOutline?: () => { x: number; y: number }[] | null
     getBeatTimeline?: () => BeatTimeline
     getLastBeatTime?: () => number | null
     getBeatTimes?: () => readonly number[]

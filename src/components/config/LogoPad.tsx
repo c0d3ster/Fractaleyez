@@ -120,8 +120,8 @@ const LogoPadInner = ({ updateConfigItem, resetConfigItem }: LogoPadProps): Reac
       onReset={handleReset}
       readouts={readouts}
       hint={zoomOn
-        ? 'Drag the logo to move it, or the dot to aim the zoom. Double-click the dot to reset the zoom point (back to what the image suggests), the logo to reset its position, or empty space to reset both.'
-        : 'Drag to move the logo. Double-click to put it back in the center.'}
+        ? 'Drag the logo to move it, or the dot to aim the zoom. Double-click the dot to reset the zoom point (back to what the image suggests), the logo to reset its position, or empty space to reset both. You can also drag the logo itself on the visual.'
+        : 'Drag to move the logo, here or on the visual itself. Double-click to put it back in the center.'}
     >
       <div className='logo-pad-crosshair logo-pad-crosshair--h' />
       <div className='logo-pad-crosshair logo-pad-crosshair--v' />

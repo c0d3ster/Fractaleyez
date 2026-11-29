@@ -20,6 +20,7 @@ import { setGesturesPaused, startTouchController } from './input/touchController
 import { startLongPressMenu } from './input/longPressMenu'
 import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
+import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
@@ -188,6 +189,9 @@ const startVisuals = (): void => {
   window.getControlsMode = getControlsMode
   window.subscribeOpenMenu = subscribeOpenMenu
   window.subscribeOpenAccount = subscribeOpenAccount
+  // Dragging the logo on the visual moves it, on desktop and the mobile shell alike; it runs before the touch gestures (see logoDrag.ts).
+  startLogoDrag({ canvas: pipeline.canvas, getOutline: pipeline.getLogoOutline })
+  window.getLogoOutline = pipeline.getLogoOutline
   // Owned here (not by a visualizer) so the frequency HUD keeps working in every layer combination.
   window.getBeatTimeline = beatMonitor.getTimeline
   window.getLastBeatTime = beatMonitor.getLastBeatTime
@@ -256,10 +260,13 @@ const setCanvasCursor = (cursor: string): void => {
 const hideCursorOnInactivity = (): void => {
   document.addEventListener('mousemove', () => {
     if (!forceMouseHide && document.getElementsByTagName('canvas').length > 0) {
-      setCanvasCursor('crosshair')
+      // Grab over the logo and grabbing while it is dragged (logoDrag.ts), the crosshair elsewhere.
+      setCanvasCursor(getLogoCursor() ?? 'crosshair')
 
       clearTimeout(idleMouseTimer as number)
       idleMouseTimer = setTimeout(() => {
+        // A held logo keeps its cursor however long the pointer rests.
+        if (isLogoDragActive()) return
         setCanvasCursor('none')
 
         forceMouseHide = true

@@ -1,0 +1,199 @@
+// Drag the logo on the visual to move it, with the mouse or a finger. A press that lands on the logo's drawn outline grabs it and the
+// logo follows the pointer 1:1, written to logo.positionX and logo.positionY through window.updateConfigItem (the same items the
+// Logo Pad writes, so the pad, presets, resets and saving all follow), at most once per animation frame. A press anywhere else is
+// left alone.
+//
+// Steering never sees a drag. The listeners are on the window in the capture phase, so they run before anything on the canvas.
+// - Mouse: a press on the logo grabs it at once; that press, its moves and release are stopped there (stopImmediatePropagation).
+//   The desktop steering listens to `mousemove`, which a pointer event cannot cancel, so it asks isLogoDragActive() and stands down.
+// - Touch: a press on the logo only arms the drag, and the touch gestures (touchController.ts) see it as usual, so a tap or a
+//   double-tap on the logo still steers or resets as it does anywhere. Once the finger moves past a tap's slop (TAP_SLOP_PX, the
+//   gestures' own), the drag takes over: it cancels the gestures' pending tap (cancelPendingTap, so the release does not steer)
+//   and stops that finger's moves from then on (its release still reaches the gestures, which end the press). A second finger
+//   before that is a two-finger gesture and disarms the drag; one while the logo is held is stopped, so nothing starts under it.
+// Anything else that reacts to presses or moves on the canvas should ask isLogoDragActive() or listen after these.
+
+import { previewLock } from '../components/presets/previewLock'
+import { cancelPendingTap, hasActiveTouches } from './touchController'
+import { TAP_SLOP_PX } from './touchGestures'
+import { dragPosition, grabOffset, hitsLogo, ScreenPoint, toFraction } from './logoDragGeometry'
+
+export type LogoDragSource = {
+  canvas: HTMLCanvasElement
+  /** The logo's drawn outline as fractions of the canvas, or null while it is not on screen (LayerPipeline.getLogoOutline). */
+  getOutline: () => ScreenPoint[] | null
+}
+
+export type LogoCursor = 'grab' | 'grabbing'
+
+// How far outside the drawn outline a press still grabs the logo: a fingertip is not a pixel.
+const MOUSE_SLACK_PX = 2
+const TOUCH_SLACK_PX = 14
+
+type Drag = { pointerId: number; grab: ScreenPoint }
+// A touch press on the logo that has not yet moved past a tap's slop, with where it landed in client pixels.
+type Armed = Drag & { start: ScreenPoint }
+
+let source: LogoDragSource | null = null
+let drag: Drag | null = null
+let armed: Armed | null = null
+let hovering = false
+let pending: ScreenPoint | null = null
+let writeFrame: number | null = null
+
+/** Whether the logo is being dragged: anything that steers or gestures from the pointer stands down while it is. */
+export const isLogoDragActive = (): boolean => drag !== null
+
+/** The canvas cursor the logo asks for: grabbing while dragged, grab while the mouse is over it, else null (the canvas's own). */
+export const getLogoCursor = (): LogoCursor | null => {
+  if (drag) return 'grabbing'
+  return hovering ? 'grab' : null
+}
+
+const flushWrite = (): void => {
+  writeFrame = null
+  if (!pending) return
+  const { x, y } = pending
+  pending = null
+  const { positionX, positionY } = window.config.logo
+  if (x !== positionX.value) window.updateConfigItem?.('logo', 'positionX', x)
+  if (y !== positionY.value) window.updateConfigItem?.('logo', 'positionY', y)
+}
+
+const scheduleWrite = (position: ScreenPoint): void => {
+  pending = position
+  if (writeFrame === null) writeFrame = window.requestAnimationFrame(flushWrite)
+}
+
+/** Writes what is still waiting for a frame now, so a release never loses the end of the drag. */
+const flushNow = (): void => {
+  if (writeFrame !== null) window.cancelAnimationFrame(writeFrame)
+  flushWrite()
+}
+
+const setCursor = (cursor: string): void => {
+  if (source) source.canvas.style.cursor = cursor
+}
+
+const isOnCanvas = (event: PointerEvent): boolean => source !== null && event.target === source.canvas
+
+const fractionOf = (event: PointerEvent): ScreenPoint => toFraction({ x: event.clientX, y: event.clientY }, source!.canvas.getBoundingClientRect())
+
+/** Whether the pointer of `event` is over the logo as drawn, and the logo can be dragged at all right now. */
+const isOverLogo = (event: PointerEvent): boolean => {
+  if (!source || previewLock.isLocked()) return false
+  const outline = source.getOutline()
+  if (!outline) return false
+  const slack = event.pointerType === 'mouse' ? MOUSE_SLACK_PX : TOUCH_SLACK_PX
+  return hitsLogo({ x: event.clientX, y: event.clientY }, outline, source.canvas.getBoundingClientRect(), slack)
+}
+
+const stop = (event: PointerEvent): void => {
+  event.stopImmediatePropagation()
+  if (event.cancelable) event.preventDefault()
+}
+
+const endDrag = (event: PointerEvent | null): void => {
+  armed = null
+  if (!drag) return
+  flushNow()
+  const { pointerId } = drag
+  drag = null
+  if (source?.canvas.hasPointerCapture?.(pointerId)) source.canvas.releasePointerCapture(pointerId)
+  hovering = event !== null && event.pointerType === 'mouse' && isOverLogo(event)
+  setCursor(hovering ? 'grab' : 'crosshair')
+}
+
+const beginDrag = (next: Drag): void => {
+  drag = next
+  armed = null
+  source?.canvas.setPointerCapture?.(next.pointerId)
+  hovering = false
+  setCursor('grabbing')
+}
+
+const onPointerDown = (event: PointerEvent): void => {
+  if (!isOnCanvas(event)) return
+  // Another press while the logo is held belongs to no one: the gestures must not start steering under the drag.
+  if (drag) {
+    stop(event)
+    return
+  }
+  const isMouse = event.pointerType === 'mouse'
+  if (isMouse && event.button !== 0) return
+  // A second finger makes it a two-finger gesture; so does a press while the touch gestures already track a finger (a pinch that
+  // ends on the logo).
+  if (!isMouse && (armed || hasActiveTouches())) {
+    armed = null
+    return
+  }
+  if (!isOverLogo(event)) return
+  const { positionX, positionY } = window.config.logo
+  const grab = grabOffset({ x: positionX.value, y: positionY.value }, fractionOf(event))
+  if (!isMouse) {
+    armed = { pointerId: event.pointerId, grab, start: { x: event.clientX, y: event.clientY } }
+    return
+  }
+  stop(event)
+  beginDrag({ pointerId: event.pointerId, grab })
+}
+
+/** A touch press on the logo that moved past a tap's slop takes the finger from the touch gestures. */
+const takeOverArmed = (event: PointerEvent): void => {
+  if (!armed || event.pointerId !== armed.pointerId) return
+  if (Math.hypot(event.clientX - armed.start.x, event.clientY - armed.start.y) < TAP_SLOP_PX) return
+  cancelPendingTap()
+  beginDrag(armed)
+}
+
+const onPointerMove = (event: PointerEvent): void => {
+  if (!drag) takeOverArmed(event)
+  if (drag && event.pointerId === drag.pointerId) {
+    stop(event)
+    // A premium preview locks the config, the logo's position included.
+    if (previewLock.isLocked()) {
+      endDrag(event)
+      return
+    }
+    scheduleWrite(dragPosition(fractionOf(event), drag.grab))
+    return
+  }
+  // The cursor (main.ts reads getLogoCursor on every mouse move) follows only a mouse with no button down.
+  if (!drag && event.pointerType === 'mouse') hovering = event.buttons === 0 && isOnCanvas(event) && isOverLogo(event)
+}
+
+const onPointerEnd = (event: PointerEvent): void => {
+  if (armed && event.pointerId === armed.pointerId) armed = null
+  if (!drag || event.pointerId !== drag.pointerId) return
+  // A touch's release goes on to the gestures, which end the press they started (its tap was cancelled, so it does not steer).
+  if (event.pointerType === 'mouse') stop(event)
+  endDrag(event)
+}
+
+const onLockChange = (): void => {
+  if (previewLock.isLocked()) {
+    endDrag(null)
+    hovering = false
+  }
+}
+
+/** Starts dragging the logo on `canvas`. Returns the stop. */
+export const startLogoDrag = (next: LogoDragSource): (() => void) => {
+  source = next
+  const options = { capture: true }
+  window.addEventListener('pointerdown', onPointerDown, options)
+  window.addEventListener('pointermove', onPointerMove, options)
+  window.addEventListener('pointerup', onPointerEnd, options)
+  window.addEventListener('pointercancel', onPointerEnd, options)
+  const unsubscribeLock = previewLock.subscribe(onLockChange)
+  return () => {
+    endDrag(null)
+    window.removeEventListener('pointerdown', onPointerDown, options)
+    window.removeEventListener('pointermove', onPointerMove, options)
+    window.removeEventListener('pointerup', onPointerEnd, options)
+    window.removeEventListener('pointercancel', onPointerEnd, options)
+    unsubscribeLock()
+    hovering = false
+    source = null
+  }
+}
