@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { startTransition, useEffect, useState } from 'react'
 
 import { ConfigCategory } from '../config/ConfigCategory'
 import { ConfigSectionItems } from './ConfigSectionItems'
@@ -13,8 +13,11 @@ import { ParticleSpriteHud } from '../huds'
 import { connectConfigActions } from './context/ConfigProvider'
 import { DISPLAY_ORDER, DisplayKey } from '../../config/layers'
 import type { OpenCategories } from './useOpenCategories'
+import { nextIdle } from '../../utils/afterStartup'
 
 type ConfigAccordionProps = OpenCategories & {
+  /** Mount the categories one per idle period (the sidebar mounts its hidden copy this way); otherwise all at once. */
+  progressive?: boolean
   updateConfigItem: (category: string, item: string, value: string | boolean | number) => void
 }
 
@@ -55,10 +58,28 @@ const Entry = ({ entry, onChange, isOpen, toggleOpen }: EntryProps): React.React
   }
 }
 
-const ConfigAccordionInner = ({ updateConfigItem, openCategories, toggleOpen }: ConfigAccordionProps): React.ReactElement => {
+const ConfigAccordionInner = ({ updateConfigItem, openCategories, toggleOpen, progressive = false }: ConfigAccordionProps): React.ReactElement => {
+  // How many categories are mounted: all of them unless progressive, when one more joins per idle period, each render a transition, so
+  // mounting the whole accordion never holds one frame of the visuals. Turning progressive off (the sidebar opened) mounts the rest at once.
+  const [mounted, setMounted] = useState(progressive ? 1 : DISPLAY_ORDER.length)
+  useEffect(() => {
+    if (mounted >= DISPLAY_ORDER.length) return undefined
+    if (!progressive) {
+      setMounted(DISPLAY_ORDER.length)
+      return undefined
+    }
+    let cancelled = false
+    void nextIdle().then(() => {
+      if (!cancelled) startTransition(() => setMounted((count) => count + 1))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [mounted, progressive])
+
   return (
     <>
-      {DISPLAY_ORDER.map((entry) => (
+      {DISPLAY_ORDER.slice(0, mounted).map((entry) => (
         <div key={entry} className='flow-root' data-config-entry={entry}>
           <div>
             <Entry entry={entry} onChange={updateConfigItem} isOpen={openCategories.includes(entry)} toggleOpen={toggleOpen} />
