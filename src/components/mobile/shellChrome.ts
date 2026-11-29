@@ -45,8 +45,11 @@ const defaultSchedule: Schedule = (fn, ms) => {
   return () => clearTimeout(timer)
 }
 
-/** Turns idle `ms` after the last touch (and `ms` after it starts). */
-export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTROLS_FADE_MS): IdleFade => {
+/** The first countdown after the page loads is longer, so the bar is seen before it fades. */
+export const FIRST_FADE_MS = 5000
+
+/** Turns idle `firstMs` after it starts, then `ms` after each touch. */
+export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTROLS_FADE_MS, firstMs = ms): IdleFade => {
   const listeners = new Set<() => void>()
   let idle = false
   let cancel: (() => void) | null = null
@@ -56,14 +59,14 @@ export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTRO
     idle = next
     listeners.forEach((listener) => listener())
   }
-  const arm = (): void => {
+  const arm = (delay = ms): void => {
     cancel?.()
     cancel = schedule(() => {
       cancel = null
       set(true)
-    }, ms)
+    }, delay)
   }
-  arm()
+  arm(firstMs)
 
   return {
     touch: () => {
@@ -81,4 +84,24 @@ export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTRO
       listeners.clear()
     },
   }
+}
+
+export type Rect = { left: number; top: number; right: number; bottom: number }
+
+/** Extra reach around the badge for a wake tap, since a faded badge can't be aimed at precisely. */
+export const BADGE_WAKE_SLOP_PX = 16
+
+/**
+ * What a touch does to the faded bar and badge. Once they have faded, only a touch where they were (the bar's strip along the
+ * bottom, or the badge's corner) brings them back, and that touch does nothing else. A touch on the rest of the visual leaves them
+ * faded and steers as usual. While they show, every touch restarts the countdown and goes through.
+ */
+export const wakeTouch = (
+  { idle, x, y, barTop, badge }: { idle: boolean; x: number; y: number; barTop: number | null; badge: Rect | null },
+): 'wake' | 'pass' | 'keep-faded' => {
+  if (!idle) return 'pass'
+  if (barTop !== null && y >= barTop) return 'wake'
+  if (badge && x >= badge.left - BADGE_WAKE_SLOP_PX && x <= badge.right + BADGE_WAKE_SLOP_PX
+    && y >= badge.top - BADGE_WAKE_SLOP_PX && y <= badge.bottom + BADGE_WAKE_SLOP_PX) return 'wake'
+  return 'keep-faded'
 }

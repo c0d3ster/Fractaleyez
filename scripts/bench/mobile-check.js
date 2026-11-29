@@ -62,8 +62,8 @@ const countMenuOpens = (page) => page.evaluate(() => {
   window.subscribeOpenAccount?.(() => { window.__accountOpens += 1 })
 })
 
-// A pointerdown on the document (not the canvas, so nothing steers) brings the bar and badge back from their idle fade.
-const wake = (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+// A pointerdown on the document in the bar's strip (not the canvas, so nothing steers) brings the bar and badge back from their idle fade.
+const wake = (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 20, clientY: window.innerHeight - 4 })))
 
 // The center of the first element matching `selector`, for a touch on it.
 const centerOf = (page, selector) => page.evaluate((sel) => {
@@ -307,7 +307,8 @@ function shellScenarios() {
     },
     expect: (before, after, mid) => ['glow', 'shockwave', 'wobWob'].every((key) => mid.includes(key)) && !['cyclone', 'colorShift', 'switcheroo', 'kaleidoscope'].some((key) => mid.includes(key)),
   }
-  // 3s without a touch fades the bar and badge; a tap anywhere brings them back.
+  // The first fade comes 5s after load and later ones 3s after a touch. Once faded, a tap on the visual leaves them faded and
+  // steers; only a tap in the bar's strip brings them back, and that tap steers nothing.
   scenarios['bar-idle-fade'] = {
     changes: ['camera'],
     prepare: wake,
@@ -316,10 +317,36 @@ function shellScenarios() {
       const faded = await snap(cdp, page, 'bar-idle-fade')
       await tap(cdp, W * 0.2, H * 0.25)
       await sleep(400)
-      return { faded, back: await page.evaluate(READ) }
+      const stillFaded = await page.evaluate(READ)
+      await tap(cdp, W * 0.5, H - 30)
+      await sleep(400)
+      return { faded, stillFaded, back: await page.evaluate(READ) }
     },
     expect: (before, after, mid) => before.ui.bar === 'shown' && mid.faded.ui.bar === 'faded' && mid.faded.ui.badge === 'faded'
-      && mid.back.ui.bar === 'shown' && mid.back.ui.badge === 'shown',
+      && mid.stillFaded.ui.bar === 'faded' && mid.back.ui.bar === 'shown' && mid.back.ui.badge === 'shown',
+  }
+  // A tap in the faded bar's strip wakes it without steering.
+  scenarios['bar-wake-no-steer'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await sleep(3600)
+      await tap(cdp, W * 0.5, H - 30)
+      await sleep(400)
+      return { back: await page.evaluate(READ) }
+    },
+    expect: (before, after, mid) => mid.back.ui.bar === 'shown',
+  }
+  // Seven effects fit in one row, even on a 320px-wide phone.
+  scenarios['bar-effects-fit'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => page.evaluate(() => {
+      const row = document.querySelectorAll('.mobile-bar__row')[1]
+      const buttons = [...(row?.querySelectorAll('.mobile-bar__button') ?? [])]
+      return { count: buttons.length, fits: buttons.every((b) => b.getBoundingClientRect().right <= window.innerWidth && b.getBoundingClientRect().left >= 0) }
+    }),
+    expect: (before, after, mid) => mid.count === 7 && mid.fits,
   }
   // During a gesture the bar slides away and the badge dims; Full's info line then holds the bar's place.
   scenarios['bar-gesture-away'] = {
