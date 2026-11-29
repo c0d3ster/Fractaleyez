@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { type BillingStatus } from '../../config/plans.config'
-import { sheetTierAction } from './sheetPlan'
+import { sheetTierAction } from './planTierActions'
 
 const billing = (patch: Partial<BillingStatus>): BillingStatus => ({
   plan: 'free', status: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, canManageBilling: false, available: true, ...patch,

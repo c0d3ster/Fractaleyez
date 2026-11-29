@@ -2,7 +2,7 @@ import React from 'react'
 
 import { PLAN_LABELS, PLAN_ORDER, PLAN_PERKS, PLAN_PRICE_LABELS } from '../../config/plans.config'
 import { type BillingAction, describeStatus, isSameAction, usePlanBilling } from '../settings/PlanPage'
-import { sheetTierAction } from './sheetPlan'
+import { sheetTierAction } from './planTierActions'
 
 // The account sheet's Plan view (no design): the three tiers stacked as rows, all on screen at once in the sheet's fixed height. Each
 // row has the tier's name and price, its perks on one wrapped line, and on the right the upgrade (every tier above the viewer's) or
