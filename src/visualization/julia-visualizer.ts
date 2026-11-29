@@ -188,13 +188,13 @@ const tourPoint = (tour: FractalFamily['tour'], position: number): Complex => {
 // Lock Layout keeps the black area at the bottom of what is on screen, measured by frameMass (frame-mass.ts).
 // How one-sided the black area must be before the view follows it, ramping to full following over the next
 // FRAME_STRENGTH_RAMP. Below that (no black, black everywhere, or black on opposite sides) the view holds still.
-const FRAME_MIN_STRENGTH = 0.003
-const FRAME_STRENGTH_RAMP = 0.02
+const FRAME_MIN_STRENGTH = 0.002
+const FRAME_STRENGTH_RAMP = 0.004
 const LOCK_ORIENT_HALF_LIFE_SECONDS = 0.35
-const FRAME_MEASURE_INTERVAL_SECONDS = 1 / 15
+const FRAME_MEASURE_INTERVAL_SECONDS = 0.1
 const LOCKED_SHOWN_HALF_LIFE_SECONDS = 0.12
 const LOCK_IDLE_HALF_LIFE_SECONDS = 2
-const LOCK_MASS_HALF_LIFE_SECONDS = 0.8
+const LOCK_MASS_HALF_LIFE_SECONDS = 0.4
 
 // Direction (in the complex plane, radians) from the zoom point toward where the filled region is, found by
 // sampling the escape-time on rings around the zoom point at the loop's starting radius and averaging the
@@ -270,8 +270,9 @@ export class JuliaVisualizer {
   // Lock Layout's turn, kept so the visible frame's black area sits at the bottom (see frameMass).
   private lockOrient: number | null = null
   private frameMeasureWait = 0
-  // The frame's black area, averaged over the last second or so, in the lock's own frame (see the Lock Layout step in update).
+  // The frame's black area, averaged over the last half second or so, in the lock's own frame (see the Lock Layout step in update).
   private lockMassX = 0
+  private lastMeasured: { cx: number; cy: number; radius: number; spin: number; aspect: number; lockFrameAngle: number; strength: number } | null = null
   private lockMassY = 0
   private hasOrient = false
   private huePhase = 0
@@ -495,6 +496,7 @@ export class JuliaVisualizer {
     this.lockOrient = null
     this.lockMassX = 0
     this.lockMassY = 0
+    this.lastMeasured = null
     this.hasOrient = false
     // The drift and audio offset on c was in the old family's units; take the new family's at the next frame instead of easing over.
     this.hasStartedLoop = false
@@ -734,6 +736,8 @@ export class JuliaVisualizer {
     // Wob Wob: like Hopalong's backward jerk on a beat, the zoom recoils (briefly reverses) while the peak decays.
     const wobWobFactor = effects.wobWob.value ? 1 - WOBWOB_RECOIL * peakValue : 1
     const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * dt
+    // The slow pulls below correct what moving does, so they run at the dive's pace: at Speed 0 nothing drifts.
+    const motion = Math.max(0, Math.min(1, speed.value / SPEED_DEFAULT))
     this.loopProgress += progressDelta
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
     const turn = this.headingFollower.takeTurn(this.rotation)
@@ -842,12 +846,12 @@ export class JuliaVisualizer {
     this.spinAngle += diveWeight * (-spinPerLoop * this.lockAmount * progressDelta + wrapSteps * spinPerLoop)
     // Locked, ease the turn back to where an unchanged shape would have it (slowly, since a shape change leaves it off by a little).
     const canonicalSpin = -spinPerLoop * this.loopT * this.lockAmount
-    const lockPull = this.lockAmount * diveWeight * (1 - Math.pow(0.5, dt / SPIN_PULL_HALF_LIFE_SECONDS))
+    const lockPull = this.lockAmount * diveWeight * (1 - Math.pow(0.5, (dt * motion) / SPIN_PULL_HALF_LIFE_SECONDS))
     this.spinAngle += angleBetween(this.spinAngle, canonicalSpin) * lockPull
     this.logZoom += -logZoomPerLoop * progressDelta + wrapSteps * logZoomPerLoop
     // A gentle pull back toward where an unchanged shape would have the zoom, so repeated shape changes
     // can't walk the zoom depth away from the range where the zoom coordinate is accurate.
-    this.logZoom += (-logZoomPerLoop * this.loopT - this.logZoom) * (1 - Math.pow(0.5, dt / ZOOM_PULL_HALF_LIFE_SECONDS))
+    this.logZoom += (-logZoomPerLoop * this.loopT - this.logZoom) * (1 - Math.pow(0.5, (dt * motion) / ZOOM_PULL_HALF_LIFE_SECONDS))
 
     this.huePhase += HUE_DRIFT_PER_SEC * dt
     if (freshBeat && effects.colorShift.value) this.huePhase += HUE_PEAK_JUMP
@@ -927,10 +931,20 @@ export class JuliaVisualizer {
       const measuredDt = FRAME_MEASURE_INTERVAL_SECONDS - this.frameMeasureWait
       this.frameMeasureWait = FRAME_MEASURE_INTERVAL_SECONDS
       const diveRadius = this.viewRadius * Math.exp(this.logZoom)
-      const seen = frameMass(this.family, { re: effectiveCx, im: effectiveCy }, fixed, this.lockOrient + this.spinAngle, diveRadius, window.innerWidth / window.innerHeight)
+      // While nothing moves (Speed 0, the shape settled) the frame is the same, so the last measurement is reused instead of
+      // measuring again at the slightly different turn the view has eased to, which made the view wander by a degree or two
+      // (the coarse grid reads a little differently at each turn). At Speed 0 the view then comes completely to rest.
+      const aspect = window.innerWidth / window.innerHeight
+      const sameFrame = this.lastMeasured !== null && this.lastMeasured.cx === effectiveCx && this.lastMeasured.cy === effectiveCy
+        && this.lastMeasured.radius === diveRadius && this.lastMeasured.spin === this.spinAngle && this.lastMeasured.aspect === aspect
+      if (!sameFrame) {
+        const fresh = frameMass(this.family, { re: effectiveCx, im: effectiveCy }, fixed, this.lockOrient + this.spinAngle, diveRadius, aspect)
+        this.lastMeasured = { cx: effectiveCx, cy: effectiveCy, radius: diveRadius, spin: this.spinAngle, aspect, lockFrameAngle: fresh.angle + this.lockOrient, strength: fresh.strength }
+      }
+      const seen = { angle: this.lastMeasured!.lockFrameAngle - this.lockOrient, strength: this.lastMeasured!.strength }
       // Each measurement is a vector (direction and how one-sided), put in the lock's own frame (independent of the turn applied
       // when it was taken: the screen direction is the lock-frame direction minus the lock's turn). The vectors are averaged over
-      // about a second, so a measurement that flips between two sides, or the shape changing within each loop, averages out
+      // about half a second, so a measurement that flips between two sides, or the shape changing within each loop, averages out
       // instead of making the view twitch; a black area on opposite sides cancels out and the view holds.
       const measuredAgo = Math.min(measuredDt, 0.25)
       const lockFrameAngle = seen.angle + this.lockOrient
@@ -944,7 +958,7 @@ export class JuliaVisualizer {
       this.lockOrient += angleBetween(this.lockOrient, target) * follow * (1 - Math.pow(0.5, measuredAgo / LOCK_ORIENT_HALF_LIFE_SECONDS))
       // With nothing one-sided to follow (no black and no clear set, like Bouquet's Fireworks side), settle slowly on the
       // Type's north instead of keeping whatever turn the last shape left, so the same settings look the same every time.
-      this.lockOrient += angleBetween(this.lockOrient, northAngle) * (1 - follow) * (1 - Math.pow(0.5, measuredAgo / LOCK_IDLE_HALF_LIFE_SECONDS))
+      if (follow === 0) this.lockOrient += angleBetween(this.lockOrient, northAngle) * (1 - Math.pow(0.5, measuredAgo / LOCK_IDLE_HALF_LIFE_SECONDS))
       this.lockOrient = Math.atan2(Math.sin(this.lockOrient), Math.cos(this.lockOrient))
     }
     const diveOrient = (this.massOrient ?? northAngle) + angleBetween(this.massOrient ?? northAngle, this.lockOrient) * this.lockAmount
