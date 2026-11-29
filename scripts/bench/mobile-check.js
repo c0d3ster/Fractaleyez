@@ -322,7 +322,7 @@ function sheetScenarios() {
   // The long-press on the visual opens it on Layers too.
   scenarios['sheet-open-long-press'] = {
     changes: [],
-    run: async (cdp, page) => { await tap(cdp, W * 0.5, H * 0.2, 700); await sleep(500); return snap(cdp, page, 'sheet-open-long-press') },
+    run: async (cdp, page) => { await tap(cdp, W * 0.5, H * 0.2, 950); await sleep(500); return snap(cdp, page, 'sheet-open-long-press') },
     expect: (before, after, mid) => isLayersTab(mid.sheet),
   }
   // A layer button's long-press lands on that layer's page; the back button returns to the Layers tab.
@@ -331,7 +331,7 @@ function sheetScenarios() {
     prepare: wake,
     run: async (cdp, page) => {
       const [x, y] = await centerOf(page, '[data-layer="orbit"]')
-      await tap(cdp, x, y, 700)
+      await tap(cdp, x, y, 950)
       await sleep(500)
       const onPage = await snap(cdp, page, 'sheet-open-layer-page')
       await tapVisible(cdp, page, '.sheet-back')
@@ -471,7 +471,7 @@ function sheetScenarios() {
       changes: [],
       init: storedMode(mode),
       run: async (cdp, page) => {
-        await tap(cdp, W * 0.5, H * 0.2, 700)
+        await tap(cdp, W * 0.5, H * 0.2, 950)
         await sleep(500)
         const open = await snap(cdp, page, `sheet-${mode}`)
         await tap(cdp, W * 0.2, H * 0.15)
@@ -637,7 +637,7 @@ function shellScenarios() {
     prepare: async (page) => { await countMenuOpens(page); await wake(page) },
     run: async (cdp, page) => {
       const [x, y] = await centerOf(page, '[data-effect="glow"]')
-      await tap(cdp, x, y, 700)
+      await tap(cdp, x, y, 950)
       await sleep(500)
       return snap(cdp, page, 'bar-effect-long-press')
     },
