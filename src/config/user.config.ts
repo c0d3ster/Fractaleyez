@@ -28,7 +28,7 @@ export const userConfig = {
   scaleFactor_MAX: 2000,
   scaleFactor_STEP_SIZE: 10,
 
-  sway_DEFAULT: 0,
+  sway_DEFAULT: 100,
   sway_MIN: 0,
   sway_MAX: 500,
   sway_STEP_SIZE: 20,
