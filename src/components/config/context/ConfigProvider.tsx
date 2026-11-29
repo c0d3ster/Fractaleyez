@@ -1021,14 +1021,19 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const updatedAt = data.updatedAt ?? null
     // An admin saving into a built-in pack, or over a built-in preset, writes that built-in preset rather than one of their own.
     const savedIsOwn = data.isOwn ?? true
-    const newPreset: PresetMeta = { id: data.id, name: data.name, label: toLabel(data.name), pack, sprite, isOwn: savedIsOwn, updatedAt }
     // What was just saved is current: keep it so opening this preset needs no request.
     writeCachedPresetBody(data.id, { config: storedConfig, updatedAt })
     // A global preset can share a name with the viewer's own (the model is unique on name and user), so a name only matches an own entry,
     // and only for an own save: a built-in one is found by its id.
     const matches = (p: PresetMeta): boolean => p.id === data.id || (savedIsOwn && p.isOwn && p.name === data.name)
     const prev = presetListRef.current
-    const isNew = !prev.some(matches)
+    const replaced = prev.find(matches)
+    const isNew = replaced === undefined
+    // The packs it was already in stay (a save adds the preset to its pack, it never takes it out of the others).
+    const packs = [...new Set([...(replaced?.packs ?? []), ...(pack ? [pack] : [])])]
+    const newPreset: PresetMeta = {
+      id: data.id, name: data.name, label: toLabel(data.name), pack, packs, sprite, isOwn: savedIsOwn, updatedAt,
+    }
     const next = isNew ? [...prev, newPreset] : prev.map(p => (matches(p) ? newPreset : p))
     setPresetList(next)
     if (isNew && savedIsOwn) setUsage(current => (current ? { ...current, savedPresets: current.savedPresets + 1 } : current))
