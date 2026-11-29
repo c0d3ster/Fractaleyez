@@ -13,7 +13,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 10px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  /* Only a hair under the content: the safe area already keeps it off the home indicator, and every px here is taken from the tabs. */
+  padding: 10px 16px calc(6px + env(safe-area-inset-bottom, 0px));
   border-radius: 22px 22px 0 0;
   background: rgba(14, 14, 14, 0.96);
   border-top: 1px solid #333;
