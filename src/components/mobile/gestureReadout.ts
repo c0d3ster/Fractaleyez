@@ -1,6 +1,6 @@
 // What the mobile shell shows while a gesture is active, and when it goes away, kept free of the DOM so the timing can be tested
 // with a fake clock. Full shows the desktop control in a panel near the top (it fades `PANEL_FADE_MS` after the fingers lift) and
-// a one-line description at the bottom (held `INFO_HOLD_MS` after release, so it can be read once the hand is gone). Limited
+// a one-line description at the bottom (held `INFO_HOLD_MS` after release, the same as the panel, so both go together). Limited
 // shows a label and number chip in the corner (`CHIP_FADE_MS`), with nothing for steering. None shows nothing. A new gesture
 // during a fade or hold replaces what is up at once.
 
@@ -8,9 +8,9 @@ import type { GestureReadout as ReadoutStyle } from '../../config/mobileControls
 import type { ActiveGesture, ActiveGestureKind } from '../../input/touchController'
 import type { Schedule } from './longPress'
 
-export const PANEL_FADE_MS = 600
+export const PANEL_FADE_MS = 1000
 export const CHIP_FADE_MS = 1000
-export const INFO_HOLD_MS = 2000
+export const INFO_HOLD_MS = PANEL_FADE_MS
 
 /** The bottom line in Full, one per gesture. */
 export const GESTURE_INFO: Record<ActiveGestureKind, string> = {

@@ -18,14 +18,14 @@
 
 /* Full: the desktop control, centered near the top. */
 .gesture-panel {
-  top: calc(92px + env(safe-area-inset-top, 0px));
+  top: calc(12px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
-  border-radius: 16px;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
   background: rgba(12, 12, 12, 0.85);
   border: 1px solid #3A3A3A;
   white-space: nowrap;
@@ -38,38 +38,38 @@
 }
 
 .gesture-panel__label {
-  font-size: 12px;
-  letter-spacing: 1.5px;
+  font-size: 10px;
+  letter-spacing: 1.2px;
   text-transform: uppercase;
   color: #9A9A9A;
 }
 
 .gesture-panel__value {
   font-family: 'Acme', sans-serif;
-  font-size: 34px;
+  font-size: 24px;
   line-height: 1;
   color: #fff;
   font-variant-numeric: tabular-nums;
 }
 
 .gesture-panel__value--small {
-  font-size: 28px;
+  font-size: 20px;
 }
 
 .gesture-panel__hint {
-  font-size: 12px;
+  font-size: 10px;
   color: #9A9A9A;
 }
 
 .gesture-panel__line {
-  font-size: 15px;
+  font-size: 13px;
   color: #fff;
 }
 
 .gesture-panel__vbar {
   position: relative;
-  width: 12px;
-  height: 88px;
+  width: 8px;
+  height: 56px;
   border-radius: 6px;
   background: #222;
 }
@@ -86,8 +86,8 @@
 .gesture-panel__slider {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 180px;
+  gap: 6px;
+  width: 130px;
 }
 
 .gesture-panel__slider-head {
@@ -98,8 +98,8 @@
 
 .gesture-panel__hbar {
   position: relative;
-  height: 12px;
-  border-radius: 6px;
+  height: 8px;
+  border-radius: 4px;
   background: #222;
 }
 
@@ -114,7 +114,7 @@
 
 /* The desktop camera pad, square and without its title and X/Y row. */
 .gesture-panel__pad {
-  width: 88px;
+  width: 56px;
 }
 
 .gesture-panel__pad .pad-wrapper {
@@ -142,8 +142,8 @@
 }
 
 .gesture-panel__dial .spin-dial {
-  width: 96px;
-  height: 96px;
+  width: 60px;
+  height: 60px;
 }
 
 /* Limited: label and number, top-right. */

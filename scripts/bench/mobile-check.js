@@ -240,7 +240,7 @@ function readoutScenarios() {
         init: storedMode(mode),
         prepare: g.prepare,
         run: (cdp, page) => hold(cdp, page, name, g),
-        // After the fade the readout is gone (Full's info line may still be held, so only the panel and chip are checked).
+        // After the fade the readout is gone (Full's info line fades with it).
         expect: (before, after, mid) => {
           const want = expected[mode](kind)
           if (!want) return !mid.readout && !mid.info && !after.readout
