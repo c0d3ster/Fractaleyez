@@ -1,8 +1,9 @@
-import { packRepository } from '../repositories/PackRepository.js'
-import { presetRepository, PresetMeta } from '../repositories/PresetRepository.js'
+import { packRepository, PackMeta } from '../repositories/PackRepository.js'
+import { presetRepository, PresetMeta, UpsertData } from '../repositories/PresetRepository.js'
 import { IPreset } from '../models/Preset.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
+import { packService, toSlug } from './PackService.js'
 
 // Mirrors USER_REFERENCE in src/utils/userReference.ts.
 const USER_REFERENCE = '@user'
@@ -130,18 +131,28 @@ export class PresetService {
       await entitlementService.assertRoomFor(userId, 'savedPresets', viewer)
     }
 
-    const payload = { name, pack, sprite: firstSprite(config), config, userId }
+    // A pack name with no pack behind it becomes a new pack of the user's, so check its quota before anything is written.
+    const slug = toSlug(pack)
+    const existingPack = slug ? await packRepository.findBySlug(slug) : null
+    if (slug && !existingPack) await entitlementService.assertRoomFor(userId, 'privatePacks', viewer)
 
-    if (!force) {
-      try {
-        return await presetRepository.create(payload)
-      } catch (e: unknown) {
-        if (isDuplicateKeyError(e)) throw serviceError('Preset already exists', 409, name)
-        throw e
-      }
+    const saved = await this.writePreset({ name, pack, sprite: firstSprite(config), config, userId }, force)
+
+    if (!slug) return saved
+    const target: Pick<PackMeta, '_id' | 'userId'> = existingPack ?? await packService.createPack({ name: pack, userId })
+    // Only the pack's owner (or an admin) adds to it; naming someone else's pack keeps just the legacy `pack` string.
+    if (target.userId === userId || viewer.isAdmin) await packRepository.addPreset(target._id, saved._id)
+    return saved
+  }
+
+  private async writePreset(payload: UpsertData, force: boolean): Promise<IPreset> {
+    if (force) return presetRepository.upsert(payload)
+    try {
+      return await presetRepository.create(payload)
+    } catch (e: unknown) {
+      if (isDuplicateKeyError(e)) throw serviceError('Preset already exists', 409, payload.name)
+      throw e
     }
-
-    return presetRepository.upsert(payload)
   }
 }
 

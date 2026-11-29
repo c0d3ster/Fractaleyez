@@ -86,6 +86,12 @@ export class PackRepository {
     return Pack.findOne({ slug })
   }
 
+  /** Adds a preset to a pack's membership; a no-op when it is already listed. */
+  async addPreset(packId: Types.ObjectId, presetId: Types.ObjectId): Promise<void> {
+    await connectDB()
+    await Pack.updateOne({ _id: packId }, { $addToSet: { presetIds: presetId } })
+  }
+
   async create(data: CreatePackData): Promise<IPack> {
     await connectDB()
     return Pack.create(data)

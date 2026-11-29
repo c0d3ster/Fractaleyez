@@ -22,7 +22,7 @@ const serviceError = (message: string, status: number): ServiceError => {
 const isDuplicateKeyError = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && 'code' in e && (e as { code: number }).code === 11000
 
-const toSlug = (name: string): string =>
+export const toSlug = (name: string): string =>
   name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 export type PublicPackMeta = {
