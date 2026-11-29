@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AudioLifecycle, type MicPermission, type SoundHint } from './audio-lifecycle'
 
 const flush = async (): Promise<void> => {
-  for (let i = 0; i < 5; i++) await Promise.resolve()
+  for (let i = 0; i < 10; i++) await Promise.resolve()
 }
 
 type FakeContext = {
@@ -222,6 +222,52 @@ describe('AudioLifecycle', () => {
     await flush()
     expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
     expect(deps.onMicrophone).toHaveBeenLastCalledWith(mics[1])
+  })
+
+  it('ignores the old track ending while a new microphone request is pending', async () => {
+    const { lifecycle, deps, mics } = setup()
+    lifecycle.gesture()
+    await flush()
+    // The system ended the track, and the browser reports it before the ended event fires.
+    mics[0]!.track.readyState = 'ended'
+    deps.connectMicrophone.mockImplementationOnce(() => new Promise<FakeMic>(() => undefined))
+    lifecycle.gesture()
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
+    mics[0]!.track.end()
+    lifecycle.gesture()
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['throws', (): void => {
+      throw new Error('tap failed')
+    }],
+    ['rejects', (): Promise<void> => Promise.reject(new Error('capture not set up'))],
+  ])('is not live, and stops asking, when routing the microphone %s', async (_name, onMicrophone) => {
+    const { lifecycle, deps, hints, lastHint } = setup()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    deps.onMicrophone.mockImplementation(onMicrophone)
+    lifecycle.gesture()
+    await flush()
+    expect(error).toHaveBeenCalled()
+    // The hint went from tap to nothing only because the request was pending, and stays off: tapping cannot fix it.
+    expect(hints).toEqual(['tap', null])
+    lifecycle.gesture()
+    await flush()
+    expect(deps.connectMicrophone).toHaveBeenCalledOnce()
+    expect(lastHint()).toBeNull()
+    error.mockRestore()
+  })
+
+  it('pauses the drawing when attached to a page that is already hidden', () => {
+    const { lifecycle, deps } = setup()
+    const doc = makeTarget()
+    doc.visibilityState = 'hidden'
+    lifecycle.attach(doc, makeTarget())
+    expect(deps.pauseDrawing).toHaveBeenCalledOnce()
+    doc.visibilityState = 'visible'
+    doc.fire('visibilitychange')
+    expect(deps.resumeDrawing).toHaveBeenCalledOnce()
   })
 
   it('shows the tap hint while iOS holds the context interrupted, and the next tap resumes it', async () => {

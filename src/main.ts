@@ -181,6 +181,9 @@ const resumeDrawing = (): void => {
   frameRequest = window.requestAnimationFrame(analyze)
 }
 
+// The mobile shell's lifecycle, attached once the visuals have started so a page that loads hidden pauses the draw loop.
+let audioLifecycle: AudioLifecycle<MediaStreamAudioSourceNode> | null = null
+
 const queryMicPermission = async (): Promise<MicPermission | null> => {
   try {
     return await navigator.permissions?.query({ name: 'microphone' as PermissionName }) ?? null
@@ -199,11 +202,14 @@ const initForFirstTap = (): void => {
   const lifecycle = new AudioLifecycle({
     context: audioContext,
     connectMicrophone: capture.connectMicrophone,
-    onMicrophone: (microphone) => {
-      void captureReady.then((ready) => {
-        if (ready) visualTap.connect(microphone, capture.input)
-      })
-    },
+    onMicrophone: (microphone) => captureReady.then((ready) => {
+      if (!ready) {
+        // No worklet to measure it: close the microphone rather than keep it open unused.
+        capture.stopMicrophone()
+        throw new Error('Audio capture is not set up')
+      }
+      visualTap.connect(microphone, capture.input)
+    }),
     queryMicPermission,
     pauseDrawing,
     resumeDrawing,
@@ -213,9 +219,6 @@ const initForFirstTap = (): void => {
   audioLifecycle = lifecycle
   void captureReady.then(() => connectAudio(null))
 }
-
-// The mobile shell's lifecycle, attached once the visuals have started so a page that loads hidden pauses the draw loop.
-let audioLifecycle: AudioLifecycle<MediaStreamAudioSourceNode> | null = null
 
 // Starts the capture worklet and asks for the microphone, right after the visuals start (they run on silence until it connects).
 const initWithMicrophone = (): void => {
