@@ -1377,8 +1377,9 @@ function shellScenarios() {
     const box = document.querySelector(sel).getBoundingClientRect()
     return [box.left + box.width / 2, box.top + box.height / 2]
   }, selector)
-  for (const [name, selector, holdMs] of [['layer', '[data-layer="fractal"]', 60], ['effect', '[data-effect="glow"]', 60], ['menu', '[aria-label="Open menu"]', 60], ['hold', '[data-layer="orbit"]', 700]]) {
+  for (const [name, selector, holdMs] of [['layer', '[data-layer="fractal"]', 60], ['effect', '[data-effect="glow"]', 60], ['menu', '[aria-label="Open menu"]', 60], ['hold', '[data-layer="orbit"]', 950]]) {
     scenarios[`bar-faded-tap-${name}`] = {
+      fadeMs: 3000,
       changes: [],
       prepare: async (page) => { await countMenuOpens(page); await wake(page) },
       run: async (cdp, page) => {
@@ -1401,6 +1402,7 @@ function shellScenarios() {
     }
   }
   scenarios['badge-faded-tap'] = {
+    fadeMs: 3000,
     changes: [],
     prepare: async (page) => { await countMenuOpens(page); await wake(page) },
     run: async (cdp, page) => {
