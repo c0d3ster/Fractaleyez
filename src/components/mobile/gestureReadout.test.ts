@@ -47,17 +47,15 @@ describe('createGestureReadout', () => {
     expect(readout.get()).toEqual({ style: 'full', kind: 'speed', visible: true, info: 'speed' })
   })
 
-  it('fades the Full panel PANEL_FADE_MS after release and holds the info line INFO_HOLD_MS', () => {
+  it('fades the Full panel and the info line together, PANEL_FADE_MS after release', () => {
+    expect(INFO_HOLD_MS).toBe(PANEL_FADE_MS)
     const { clock, readout } = setup()
     readout.update(speed(1.4), 'full')
     readout.update(null, 'full')
     clock.advance(PANEL_FADE_MS - 1)
-    expect(readout.get().visible).toBe(true)
+    expect(readout.get()).toEqual({ style: 'full', kind: 'speed', visible: true, info: 'speed' })
     clock.advance(1)
-    expect(readout.get()).toEqual({ style: 'full', kind: 'speed', visible: false, info: 'speed' })
-    clock.advance(INFO_HOLD_MS - PANEL_FADE_MS - 1)
-    expect(readout.get().info).toBe('speed')
-    clock.advance(1)
+    expect(readout.get().visible).toBe(false)
     expect(readout.get().info).toBeNull()
   })
 
