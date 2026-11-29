@@ -14,7 +14,8 @@ import { BAR_LAYERS } from './BottomBar'
 import type { LayerSubTab } from './layerPages'
 import { LayerPage, LayerPageHead } from './LayerPage'
 import { setMenuOpen, subscribeOpenMenu } from './menuBus'
-import { CLOSED_MENU, MENU_TAB_LABELS, MENU_TABS, type MenuTab, menuSheetReducer, scrollLeftToShow } from './menuSheetState'
+import { rememberedMenu, rememberMenu } from './menuMemory'
+import { MENU_TAB_LABELS, MENU_TABS, type MenuTab, menuSheetReducer, scrollLeftToShow } from './menuSheetState'
 import { SCROLL_FADE_PX } from './scrollFades'
 import { useLayerReset } from './useLayerReset'
 import { useScrollFades } from './useScrollFades'
@@ -139,8 +140,11 @@ const TabBody = ({ tab, onOpenLayer }: { tab: MenuTab; onOpenLayer: (layer: Laye
 }
 
 export const MenuSheet = (): React.ReactElement | null => {
-  const [state, dispatch] = useReducer(menuSheetReducer, CLOSED_MENU)
+  // Reopens where it was left (Presets on a fresh page), also if the shell mounts the sheet again.
+  const [state, dispatch] = useReducer(menuSheetReducer, undefined, rememberedMenu)
   const { open, tab, layerPage, subTab } = state
+
+  useEffect(() => rememberMenu(state), [state])
 
   useEffect(() => subscribeOpenMenu((page) => dispatch({ type: 'open', page })), [])
 

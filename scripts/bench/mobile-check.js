@@ -330,7 +330,8 @@ const SCENARIOS = {
 }
 
 // Opens the sheet with the bar's menu button and waits for it to slide in (and its tab row's fades to ease in), so a touch
-// that follows lands where the sheet rests; under software GL the slide can outlast a fixed wait.
+// that follows lands where the sheet rests. Under software GL the first opening (on Presets, the heaviest tab to mount) can
+// outlast a fixed wait, so it also waits for the sheet to sit on the screen's bottom edge.
 const openSheet = async (cdp, page) => {
   const [x, y] = await centerOf(page, '[aria-label="Open menu"]')
   await tap(cdp, x, y)
@@ -341,6 +342,16 @@ const openSheet = async (cdp, page) => {
     const finite = sheet ? sheet.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().endTime !== Infinity) : []
     return Promise.all(finite.map((a) => a.finished.catch(() => null)))
   })
+  await page.waitForFunction(() => {
+    const sheet = document.querySelector('[data-bottom-sheet="open"]')
+    return sheet && Math.round(sheet.getBoundingClientRect().bottom) === window.innerHeight
+  }, null, { timeout: 3000 }).catch(() => {})
+}
+
+// Opens the sheet with the menu button (on Presets on a fresh page) and switches to the Layers tab.
+const openLayersTab = async (cdp, page) => {
+  await openSheet(cdp, page)
+  await tapVisible(cdp, page, '[data-menu-tab="layers"]')
 }
 
 // A tap on the visible part of an element (a pill can run off either edge of its row), scrolled into view first when the
@@ -362,19 +373,41 @@ function sheetScenarios() {
   const scenarios = {}
   const sheetHeight = () => Math.round(Math.min(374, H * 0.6))
   const isLayersTab = (sheet) => sheet?.state === 'open' && sheet.page === 'layers' && sheet.tab === 'layers' && sheet.rows.join() === 'fractal,orbit,logo,video'
-  // The menu button opens the sheet on Layers, at the fixed height, on the screen's bottom edge; the gestures pause meanwhile.
+  const isPresetsTab = (sheet) => sheet?.state === 'open' && sheet.page === 'presets' && sheet.tab === 'presets'
+  // The menu button opens the sheet on Presets the first time, at the fixed height, on the screen's bottom edge; the gestures pause meanwhile.
   scenarios['sheet-open-button'] = {
     changes: [],
     prepare: wake,
     run: async (cdp, page) => { await openSheet(cdp, page); return snap(cdp, page, 'sheet-open-button') },
-    expect: (before, after, mid) => before.sheet === null && isLayersTab(mid.sheet) && mid.sheet.height === sheetHeight()
+    expect: (before, after, mid) => before.sheet === null && isPresetsTab(mid.sheet) && mid.sheet.height === sheetHeight()
       && mid.sheet.bottom === H && mid.sheet.pillInView && after.sheet?.state === 'open',
   }
-  // The long-press on the visual opens it on Layers too.
+  // The long-press on the visual opens it on Presets too the first time.
   scenarios['sheet-open-long-press'] = {
     changes: [],
     run: async (cdp, page) => { await tap(cdp, W * 0.5, H * 0.2, 950); await sleep(500); return snap(cdp, page, 'sheet-open-long-press') },
-    expect: (before, after, mid) => isLayersTab(mid.sheet),
+    expect: (before, after, mid) => isPresetsTab(mid.sheet),
+  }
+  // Closed with a tap on the visual, the sheet reopens on the tab it was left on, by the menu button and by the long-press.
+  scenarios['sheet-reopen-tab'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openSheet(cdp, page)
+      await tapVisible(cdp, page, '[data-menu-tab="audio"]')
+      await tap(cdp, W * 0.2, H * 0.15)
+      await sleep(600)
+      const closed = await page.evaluate(READ)
+      await openSheet(cdp, page)
+      const button = await page.evaluate(READ)
+      await tap(cdp, W * 0.2, H * 0.15)
+      await sleep(600)
+      await tap(cdp, W * 0.5, H * 0.2, 950)
+      await sleep(500)
+      return { closed, button, longPress: await page.evaluate(READ) }
+    },
+    expect: (before, after, mid) => mid.closed.sheet === null && mid.button.sheet?.tab === 'audio' && mid.button.sheet.pillInView
+      && mid.longPress.sheet?.state === 'open' && mid.longPress.sheet.tab === 'audio',
   }
   // A layer button's long-press lands on that layer's page; the back button returns to the Layers tab.
   scenarios['sheet-open-layer-page'] = {
@@ -457,7 +490,7 @@ function sheetScenarios() {
     changes: [],
     prepare: wake,
     run: async (cdp, page) => {
-      await openSheet(cdp, page)
+      await openLayersTab(cdp, page)
       await tapVisible(cdp, page, '[data-menu-layer="logo"] .layer-header__power')
       return snap(cdp, page, 'sheet-layer-toggle')
     },
@@ -469,7 +502,7 @@ function sheetScenarios() {
     changes: [],
     prepare: wake,
     run: async (cdp, page) => {
-      await openSheet(cdp, page)
+      await openLayersTab(cdp, page)
       await tapVisible(cdp, page, '[data-menu-layer="fractal"] .menu-layer-row__open')
       return snap(cdp, page, 'sheet-layer-arrow')
     },
@@ -529,7 +562,7 @@ function sheetScenarios() {
         await sleep(600)
         return { open, closed: await page.evaluate(READ) }
       },
-      expect: (before, after, mid) => before.ui.badge === null && isLayersTab(mid.open.sheet) && mid.open.ui.badge === 'shown'
+      expect: (before, after, mid) => before.ui.badge === null && isPresetsTab(mid.open.sheet) && mid.open.ui.badge === 'shown'
         && mid.open.ui.bar === null && mid.closed.sheet === null && mid.closed.ui.badge === null,
     }
   }
@@ -542,7 +575,7 @@ const openLayerPage = async (cdp, page, layer) => {
   const wasOn = await page.evaluate((key) => window.config.layers.meta[key].enabled.value, layer)
   for (let attempt = 0; attempt < 2; attempt++) {
     const [x, y] = await centerOf(page, `[data-layer="${layer}"]`)
-    await tap(cdp, x, y, 700)
+    await tap(cdp, x, y, 950)
     await sleep(600)
     if (await page.evaluate((key) => !!document.querySelector(`[data-layer-page="${key}"]`), layer)) return
     // A miss may have toggled the layer instead: put it back.
@@ -758,20 +791,72 @@ function layerPageScenarios() {
     },
     expect: (before, after, mid) => !mid.config.clips.includes('realtime') && mid.sheet?.layerPage?.camera === 'error' && mid.sheet.layerPage.cameraInfo === 'Camera access was blocked',
   }
-  // From the Layers tab's arrow too, and each page opens on its first sub-tab again after going back.
+  // From the Layers tab's arrow too; after going back the page opens again on the sub-tab it was left on, and another page on its first.
   scenarios['page-from-layers-tab'] = {
     changes: [],
     prepare: wake,
     run: async (cdp, page) => {
-      await openSheet(cdp, page)
+      await openLayersTab(cdp, page)
       await tapVisible(cdp, page, '[data-menu-layer="orbit"] .menu-layer-row__open')
       await tapVisible(cdp, page, '[data-layer-subtab="sprites"]')
       const sprites = await read(page)
       await tapVisible(cdp, page, '.sheet-back')
       await tapVisible(cdp, page, '[data-menu-layer="orbit"] .menu-layer-row__open')
-      return { sprites, again: await snap(cdp, page, 'page-from-layers-tab') }
+      const again = await snap(cdp, page, 'page-from-layers-tab')
+      await tapVisible(cdp, page, '.sheet-back')
+      await tapVisible(cdp, page, '[data-menu-layer="logo"] .menu-layer-row__open')
+      return { sprites, again, other: await read(page) }
     },
-    expect: (before, after, mid) => mid.sprites.sheet?.layerPage?.subTab === 'sprites' && mid.again.sheet?.layerPage?.subTab === 'shape',
+    expect: (before, after, mid) => mid.sprites.sheet?.layerPage?.subTab === 'sprites' && mid.again.sheet?.layerPage?.subTab === 'sprites'
+      && mid.other.sheet?.layerPage?.layer === 'logo' && mid.other.sheet.layerPage.subTab === 'look',
+  }
+  // Adjust a setting, tap the visual to look, long-press the visual: the sheet is back on that page, sub-tab and setting, and
+  // the menu button lands there too.
+  scenarios['page-reopen-setting'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayerPage(cdp, page, 'orbit')
+      await tapVisible(cdp, page, '[data-layer-subtab="particles"]')
+      await tapVisible(cdp, page, '[data-one-slider-item="particleSize"]')
+      await slideBy(cdp, page, sliderSelector, 0.1)
+      await tap(cdp, W * 0.2, H * 0.15)
+      await sleep(600)
+      const closed = await read(page)
+      await tap(cdp, W * 0.5, H * 0.2, 950)
+      await sleep(600)
+      const longPress = await snap(cdp, page, 'page-reopen-setting')
+      await tap(cdp, W * 0.2, H * 0.15)
+      await sleep(600)
+      await openSheet(cdp, page)
+      return { closed, longPress, button: await read(page) }
+    },
+    expect: (before, after, mid) => {
+      const back = (sheet) => sheet?.state === 'open' && sheet.layerPage?.layer === 'orbit' && sheet.layerPage.subTab === 'particles'
+        && sheet.layerPage.selected === 'particleSize' && sheet.layerPage.sliderName === 'Size'
+      return mid.closed.sheet === null && back(mid.longPress.sheet) && back(mid.button.sheet)
+        && mid.closed.config.particle.particleSize !== before.config.particle.particleSize
+    },
+  }
+  // A layer button's long-press onto a page visited before restores its sub-tab and setting, after another tab was in between.
+  scenarios['page-reopen-layer-button'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayerPage(cdp, page, 'logo')
+      await tapVisible(cdp, page, '[data-layer-subtab="motion"]')
+      await tapVisible(cdp, page, '[data-one-slider-item="shake"]')
+      await tapVisible(cdp, page, '.sheet-back')
+      await tapVisible(cdp, page, '[data-menu-tab="audio"]')
+      await tap(cdp, W * 0.2, H * 0.15)
+      await sleep(600)
+      await openLayerPage(cdp, page, 'logo')
+      return read(page)
+    },
+    expect: (before, after, mid) => {
+      const lp = mid.sheet?.layerPage
+      return mid.sheet?.state === 'open' && lp?.layer === 'logo' && lp.subTab === 'motion' && lp.selected === 'shake' && lp.sliderName === 'Shake'
+    },
   }
   // Without the fractal Types (a production build without FEATURE_FLAGS=fractalTypes; a dev build turns every flag on) the Fractal
   // page is Shape alone: the title, no sub-tabs. Skipped (passes) where the flag is on.

@@ -15,48 +15,69 @@ import {
 const opened = (page?: string): MenuSheetState => menuSheetReducer(CLOSED_MENU, { type: 'open', page })
 
 describe('menu sheet reducer', () => {
-  it('opens on the Layers tab with no page given', () => {
-    expect(opened()).toEqual({ open: true, tab: 'layers', layerPage: null, subTab: null })
+  const fresh = { subTabs: {} }
+
+  it('opens on the Presets tab the first time, with no page given', () => {
+    expect(opened()).toEqual({ open: true, tab: 'presets', layerPage: null, subTab: null, ...fresh })
   })
 
   it('opens straight onto a layer page for a layer key', () => {
-    expect(opened('orbit')).toEqual({ open: true, tab: 'layers', layerPage: 'orbit', subTab: null })
+    expect(opened('orbit')).toEqual({ open: true, tab: 'layers', layerPage: 'orbit', subTab: null, ...fresh })
   })
 
-  it('opens on a named tab, and on Layers for an unknown page', () => {
-    expect(opened('camera')).toEqual({ open: true, tab: 'camera', layerPage: null, subTab: null })
-    expect(opened('nowhere')).toEqual({ open: true, tab: 'layers', layerPage: null, subTab: null })
+  it('opens on a named tab, and where it was for an unknown page', () => {
+    expect(opened('camera')).toEqual({ open: true, tab: 'camera', layerPage: null, subTab: null, ...fresh })
+    expect(opened('nowhere')).toEqual({ open: true, tab: 'presets', layerPage: null, subTab: null, ...fresh })
   })
 
-  it('starts fresh on Layers each time it opens', () => {
+  it('reopens on the tab it was closed on', () => {
     let state = menuSheetReducer(opened(), { type: 'tab', tab: 'audio' })
     state = menuSheetReducer(state, { type: 'close' })
     expect(state.open).toBe(false)
-    expect(menuSheetReducer(state, { type: 'open' })).toEqual({ open: true, tab: 'layers', layerPage: null, subTab: null })
+    expect(menuSheetReducer(state, { type: 'open' })).toEqual({ open: true, tab: 'audio', layerPage: null, subTab: null, ...fresh })
   })
 
-  it('opening again while open lands on the new page', () => {
+  it('reopens on the layer page and sub-tab it was closed on', () => {
+    let state = menuSheetReducer(opened(), { type: 'layerPage', layer: 'orbit' })
+    state = menuSheetReducer(state, { type: 'subTab', subTab: 'particles' })
+    state = menuSheetReducer(state, { type: 'close' })
+    expect(menuSheetReducer(state, { type: 'open' })).toEqual({ open: true, tab: 'layers', layerPage: 'orbit', subTab: 'particles', subTabs: { orbit: 'particles' } })
+  })
+
+  it('opening again while open lands on the new page, and a plain open changes nothing', () => {
     const state = menuSheetReducer(opened('fractal'), { type: 'open', page: 'video' })
-    expect(state).toEqual({ open: true, tab: 'layers', layerPage: 'video', subTab: null })
+    expect(state).toEqual({ open: true, tab: 'layers', layerPage: 'video', subTab: null, ...fresh })
+    expect(menuSheetReducer(state, { type: 'open' })).toBe(state)
   })
 
   it('a tab switch leaves any layer page', () => {
     const state = menuSheetReducer(opened('logo'), { type: 'tab', tab: 'color' })
-    expect(state).toEqual({ open: true, tab: 'color', layerPage: null, subTab: null })
+    expect(state).toEqual({ open: true, tab: 'color', layerPage: null, subTab: null, ...fresh })
   })
 
   it('opens a layer page from the Layers tab, and back returns to the rows', () => {
-    const page = menuSheetReducer(opened(), { type: 'layerPage', layer: 'fractal' })
-    expect(page).toEqual({ open: true, tab: 'layers', layerPage: 'fractal', subTab: null })
-    expect(menuSheetReducer(page, { type: 'back' })).toEqual({ open: true, tab: 'layers', layerPage: null, subTab: null })
+    const page = menuSheetReducer(opened('layers'), { type: 'layerPage', layer: 'fractal' })
+    expect(page).toEqual({ open: true, tab: 'layers', layerPage: 'fractal', subTab: null, ...fresh })
+    expect(menuSheetReducer(page, { type: 'back' })).toEqual({ open: true, tab: 'layers', layerPage: null, subTab: null, ...fresh })
   })
 
-  it('picks a sub-tab on a layer page, and every new page starts on its first', () => {
+  it('a page starts on its first sub-tab, then on the one it was left on', () => {
     const page = menuSheetReducer(opened('orbit'), { type: 'subTab', subTab: 'sprites' })
     expect(page.subTab).toBe('sprites')
     expect(menuSheetReducer(page, { type: 'layerPage', layer: 'logo' }).subTab).toBeNull()
-    expect(menuSheetReducer(page, { type: 'back' }).subTab).toBeNull()
-    expect(menuSheetReducer(page, { type: 'open', page: 'orbit' }).subTab).toBeNull()
+    const back = menuSheetReducer(page, { type: 'back' })
+    expect(back.subTab).toBeNull()
+    expect(menuSheetReducer(back, { type: 'layerPage', layer: 'orbit' }).subTab).toBe('sprites')
+    const away = menuSheetReducer(menuSheetReducer(page, { type: 'tab', tab: 'color' }), { type: 'close' })
+    expect(menuSheetReducer(away, { type: 'open', page: 'orbit' }).subTab).toBe('sprites')
+    expect(menuSheetReducer(away, { type: 'open', page: 'fractal' }).subTab).toBeNull()
+  })
+
+  it('remembers a sub-tab per page', () => {
+    let state = menuSheetReducer(opened('orbit'), { type: 'subTab', subTab: 'particles' })
+    state = menuSheetReducer(state, { type: 'layerPage', layer: 'logo' })
+    state = menuSheetReducer(state, { type: 'subTab', subTab: 'pad' })
+    expect(state.subTabs).toEqual({ orbit: 'particles', logo: 'pad' })
   })
 
   it('ignores a sub-tab with no layer page open', () => {
@@ -67,7 +88,7 @@ describe('menu sheet reducer', () => {
   it('keeps the same state object for no-op actions', () => {
     const state = opened()
     expect(menuSheetReducer(state, { type: 'back' })).toBe(state)
-    expect(menuSheetReducer(state, { type: 'tab', tab: 'layers' })).toBe(state)
+    expect(menuSheetReducer(state, { type: 'tab', tab: 'presets' })).toBe(state)
     expect(menuSheetReducer(CLOSED_MENU, { type: 'close' })).toBe(CLOSED_MENU)
   })
 })
