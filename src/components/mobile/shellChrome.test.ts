@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CONTROLS_FADE_MS, controlsVisibility } from '../../config/mobileControls.config'
 import type { Schedule } from './longPress'
-import { badgeState, barState, ChromeInputs, createIdleFade } from './shellChrome'
+import { badgeState, barState, ChromeInputs, createIdleFade, wakeTouch } from './shellChrome'
 
 const fakeClock = (): { schedule: Schedule; advance: (ms: number) => void } => {
   let now = 0
@@ -113,5 +113,41 @@ describe('createIdleFade', () => {
     fade.stop()
     clock.advance(CONTROLS_FADE_MS)
     expect(fade.isIdle()).toBe(false)
+  })
+})
+
+describe('wakeTouch', () => {
+  const badge = { left: 330, top: 20, right: 374, bottom: 64 }
+  const base = { barTop: 700, badge }
+
+  it('lets every touch through while the bar shows', () => {
+    expect(wakeTouch({ ...base, idle: false, x: 100, y: 300 })).toBe('pass')
+    expect(wakeTouch({ ...base, idle: false, x: 100, y: 750 })).toBe('pass')
+  })
+
+  it('wakes only from the bar strip or the badge corner once faded', () => {
+    expect(wakeTouch({ ...base, idle: true, x: 100, y: 700 })).toBe('wake')
+    expect(wakeTouch({ ...base, idle: true, x: 350, y: 40 })).toBe('wake')
+    expect(wakeTouch({ ...base, idle: true, x: 320, y: 75 })).toBe('wake')
+  })
+
+  it('keeps them faded for a touch on the rest of the visual', () => {
+    expect(wakeTouch({ ...base, idle: true, x: 100, y: 699 })).toBe('keep-faded')
+    expect(wakeTouch({ ...base, idle: true, x: 300, y: 40 })).toBe('keep-faded')
+    expect(wakeTouch({ idle: true, x: 100, y: 750, barTop: null, badge: null })).toBe('keep-faded')
+  })
+})
+
+describe('createIdleFade first countdown', () => {
+  it('waits firstMs before the first fade, then ms after each touch', () => {
+    const clock = fakeClock()
+    const fade = createIdleFade(clock.schedule, 3000, 5000)
+    clock.advance(4999)
+    expect(fade.isIdle()).toBe(false)
+    clock.advance(1)
+    expect(fade.isIdle()).toBe(true)
+    fade.touch()
+    clock.advance(3000)
+    expect(fade.isIdle()).toBe(true)
   })
 })
