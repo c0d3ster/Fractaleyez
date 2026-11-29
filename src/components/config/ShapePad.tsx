@@ -7,10 +7,11 @@ import { useAfterStartup } from '../../utils/afterStartup'
 import { subscribeUiTick } from '../../utils/uiTicker'
 import { colorConfig } from '../../config/color.config'
 import { resolveColorState } from '../../config/colorState'
-import { MAP_MAX_ITER, MIN_RECOLOR_HUE_STEP, MIN_RECOLOR_INTERVAL_MS, drawEscapeCounts } from './escapeMapColors'
+import { MIN_RECOLOR_HUE_STEP, MIN_RECOLOR_INTERVAL_MS, drawEscapeCounts } from './escapeMapColors'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
+import { prewarmEscapeMaps, requestEscapeMap } from './escapeMapCache'
 
 // The pad fills its column (3:2, see ShapePad.css); the canvases use a fixed backing size that
 // stays sharp when scaled to the column width.
@@ -26,22 +27,6 @@ const toPixel = ({ mapView }: FractalFamily, re: number, im: number, width: numb
   ((re - mapView.reMin) / (mapView.reMax - mapView.reMin)) * width,
   ((mapView.imMax - im) / (mapView.imMax - mapView.imMin)) * height,
 ]
-
-// The escape counts only depend on the family and the view, so they are computed once per family; recoloring for a new hue is cheap.
-const computeIterations = ({ mapView, mapIterations }: FractalFamily, width: number, height: number): Float32Array => {
-  const values = new Float32Array(width * height)
-  const viewWidth = mapView.reMax - mapView.reMin
-  const viewHeight = mapView.imMax - mapView.imMin
-  for (let y = 0; y < height; y++) {
-    const cIm = mapView.imMax - (y / (height - 1)) * viewHeight
-    for (let x = 0; x < width; x++) {
-      const cRe = mapView.reMin + (x / (width - 1)) * viewWidth
-      values[y * width + x] = mapIterations({ re: cRe, im: cIm }, MAP_MAX_ITER)
-    }
-  }
-  return values
-}
-
 
 const drawOverlay = (canvas: HTMLCanvasElement, family: FractalFamily, shape: ShapeReadout): void => {
   const context = canvas.getContext('2d')
@@ -166,12 +151,18 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   useEffect(() => {
     const canvas = mandelbrotRef.current
     if (!canvas || !ready) return
-    iterationsRef.current = computeIterations(family, canvas.width, canvas.height)
-    drawnHueRef.current = 0
-    const color = resolveColorState(mainWindow().config.color)
-    drawnColorKeyRef.current = color.key
-    drawEscapeCounts(canvas, iterationsRef.current, 0, color)
     lastDrawnKey.current = ''
+    prewarmEscapeMaps(canvas.width, canvas.height)
+    // Until this Type's map is ready the old one would be the wrong picture, so the map is blank for that moment.
+    iterationsRef.current = null
+    canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height)
+    return requestEscapeMap(family, canvas.width, canvas.height, (values) => {
+      iterationsRef.current = values
+      drawnHueRef.current = 0
+      const color = resolveColorState(mainWindow().config.color)
+      drawnColorKeyRef.current = color.key
+      drawEscapeCounts(canvas, values, 0, color)
+    })
   }, [family, ready])
 
   // Poll the visualizer's current shape on the shared UI tick so the dot follows the Tour slider, glides, and
