@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CONTROLS_FADE_MS, controlsVisibility } from '../../config/mobileControls.config'
 import type { Schedule } from './longPress'
-import { badgeState, barState, ChromeInputs, createIdleFade, wakeTouch } from './shellChrome'
+import { badgeState, barState, ChromeInputs, createIdleFade, restFade, wakeTouch } from './shellChrome'
 import { toggleNote } from './BottomBar'
 
 const fakeClock = (): { schedule: Schedule; advance: (ms: number) => void } => {
@@ -43,16 +43,28 @@ describe('barState', () => {
     expect(barState(inputs({ infoActive: true, idle: true }))).toBe('away')
   })
 
-  it('is off in Limited and None, menu open or not', () => {
+  it('rests faded in Limited and None, shows once woken, and is off under the menu', () => {
     for (const mode of ['limited', 'none'] as const) {
-      expect(barState(inputs({ visibility: controlsVisibility(mode, false) }))).toBe('off')
+      const visibility = controlsVisibility(mode, false)
+      expect(barState(inputs({ visibility, idle: true }))).toBe('faded')
+      expect(barState(inputs({ visibility }))).toBe('shown')
       expect(barState(inputs({ visibility: controlsVisibility(mode, true) }))).toBe('off')
     }
   })
 
-  it('is off in Full while a sheet is open', () => {
-    expect(barState(inputs({ visibility: controlsVisibility('full', true) }))).toBe('off')
-    expect(barState(inputs({ visibility: controlsVisibility('full', true), idle: true }))).toBe('off')
+  it('is off in every mode while a sheet is open', () => {
+    for (const mode of ['full', 'limited', 'none'] as const) {
+      expect(barState(inputs({ visibility: controlsVisibility(mode, true) }))).toBe('off')
+      expect(barState(inputs({ visibility: controlsVisibility(mode, true), idle: true }))).toBe('off')
+    }
+  })
+
+  it('stays faded during a gesture at rest in Limited and None, and slides away once woken', () => {
+    for (const mode of ['limited', 'none'] as const) {
+      const visibility = controlsVisibility(mode, false)
+      expect(barState(inputs({ visibility, idle: true, gestureActive: true }))).toBe('faded')
+      expect(barState(inputs({ visibility, gestureActive: true }))).toBe('away')
+    }
   })
 })
 
@@ -67,9 +79,13 @@ describe('badgeState', () => {
     expect(badgeState(inputs({ infoActive: true }))).toBe('shown')
   })
 
-  it('shows in Limited and None only while the menu is open, without fading', () => {
-    expect(badgeState(inputs({ visibility: controlsVisibility('limited', false) }))).toBe('off')
-    expect(badgeState(inputs({ visibility: controlsVisibility('none', true), idle: true }))).toBe('shown')
+  it('rests faded in Limited and None, shows once woken and while the menu is open', () => {
+    for (const mode of ['limited', 'none'] as const) {
+      expect(badgeState(inputs({ visibility: controlsVisibility(mode, false), idle: true }))).toBe('faded')
+      expect(badgeState(inputs({ visibility: controlsVisibility(mode, false), idle: true, gestureActive: true }))).toBe('faded')
+      expect(badgeState(inputs({ visibility: controlsVisibility(mode, false) }))).toBe('shown')
+      expect(badgeState(inputs({ visibility: controlsVisibility(mode, true), idle: true }))).toBe('shown')
+    }
   })
 })
 
@@ -137,6 +153,46 @@ describe('wakeTouch', () => {
     expect(wakeTouch({ ...base, idle: true, x: 100, y: 699 })).toBe('keep-faded')
     expect(wakeTouch({ ...base, idle: true, x: 300, y: 40 })).toBe('keep-faded')
     expect(wakeTouch({ idle: true, x: 100, y: 750, barTop: null, badge: null })).toBe('keep-faded')
+    // Limited and None pass no badge: only the bar's strip wakes them there.
+    expect(wakeTouch({ idle: true, x: 350, y: 40, barTop: 700, badge: null })).toBe('keep-faded')
+  })
+})
+
+describe('createIdleFade at rest', () => {
+  it('can start idle with no countdown, and a touch then shows it for the fade time', () => {
+    const clock = fakeClock()
+    const fade = createIdleFade(clock.schedule, 3000, 5000, true)
+    expect(fade.isIdle()).toBe(true)
+    fade.touch()
+    expect(fade.isIdle()).toBe(false)
+    clock.advance(2999)
+    expect(fade.isIdle()).toBe(false)
+    clock.advance(1)
+    expect(fade.isIdle()).toBe(true)
+  })
+
+  it('hide goes idle at once and cancels the countdown', () => {
+    const clock = fakeClock()
+    const fade = createIdleFade(clock.schedule)
+    const listener = vi.fn()
+    fade.subscribe(listener)
+    fade.hide()
+    expect(fade.isIdle()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+    fade.touch()
+    fade.hide()
+    clock.advance(CONTROLS_FADE_MS)
+    expect(fade.isIdle()).toBe(true)
+    expect(listener).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('restFade', () => {
+  it('starts a countdown in Full, rests faded in Limited and None, and holds while the menu is open', () => {
+    expect(restFade(controlsVisibility('full', false))).toBe('touch')
+    expect(restFade(controlsVisibility('limited', false))).toBe('hide')
+    expect(restFade(controlsVisibility('none', false))).toBe('hide')
+    for (const mode of ['full', 'limited', 'none'] as const) expect(restFade(controlsVisibility(mode, true))).toBeNull()
   })
 })
 

@@ -3,13 +3,13 @@ import type { Schedule } from './longPress'
 
 // What the mobile shell's bottom bar and account badge show, kept free of the DOM so it can be tested with a fake clock.
 
-/** shown: at rest. faded: idle in Full (transparent, touches pass through to the visual). away: slid off for a gesture or Full's info line. dim: the badge during a gesture. off: not rendered in this mode. */
+/** shown: at rest (Full) or woken. faded: idle, or at rest in Limited and None (transparent, touches pass through to the visual). away: slid off for a gesture or Full's info line. dim: the badge during a gesture. off: not rendered. */
 export type BarState = 'shown' | 'faded' | 'away' | 'off'
 export type BadgeState = 'shown' | 'faded' | 'dim' | 'off'
 
 export type ChromeInputs = {
   visibility: ControlsVisibility
-  /** No touch for CONTROLS_FADE_MS. */
+  /** No touch for CONTROLS_FADE_MS (or, in Limited and None, not woken since the last rest). */
   idle: boolean
   /** A gesture is being published by the touch controller. */
   gestureActive: boolean
@@ -17,24 +17,42 @@ export type ChromeInputs = {
   infoActive: boolean
 }
 
-export const barState = ({ visibility, idle, gestureActive, infoActive }: ChromeInputs): BarState => {
+/** Faded and staying faded: in Limited and None a gesture never brings the resting bar or badge into view (not even sliding off). */
+const restingHidden = ({ visibility, idle }: ChromeInputs): boolean => visibility.fadeWhenIdle && idle && !visibility.restsShown
+
+export const barState = (inputs: ChromeInputs): BarState => {
+  const { visibility, idle, gestureActive, infoActive } = inputs
   if (!visibility.bar) return 'off'
+  if (restingHidden(inputs)) return 'faded'
   if (gestureActive || infoActive) return 'away'
   if (visibility.fadeWhenIdle && idle) return 'faded'
   return 'shown'
 }
 
-export const badgeState = ({ visibility, idle, gestureActive }: ChromeInputs): BadgeState => {
+export const badgeState = (inputs: ChromeInputs): BadgeState => {
+  const { visibility, idle, gestureActive } = inputs
   if (!visibility.badge) return 'off'
+  if (restingHidden(inputs)) return 'faded'
   // The badge stays put during a gesture, dimmed, opposite the readout (docs/mobile-design/TopCGesture.html).
   if (gestureActive) return 'dim'
   if (visibility.fadeWhenIdle && idle) return 'faded'
   return 'shown'
 }
 
+/**
+ * What the idle fade does when the mode or the menu changes: in Full a fresh countdown (shown, then faded), in Limited and None
+ * straight back to rest (faded), and nothing while the menu is open (the bar and badge hold still under it).
+ */
+export const restFade = (visibility: ControlsVisibility): 'touch' | 'hide' | null => {
+  if (!visibility.fadeWhenIdle) return null
+  return visibility.restsShown ? 'touch' : 'hide'
+}
+
 export type IdleFade = {
   /** A touch: not idle, and the countdown starts again. */
   touch: () => void
+  /** Idle now, with no countdown (Limited and None at rest). */
+  hide: () => void
   isIdle: () => boolean
   subscribe: (listener: () => void) => () => void
   stop: () => void
@@ -48,10 +66,10 @@ const defaultSchedule: Schedule = (fn, ms) => {
 /** The first countdown after the page loads is longer, so the bar is seen before it fades. */
 export const FIRST_FADE_MS = 5000
 
-/** Turns idle `firstMs` after it starts, then `ms` after each touch. */
-export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTROLS_FADE_MS, firstMs = ms): IdleFade => {
+/** Turns idle `firstMs` after it starts (or starts idle with `startIdle`), then `ms` after each touch. */
+export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTROLS_FADE_MS, firstMs = ms, startIdle = false): IdleFade => {
   const listeners = new Set<() => void>()
-  let idle = false
+  let idle = startIdle
   let cancel: (() => void) | null = null
 
   const set = (next: boolean): void => {
@@ -66,12 +84,17 @@ export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTRO
       set(true)
     }, delay)
   }
-  arm(firstMs)
+  if (!startIdle) arm(firstMs)
 
   return {
     touch: () => {
       set(false)
       arm()
+    },
+    hide: () => {
+      cancel?.()
+      cancel = null
+      set(true)
     },
     isIdle: () => idle,
     subscribe: (listener) => {
@@ -93,7 +116,7 @@ export const BADGE_WAKE_SLOP_PX = 16
 
 /**
  * What a touch does to the faded bar and badge. Once they have faded, only a touch where they were (the bar's strip along the
- * bottom, or the badge's corner) brings them back, and that touch does nothing else. A touch on the rest of the visual leaves them
+ * bottom, or the badge's corner when `badge` is given; Limited and None pass none) brings them back, and that touch does nothing else. A touch on the rest of the visual leaves them
  * faded and steers as usual. While they show, every touch restarts the countdown and goes through.
  */
 export const wakeTouch = (

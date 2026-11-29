@@ -28,7 +28,13 @@ const READ = `(() => ({
   controlsMode: window.getControlsMode ? window.getControlsMode() : null,
   readout: (() => {
     const el = document.querySelector('[data-gesture-readout]')
-    return el ? { style: el.dataset.gestureReadout, kind: el.dataset.kind, visible: el.dataset.visible === 'on', text: el.textContent } : null
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    // Which desktop control it holds: the camera pad, the spin dial, the speed or scale bar, or the reset note.
+    const control = el.querySelector('.pad') ? 'pad' : el.querySelector('.spin-dial') ? 'dial' : el.querySelector('.gesture-panel__vbar') ? 'vbar'
+      : el.querySelector('.gesture-panel__hbar') ? 'hbar' : el.querySelector('.gesture-panel__reset-icon') ? 'reset' : null
+    return { style: el.dataset.gestureReadout, kind: el.dataset.kind, visible: el.dataset.visible === 'on', text: el.textContent, control,
+      box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } }
   })(),
   info: (() => {
     const el = document.querySelector('[data-gesture-info="on"]')
@@ -1435,14 +1441,34 @@ function shellScenarios() {
     expect: (before, after, mid) => before.ui.bar === 'shown' && mid.menu.sheet?.state === 'open' && mid.menu.ui.bar === null && mid.menu.ui.badge === 'shown'
       && mid.account.account?.state === 'open' && mid.account.ui.bar === null && mid.closed.account === null && mid.closed.ui.bar === 'shown',
   }
-  // Limited and None show no bar and no badge at rest.
+  // Limited and None have the bar and badge too, but faded at rest (no wake here, which would bring them up).
   for (const mode of ['limited', 'none']) {
     scenarios[`shell-${mode}`] = {
       changes: [],
       init: storedMode(mode),
-      prepare: wake,
       run: async (cdp, page) => snap(cdp, page, `shell-${mode}`),
-      expect: (before, after, mid) => !mid.ui.sidebar && !mid.ui.topbar && mid.ui.bar === null && mid.ui.badge === null,
+      expect: (before, after, mid) => !mid.ui.sidebar && !mid.ui.topbar && mid.ui.bar === 'faded' && mid.ui.badge === 'faded',
+    }
+    // A tap in the bottom strip brings the bar and badge up without steering (the badge's corner does not wake them here, see
+    // shellChrome.test.ts). They fade again after the idle time (3s here), and a long-press on the visual still opens the menu.
+    scenarios[`bar-wake-${mode}`] = {
+      fadeMs: 3000,
+      changes: [],
+      init: storedMode(mode),
+      prepare: countMenuOpens,
+      run: async (cdp, page) => {
+        await tap(cdp, W * 0.5, H - 30)
+        await sleep(400)
+        const woken = await snap(cdp, page, `bar-wake-${mode}`)
+        await sleep(3600)
+        const rested = await page.evaluate(READ)
+        await tap(cdp, W * 0.5, H * 0.4, 950)
+        await sleep(400)
+        return { woken, rested }
+      },
+      expect: (before, after, mid) => before.controlsMode === mode && before.ui.bar === 'faded' && before.ui.badge === 'faded'
+        && mid.woken.ui.bar === 'shown' && mid.woken.ui.badge === 'shown' && mid.woken.gesture === null
+        && mid.rested.ui.bar === 'faded' && mid.rested.ui.badge === 'faded' && after.menuOpens === 1,
     }
   }
   return scenarios
@@ -1613,12 +1639,16 @@ function readoutScenarios() {
     await lift(cdp)
     return mid
   }
-  // What each mode shows mid-gesture: Full the panel and the info line, Limited the chip (nothing for steering), None nothing.
+  // What each mode shows mid-gesture: Full the panel and the info line, Limited the same control smaller in the top-left corner
+  // with no info line, None nothing.
   const expected = {
     full: (kind) => ({ style: 'full', kind, info: true }),
-    limited: (kind) => (kind === 'steer' ? null : { style: 'chip', kind, info: false }),
+    limited: (kind) => ({ style: 'compact', kind, info: false, topLeft: true }),
     none: () => null,
   }
+  const CONTROL = { steer: 'pad', speed: 'vbar', scale: 'hbar', rotation: 'dial', reset: 'reset' }
+  // In the top-left quarter, clear of the badge (top-right) and smaller than Full's panel would be.
+  const topLeft = (box) => box.left < 40 && box.top < 80 && box.right < W / 2 + 40 && box.bottom < H * 0.2
   const scenarios = {}
   for (const mode of ['full', 'limited', 'none']) {
     for (const [kind, g] of Object.entries(GESTURES)) {
@@ -1633,7 +1663,8 @@ function readoutScenarios() {
         expect: (before, after, mid) => {
           const want = expected[mode](kind)
           if (!want) return !mid.readout && !mid.info && !after.readout
-          return mid.readout?.style === want.style && mid.readout.kind === kind && mid.readout.visible
+          return mid.readout?.style === want.style && mid.readout.kind === kind && mid.readout.visible && mid.readout.control === CONTROL[kind]
+            && (!want.topLeft || topLeft(mid.readout.box))
             && (want.info ? mid.info === g.info : !mid.info) && !after.readout?.visible
         },
       }
@@ -1648,6 +1679,17 @@ function readoutScenarios() {
       return snap(cdp, page, 'readout-reset-full')
     },
     expect: (before, after, mid) => mid.readout?.kind === 'reset' && mid.readout.visible && mid.info === 'Double-tap resets speed and rotation.',
+  }
+  scenarios['readout-reset-limited'] = {
+    changes: ['speed', 'rotationSpeed'],
+    init: storedMode('limited'),
+    prepare: async (page) => { await page.evaluate(() => { window.updateConfigItem('user', 'speed', 9); window.updateConfigItem('user', 'rotationSpeed', -6) }) },
+    run: async (cdp, page) => {
+      await tap(cdp, C[0], C[1]); clockMs += 120; await tap(cdp, C[0], C[1])
+      return snap(cdp, page, 'readout-reset-limited')
+    },
+    expect: (before, after, mid) => mid.readout?.style === 'compact' && mid.readout.kind === 'reset' && mid.readout.visible
+      && mid.readout.control === 'reset' && topLeft(mid.readout.box) && !mid.info,
   }
   scenarios['readout-replace'] = {
     // A new gesture while the last readout is fading replaces it at once.

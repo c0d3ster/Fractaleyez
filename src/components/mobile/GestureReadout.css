@@ -1,7 +1,6 @@
-/* The mobile shell's gesture readouts (docs/mobile-design: Steer, Speed, Pinch, Spin, Reset, TopCGesture, LimitedSpeed,
-   LimitedSpin). Shown at once, faded out on release. Above the visual and the long-press ring's layer, under the menu sheet. */
+/* The mobile shell's gesture readouts (docs/mobile-design: Steer, Speed, Pinch, Spin, Reset, TopCGesture). Shown at once,
+   faded out on release. Above the visual and the long-press ring's layer, under the menu sheet. */
 .gesture-panel,
-.gesture-chip,
 .gesture-info {
   position: fixed;
   z-index: 900;
@@ -146,34 +145,65 @@
   height: 60px;
 }
 
-/* Limited: label and number, top-left, away from the account badge. */
-.gesture-chip {
+/* Limited: the same controls, smaller, top-left (away from the account badge), with only the label and value beside them. */
+.gesture-panel--compact {
   top: calc(20px + env(safe-area-inset-top, 0px));
   left: max(16px, env(safe-area-inset-left, 0px));
-  height: 44px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
+  transform: none;
   gap: 8px;
-  padding: 0 12px;
-  border-radius: 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
   background: rgba(0, 0, 0, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-.gesture-chip__label {
-  font-size: 11px;
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
-  color: #A8A8A8;
+.gesture-panel--compact .gesture-panel__hint,
+.gesture-panel--compact .gesture-panel__line--detail {
+  display: none;
 }
 
-.gesture-chip__value {
-  font-family: 'Acme', sans-serif;
-  font-size: 20px;
-  line-height: 1;
-  color: #fff;
-  font-variant-numeric: tabular-nums;
+.gesture-panel--compact .gesture-panel__text {
+  gap: 2px;
+}
+
+.gesture-panel--compact .gesture-panel__value {
+  font-size: 18px;
+}
+
+.gesture-panel--compact .gesture-panel__value--small {
+  font-size: 16px;
+}
+
+.gesture-panel--compact .gesture-panel__line {
+  font-size: 11px;
+}
+
+.gesture-panel--compact .gesture-panel__vbar {
+  width: 6px;
+  height: 36px;
+}
+
+.gesture-panel--compact .gesture-panel__slider {
+  width: 90px;
+  gap: 4px;
+}
+
+.gesture-panel--compact .gesture-panel__hbar {
+  height: 6px;
+}
+
+.gesture-panel--compact .gesture-panel__pad {
+  width: 40px;
+}
+
+.gesture-panel--compact .gesture-panel__dial .spin-dial {
+  width: 42px;
+  height: 42px;
+}
+
+.gesture-panel--compact .gesture-panel__reset-icon {
+  width: 16px;
+  height: 16px;
 }
 
 /* Full: the one-line description in the bottom bar's place. */

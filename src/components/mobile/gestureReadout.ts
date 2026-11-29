@@ -1,15 +1,15 @@
 // What the mobile shell shows while a gesture is active, and when it goes away, kept free of the DOM so the timing can be tested
 // with a fake clock. Full shows the desktop control in a panel near the top (it fades `PANEL_FADE_MS` after the fingers lift) and
 // a one-line description at the bottom (held `INFO_HOLD_MS` after release, the same as the panel, so both go together). Limited
-// shows a label and number chip in the corner (`CHIP_FADE_MS`), with nothing for steering. None shows nothing. A new gesture
-// during a fade or hold replaces what is up at once.
+// shows the same controls smaller in the top-left corner (`COMPACT_FADE_MS`), for every gesture and with no description. None
+// shows nothing. A new gesture during a fade or hold replaces what is up at once.
 
 import type { GestureReadout as ReadoutStyle } from '../../config/mobileControls.config'
 import type { ActiveGesture, ActiveGestureKind } from '../../input/touchController'
 import type { Schedule } from './longPress'
 
 export const PANEL_FADE_MS = 1000
-export const CHIP_FADE_MS = 1000
+export const COMPACT_FADE_MS = 1000
 export const INFO_HOLD_MS = PANEL_FADE_MS
 
 /** The bottom line in Full, one per gesture. */
@@ -22,7 +22,7 @@ export const GESTURE_INFO: Record<ActiveGestureKind, string> = {
 }
 
 export type GestureReadoutState = {
-  /** The readout last shown ('full' panel or 'chip'), kept while it fades; null when nothing has shown since the last clear. */
+  /** The readout last shown ('full' panel or the 'compact' one), kept while it fades; null when nothing has shown since the last clear. */
   style: Exclude<ReadoutStyle, 'none'> | null
   /** The gesture it shows, kept while it fades. */
   kind: ActiveGestureKind | null
@@ -34,11 +34,10 @@ export type GestureReadoutState = {
 
 export const HIDDEN_READOUT: GestureReadoutState = { style: null, kind: null, visible: false, info: null }
 
-/** Whether `style` has anything to show for `kind`: None never does, and the chip has no number for steering. */
-export const showsReadout = (style: ReadoutStyle, kind: ActiveGestureKind): style is Exclude<ReadoutStyle, 'none'> =>
-  style === 'full' || (style === 'chip' && kind !== 'steer')
+/** Whether `style` shows gestures: Full and Limited's compact readout show every gesture, None nothing. */
+export const showsReadout = (style: ReadoutStyle): style is Exclude<ReadoutStyle, 'none'> => style !== 'none'
 
-const fadeDelay = (style: Exclude<ReadoutStyle, 'none'>): number => (style === 'full' ? PANEL_FADE_MS : CHIP_FADE_MS)
+const fadeDelay = (style: Exclude<ReadoutStyle, 'none'>): number => (style === 'full' ? PANEL_FADE_MS : COMPACT_FADE_MS)
 
 export type GestureReadoutMachine = {
   /** The gesture now published (null once the fingers lift) and the readout style of the active mode. */
@@ -77,8 +76,8 @@ export const createGestureReadout = (schedule: Schedule = defaultSchedule): Gest
     update: (gesture, style) => {
       if (gesture) {
         stopTimers()
-        // A gesture this mode shows nothing for still takes down whatever was fading, so an old value is never left up.
-        set(showsReadout(style, gesture.kind)
+        // A gesture in a mode that shows nothing (None) still takes down whatever was fading, so an old value is never left up.
+        set(showsReadout(style)
           ? { style, kind: gesture.kind, visible: true, info: style === 'full' ? gesture.kind : null }
           : HIDDEN_READOUT)
         return
