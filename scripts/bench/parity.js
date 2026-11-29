@@ -12,6 +12,8 @@
 // (something still reads a real clock). Capture the unchanged code twice and compare those to learn the floor, then judge a change against it
 // (--tolerance=3 ignores differences up to 3 levels). The scenarios that matter most for a given change are the exact ones: effects-idle,
 // orbit-only, orbit-levels, fractal-only and fractal-orbit have been identical run to run.
+// Scenarios: the default look, the effects one at a time (glow, kaleidoscope, shockwave set off by window.triggerShockwave), each layer alone,
+// every fractal Type, and the logo in 3D, flat and with Ultra's bicubic magnification.
 const path = require('path')
 const fs = require('fs')
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
@@ -83,7 +85,17 @@ const SCENARIOS = {
   'fractal-only': `${only('fractal')};${set('effects', 'glow', false)}`,
   // Fractal and orbit together, effects off: both are exact run to run, so this one shows any change the effect pass makes with nothing to add.
   'fractal-orbit': `window.setLayerEnabled('video', false);window.setLayerEnabled('logo', false);${set('effects', 'glow', false)};${set('effects', 'kaleidoscope', false)};${set('effects', 'shockwave', false)}`,
+  // Each fractal Type on its own (fractal-only is Type 0).
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((family) => [`fractal-type-${family}`, `${only('fractal')};${set('effects', 'glow', false)};${set('fractal', 'family', family)}`])),
+  'logo-3d': `${only('logo')};${set('effects', 'glow', false)};${set('logo', 'threeD', true)}`,
+  'logo-flat': `${only('logo')};${set('effects', 'glow', false)};${set('logo', 'threeD', false)}`,
+  // Ultra is the tier with the logo's bicubic magnification on.
+  'logo-ultra': `window.setQuality('ultra');${only('logo')};${set('effects', 'glow', false)};${set('logo', 'zoom', false)};${set('logo', 'size', 2)}`,
+  'video-only': `${only('video')};${set('effects', 'glow', false)}`,
+  // A wave set off LATE frames before the capture, so it is mid-screen in the picture.
+  'effects-shockwave': { setup: `window.setLayerEnabled('video', false);window.setLayerEnabled('logo', false);${set('effects', 'glow', false)};${set('effects', 'kaleidoscope', false)}`, late: 'window.triggerShockwave()' },
 }
+const LATE_FRAMES = 50
 
 const capture = async (dir) => {
   fs.mkdirSync(dir, { recursive: true })
@@ -99,10 +111,20 @@ const capture = async (dir) => {
     await page.waitForFunction(() => typeof window.getPerfData === 'function', null, { timeout: 60000 })
     // Long enough for the sprites and config the app fetches on start to settle: a late one rebuilds the orbit with different random offsets mid-run.
     await sleep(5000)
-    await page.evaluate(`window.setQuality('quality'); ${SCENARIOS[name]}`)
+    const scenario = typeof SCENARIOS[name] === 'string' ? { setup: SCENARIOS[name] } : SCENARIOS[name]
+    await page.evaluate(`window.setQuality('quality'); ${scenario.setup}`)
     await page.evaluate((count) => window.__step(count), 5)
     await sleep(1500)
-    const result = await page.evaluate((count) => { window.__step(count); return window.__pixels() }, frames)
+    const result = await page.evaluate(({ count, late, lateFrames }) => {
+      if (!late) window.__step(count)
+      else {
+        window.__step(count - lateFrames)
+        // eslint-disable-next-line no-eval
+        eval(late)
+        window.__step(lateFrames)
+      }
+      return window.__pixels()
+    }, { count: frames, late: scenario.late, lateFrames: LATE_FRAMES })
     fs.writeFileSync(path.join(dir, `${name}.rgba`), Buffer.from(result.rgba))
     fs.writeFileSync(path.join(dir, `${name}.png`), Buffer.from(result.png.split(',')[1], 'base64'))
     fs.writeFileSync(path.join(dir, `${name}.json`), JSON.stringify({ w: result.w, h: result.h, frames }))

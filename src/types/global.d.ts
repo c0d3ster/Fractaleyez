@@ -37,6 +37,8 @@ declare global {
     steerCameraTo?: (point: { clientX: number; clientY: number }) => void
     setCameraMouseTracking?: (enabled: boolean) => void
     setJuliaShape?: (re: number, im: number) => void
+    /** Sets off the post-processing shockwave now, as a beat would (scripts/bench/parity.js uses it, since a scripted page has no beats). */
+    triggerShockwave?: () => void
     getJuliaShape?: () => { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number; homeRe: number; homeIm: number }
     clearJuliaShape?: () => void
     setLayerEnabled?: (key: LayerKey, enabled: boolean) => boolean
