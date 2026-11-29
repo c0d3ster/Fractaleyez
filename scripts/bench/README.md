@@ -98,7 +98,8 @@ config change re-renders the page's tree and the pop-out's tree on the thread th
 own. The page's long animation frames (`loaf.page`) show the React work; the pop-out's (`loaf.popup`) show its style, layout and paint. The
 `popup-drag-*` scenarios use a real pointer drag on a slider, which sets the value from the console would skip. `popupCommits` and
 `changeToPopupMs` say how many commits a drag caused and how long the pop-out took to show a change. Run `--attribution` to see which widget
-costs what; the earlier perf work (#181, #224, #236) found the answer was one animating widget at a time, not the sliders.
+costs what; the earlier perf work (#181, #224, #236) found the answer was one animating widget at a time, not the sliders. `logo-drag` is a real
+mouse drag on the logo on the visual (it writes the logo's position each frame, as the Logo Pad does) and says so if the logo did not move.
 
 Software GL (`BENCH_CHROME_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader"`) only proves the scripts run: its frames take hundreds of
 milliseconds and say nothing about a real GPU. Use a headed browser on the target hardware (an integrated GPU is where the video and pop-out problems showed).
@@ -188,4 +189,6 @@ Output goes to `$BENCH_DIR/mobile`, or `scripts/bench/out/mobile` (git-ignored).
 with a placeholder `CLERK_PUBLISHABLE_KEY` is enough. Every mobile issue adds its own scenarios here and attaches the screenshots to its PR.
 
 Gesture scenarios (`#360`): `steer` (tap), `steer-drag`, `long-press` (must not steer), `speed`, `scale`, `rotation`, `double-tap` (speed and
-rotation back to the preset). Emulation cannot show how the gestures feel, iOS Safari's own touch handling, or real multi-touch noise.
+rotation back to the preset, tapped on the logo so it also checks that a tap there still reaches the gestures), `logo-drag` (a drag that
+starts on the logo moves it by the finger's distance and does not steer; `steer-drag` starts off the logo). Every scenario also checks
+that the logo's position only changes where it should. Emulation cannot show how the gestures feel, iOS Safari's own touch handling, or real multi-touch noise.
