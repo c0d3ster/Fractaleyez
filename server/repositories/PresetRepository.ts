@@ -23,6 +23,9 @@ const isDuplicateKeyError = (err: unknown): boolean =>
 /** Presets that outlive any account: the seeded global ones (no owner), and those kept after their owner deleted their account. */
 const kept = { $or: [{ userId: { $exists: false } }, { userId: null }, { userId: DELETED_USER_ID }] }
 
+/** The seeded and admin-saved built-in presets: no owner, everyone gets them. */
+const builtInOnly = { $or: [{ userId: { $exists: false } }, { userId: null }] }
+
 export type UpsertData = {
   name: string
   pack?: string
@@ -30,6 +33,9 @@ export type UpsertData = {
   config: Record<string, unknown>
   userId: string
 }
+
+/** A built-in preset has no owner. */
+export type BuiltInPresetData = Omit<UpsertData, 'userId'>
 
 export class PresetRepository {
   async findAll(): Promise<PresetMeta[]> {
@@ -96,6 +102,28 @@ export class PresetRepository {
   async existsForUser(name: string, userId: string): Promise<boolean> {
     await connectDB()
     return (await Preset.exists({ name, userId })) !== null
+  }
+
+  async existsBuiltIn(name: string): Promise<boolean> {
+    await connectDB()
+    return (await Preset.exists({ name, ...builtInOnly })) !== null
+  }
+
+  /** Fails with a duplicate key error when a built-in preset already has the name. */
+  async createBuiltIn(data: BuiltInPresetData): Promise<IPreset> {
+    await connectDB()
+    return Preset.create(data)
+  }
+
+  async upsertBuiltIn(data: BuiltInPresetData): Promise<IPreset> {
+    await connectDB()
+    const result = await Preset.findOneAndUpdate(
+      { name: data.name, ...builtInOnly },
+      data,
+      { upsert: true, returnDocument: 'after' }
+    )
+    if (!result) throw new Error('Upsert failed')
+    return result
   }
 
   async create(data: UpsertData): Promise<IPreset> {

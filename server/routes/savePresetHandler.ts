@@ -35,7 +35,8 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
       force,
       sourcePresetId: typeof sourcePresetId === 'string' && sourcePresetId ? sourcePresetId : undefined,
     })
-    res.status(200).json({ id: preset._id, name: preset.name, updatedAt: toUpdatedAt(preset.updatedAt) })
+    // An admin's save can be a built-in preset (no owner), which the client lists as built-in, not as the admin's own.
+    res.status(200).json({ id: preset._id, name: preset.name, updatedAt: toUpdatedAt(preset.updatedAt), isOwn: preset.userId === userId })
   } catch (err: unknown) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const e = err as any

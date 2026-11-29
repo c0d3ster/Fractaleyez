@@ -1,5 +1,5 @@
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
-import { presetRepository, PresetMeta, UpsertData } from '../repositories/PresetRepository.js'
+import { presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
 import { IPreset } from '../models/Preset.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
@@ -136,13 +136,37 @@ export class PresetService {
     const existingPack = slug ? await packRepository.findBySlug(slug) : null
     if (slug && !existingPack) await entitlementService.assertRoomFor(userId, 'privatePacks', viewer)
 
-    const saved = await this.writePreset({ name, pack, sprite: firstSprite(config), config, userId }, force)
+    const fields = { name, pack, sprite: firstSprite(config), config }
+    const saved = await this.isBuiltInSave(name, slug, existingPack, viewer)
+      ? await this.writeBuiltIn(fields, force)
+      : await this.writePreset({ ...fields, userId }, force)
 
     if (!slug) return saved
     const target: Pick<PackMeta, '_id' | 'userId'> = existingPack ?? await packService.createPack({ name: pack, userId })
     // Only the pack's owner (or an admin) adds to it; naming someone else's pack keeps just the legacy `pack` string.
     if (target.userId === userId || viewer.isAdmin) await packRepository.addPreset(target._id, saved._id)
     return saved
+  }
+
+  /**
+   * An admin's preset is a built-in one (no owner, everyone gets it) when it goes into a built-in pack, including a new pack the admin
+   * makes (those are built-in too), or takes the name of a built-in preset, which it then overwrites.
+   */
+  private async isBuiltInSave(name: string, slug: string, existingPack: Pick<PackMeta, 'origin'> | null, viewer: Viewer): Promise<boolean> {
+    if (!viewer.isAdmin) return false
+    // A pack stored before `origin` existed was made by the owner, so it reads as built-in.
+    if (slug && (existingPack ? existingPack.origin !== 'creator' : true)) return true
+    return presetRepository.existsBuiltIn(name)
+  }
+
+  private async writeBuiltIn(payload: BuiltInPresetData, force: boolean): Promise<IPreset> {
+    if (force) return presetRepository.upsertBuiltIn(payload)
+    try {
+      return await presetRepository.createBuiltIn(payload)
+    } catch (e: unknown) {
+      if (isDuplicateKeyError(e)) throw serviceError('Preset already exists', 409, payload.name)
+      throw e
+    }
   }
 
   private async writePreset(payload: UpsertData, force: boolean): Promise<IPreset> {

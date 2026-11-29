@@ -11,7 +11,10 @@ import { IUser, PlanId } from '../models/User.js'
 
 // The real EntitlementService runs against these, so the tests cover the quota rules end to end down to the counts.
 vi.mock('../repositories/PresetRepository.js', () => ({
-  presetRepository: { create: vi.fn(), upsert: vi.fn(), findAll: vi.fn(), findById: vi.fn(), countByUserId: vi.fn(), existsForUser: vi.fn() },
+  presetRepository: {
+    create: vi.fn(), upsert: vi.fn(), findAll: vi.fn(), findById: vi.fn(), countByUserId: vi.fn(), existsForUser: vi.fn(),
+    existsBuiltIn: vi.fn(), createBuiltIn: vi.fn(), upsertBuiltIn: vi.fn(),
+  },
 }))
 vi.mock('../repositories/PackRepository.js', () => ({
   packRepository: { findAll: vi.fn(), countByUserId: vi.fn(), findByPresetId: vi.fn(), findByName: vi.fn(), findBySlug: vi.fn(), create: vi.fn(), addPreset: vi.fn() },
@@ -301,6 +304,8 @@ describe('PresetService#savePreset pack', () => {
 
   beforeEach(() => {
     vi.mocked(presetRepository.create).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.createBuiltIn).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.existsBuiltIn).mockReset().mockResolvedValue(false)
     vi.mocked(presetRepository.existsForUser).mockReset().mockResolvedValue(false)
     vi.mocked(presetRepository.countByUserId).mockReset().mockResolvedValue(0)
     vi.mocked(packRepository.countByUserId).mockReset().mockResolvedValue(0)
@@ -318,10 +323,12 @@ describe('PresetService#savePreset pack', () => {
     expect(packRepository.addPreset).toHaveBeenCalledWith(created._id, saved._id)
   })
 
-  it('makes an admin-created pack built-in', async () => {
+  it('makes an admin-created pack built-in, and the preset in it a built-in one', async () => {
     asUser('free', true)
     await save('Reddit')
     expect(packRepository.create).toHaveBeenCalledWith(expect.objectContaining({ origin: 'builtIn' }))
+    expect(presetRepository.createBuiltIn).toHaveBeenCalled()
+    expect(presetRepository.create).not.toHaveBeenCalled()
   })
 
   it('adds the preset to an existing pack of the user, matched by slug', async () => {
@@ -355,5 +362,76 @@ describe('PresetService#savePreset pack', () => {
     expect(packRepository.findBySlug).not.toHaveBeenCalled()
     expect(packRepository.create).not.toHaveBeenCalled()
     expect(packRepository.addPreset).not.toHaveBeenCalled()
+  })
+})
+
+describe('PresetService#savePreset built-in presets (admin)', () => {
+  const service = new PresetService()
+  const saved = { _id: new Types.ObjectId(), name: 'fractalDive' } as unknown as IPreset
+  const config = { particle: { sprites: ['a.png'] } }
+  const save = (pack: string, force = false): Promise<IPreset> =>
+    service.savePreset({ name: 'fractalDive', pack, config, userId: 'user_1', force })
+  const pack = (origin?: 'builtIn' | 'creator', userId = 'owner'): IPack =>
+    ({ _id: new Types.ObjectId(), name: 'Reddit', slug: 'reddit', userId, origin }) as unknown as IPack
+
+  beforeEach(() => {
+    vi.mocked(presetRepository.create).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.upsert).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.createBuiltIn).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.upsertBuiltIn).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.existsBuiltIn).mockReset().mockResolvedValue(false)
+    vi.mocked(presetRepository.existsForUser).mockReset().mockResolvedValue(false)
+    vi.mocked(presetRepository.countByUserId).mockReset().mockResolvedValue(0)
+    vi.mocked(packRepository.countByUserId).mockReset().mockResolvedValue(0)
+    vi.mocked(packRepository.findBySlug).mockReset().mockResolvedValue(pack('builtIn'))
+    vi.mocked(packRepository.addPreset).mockReset()
+    asUser('free', true)
+  })
+
+  it('writes an admin save into a built-in pack as a built-in preset, with no owner', async () => {
+    await expect(save('Reddit')).resolves.toBe(saved)
+    const written = vi.mocked(presetRepository.createBuiltIn).mock.calls[0]?.[0]
+    expect(written).toMatchObject({ name: 'fractalDive', pack: 'Reddit', config })
+    expect(written).not.toHaveProperty('userId')
+    expect(presetRepository.create).not.toHaveBeenCalled()
+  })
+
+  it('reads a pack stored before `origin` existed as built-in', async () => {
+    vi.mocked(packRepository.findBySlug).mockResolvedValue(pack(undefined))
+    await save('Reddit')
+    expect(presetRepository.createBuiltIn).toHaveBeenCalled()
+  })
+
+  it('asks before overwriting a built-in preset, then overwrites it in place', async () => {
+    vi.mocked(presetRepository.createBuiltIn).mockRejectedValue(Object.assign(new Error('dup'), { code: 11000 }))
+    await expect(save('Reddit')).rejects.toMatchObject({ status: 409, presetName: 'fractalDive' })
+    await expect(save('Reddit', true)).resolves.toBe(saved)
+    expect(presetRepository.upsertBuiltIn).toHaveBeenCalledWith(expect.objectContaining({ name: 'fractalDive', pack: 'Reddit' }))
+    expect(presetRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('overwrites a built-in preset by name even with no pack named', async () => {
+    vi.mocked(presetRepository.existsBuiltIn).mockResolvedValue(true)
+    await save('', true)
+    expect(presetRepository.existsBuiltIn).toHaveBeenCalledWith('fractalDive')
+    expect(presetRepository.upsertBuiltIn).toHaveBeenCalled()
+  })
+
+  it("keeps an admin's own preset in a creator's pack, or with no pack and a new name", async () => {
+    vi.mocked(packRepository.findBySlug).mockResolvedValue(pack('creator'))
+    await save('Reddit')
+    await save('')
+    expect(presetRepository.create).toHaveBeenCalledTimes(2)
+    expect(presetRepository.createBuiltIn).not.toHaveBeenCalled()
+  })
+
+  it('never makes a built-in preset for anyone else, whatever the pack or name', async () => {
+    asUser('tier2')
+    vi.mocked(presetRepository.existsBuiltIn).mockResolvedValue(true)
+    await save('Reddit', true)
+    expect(presetRepository.upsert).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user_1' }))
+    expect(presetRepository.existsBuiltIn).not.toHaveBeenCalled()
+    expect(presetRepository.upsertBuiltIn).not.toHaveBeenCalled()
+    expect(presetRepository.createBuiltIn).not.toHaveBeenCalled()
   })
 })

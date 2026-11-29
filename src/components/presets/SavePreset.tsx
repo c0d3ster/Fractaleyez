@@ -39,7 +39,8 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
   )
 
   const packTrimmed = pack.trim()
-  const packReserved = packTrimmed.length > 0 && systemPacks.has(packTrimmed)
+  // An admin saves into built-in packs (and over their presets) like their own, so nothing is reserved for them.
+  const packReserved = !context?.isAdmin && packTrimmed.length > 0 && systemPacks.has(packTrimmed)
 
   // Overwriting one of the viewer's own presets is always allowed (the server agrees); only a new name needs room in the plan.
   const nameTrimmed = name.trim()
@@ -63,7 +64,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
 
   const handleSave = useCallback(async (force = false) => {
     if (!name.trim() || !context) return
-    if (systemPacks.has(packTrimmed)) {
+    if (packReserved) {
       return
     }
     if (atLimit) {
@@ -103,7 +104,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
         setTimeout(() => setStatus('idle'), 3000)
       }
     }
-  }, [name, pack, packTrimmed, context, onSaved, systemPacks, atLimit, limitMessage, requestUpgrade])
+  }, [name, pack, context, onSaved, packReserved, atLimit, limitMessage, requestUpgrade])
 
   if (!context?.isSignedIn) return null
 

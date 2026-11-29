@@ -1098,7 +1098,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const token = await getToken()
     if (!token) throw Object.assign(new Error('Not authenticated'), { response: { status: 401, data: { error: 'Not authenticated — try signing out and back in' } } })
     const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.())
-    const { data } = await axios.post<{ id: string; name: string; updatedAt?: string | null }>('/api/savePreset', {
+    const { data } = await axios.post<{ id: string; name: string; updatedAt?: string | null; isOwn?: boolean }>('/api/savePreset', {
       name,
       pack,
       config: storedConfig,
@@ -1112,16 +1112,19 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     activePresetIdRef.current = data.id
     const sprite = live.particle.sprites.value[0] ?? 'fractaleye.png'
     const updatedAt = data.updatedAt ?? null
-    const newPreset: PresetMeta = { id: data.id, name: data.name, label: toLabel(data.name), pack, sprite, isOwn: true, updatedAt }
+    // An admin saving into a built-in pack, or over a built-in preset, writes that built-in preset rather than one of their own.
+    const savedIsOwn = data.isOwn ?? true
+    const newPreset: PresetMeta = { id: data.id, name: data.name, label: toLabel(data.name), pack, sprite, isOwn: savedIsOwn, updatedAt }
     // What was just saved is current: keep it so opening this preset needs no request.
     writeCachedPresetBody(data.id, { config: storedConfig, updatedAt })
-    // A global preset can share a name with the viewer's own (the model is unique on name and user), so a name only matches an own entry.
-    const matches = (p: PresetMeta): boolean => p.id === data.id || (p.isOwn && p.name === data.name)
+    // A global preset can share a name with the viewer's own (the model is unique on name and user), so a name only matches an own entry,
+    // and only for an own save: a built-in one is found by its id.
+    const matches = (p: PresetMeta): boolean => p.id === data.id || (savedIsOwn && p.isOwn && p.name === data.name)
     const prev = presetListRef.current
     const isNew = !prev.some(matches)
     const next = isNew ? [...prev, newPreset] : prev.map(p => (matches(p) ? newPreset : p))
     setPresetList(next)
-    if (isNew) setUsage(current => (current ? { ...current, savedPresets: current.savedPresets + 1 } : current))
+    if (isNew && savedIsOwn) setUsage(current => (current ? { ...current, savedPresets: current.savedPresets + 1 } : current))
     // Keep the cached list current, so a reload with the API down still shows what was just saved.
     updatePresetListCache(viewerId, {
       presets: next.flatMap(({ id, name: presetName, pack: presetPack, packs: presetPacks, sprite: presetSprite, isOwn, updatedAt: presetUpdatedAt }) =>
