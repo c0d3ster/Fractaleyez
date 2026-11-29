@@ -15,11 +15,11 @@
   transition: opacity 200ms ease;
 }
 
-/* Full: the desktop control, centered near the top. */
+/* Full: the desktop control in the top-left, where Limited's smaller one sits, so neither runs into the account badge. */
 .gesture-panel {
-  top: calc(12px + env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  left: max(16px, env(safe-area-inset-left, 0px));
+  max-width: calc(100vw - 92px);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -148,8 +148,6 @@
 /* Limited: the same controls, smaller, top-left (away from the account badge), with only the label and value beside them. */
 .gesture-panel--compact {
   top: calc(20px + env(safe-area-inset-top, 0px));
-  left: max(16px, env(safe-area-inset-left, 0px));
-  transform: none;
   gap: 8px;
   padding: 6px 10px;
   border-radius: 10px;
