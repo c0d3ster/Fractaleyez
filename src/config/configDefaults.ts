@@ -139,6 +139,18 @@ export type LogoConfigSection = {
   focusY: SliderItem
 }
 
+/**
+ * What Auto may steer, one switch per area (see src/automode). Each area follows the song until the user takes it over; the root Auto
+ * switch is all of them together, not a value of its own, so nothing can disagree with it. Areas follow the config categories they steer.
+ */
+export type AutoConfigSection = {
+  effects: CheckboxItem
+}
+
+export type AutoArea = keyof AutoConfigSection
+
+export const AUTO_AREAS: readonly AutoArea[] = ['effects']
+
 export type AppConfig = {
   user: UserConfigSection
   fractal: FractalConfigSection
@@ -150,6 +162,7 @@ export type AppConfig = {
   video: VideoConfigSection
   layers: LayersConfigSection
   logo: LogoConfigSection
+  auto: AutoConfigSection
 }
 
 const createLayerMeta = (enabled: boolean, blendMode: BlendMode = 'mask'): LayerMeta => ({
@@ -311,5 +324,8 @@ export const configDefaults: AppConfig = {
     positionY: { name: 'Position Y', type: 'slider', defaultValue: logoConfig.positionY_DEFAULT, value: logoConfig.positionY_DEFAULT, min: logoConfig.positionY_MIN, max: logoConfig.positionY_MAX, step: logoConfig.positionY_STEP_SIZE },
     focusX: { name: 'Focus X', type: 'slider', defaultValue: logoConfig.focusX_DEFAULT, value: logoConfig.focusX_DEFAULT, min: logoConfig.focusX_MIN, max: logoConfig.focusX_MAX, step: logoConfig.focusX_STEP_SIZE },
     focusY: { name: 'Focus Y', type: 'slider', defaultValue: logoConfig.focusY_DEFAULT, value: logoConfig.focusY_DEFAULT, min: logoConfig.focusY_MIN, max: logoConfig.focusY_MAX, step: logoConfig.focusY_STEP_SIZE },
+  },
+  auto: {
+    effects: { name: 'Auto Effects', description: 'Auto steers the kaleidoscope with the song: mirrors build up through a buildup, land big on a drop and go away in a groove or a break.', type: 'checkbox', defaultValue: true, value: true },
   },
 }

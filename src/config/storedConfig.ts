@@ -1,6 +1,7 @@
 import {
   AppConfig,
   AudioConfigSection,
+  AutoConfigSection,
   BlendMode,
   ColorConfigSection,
   ConfigItem,
@@ -52,6 +53,8 @@ export type StoredConfig = {
   video?: StoredVideoSection
   logo?: Partial<ItemValues<LogoConfigSection>>
   layers?: StoredLayersSection
+  // Which areas Auto steers when the preset loads. Older presets have none, and the loader turns every area on (the default).
+  auto?: Partial<ItemValues<AutoConfigSection>>
 }
 
 // Object.fromEntries widens to an index signature, so the one cast lives here instead of at each section.
@@ -103,7 +106,7 @@ export const toStoredCamera = (position: StoredCamera | undefined, bound: number
  * for them (see keepDisabledLayerSections). A layer is on when its sections are stored, so no enabled flag is written.
  */
 export const toStoredConfig = (config: AppConfig, camera?: StoredCamera): StoredConfig => {
-  const { user, fractal, audio, effects, color, particle, orbit, video, logo, layers } = config
+  const { user, fractal, audio, effects, color, particle, orbit, video, logo, layers, auto } = config
   const on = (key: LayerKey): boolean => layers.meta[key].enabled.value
   const storedLayers = toStoredLayers(layers)
   return {
@@ -117,6 +120,7 @@ export const toStoredConfig = (config: AppConfig, camera?: StoredCamera): Stored
     ...(on('video') && { video: { clips: video.clips } }),
     ...(on('logo') && { logo: valuesOf(logo) }),
     ...(storedLayers && { layers: storedLayers }),
+    auto: valuesOf(auto),
   }
 }
 

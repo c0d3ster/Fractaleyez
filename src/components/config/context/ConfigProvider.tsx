@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import { perfProbe } from '../../../visualization/perf'
-import { autoMode, isAutomatedEffectItem } from '../../../automode'
+import { autoAreaOf, autoAreaValues, autoMode, withAllAutoAreas, withAutoArea } from '../../../automode'
 import { configStore } from './useConfigSelector'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
@@ -132,7 +132,7 @@ const withStoredValue = (item: ConfigItem, stored: unknown): ConfigItem | null =
 }
 
 // Out-of-range slider values are kept on purpose: a preset may go beyond min/max, which only bound the UI.
-const mergeConfigSection = <C extends ConfigSectionKey>(category: C, loaded: Record<string, unknown> | undefined | null): AppConfig[C] => {
+const mergeConfigSection = <C extends ConfigSectionKey | 'auto'>(category: C, loaded: Record<string, unknown> | undefined | null): AppConfig[C] => {
   const def = configDefaults[category] as Record<string, ConfigItem>
   if (!loaded || typeof loaded !== 'object') {
     return configDefaults[category]
@@ -199,6 +199,8 @@ const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig => {
     video,
     layers: mergeLayers(cfg.layers, presentLayers(cfg, video.clips.length)),
     logo: mergeConfigSection('logo', cfg.logo as Record<string, unknown> | undefined),
+    // A preset that stores no `auto` (every one saved before it existed) gets every area on.
+    auto: mergeConfigSection('auto', cfg.auto as Record<string, unknown> | undefined),
   }
 }
 
@@ -261,6 +263,8 @@ const resolveUserReferenceIn = (
  */
 export type ConfigContextValue = {
   updateConfigItem: (category: string, item: string, value: string | boolean | number) => void
+  /** The root Auto switch: every Auto area on or off at once. A single area is `updateConfigItem('auto', area, on)`. */
+  setAllAuto: (on: boolean) => void
   updateVideoClips: (clips: string[]) => void
   /** Switches the video layer between the camera (`realtime`) and the clips that were on before it (the C hotkey and the realtime row). */
   toggleLiveVideo: () => void
@@ -347,6 +351,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useLayoutEffect(() => {
     configStore.set(config)
   }, [config])
+  // Auto follows the config's `auto` section: a preset, the Auto switches and taking an area over all change it there.
+  useLayoutEffect(() => {
+    autoMode.setAreas(autoAreaValues(config.auto))
+  }, [config.auto])
 
   // Values the active preset had when it loaded (or was last saved); the target of per-item and per-section reset.
   const baselineRef = useRef<AppConfig>(config)
@@ -603,8 +611,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const updateConfigItem = useCallback((category: string, item: string, value: string | boolean | number) => {
     const parsed = typeof value === 'string' ? parseFloat(value) : value
     const parsedValue = typeof parsed === 'number' && isNaN(parsed) ? value : parsed
-    // Changing something Auto is steering is taking over from it.
-    if (isAutomatedEffectItem(category, item)) autoMode.takeOver()
+    // Changing something an Auto area is steering is taking that area over.
+    const takenArea = autoAreaOf(category, item)
 
     // Measured against the pop-out window's next commit (see ExternalWindowBridge): how long a change takes to show in the config window.
     perfProbe.stamp('config.change')
@@ -633,6 +641,16 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
           },
         }
         : updated
+      const final = takenArea ? withAutoArea(next, takenArea, false) : next
+      window.config = final
+      return final
+    })
+  }, [])
+
+  /** The root Auto switch: every area on or every area off. */
+  const setAllAuto = useCallback((on: boolean) => {
+    setConfig((prev) => {
+      const next = withAllAutoAreas(prev, on)
       window.config = next
       return next
     })
@@ -868,8 +886,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     presetLinkHandledRef.current = true
     const token = ++presetLoadTokenRef.current
     const overtaken = (): boolean => token !== presetLoadTokenRef.current
-    // Picking a preset is a deliberate choice, so Auto steps back.
-    autoMode.takeOver()
+    // A preset decides which Auto areas are on (its `auto` section), so picking one no longer turns Auto off by itself.
 
     // The default preset is configDefaults: no id, nothing to fetch, nothing to go stale. Every other preset is cached by id with the
     // updatedAt it had when fetched, and a copy the list says has changed is fetched again.
@@ -978,13 +995,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [setLayerOpacity, setLayerBlendMode])
 
   const resetConfigSection = useCallback(async (category: ConfigSectionKey) => {
-    // Resetting Effects restores the kaleidoscope Auto steers, so Auto steps back (as changing one of its items does).
-    if (category === 'effects') autoMode.takeOver()
     const baseline = baselineRef.current
     // Same reasoning as retrieveConfigPreset: warm the sprites before the write triggers a particle rebuild.
     if (category === 'particle') await warmSpriteCache(baseline.particle.sprites.value)
     setConfig((prev) => {
-      const next: AppConfig = { ...prev, [category]: baseline[category] }
+      const reset: AppConfig = { ...prev, [category]: baseline[category] }
+      // Resetting a section puts back the items its Auto area steers, so that area steps back (as changing one of them does).
+      const next = category === 'effects' ? withAutoArea(reset, 'effects', false) : reset
       window.config = next
       return next
     })
@@ -1090,6 +1107,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
   const contextValue = useMemo<ConfigContextValue>(() => ({
     updateConfigItem,
+    setAllAuto,
     updateVideoClips,
     toggleLiveVideo,
     updateParticleSprites,
@@ -1124,7 +1142,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     userName: displayName,
     updateUserSettings,
   }), [
-    updateConfigItem, updateVideoClips, toggleLiveVideo, updateParticleSprites, updateLogoSprite, applyUserReference, releaseUserReference, userReferenceStandIn,
+    updateConfigItem, setAllAuto, updateVideoClips, toggleLiveVideo, updateParticleSprites, updateLogoSprite, applyUserReference, releaseUserReference, userReferenceStandIn,
     updateColorList, setLayerEnabled, setLayerOpacity, setLayerBlendMode, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
     resetConfigSection, resetVideoClips, savePreset, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
     displayName, updateUserSettings, entitlements, usage,
