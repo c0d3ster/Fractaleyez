@@ -1378,7 +1378,7 @@ function accountScenarios() {
         // Limited shows no badge at rest: it comes back while the menu is open (MenuLimited.html), and the account sheet takes over.
         // The long-press can miss its timer under software GL (the known flake), so it is tried up to three times.
         for (let i = 0; from !== 'full' && i < 3 && !(await page.$('[data-mobile-badge]')); i++) {
-          await tap(cdp, W * 0.5, H * 0.2, 700)
+          await tap(cdp, W * 0.5, H * 0.2, 950)
           await sleep(500)
         }
         await openAccountSheet(cdp, page)
@@ -1477,7 +1477,7 @@ function accountScenarios() {
     prepare: async (page) => { await countMenuOpens(page); await wake(page) },
     run: async (cdp, page) => {
       await openAccountSheet(cdp, page)
-      await tap(cdp, W * 0.5, H * 0.2, 700)
+      await tap(cdp, W * 0.5, H * 0.2, 950)
       await sleep(500)
       return read(page)
     },
