@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { DEFAULT_ENABLED_BANDS } from 'beatsense'
 import { isMobileShell } from '../../utils/useMobileShell'
+import { isLogoDragActive } from '../../input/logoDrag'
 import { getParticleCrossfadeDurationMs, MAX_CROSSFADE_GENERATIONS } from '../../config/visualizer.config'
 import { CameraManager, cameraFollowSign } from '../camera-manager'
 import { HopalongVisualizer } from '../hopalong-visualizer'
@@ -179,6 +180,8 @@ export class OrbitLayer implements Layer {
     // On the mobile shell touches steer through the touch controller, which commits a tap on release; the mouse events a
     // browser makes up from a touch would otherwise steer on press, so a long-press would move the camera.
     if (isMobileShell()) return
+    // A drag on the logo moves the logo, not the view; mousemove cannot be cancelled from the pointer events, so it asks.
+    if (isLogoDragActive()) return
     this.cameraManager.updateMousePosition(event)
   }
 

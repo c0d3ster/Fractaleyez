@@ -51,6 +51,9 @@ const publish = (next: ActiveGesture | null): void => {
 /** The gesture in progress and the value it has set, or null. */
 export const getGesture = (): ActiveGesture | null => active
 
+/** Whether a finger the gestures are tracking is down, so a press elsewhere joins that gesture instead of starting a logo drag (logoDrag.ts). */
+export const hasActiveTouches = (): boolean => pointers.size > 0
+
 /** Calls `listener` whenever the published gesture changes. Returns the unsubscribe. */
 export const subscribeGesture = (listener: () => void): (() => void) => {
   listeners.add(listener)
