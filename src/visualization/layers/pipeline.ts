@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import type { LayerKey } from '../../config/configDefaults'
 import { QualityProfile } from '../../config/quality.config'
+import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
 import { perfProbe, startupTimeline } from '../perf'
 import { ProfileRamp, RampedValues } from '../profile-ramp'
@@ -14,6 +15,7 @@ import { LayerJoin } from './layer-join'
 import { FractalLayer } from './fractal-layer'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
+import { targetOpacity } from './plan'
 import { PostEffects } from './post-effects'
 import { VideoLayer } from './video-layer'
 
@@ -25,6 +27,8 @@ export type LayerPipeline = {
   getCameraSteer: () => { x: number; y: number }
   /** The one canvas everything draws to (the mobile shell's touch gestures listen on it). */
   canvas: HTMLCanvasElement
+  /** The logo's outline on screen as fractions of the canvas (LogoLayer.getScreenOutline), or null while the Logo layer is off, at opacity 0 or not drawn. */
+  getLogoOutline: () => ScreenPoint[] | null
   dispose: () => void
 }
 
@@ -115,6 +119,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       effects.render(audio)
     },
     canvas: renderer.domElement,
+    getLogoOutline: () => (targetOpacity(window.config.layers.meta, 'logo') > 0 ? logo.getScreenOutline() : null),
     getCameraSteer: () => {
       const { orbit: orbitMeta, fractal: fractalMeta } = window.config.layers.meta
       return !orbitMeta.enabled.value && fractalMeta.enabled.value ? fractal.getSteerPosition() : orbit.getCameraTrailPosition()
