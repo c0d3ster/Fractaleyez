@@ -49,8 +49,8 @@
   z-index: 850;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px max(12px, env(safe-area-inset-left, 0px)) calc(28px + env(safe-area-inset-bottom, 0px));
+  gap: 14px;
+  padding: 12px max(12px, env(safe-area-inset-left, 0px)) calc(18px + env(safe-area-inset-bottom, 0px));
   background: rgba(0, 0, 0, 0.6);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   transition: opacity 0.3s ease, transform 0.25s ease;
@@ -84,7 +84,7 @@
   height: auto;
   aspect-ratio: 1;
   padding: 0;
-  border-radius: 22px;
+  border-radius: 50%;
   background: rgba(20, 20, 20, 0.85);
   border: 1.5px solid #3A3A3A;
   color: #D0D0D0;
@@ -156,4 +156,39 @@
 .mobile-bar__button svg {
   max-width: 58%;
   max-height: 58%;
+}
+
+/* The layer row (F, O, L, V and the menu) is a step larger than the effects under it. */
+.mobile-bar__row--layers .mobile-bar__button {
+  flex-basis: 54px;
+  width: 54px;
+  font-size: 18px;
+}
+
+/* The on/off note a tap leaves just above the bar. */
+.mobile-bar__note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: rgba(12, 12, 12, 0.88);
+  border: 1px solid #3A3A3A;
+  color: #EDEDED;
+  font: 600 13px Inter, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: mobile-bar-note 1200ms ease forwards;
+}
+
+@keyframes mobile-bar-note {
+  0% { opacity: 0; transform: translate(-50%, 4px); }
+  12% { opacity: 1; transform: translate(-50%, 0); }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-bar__note { animation: none; }
 }

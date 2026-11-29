@@ -20,11 +20,16 @@ import type { BarState } from './shellChrome'
 export const BAR_LAYERS: readonly LayerKey[] = ['fractal', 'orbit', 'logo', 'video']
 
 const SHAKE_MS = 400
+/** How long the on/off note above the bar stays after a tap. */
+export const TOGGLE_NOTE_MS = 1200
 
-type LayerButtonProps = { layerKey: LayerKey }
+/** The note a tap leaves above the bar, so a new user sees what the button did. */
+export const toggleNote = (name: string, on: boolean): string => `${name} ${on ? 'on' : 'off'}`
+
+type LayerButtonProps = { layerKey: LayerKey; onNote: (text: string) => void }
 
 /** A tap toggles the layer like its hotkey; a long-press opens the menu on the layer's page instead. */
-const LayerButton = ({ layerKey }: LayerButtonProps): React.ReactElement => {
+const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layerKey].enabled.value)
   const [shaking, setShaking] = useState(false)
   const firedRef = useRef(false)
@@ -52,9 +57,15 @@ const LayerButton = ({ layerKey }: LayerButtonProps): React.ReactElement => {
     }
     // A premium preview locks the config, the layer hotkeys included.
     if (previewLock.isLocked()) return
+    const next = !window.config.layers.meta[layerKey].enabled.value
     // Refused past the layer cap.
-    if (window.setLayerEnabled?.(layerKey, !window.config.layers.meta[layerKey].enabled.value) === false) setShaking(true)
-  }, [layerKey])
+    if (window.setLayerEnabled?.(layerKey, next) === false) {
+      setShaking(true)
+      onNote(`${label}: layer limit reached`)
+      return
+    }
+    onNote(toggleNote(label, next))
+  }, [layerKey, label, onNote])
 
   return (
     <button
@@ -103,10 +114,27 @@ const selectEffectNames = (config: AppConfig): Record<EffectIconKey, string> => 
 /** The kaleidoscope comes last on the phone: its icon reads as one effect among the rest. */
 const BAR_EFFECTS: readonly EffectIconKey[] = [...EFFECT_KEYS, 'kaleidoscope']
 
-const toggleEffect = (key: EffectIconKey): void => {
-  if (previewLock.isLocked()) return
+/** Toggles the effect and returns its new state, or null when the premium preview locks the config. */
+const toggleEffect = (key: EffectIconKey): boolean | null => {
+  if (previewLock.isLocked()) return null
+  const next = !window.config.effects[key].value
   // The same path as the desktop chips (EffectChips' onToggle and the kaleidoscope's own switch): one config item each.
-  window.updateConfigItem?.('effects', key, !window.config.effects[key].value)
+  window.updateConfigItem?.('effects', key, next)
+  return next
+}
+
+type Note = { text: string; id: number }
+
+/** The on/off note above the bar: the latest tap replaces it, and it clears `TOGGLE_NOTE_MS` after the last one. */
+const useToggleNote = (): [Note | null, (text: string) => void] => {
+  const [note, setNote] = useState<Note | null>(null)
+  useEffect(() => {
+    if (!note) return undefined
+    const timer = window.setTimeout(() => setNote(null), TOGGLE_NOTE_MS)
+    return () => window.clearTimeout(timer)
+  }, [note])
+  const show = useCallback((text: string) => setNote((last) => ({ text, id: (last?.id ?? 0) + 1 })), [])
+  return [note, show]
 }
 
 /** Flashes the buttons of the beat-driven effects that are on, on every beat, while `active`. */
@@ -132,11 +160,13 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
   const names = useConfigSelector(selectEffectNames, shallowEqual)
   const buttons = useRef<Partial<Record<EffectKey, HTMLButtonElement | null>>>({})
   useBeatPulse(state === 'shown', effects, buttons)
+  const [note, showNote] = useToggleNote()
 
   return (
     <div className='mobile-bar' data-mobile-bar={state} aria-hidden={state !== 'shown'}>
-      <div className='mobile-bar__row' role='group' aria-label='Layers'>
-        {BAR_LAYERS.map((key) => <LayerButton key={key} layerKey={key} />)}
+      {note && state === 'shown' && <div key={note.id} className='mobile-bar__note' role='status' data-bar-note>{note.text}</div>}
+      <div className='mobile-bar__row mobile-bar__row--layers' role='group' aria-label='Layers'>
+        {BAR_LAYERS.map((key) => <LayerButton key={key} layerKey={key} onNote={showNote} />)}
         <button type='button' className='mobile-bar__button mobile-bar__menu' aria-label='Open menu' onClick={() => openMenu()}>
           <MenuIcon />
         </button>
@@ -151,7 +181,10 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
             aria-label={names[key]}
             aria-pressed={effects[key]}
             data-effect={key}
-            onClick={() => toggleEffect(key)}
+            onClick={() => {
+              const on = toggleEffect(key)
+              if (on !== null) showNote(toggleNote(names[key], on))
+            }}
           >
             <EffectIcon effect={key} />
           </button>

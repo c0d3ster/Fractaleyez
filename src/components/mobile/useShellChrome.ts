@@ -8,12 +8,19 @@ import { useControlsVisibility } from './useControlsVisibility'
 
 const gestureActive = (): boolean => getGesture() !== null
 
+/** How soon after a wake tap its click arrives; a click later than this is a new tap. */
+const WAKE_CLICK_MS = 700
+
 /** What the bar and badge show right now: the controls mode, the idle fade, the active gesture and Full's info line together. */
 export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
   const visibility = useControlsVisibility()
   const infoActive = useGestureInfoActive()
   const gesture = useSyncExternalStore(subscribeGesture, gestureActive, gestureActive)
-  const fade = useMemo(() => createIdleFade(undefined, CONTROLS_FADE_MS, FIRST_FADE_MS), [])
+  // scripts/bench/mobile-check.js stretches the fade (software GL there can take seconds per touch); the app never sets it.
+  const fade = useMemo(() => {
+    const benchMs = (window as { benchControlsFadeMs?: number }).benchControlsFadeMs
+    return benchMs ? createIdleFade(undefined, benchMs, benchMs) : createIdleFade(undefined, CONTROLS_FADE_MS, FIRST_FADE_MS)
+  }, [])
   const idle = useSyncExternalStore(fade.subscribe, fade.isIdle, fade.isIdle)
 
   // While the bar and badge show, every touch restarts the countdown (letting go too, so a long hold is not idle time). Once they
@@ -21,7 +28,8 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
   // a touch on the rest of the visual leaves them faded and steers.
   useEffect(() => {
     const swallowed = new Set<number>()
-    let justWoke = false
+    // When a wake tap last landed; only the click that same tap makes right after is dropped.
+    let wokeAt = -Infinity
     const swallow = (event: PointerEvent): void => {
       event.preventDefault()
       event.stopImmediatePropagation()
@@ -40,7 +48,7 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
       fade.touch()
       if (what !== 'wake') return
       swallowed.add(event.pointerId)
-      justWoke = true
+      wokeAt = performance.now()
       swallow(event)
     }
     const follow = (event: PointerEvent): void => {
@@ -55,8 +63,8 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
     }
     // The click a swallowed tap would still produce on a bar button must not toggle it either.
     const click = (event: MouseEvent): void => {
-      if (justWoke) {
-        justWoke = false
+      if (performance.now() - wokeAt < WAKE_CLICK_MS) {
+        wokeAt = -Infinity
         event.preventDefault()
         event.stopImmediatePropagation()
       }
