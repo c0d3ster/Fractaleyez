@@ -131,8 +131,8 @@ const selectEffectNames = (config: AppConfig): Record<EffectIconKey, string> => 
   kaleidoscope: config.effects.kaleidoscope.name,
 })
 
-/** The kaleidoscope comes last on the phone: its icon reads as one effect among the rest. */
-const BAR_EFFECTS: readonly EffectIconKey[] = [...EFFECT_KEYS, 'kaleidoscope']
+/** The kaleidoscope comes first, matching the Effects tab's grid. */
+const BAR_EFFECTS: readonly EffectIconKey[] = ['kaleidoscope', ...EFFECT_KEYS]
 
 /** Toggles the effect and returns its new state, or null when the premium preview locks the config. */
 const toggleEffect = (key: EffectIconKey): boolean | null => {
