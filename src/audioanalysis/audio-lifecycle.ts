@@ -34,6 +34,9 @@ export type AudioLifecycleDeps<Mic extends LifecycleMic> = {
   /** The context is running again after a stop: the audio clock stood still meanwhile. */
   onContextResumed: () => void
   setHint: (hint: SoundHint) => void
+  /** A clock in ms. Where given, a request made from a tap that is refused faster than a person can answer a prompt
+   * (QUICK_DENIAL_MS) reads as blocked: the browser answered for them (Safari keeps a denial for the page, Chrome's block). */
+  now?: () => number
 }
 
 type MicState = 'none' | 'connecting' | 'live' | 'ended' | 'failed' | 'unavailable'
@@ -47,6 +50,8 @@ type EventTargetLike = {
 const GESTURE_EVENTS = ['touchend', 'pointerup', 'click', 'keydown']
 /** How long the load-time resume may stay unanswered before the tap hint shows. */
 const SETTLE_TIMEOUT_MS = 1000
+/** A refusal faster than this came with no prompt shown. */
+const QUICK_DENIAL_MS = 250
 const GESTURE_OPTIONS: AddEventListenerOptions = { capture: true, passive: true }
 
 // A denied permission fails with NotAllowedError (SecurityError in older WebKit). No microphone, or no getUserMedia at all (a page not
@@ -87,7 +92,7 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     if (!this.started) return
     this.settled = true
     this.resumeContext()
-    if (this.wantsMicrophone()) this.connect()
+    if (this.wantsMicrophone()) this.connect(true)
     this.publish()
   }
 
@@ -175,8 +180,9 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     setTimeout(done, SETTLE_TIMEOUT_MS)
   }
 
-  private connect = (): void => {
+  private connect = (fromGesture = false): void => {
     this.mic = 'connecting'
+    const askedAt = fromGesture ? this.deps.now?.() ?? null : null
     // An ended event from the previous track must not reset the state while this request is pending.
     this.track = null
     this.deps.connectMicrophone().then((mic) => {
@@ -208,9 +214,11 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
         this.publish()
         return
       }
-      // Denied: blocked in the settings when the Permissions API says so, or cannot tell. A dismissed prompt reads `prompt` and the next tap asks again.
+      // Denied: blocked in the settings when the Permissions API says so, or cannot tell, or when a tap's request was refused with no
+      // prompt shown. A dismissed prompt reads `prompt` and the next tap asks again.
+      const quick = askedAt !== null && this.deps.now !== undefined && this.deps.now() - askedAt < QUICK_DENIAL_MS
       void this.deps.queryMicPermission().then((permission) => {
-        this.blocked = permission === null || permission.state === 'denied'
+        this.blocked = quick || permission === null || permission.state === 'denied'
         this.settle(false)
         this.publish()
       }, () => {

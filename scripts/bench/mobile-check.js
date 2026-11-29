@@ -482,6 +482,62 @@ const SCENARIOS = {
   // The account sheet (`#367`). Compare the screenshots with docs/mobile-design/AccountGuest.html (signed out),
   // AccountSheet.html (signed in, which needs a real Clerk key) and UIMode.html (the picker).
   ...accountScenarios(),
+  // The sound hint (`#368`): with the microphone refused, the hint's text shows near the top, then the mute icon, on mobile only while
+  // the menu sheet is open, just above its top edge. A real touch on the icon reaches its button (a click on it, not swallowed by the
+  // shell's wake tap) and asks for the microphone again; a refusal that fast reads as blocked and brings back the
+  // blocked text. Screenshots: `sound-hint-text-mid.png` (the hint) and `sound-icon-menu-mid.png` (the menu open with the icon).
+  'sound-icon-tap': {
+    changes: [],
+    init: async (ctx) => {
+      await ctx.addInitScript(() => {
+        window.__gum = 0
+        navigator.mediaDevices.getUserMedia = () => {
+          window.__gum += 1
+          return Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
+        }
+      })
+    },
+    run: async (cdp, page) => {
+      const soundState = () => page.evaluate(() => {
+        const icon = document.querySelector('[data-sound-hint="icon"]')
+        const text = document.querySelector('[data-sound-hint="text"]')
+        const sheet = document.querySelector('[data-bottom-sheet]')
+        const box = icon?.getBoundingClientRect()
+        const hit = box ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('[data-sound-hint]') === icon : false
+        return {
+          gum: window.__gum, text: text?.textContent ?? null, icon: box ? { top: box.top, bottom: box.bottom, left: box.left, width: box.width, height: box.height } : null,
+          hit, sheetTop: sheet ? sheet.getBoundingClientRect().top : null, iconClicks: window.__iconClicks ?? 0,
+          bar: document.querySelector('[data-mobile-bar]')?.dataset.mobileBar ?? null,
+        }
+      })
+      // The load-time text may have shrunk already under software GL; either way, with the menu closed no icon shows on mobile.
+      const textShown = await soundState()
+      await page.waitForFunction(() => !document.querySelector('[data-sound-hint="text"]'), null, { timeout: 10000 })
+      const closed = await soundState()
+      await wake(page)
+      await openSheet(cdp, page)
+      // The tap that opened the menu asked again too; refused at once, it shows the blocked text, which shrinks to the icon.
+      await page.waitForSelector('[data-sound-hint="icon"]', { timeout: 10000 })
+      await page.evaluate(() => {
+        window.__iconClicks = 0
+        document.querySelector('[data-sound-hint="icon"]')?.addEventListener('click', () => { window.__iconClicks += 1 })
+      })
+      const open = await soundState()
+      const menu = await snap(cdp, page, 'sound-icon-menu')
+      if (open.icon) await tap(cdp, open.icon.left + open.icon.width / 2, open.icon.top + open.icon.height / 2)
+      await sleep(800)
+      const pressed = await soundState()
+      const hint = await snap(cdp, page, 'sound-hint-text')
+      return { hint, menu, textShown, closed, open, pressed }
+    },
+    expect: (before, after, mid) => {
+      console.log('  sound-icon-tap', JSON.stringify({ textShown: mid.textShown, closed: mid.closed, open: mid.open, pressed: mid.pressed }))
+      const { textShown, closed, open, pressed } = mid
+      return (textShown.text === null || textShown.text === 'Tap to start sound') && closed.icon === null
+        && open.icon !== null && open.hit && open.icon.width === 44 && open.sheetTop !== null && open.icon.bottom <= open.sheetTop
+        && pressed.iconClicks === 1 && pressed.gum > open.gum && (pressed.text ?? '').startsWith('Microphone blocked.')
+    },
+  },
   // No screen of the menu or the account sheet scrolls on an iPhone 13 (the sheet is 374px): every tab, layer page, sub-tab and
   // one-slider setting, and the account views. A preset list may scroll (it shows a fade while more is below); nothing else may. The
   // Plan view, for a free, a Lucid, a Third Eye and a billing-less account, shows all three tiers at once, marks the current one, and

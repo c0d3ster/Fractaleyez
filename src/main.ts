@@ -217,6 +217,7 @@ const initWithMicrophone = (): void => {
     resumeDrawing: mobileShell ? resumeDrawing : () => undefined,
     onContextResumed: audioFeed.resetClock,
     setHint: soundHint.set,
+    now: () => performance.now(),
   })
   soundHint.setRetry(lifecycle.retry)
   // Asked for at load; the tap hint shows only if this does not get running sound.

@@ -8,6 +8,9 @@ import { useControlsVisibility } from './useControlsVisibility'
 
 const gestureActive = (): boolean => getGesture() !== null
 
+/** A press on the sound hint or its mute icon (SoundHint.tsx) is always theirs: never a wake tap, never swallowed. */
+const onSoundHint = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[data-sound-hint]') !== null
+
 /** How soon after a wake tap its click arrives; a click later than this is a new tap. */
 const WAKE_CLICK_MS = 700
 
@@ -40,6 +43,10 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
       event.stopImmediatePropagation()
     }
     const down = (event: PointerEvent): void => {
+      if (onSoundHint(event.target)) {
+        if (!fade.isIdle()) fade.touch()
+        return
+      }
       const bar = document.querySelector('.mobile-bar')
       const badge = document.querySelector('.mobile-badge')
       const what = wakeTouch({
@@ -68,6 +75,7 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
     }
     // The click a swallowed tap would still produce on a bar button must not toggle it either.
     const click = (event: MouseEvent): void => {
+      if (onSoundHint(event.target)) return
       if (performance.now() - wokeAt < WAKE_CLICK_MS) {
         wokeAt = -Infinity
         event.preventDefault()

@@ -22,7 +22,9 @@ const defaultTimers: Timers = {
 
 // The sound hint, written by the audio lifecycle in main.ts and read by the SoundHint component. The text shows for HINT_TEXT_MS (or until
 // a press on it), then the mute icon takes its place until the sound starts; a press on either asks for the sound again. Once shrunk it
-// stays an icon while the sound is off, so a failed retry does not bring the text back; running sound resets it.
+// stays an icon while the sound is off, so a failed retry of a dismissed prompt does not bring the text back; running sound resets it.
+// A blocked microphone is the exception: the browser will not ask again, so the blocked text (how to allow it) shows afresh when the hint
+// turns blocked and on every press while it is blocked.
 export const createSoundPrompt = (timers: Timers = defaultTimers) => {
   let view: SoundPromptView = HIDDEN
   let collapsed = false
@@ -42,6 +44,13 @@ export const createSoundPrompt = (timers: Timers = defaultTimers) => {
     listeners.forEach((listener) => listener())
   }
 
+  const showText = (hint: SoundHint): void => {
+    clearTimer()
+    collapsed = false
+    timer = timers.setTimeout(collapse, HINT_TEXT_MS)
+    show({ hint, mode: 'text' })
+  }
+
   const collapse = (): void => {
     clearTimer()
     collapsed = true
@@ -58,6 +67,7 @@ export const createSoundPrompt = (timers: Timers = defaultTimers) => {
         show(HIDDEN)
         return
       }
+      if (hint === 'blocked' && view.hint !== 'blocked') return showText(hint)
       if (collapsed) return show({ hint, mode: 'icon' })
       if (view.mode === null) timer = timers.setTimeout(collapse, HINT_TEXT_MS)
       show({ hint, mode: 'text' })
@@ -66,10 +76,12 @@ export const createSoundPrompt = (timers: Timers = defaultTimers) => {
     setRetry: (next: (() => void) | null): void => {
       retry = next
     },
-    /** A press on the text or the icon: asks for the sound again in this same call stack, and leaves the icon up until the sound starts. */
+    /** A press on the text or the icon: asks for the sound again in this same call stack (in case the setting was changed), then shows
+     * the blocked text again while the microphone is blocked, or leaves the icon up until the sound starts. */
     press: (): void => {
       retry?.()
-      if (view.hint) collapse()
+      if (view.hint === 'blocked') showText('blocked')
+      else if (view.hint) collapse()
     },
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener)
