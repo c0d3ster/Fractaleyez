@@ -1765,7 +1765,7 @@ const MEASURE_SHEET = () => {
       }
     })() : null,
     // The Presets tab's order, top to bottom: the packs, the presets, the save form.
-    presetsOrder: presets ? top('.pack-tabs') < top('.presets-grid') && top('.presets-grid') < top('.menu-presets__save') : null,
+    presetsOrder: presets ? top('.menu-presets__save') < top('.pack-tabs') && top('.pack-tabs') < top('.presets-grid') : null,
   }
 }
 
