@@ -38,7 +38,7 @@ const CACHE_KEY = 'presetList'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isApiPreset = (value: unknown): value is ApiPreset =>
+export const isApiPreset = (value: unknown): value is ApiPreset =>
   isRecord(value) &&
   typeof value.id === 'string' &&
   typeof value.name === 'string' &&
@@ -49,7 +49,7 @@ const isApiPreset = (value: unknown): value is ApiPreset =>
   'updatedAt' in value &&
   (value.updatedAt === null || typeof value.updatedAt === 'string')
 
-const isApiPack = (value: unknown): value is ApiPack =>
+export const isApiPack = (value: unknown): value is ApiPack =>
   isRecord(value) &&
   typeof value.id === 'string' &&
   typeof value.name === 'string' &&

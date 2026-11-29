@@ -6,7 +6,9 @@ import { exportSectionLog } from './audioanalysis/section-export'
 import { DEFAULT_DETECTOR_MS, detectorCalibration, estimateLag, LagEstimate, median } from './audioanalysis/lag-estimate'
 import { LagProbe } from './audioanalysis/lag-probe'
 import { LAYER_REGISTRY } from './config/layers'
-import { bootConfig } from './config/bootConfig'
+import { bootConfig, bootOnPreset } from './config/bootConfig'
+import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
+import { cameraStart } from './config/storedConfig'
 import { configDefaults, LayerKey } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip } from './visualization/layers'
 import { shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
@@ -25,9 +27,15 @@ import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
 
-// The page boots on the default look, so its first clip can start downloading now rather than when the pipeline is built.
+// A shared preset link boots on that preset (see below); anything else boots on the default look, so its first clip can start
+// downloading now rather than when the pipeline is built.
+const isPresetLink = hasPresetLink(window.location.search)
 const [bootClip] = configDefaults.video.clips
-if (bootClip !== undefined && configDefaults.layers.meta.video.enabled.value) prefetchClip(bootClip)
+if (!isPresetLink && bootClip !== undefined && configDefaults.layers.meta.video.enabled.value) prefetchClip(bootClip)
+
+// How long a shared link's preset may hold back the first frame: the preset and pack lists, then the preset unless it is cached. Past
+// this the visuals start on the default look and ConfigProvider loads the preset once the UI is up, as it does for one that needs sign-in.
+const BOOT_PRESET_WAIT_MS = 2500
 
 // Size of the fft transform performed on audio stream
 const FFT_SIZE = 512
@@ -344,11 +352,40 @@ const analyze = (): void => {
 // In a task of its own, so the requests this bundle has started (the first clip, the logo) go out before building the pipeline holds the
 // main thread. The microphone and the capture worklet are asked for first, so they load while the pipeline is built. A page without WebGL
 // still gets its UI and its audio: the error is logged and nothing else stops.
-window.setTimeout(() => {
-  initWithMicrophone()
+// A shared link's preset, or null to start on the default look: no link, one only a signed-in viewer can open, or too slow.
+const waitForBootPreset = async (): Promise<BootPreset | null> => {
+  if (!isPresetLink) return null
+  const abort = new AbortController()
+  const timer = window.setTimeout(() => abort.abort(), BOOT_PRESET_WAIT_MS)
+  try {
+    return await loadBootPreset(window.location.search, abort.signal)
+  } catch (err: unknown) {
+    if (!abort.signal.aborted) console.warn('The shared preset could not load before startup; starting on the default look', err)
+    return null
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+const startVisualsOnBootPreset = async (): Promise<void> => {
+  const preset = await waitForBootPreset()
+  if (preset) {
+    bootOnPreset(preset.id, preset.config)
+    startupTimeline.mark('boot-preset')
+  }
   try {
     startVisuals()
   } catch (err: unknown) {
     console.error('The visuals could not start:', err)
+    return
   }
+  // A preset only stores a camera when it starts off center (as when ConfigProvider loads one).
+  if (!preset) return
+  const camera = cameraStart(preset.stored.user, preset.config.user.sway.value)
+  window.setVirtualCameraPosition?.(camera.x, camera.y)
+}
+
+window.setTimeout(() => {
+  initWithMicrophone()
+  void startVisualsOnBootPreset()
 }, 0)
