@@ -137,7 +137,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
           {showConfigBody && (
             <PreviewLockFrame peekSelector={PEEK_SELECTOR} onPeek={peekSection}>
               <Suspense fallback={null}>
-                <ConfigAccordion openCategories={openCategories} toggleOpen={toggleOpen} />
+                <ConfigAccordion openCategories={openCategories} toggleOpen={toggleOpen} progressive={sidebarVisible === null} />
               </Suspense>
             </PreviewLockFrame>
           )}

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { startTransition } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ClerkProvider } from '@clerk/clerk-react'
 import { Analytics } from '@vercel/analytics/react'
@@ -6,6 +6,7 @@ import { Analytics } from '@vercel/analytics/react'
 import { ConfigProvider } from './components/config/context/ConfigProvider'
 import { App } from './components/App'
 import { watchInputType } from './components/config/inputType'
+import { startupTimeline } from './visualization/perf/startup'
 
 const publishableKey = process.env.CLERK_PUBLISHABLE_KEY?.trim()
 if (!publishableKey || !/^pk_(test|live)_/.test(publishableKey)) {
@@ -16,11 +17,13 @@ if (!publishableKey || !/^pk_(test|live)_/.test(publishableKey)) {
 
 /** Mounts the UI into #root (index.tsx decides when). */
 export const mountUi = (): void => {
+  startupTimeline.mark('ui-start')
   watchInputType()
   const rootEl = document.getElementById('root')
   if (!rootEl) return
   const root = createRoot(rootEl)
-  root.render(
+  // A transition, so React renders the tree in slices between frames instead of holding the visuals for the whole render.
+  startTransition(() => root.render(
     <ClerkProvider
       publishableKey={publishableKey}
       appearance={{
@@ -52,5 +55,5 @@ export const mountUi = (): void => {
       </ConfigProvider>
       <Analytics />
     </ClerkProvider>
-  )
+  ))
 }

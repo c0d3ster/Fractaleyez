@@ -2,6 +2,7 @@
 // (the layers join one by one, the video last), so neither its download nor mounting it, which holds the main thread for a moment,
 // competes with the visuals for the network or the main thread. It does not wait longer than UI_WAIT_MS (a slow clip, no WebGL).
 import './main'
+import { nextIdle } from './utils/afterStartup'
 import { startupTimeline } from './visualization/perf/startup'
 
 const UI_WAIT_MS = 4000
@@ -11,6 +12,14 @@ const lookComplete = Promise.race([
   new Promise<void>((resolve) => window.setTimeout(resolve, UI_WAIT_MS)),
 ])
 
+// Each step in an idle period of its own: evaluating React DOM, evaluating the UI's modules (which injects its CSS), then rendering,
+// so no single frame of the visuals pays for all of it.
 void lookComplete
+  .then(nextIdle)
+  .then(() => import(/* webpackChunkName: "react-dom" */ 'react-dom/client'))
+  .then(nextIdle)
   .then(() => import(/* webpackChunkName: "ui" */ './ui'))
-  .then(({ mountUi }) => mountUi())
+  .then(async ({ mountUi }) => {
+    await nextIdle()
+    mountUi()
+  })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 
 import { startupTimeline } from '../visualization/perf/startup'
 
@@ -12,7 +12,8 @@ const IDLE_TIMEOUT_MS = 1000
 
 type IdleWindow = { requestIdleCallback?: Window['requestIdleCallback'] }
 
-const nextIdle = (): Promise<void> => new Promise((resolve) => {
+/** Resolves in the next idle period (or after IDLE_TIMEOUT_MS on a page that never goes idle). */
+export const nextIdle = (): Promise<void> => new Promise((resolve) => {
   const { requestIdleCallback } = window as IdleWindow
   if (requestIdleCallback) requestIdleCallback.call(window, () => resolve(), { timeout: IDLE_TIMEOUT_MS })
   else window.setTimeout(resolve, 0)
@@ -42,8 +43,9 @@ export const useAfterStartup = (): boolean => {
   useEffect(() => {
     if (ready) return undefined
     let cancelled = false
+    // A transition, so React renders what this unlocks in slices between frames instead of in one long task.
     void afterStartup().then(() => {
-      if (!cancelled) setReady(true)
+      if (!cancelled) startTransition(() => setReady(true))
     })
     return () => {
       cancelled = true
