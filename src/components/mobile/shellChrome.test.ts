@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CONTROLS_FADE_MS, controlsVisibility } from '../../config/mobileControls.config'
 import type { Schedule } from './longPress'
 import { badgeState, barState, ChromeInputs, createIdleFade, wakeTouch } from './shellChrome'
+import { toggleNote } from './BottomBar'
 
 const fakeClock = (): { schedule: Schedule; advance: (ms: number) => void } => {
   let now = 0
@@ -149,5 +150,12 @@ describe('createIdleFade first countdown', () => {
     fade.touch()
     clock.advance(3000)
     expect(fade.isIdle()).toBe(true)
+  })
+})
+
+describe('toggleNote', () => {
+  it('names the button and its new state', () => {
+    expect(toggleNote('Glow', true)).toBe('Glow on')
+    expect(toggleNote('Fractal', false)).toBe('Fractal off')
   })
 })

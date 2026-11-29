@@ -310,6 +310,7 @@ function shellScenarios() {
   // The first fade comes 5s after load and later ones 3s after a touch. Once faded, a tap on the visual leaves them faded and
   // steers; only a tap in the bar's strip brings them back, and that tap steers nothing.
   scenarios['bar-idle-fade'] = {
+    fadeMs: 3000,
     changes: ['camera'],
     prepare: wake,
     run: async (cdp, page) => {
@@ -327,6 +328,7 @@ function shellScenarios() {
   }
   // A tap in the faded bar's strip wakes it without steering.
   scenarios['bar-wake-no-steer'] = {
+    fadeMs: 3000,
     changes: [],
     prepare: wake,
     run: async (cdp, page) => {
@@ -336,6 +338,23 @@ function shellScenarios() {
       return { back: await page.evaluate(READ) }
     },
     expect: (before, after, mid) => mid.back.ui.bar === 'shown',
+  }
+  // A tap on a bar button leaves an on/off note just above the bar.
+  scenarios['bar-note'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await wake(page)
+      const box = await page.evaluate(() => {
+        const r = document.querySelector('[data-effect="glow"]').getBoundingClientRect()
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      })
+      await tap(cdp, box.x, box.y)
+      await sleep(250)
+      const shot = await snap(cdp, page, 'bar-note')
+      return { shot, note: await page.evaluate(() => document.querySelector('[data-bar-note]')?.textContent ?? null) }
+    },
+    expect: (before, after, mid) => /^Glow (on|off)$/.test(mid.note ?? ''),
   }
   // Seven effects fit in one row, even on a 320px-wide phone.
   scenarios['bar-effects-fit'] = {
@@ -487,6 +506,8 @@ const main = async () => {
     page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 160)))
     // The dev server's error overlay (a Clerk key that cannot load, say) would cover the canvas and take the touches.
     if (scenario.init) await scenario.init(ctx)
+    // The idle fade is stretched so slow software-GL touches land on a shown bar; scenarios about the fade itself keep 3s.
+    await ctx.addInitScript((fadeMs) => { window.benchControlsFadeMs = fadeMs }, scenario.fadeMs ?? 60000)
     await ctx.addInitScript(() => {
       document.addEventListener('DOMContentLoaded', () => {
         const style = document.createElement('style')
