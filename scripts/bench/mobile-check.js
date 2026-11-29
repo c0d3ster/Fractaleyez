@@ -1630,7 +1630,7 @@ function readoutScenarios() {
     scale: { changes: ['scaleFactor'], from: [[C[0] - 40, C[1]], [C[0] + 40, C[1]]], to: [[C[0] - 140, C[1]], [C[0] + 140, C[1]]], info: 'Scale: pinch in or out.' },
     rotation: { changes: ['rotationSpeed'], twist: true, info: 'Rotation: twist two fingers.' },
     // Sway defaults to 0, which greys out the camera pad (as on desktop), so the steer scenarios give it room first.
-    steer: { changes: ['camera'], prepare: (page) => page.evaluate(() => window.updateConfigItem('user', 'sway', 200)), from: [[W * 0.5, H * 0.5]], to: [[W * 0.85, H * 0.8]], info: 'Steer: drag one finger. Tap to point the camera there.' },
+    steer: { changes: ['camera'], prepare: (page) => page.evaluate(() => window.updateConfigItem('user', 'sway', 200)), from: [[W * 0.25, H * 0.3]], to: [[W * 0.6, H * 0.6]], info: 'Steer: drag one finger. Tap to point the camera there.' },
   }
   const twistAt = (rad) => [[C[0] - 90 * Math.cos(rad), C[1] - 90 * Math.sin(rad)], [C[0] + 90 * Math.cos(rad), C[1] + 90 * Math.sin(rad)]]
   const hold = async (cdp, page, name, g) => {
