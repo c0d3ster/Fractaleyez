@@ -198,9 +198,9 @@ html.mobile-shell body > canvas {
 /* Long-press ring (components/mobile/LongPressRing.tsx): centered on the finger, it appears after a short delay and fills until the menu opens. */
 .long-press-ring {
   position: fixed;
-  width: 96px;
-  height: 96px;
-  margin: -48px 0 0 -48px;
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
   pointer-events: none;
   z-index: 1000;
   opacity: 0;
@@ -214,14 +214,14 @@ html.mobile-shell body > canvas {
 
 .long-press-ring__track {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.18);
-  stroke-width: 4;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 7;
 }
 
 .long-press-ring__fill {
   fill: none;
   stroke: #FFA032;
-  stroke-width: 4;
+  stroke-width: 7;
   stroke-linecap: round;
   stroke-dashoffset: var(--long-press-circumference);
   animation: long-press-ring-fill var(--long-press-fill) linear var(--long-press-delay) forwards;
@@ -229,8 +229,8 @@ html.mobile-shell body > canvas {
 
 .long-press-ring__finger {
   position: absolute;
-  left: 24px;
-  top: 24px;
+  left: 40px;
+  top: 40px;
   width: 48px;
   height: 48px;
   box-sizing: border-box;
