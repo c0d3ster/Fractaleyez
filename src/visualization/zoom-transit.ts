@@ -38,16 +38,15 @@ export type ZoomTransitPlan = {
   /** True flying toward the weaker point (into its copy), false flying back out to the stronger one. */
   zoomIn: boolean
   chain: Chain
-  /** The stronger point, and its view radius at the start (in) or end (out). */
+  /** The stronger point. */
   strong: Complex
-  strongRadius: number
-  /** The weaker point's view radius at the end (in) or start (out). */
-  weakRadius: number
-  /** The view's angle at the start, on the screen it starts from. */
-  startAngle: number
-  /** The palette's iteration offset at the start. */
-  startIterOffset: number
+  /** The old view at the start, on its own screen: radius, angle and palette offset, and how fast each was changing per second. */
+  start: ViewMotion
 }
+
+/** A view of one zoom point on its own screen. */
+export type View = { radius: number; angle: number; iterOffset: number }
+export type ViewMotion = View & { radiusRate: number; angleRate: number; iterOffsetRate: number }
 
 export type ZoomTransitFrame = {
   /** The view's center minus the copy, kept as a difference so it stays exact. */
@@ -63,50 +62,57 @@ export type ZoomTransitFrame = {
 const smooth = (k: number): number => k * k * (3 - 2 * k)
 const angleBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
+/**
+ * Flies from the old view to the new point's view, both kept moving: the old one carries on at the pace it had, the new one is the
+ * new point's own dive running live underneath. The fly blends from one to the other with a weight that starts and ends at rest, so
+ * at either end it moves exactly like the view it hands over to, with no pause.
+ */
 export class ZoomTransit {
   private elapsed = 0
-  // Copy coordinates count n more escape steps than the weaker point's own, so while drawing the copy the palette offset is that much
-  // higher, and the stronger view (drawn the same way at its end) keeps it.
-  readonly iterOffset: number
-  // The view's angle at the start, in the copy's terms when flying out (the weaker view turned back by arg D).
-  private readonly fromAngle: number
-  private readonly copyRadius: number
+  private readonly steps: number
+  private readonly turn: number
+  private readonly scale: number
 
   constructor(readonly plan: ZoomTransitPlan) {
-    const { chain, zoomIn, startAngle, startIterOffset, weakRadius } = plan
-    const steps = chain.points.length - 1
-    this.iterOffset = zoomIn ? startIterOffset : startIterOffset + steps
-    this.fromAngle = zoomIn ? startAngle : startAngle - cArg(chain.derivative)
-    this.copyRadius = weakRadius / cAbs(chain.derivative)
+    this.steps = plan.chain.points.length - 1
+    this.turn = cArg(plan.chain.derivative)
+    this.scale = cAbs(plan.chain.derivative)
   }
 
-  /** The palette offset to keep once the weaker point is drawn directly: n steps fewer than the copy's (flying in only). */
-  get endIterOffset(): number {
-    return this.plan.zoomIn ? this.iterOffset - (this.plan.chain.points.length - 1) : this.iterOffset
+  // A view of the weaker point seen at its copy: |D| times smaller, turned back by arg D, n escape steps further in.
+  private asCopy(view: View): View {
+    return { radius: view.radius / this.scale, angle: view.angle - this.turn, iterOffset: view.iterOffset + this.steps }
   }
 
   /**
-   * This frame of the fly. `naturalAngle` is the angle the view would have at the end, on its own screen (the weaker point's when
-   * flying in, the stronger's when flying out), so the view turns into it on the way instead of turning after.
+   * This frame of the fly. `live` is the new point's own view right now (its dive keeps running during the fly), on its own screen.
    */
-  step(dt: number, naturalAngle: number): ZoomTransitFrame {
+  step(dt: number, live: View): ZoomTransitFrame {
     this.elapsed += dt
-    const { zoomIn, chain, strong, strongRadius } = this.plan
-    const eased = smooth(Math.min(1, this.elapsed / ZOOM_TRANSIT_SECONDS))
-    // 0 is the stronger point's own view, 1 the copy filling the view.
-    const depth = zoomIn ? eased : 1 - eased
-    const radius = Math.exp(Math.log(strongRadius) + (Math.log(this.copyRadius) - Math.log(strongRadius)) * depth)
-    // The copy's place on screen moves straight to the center as the view zooms in on it.
+    const { zoomIn, chain, strong, start } = this.plan
+    const t = this.elapsed
+    const carried = {
+      radius: start.radius * Math.exp(start.radiusRate * t),
+      angle: start.angle + start.angleRate * t,
+      iterOffset: start.iterOffset + start.iterOffsetRate * t,
+    }
+    // Both ends in the same coordinates: the stronger point's screen, where the weaker point shows as its copy.
+    const from = zoomIn ? carried : this.asCopy(carried)
+    const to = zoomIn ? this.asCopy(live) : live
+    const strongRadius = zoomIn ? from.radius : to.radius
+    const weight = smooth(Math.min(1, t / ZOOM_TRANSIT_SECONDS))
+    const radius = Math.exp(Math.log(from.radius) + (Math.log(to.radius) - Math.log(from.radius)) * weight)
+    // 0 is the stronger point's own view, 1 the copy filling the view; the copy's place on screen moves straight to the center.
+    const depth = zoomIn ? weight : 1 - weight
     const toStrong = cSub(strong, chain.points[0]!)
     const along = (radius / strongRadius) * (1 - depth)
-    const endAngle = zoomIn ? naturalAngle - cArg(chain.derivative) : naturalAngle
     return {
       centerOffset: complex(toStrong.re * along, toStrong.im * along),
       radius,
-      angle: this.fromAngle + angleBetween(this.fromAngle, endAngle) * eased,
+      angle: from.angle + angleBetween(from.angle, to.angle) * weight,
       seriesWeight: 1 - depth,
-      iterOffset: this.iterOffset,
-      done: this.elapsed >= ZOOM_TRANSIT_SECONDS,
+      iterOffset: from.iterOffset + (to.iterOffset - from.iterOffset) * weight,
+      done: t >= ZOOM_TRANSIT_SECONDS - 1e-9,
     }
   }
 }
