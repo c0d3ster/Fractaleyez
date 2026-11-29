@@ -14,6 +14,7 @@
 // Anything else that reacts to presses or moves on the canvas should ask isLogoDragActive() or listen after these.
 
 import { previewLock } from '../components/presets/previewLock'
+import { cancelLongPressMenu } from './longPressMenu'
 import { cancelPendingTap, hasActiveTouches } from './touchController'
 import { TAP_SLOP_PX } from './touchGestures'
 import { dragPosition, grabOffset, hitsLogo, ScreenPoint, toFraction } from './logoDragGeometry'
@@ -143,6 +144,8 @@ const takeOverArmed = (event: PointerEvent): void => {
   if (!armed || event.pointerId !== armed.pointerId) return
   if (Math.hypot(event.clientX - armed.start.x, event.clientY - armed.start.y) < TAP_SLOP_PX) return
   cancelPendingTap()
+  // The finger's moves stop here from now on, so the long-press would never see it move and would open the menu mid-drag.
+  cancelLongPressMenu()
   beginDrag(armed)
 }
 

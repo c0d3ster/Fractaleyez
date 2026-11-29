@@ -99,18 +99,20 @@ const LayersTab = ({ onOpen }: { onOpen: (layer: LayerKey) => void }): React.Rea
 )
 
 /**
- * The sidebar's packs and presets (no design yet): the save form's pack and name on top, then the packs, then every preset of the
- * pack in a list that scrolls on its own (a user can have any number) and fades at its bottom edge while there is more below.
+ * The sidebar's packs and presets (no design yet): the packs on top, the save form's pack and name under them, then every preset of
+ * the pack in a list that scrolls on its own (a user can have any number) and fades at its bottom edge while there is more below.
  */
 const PresetsTab = (): React.ReactElement => {
   const [prefill, setPrefill] = useState<PresetSelection | null>(null)
   return (
     <div className='menu-presets'>
-      <div className='menu-presets__save'>
-        <SavePreset prefill={prefill} onSaved={() => setPrefill(null)} />
-      </div>
       <Presets
         list
+        betweenPacksAndPresets={(
+          <div className='menu-presets__save'>
+            <SavePreset prefill={prefill} onSaved={() => setPrefill(null)} />
+          </div>
+        )}
         onSelect={setPrefill}
         onPackSelect={(pack: string) => setPrefill((prev) => (prev ? { ...prev, pack } : { name: '', label: '', pack, isOwn: false }))}
       />

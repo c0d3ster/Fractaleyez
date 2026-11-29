@@ -35,9 +35,11 @@ type PresetsProps = {
   onSelect?: (preset: PresetSelection) => void
   onPackSelect?: (pack: string) => void
   headerActions?: React.ReactNode
+  /** Drawn between the pack row and the presets (the mobile sheet puts the save form there). */
+  betweenPacksAndPresets?: React.ReactNode
 }
 
-const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, presets: allPresets, packs = [], isSignedIn = false, userSprite, userName = null, expanded = false, list = false, onSelect, onPackSelect, headerActions }: PresetsProps): React.ReactElement => {
+const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, presets: allPresets, packs = [], isSignedIn = false, userSprite, userName = null, expanded = false, list = false, onSelect, onPackSelect, headerActions, betweenPacksAndPresets }: PresetsProps): React.ReactElement => {
   const presets = useMemo(() => presetsForViewer(allPresets, isSignedIn), [allPresets, isSignedIn])
   const [activePack, setActivePack] = useState('All')
   const [page, setPage] = useState(0)
@@ -157,6 +159,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
             </div>
             {headerActions}
           </div>
+          {betweenPacksAndPresets}
           <div className='presets-grid-wrap'>
             {(() => {
               const activeMeta = packMap.get(activePack)
