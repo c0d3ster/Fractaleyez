@@ -65,6 +65,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   const getVisualCenter = (): { x: number; y: number } =>
     window.config.layers.meta.fractal.enabled.value ? fractal.getSteerPosition() : orbit.getCameraTrailPosition()
   const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter)
+  window.triggerShockwave = effects.triggerShockwave
   // The fractal Type on screen compiles now; what is not on screen yet (the effect passes, with and without Glow, then the other fractal
   // Types) compiles one piece at a time over the next few seconds, so the first frame only pays for what it draws.
   fractal.warm()
@@ -126,6 +127,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     },
     dispose: () => {
       stopBackgroundWarm()
+      delete window.triggerShockwave
       window.removeEventListener('resize', onResize)
       unsubscribeQuality()
       quality.setVideoDropProvider(null)
