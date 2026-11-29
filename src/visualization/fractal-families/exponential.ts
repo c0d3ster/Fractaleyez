@@ -160,11 +160,19 @@ export const exponentialFamily: FractalFamily = {
     step: 'float e = exp(min(z.x, 60.0)); return complexMul(c, e * vec2(cos(z.y), sin(z.y)));',
     escaped: `return z.x > ${ESCAPE_REAL}.0;`,
     smooth: `return n + 1.0 - clamp(log(log(z.x) / ${LOG_ESCAPE}) / ${Math.log(ESCAPE_REAL / LOG_ESCAPE)}, 0.0, 1.0);`,
-    // f(p + d) = c e^p e^d = next e^d, so the offset steps as next (e^d - 1), with e^d - 1 worked out so tiny offsets keep their digits.
+    // f(p + d) = c e^p e^d = next e^d, so the offset steps as next (e^d - 1). The offsets get as small as a millionth, where GPU
+    // exp, sin and cos are only good to about 4e-7 in absolute terms (NVIDIA's fast hardware versions), which turns the picture into
+    // noise; below 0.1 they are short series instead, accurate however small d gets. e^d - 1 = ex + cm1 + ex cm1 + i (ex + 1) sy,
+    // with ex = e^x - 1, cm1 = cos y - 1 and sy = sin y.
     perturb: `
-      float ex = abs(d.x) < 0.01 ? d.x * (1.0 + d.x * (0.5 + d.x / 6.0)) : exp(min(d.x, 60.0)) - 1.0;
-      float h = sin(0.5 * d.y);
-      return complexMul(next, vec2(ex * cos(d.y) - 2.0 * h * h, (ex + 1.0) * sin(d.y)));`,
+      float x = d.x;
+      float y = d.y;
+      float ex = abs(x) < 0.1 ? x * (1.0 + x * 0.5 * (1.0 + x / 3.0 * (1.0 + x * 0.25 * (1.0 + x * 0.2)))) : exp(min(x, 60.0)) - 1.0;
+      float y2 = y * y;
+      bool small = abs(y) < 0.1;
+      float sy = small ? y * (1.0 - y2 / 6.0 * (1.0 - y2 / 20.0 * (1.0 - y2 / 42.0))) : sin(y);
+      float cm1 = small ? -y2 * 0.5 * (1.0 - y2 / 12.0 * (1.0 - y2 / 30.0)) : cos(y) - 1.0;
+      return complexMul(next, vec2(ex + cm1 + ex * cm1, (ex + 1.0) * sy));`,
   },
   copies: {
     inverseNear: (w, c, near) => {
@@ -174,5 +182,6 @@ export const exponentialFamily: FractalFamily = {
     },
     derivative: (z, c) => cMul(c, cExp(z)),
     polish: polishFixedPoint,
+    resultAt: (_c, z) => fixedPointResult(z, z, complex(z.re / 2, z.im / 2), complex(z.re / 6, z.im / 6)),
   },
 }
