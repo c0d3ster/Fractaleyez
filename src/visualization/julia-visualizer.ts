@@ -82,6 +82,13 @@ const BASE_LOOP_SPEED = 0.04
 // Each loop spans this many self-similarity periods (zoom by |lambda|^N, rotate by N*arg(lambda)).
 // Any whole number of periods is still an exact match at the wrap, and it makes each loop dive deeper.
 const LOOP_PERIODS = 2
+// Where two periods dive past what 32-bit floats can resolve around the zoom point (Bouquet's and Ribbon's steepest stops,
+// where the GPU's exp and sin add their own error), the loop spans one period and runs twice as often, so the zoom speed is
+// the same and the deepest view stays sharp. The wrap is seamless either way. The limit is float spacing at the zoom point
+// over the size of a pixel at the deepest point, for a 1080-pixel-tall view.
+const MAX_FLOAT_SPACING_PER_PIXEL = 0.25
+const REFERENCE_HALF_HEIGHT_PX = 540
+const FLOAT32_EPSILON = Math.pow(2, -23)
 
 // Radius of the view at t=0 at the default Scale (1.5x). This has to be small enough that the whole frame
 // already sits deep in the region where Koenigs linearization holds well --
@@ -247,6 +254,14 @@ const getShapePosition = (): number => {
 // A Type's mesh, with the material type three's untyped Mesh loses.
 type FamilyMesh = THREE.Mesh & { material: THREE.ShaderMaterial }
 
+/** How many self-similarity periods the next loop spans: two, or one where two would dive past float precision. */
+export const loopPeriodsFor = (fixedX: number, fixedY: number, lambdaMag: number, startRadius: number): number => {
+  const largest = Math.max(Math.abs(fixedX), Math.abs(fixedY), Number.MIN_VALUE)
+  const spacing = Math.pow(2, Math.floor(Math.log2(largest))) * FLOAT32_EPSILON
+  const deepestPixel = startRadius * Math.pow(lambdaMag, -LOOP_PERIODS) / REFERENCE_HALF_HEIGHT_PX
+  return spacing / deepestPixel > MAX_FLOAT_SPACING_PER_PIXEL ? 1 : LOOP_PERIODS
+}
+
 export class JuliaVisualizer {
   private scene: THREE.Scene | null = null
   private camera: THREE.OrthographicCamera | null = null
@@ -263,6 +278,7 @@ export class JuliaVisualizer {
   private loopProgress = 0
   private lastWrapIndex = 0
   private loopT = 0
+  private loopPeriods = LOOP_PERIODS
   // The dive's own turn (see the zoom step in update). 1 while Lock Layout is on, 0 off, easing between.
   private spinAngle = 0
   private lockAmount = 1
@@ -744,7 +760,7 @@ export class JuliaVisualizer {
 
     // Wob Wob: like Hopalong's backward jerk on a beat, the zoom recoils (briefly reverses) while the peak decays.
     const wobWobFactor = effects.wobWob.value ? 1 - WOBWOB_RECOIL * peakValue : 1
-    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * dt
+    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (LOOP_PERIODS / this.loopPeriods) * dt
     this.loopProgress += progressDelta
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
     const turn = this.headingFollower.takeTurn(this.rotation)
@@ -845,8 +861,8 @@ export class JuliaVisualizer {
     // black area keeps its place on screen and the detail swirls around the center as it streams out. Off, the view
     // zooms straight in without turning: nothing swirls, the layout turns with the spiral instead, and the turn a
     // seamless wrap needs happens all at once at the wrap, where self-similarity hides it.
-    const spinPerLoop = lambdaArg * LOOP_PERIODS
-    const logZoomPerLoop = Math.log(lambdaMag) * LOOP_PERIODS
+    const spinPerLoop = lambdaArg * this.loopPeriods
+    const logZoomPerLoop = Math.log(lambdaMag) * this.loopPeriods
     // Where the dive barely zooms (|lambda| near 1, Bouquet's last stretch), locking would turn the view a full spiral turn per
     // loop to hold a black side the frame does not have, so the lock fades out there and the view dives straight.
     const lockReach = Math.max(0, Math.min(1, (lambdaMag - LOCK_MIN_LAMBDA) / (LOCK_FULL_LAMBDA - LOCK_MIN_LAMBDA)))
@@ -863,6 +879,8 @@ export class JuliaVisualizer {
     // A gentle pull back toward where an unchanged shape would have the zoom, so repeated shape changes
     // can't walk the zoom depth away from the range where the zoom coordinate is accurate.
     this.logZoom += (-logZoomPerLoop * this.loopT - this.logZoom) * (1 - Math.pow(0.5, (dt * motion) / ZOOM_PULL_HALF_LIFE_SECONDS))
+    // The next loop's length is picked at the wrap, after the outgoing loop's zoom and turn were added back above.
+    if (wrapped) this.loopPeriods = loopPeriodsFor(fixedPointX, fixedPointY, lambdaMag, this.viewRadius)
 
     this.huePhase += HUE_DRIFT_PER_SEC * dt * motion
     if (freshBeat && effects.colorShift.value) this.huePhase += HUE_PEAK_JUMP
@@ -919,7 +937,7 @@ export class JuliaVisualizer {
     this.spinAngle += angleBetween(this.spinAngle, breathSpin) * wideSpinPull
     this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
     uniforms.uWStart!.value = this.viewRadius
-    uniforms.uIterOffset!.value = this.loopT * LOOP_PERIODS * (1 - blend) + breathIterOffset * blend
+    uniforms.uIterOffset!.value = this.loopT * this.loopPeriods * (1 - blend) + breathIterOffset * blend
     uniforms.uRotation!.value = this.rotation
     uniforms.uKoenigs2!.value.set(koenigs2.re, koenigs2.im)
     uniforms.uKoenigs3!.value.set(koenigs3.re, koenigs3.im)
