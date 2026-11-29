@@ -6,6 +6,7 @@ import { connectConfigActions } from '../config/context/ConfigProvider'
 import { ConfigSnapshot, PresetRetrieveEvent, PresetMeta, PackMeta } from '../config/context/ConfigProvider'
 import { presetSpriteSrc } from '../../utils/presetSpriteSrc'
 import { resolveUserName } from '../../utils/userReference'
+import { presetsForViewer } from './guestPresets'
 import { usePremiumTrial } from './usePremiumTrial'
 import { PremiumTrialModal } from './PremiumTrialModal'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
@@ -24,6 +25,7 @@ type PresetsProps = {
   revertConfig: (snapshot: ConfigSnapshot) => void
   presets: PresetMeta[]
   packs?: PackMeta[]
+  isSignedIn?: boolean
   userSprite?: string
   userName?: string | null
   expanded?: boolean
@@ -32,7 +34,8 @@ type PresetsProps = {
   headerActions?: React.ReactNode
 }
 
-const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, presets, packs = [], userSprite, userName = null, expanded = false, onSelect, onPackSelect, headerActions }: PresetsProps): React.ReactElement => {
+const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, presets: allPresets, packs = [], isSignedIn = false, userSprite, userName = null, expanded = false, onSelect, onPackSelect, headerActions }: PresetsProps): React.ReactElement => {
+  const presets = useMemo(() => presetsForViewer(allPresets, isSignedIn), [allPresets, isSignedIn])
   const [activePack, setActivePack] = useState('All')
   const [page, setPage] = useState(0)
   const [paging, setPaging] = useState(false)
