@@ -206,6 +206,37 @@ describe('AudioLifecycle', () => {
     expect(lastHint()).toBeNull()
   })
 
+  it('asks a hard-denied microphone again on a press of the hint, synchronously, and keeps the blocked hint while it fails', async () => {
+    const { lifecycle, context, deps, lastHint } = setup({ permission: { state: 'denied', onchange: null }, micResults: ['NotAllowedError', 'NotAllowedError', 'ok'], resume: 'reject' })
+    await flush()
+    expect(lastHint()).toBe('blocked')
+    lifecycle.retry()
+    // Both asked for in the press itself, nothing awaited first.
+    expect(context.resume).toHaveBeenCalledTimes(2)
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
+    expect(lastHint()).toBe('blocked')
+    await flush()
+    expect(lastHint()).toBe('blocked')
+    // The site setting was changed: the next press opens it.
+    context.resumeResult = 'ok'
+    lifecycle.retry()
+    await flush()
+    expect(deps.onMicrophone).toHaveBeenCalledOnce()
+    expect(lastHint()).toBeNull()
+  })
+
+  it('keeps the tap hint up while a retried request is pending, and hides it once the sound runs', async () => {
+    const { lifecycle, context, hints, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError', 'ok'], resume: 'reject' })
+    await flush()
+    expect(lastHint()).toBe('tap')
+    const shown = hints.length
+    context.resumeResult = 'ok'
+    lifecycle.retry()
+    expect(hints.length).toBe(shown)
+    await flush()
+    expect(lastHint()).toBeNull()
+  })
+
   it('says sound is blocked after a denial where the Permissions API is missing', async () => {
     const { lastHint } = setup({ permission: null, micResults: ['NotAllowedError'] })
     await flush()
