@@ -6,6 +6,7 @@ import { useConfigContext } from '../config/context/ConfigProvider'
 import { shallowEqual } from '../config/context/configStore'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { type OneSliderSet, resolveOneSliderItem } from './layerPages'
+import { rememberedSliderItem, rememberSliderItem } from './menuMemory'
 import { scrollLeftToShow } from './menuSheetState'
 
 // The one-slider pattern (docs/mobile-design/OrbitShape.html, OrbitParticles.html): a sideways row of buttons, each a setting's name
@@ -25,9 +26,15 @@ const nameOf = (section: OneSliderSet['section'], item: string): string =>
 
 export const OneSliderSection = ({ section, items, label }: OneSliderSectionProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
-  const [picked, setPicked] = useState<string | null>(null)
+  // The setting picked last time this section was shown, so reopening the menu lands back on it.
+  const [picked, setPicked] = useState<string | null>(() => rememberedSliderItem(section))
   const selected = resolveOneSliderItem(items, picked)
+  const pick = useCallback((item: string) => {
+    rememberSliderItem(section, item)
+    setPicked(item)
+  }, [section])
   const rowRef = useRef<HTMLDivElement>(null)
+  const firstRef = useRef(true)
 
   // Only the values the buttons show, so a slider elsewhere does not render this row again.
   const selectValues = useCallback((config: AppConfig): SectionValues => {
@@ -42,7 +49,9 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
     const button = row?.querySelector<HTMLElement>(`[data-one-slider-item="${selected}"]`)
     if (!row || !button) return
     const left = scrollLeftToShow({ scrollLeft: row.scrollLeft, viewWidth: row.clientWidth, left: button.offsetLeft, width: button.offsetWidth }, BUTTON_MARGIN_PX)
-    if (left !== row.scrollLeft) row.scrollTo({ left, behavior: 'smooth' })
+    // At once when the section opens on a remembered setting, smoothly after a pick.
+    if (left !== row.scrollLeft) row.scrollTo({ left, behavior: firstRef.current ? 'auto' : 'smooth' })
+    firstRef.current = false
   }, [selected])
 
   return (
@@ -56,7 +65,7 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
             className='one-slider__button'
             aria-selected={item === selected}
             data-one-slider-item={item}
-            onClick={() => setPicked(item)}
+            onClick={() => pick(item)}
           >
             <span className='one-slider__name'>{nameOf(section, item)}</span>
             <span className='one-slider__value'>{formatSliderValue(item, values[item] ?? 0)}</span>

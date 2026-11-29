@@ -4,6 +4,9 @@ import type { LayerSubTab } from './layerPages'
 
 // The menu sheet's state (docs/mobile-design/MenuHalf.html): open or not, the active tab, and the layer page open inside the
 // Layers tab. Pure, so the reducer and the sheet's geometry are tested without a DOM.
+//
+// Closing keeps where the menu was, so the next plain open lands back there (adjust, tap the visual to look, long-press to come
+// back). A fresh page starts on Presets. Each layer page remembers its last sub-tab, also when it is opened by name.
 
 export const MENU_TABS = ['presets', 'layers', 'color', 'effects', 'audio', 'camera'] as const
 export type MenuTab = (typeof MENU_TABS)[number]
@@ -24,10 +27,12 @@ export type MenuSheetState = {
   layerPage: LayerKey | null
   /** The layer page's sub-tab picked by the user; null shows the page's first (`resolveSubTab`). */
   subTab: LayerSubTab | null
+  /** The last sub-tab picked on each layer page, restored when that page opens again. */
+  subTabs: Partial<Record<LayerKey, LayerSubTab>>
 }
 
 export type MenuSheetAction =
-  /** `page` from `openMenu`: a layer key opens that layer's page, a tab id that tab, anything else the Layers tab. */
+  /** `page` from `openMenu`: a layer key opens that layer's page, a tab id that tab, anything else where the menu last was. */
   | { type: 'open'; page?: string }
   | { type: 'close' }
   | { type: 'tab'; tab: MenuTab }
@@ -35,7 +40,8 @@ export type MenuSheetAction =
   | { type: 'back' }
   | { type: 'subTab'; subTab: LayerSubTab }
 
-export const CLOSED_MENU: MenuSheetState = { open: false, tab: 'layers', layerPage: null, subTab: null }
+/** A fresh page's menu: closed, and opening on Presets. */
+export const CLOSED_MENU: MenuSheetState = { open: false, tab: 'presets', layerPage: null, subTab: null, subTabs: {} }
 
 export const isLayerPage = (page: string | undefined): page is LayerKey => page !== undefined && Object.prototype.hasOwnProperty.call(LAYER_REGISTRY, page)
 
@@ -44,20 +50,23 @@ export const isMenuTab = (page: string | undefined): page is MenuTab => MENU_TAB
 export const menuSheetReducer = (state: MenuSheetState, action: MenuSheetAction): MenuSheetState => {
   switch (action.type) {
   case 'open':
-    // Each opening starts fresh: the Layers tab unless the request names a layer or a tab.
-    if (isLayerPage(action.page)) return { open: true, tab: 'layers', layerPage: action.page, subTab: null }
-    return { open: true, tab: isMenuTab(action.page) ? action.page : 'layers', layerPage: null, subTab: null }
+    // A named layer or tab opens there; anything else reopens where the menu was left.
+    if (isLayerPage(action.page)) return { ...state, open: true, tab: 'layers', layerPage: action.page, subTab: state.subTabs[action.page] ?? null }
+    if (isMenuTab(action.page)) return { ...state, open: true, tab: action.page, layerPage: null, subTab: null }
+    return state.open ? state : { ...state, open: true }
   case 'close':
     return state.open ? { ...state, open: false } : state
   case 'tab':
     return state.tab === action.tab && state.layerPage === null ? state : { ...state, tab: action.tab, layerPage: null, subTab: null }
   case 'layerPage':
-    // A page always opens on its first sub-tab.
-    return { ...state, tab: 'layers', layerPage: action.layer, subTab: null }
+    // A page opens on the sub-tab it was left on, its first the first time.
+    return { ...state, tab: 'layers', layerPage: action.layer, subTab: state.subTabs[action.layer] ?? null }
   case 'back':
     return state.layerPage === null ? state : { ...state, layerPage: null, subTab: null }
   case 'subTab':
-    return state.layerPage === null || state.subTab === action.subTab ? state : { ...state, subTab: action.subTab }
+    return state.layerPage === null || state.subTab === action.subTab
+      ? state
+      : { ...state, subTab: action.subTab, subTabs: { ...state.subTabs, [state.layerPage]: action.subTab } }
   default:
     return state
   }
