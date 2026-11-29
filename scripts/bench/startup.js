@@ -30,6 +30,7 @@ const [width, height] = size.split('x').map(Number)
 // --filmstrip: screenshots every 300 ms until the first meaningful frame (to see what shows when; the screenshots slow the page, so a
 // filmstrip run is for looking at, not for its numbers).
 const filmstrip = args.includes('--filmstrip')
+const warm = args.includes('--warm')
 
 // Chrome DevTools' Fast 4G preset.
 const FAST_4G = { offline: false, latency: 165, downloadThroughput: (9 * 1000 * 1000 / 8) * 0.9, uploadThroughput: (1.5 * 1000 * 1000 / 8) * 0.9 }
@@ -64,6 +65,26 @@ const INSTRUMENT = () => {
   const loop = (t) => { frames.push(t); requestAnimationFrame(loop) }
   requestAnimationFrame(loop)
   window.addEventListener('load', () => performance.mark('fx:window-load'))
+  window.__startupResizes = []
+  window.addEventListener('resize', () => window.__startupResizes.push({ at: Math.round(performance.now()), w: window.innerWidth, h: window.innerHeight }))
+  // Long animation frames: what each long frame spent its time on (scripts by file, forced layout, then style and layout).
+  const loafs = []
+  window.__startupLoafs = loafs
+  try {
+    new PerformanceObserver((list) => list.getEntries().forEach((entry) => loafs.push({
+      start: entry.startTime,
+      duration: entry.duration,
+      renderStart: entry.renderStart,
+      styleAndLayoutStart: entry.styleAndLayoutStart,
+      scripts: entry.scripts.map((script) => ({
+        invoker: script.invoker,
+        file: (script.sourceURL || '').split('/').pop(),
+        fn: script.sourceFunctionName,
+        duration: script.duration,
+        forcedLayout: script.forcedStyleAndLayoutDuration,
+      })),
+    }))).observe({ type: 'long-animation-frame', buffered: true })
+  } catch { /* not supported */ }
 }
 
 // --cpu: a sampled CPU profile, its self time per source file in each phase, mapped through the bundle's source map when it has one
@@ -196,7 +217,7 @@ const downloadsOf = (requests) => {
 
 const runOnce = async (i) => {
   const wav = path.join(OUT, 'drums.wav')
-  const browser = await chromium.launch({
+  const launchOptions = {
     executablePath: process.env.CHROME_PATH || undefined,
     headless,
     args: [
@@ -206,9 +227,26 @@ const runOnce = async (i) => {
       '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
       '--disable-features=CalculateNativeWinOcclusion', '--autoplay-policy=no-user-gesture-required',
     ],
-  })
+  }
+  const contextOptions = { viewport: headless ? { width, height } : null, permissions: ['microphone'] }
+  // --warm: a repeat visit. The profile is primed with one load first (Chrome's HTTP cache and its GPU shader cache, which Skia and
+  // WebGL compiles go through), then the measured load reuses it, like a visitor coming back.
+  let browser = null
+  let context
+  if (warm) {
+    const dir = path.join(OUT, `profile-startup-warm-${label}-${i}`)
+    fs.rmSync(dir, { recursive: true, force: true })
+    const primer = await chromium.launchPersistentContext(dir, { ...launchOptions, ...contextOptions })
+    const primePage = primer.pages()[0] ?? await primer.newPage()
+    await primePage.goto(`${baseUrl}/?perf=1${fullres ? '&fullres=1' : ''}`)
+    await sleep(10000)
+    await primer.close()
+    context = await chromium.launchPersistentContext(dir, { ...launchOptions, ...contextOptions })
+  } else {
+    browser = await chromium.launch(launchOptions)
+    context = await browser.newContext(contextOptions)
+  }
   try {
-    const context = await browser.newContext({ viewport: headless ? { width, height } : null, permissions: ['microphone'] })
     const page = await context.newPage()
     page.on('pageerror', (error) => console.warn(`run ${i}: page error: ${error.message}`))
     page.on('console', (message) => { if (message.type() === 'error' && !/404|Not Found/.test(message.text())) console.warn(`run ${i}: console error: ${message.text().slice(0, 200)}`) })
@@ -234,7 +272,7 @@ const runOnce = async (i) => {
     }
     await session.send('Tracing.start', {
       transferMode: 'ReturnAsStream',
-      traceConfig: { includedCategories: ['devtools.timeline', 'v8', 'v8.execute', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'loading', '__metadata'] },
+      traceConfig: { includedCategories: ['devtools.timeline', 'v8', 'v8.execute', 'disabled-by-default-devtools.timeline', 'blink.user_timing', 'loading', '__metadata', ...(args.includes('--trace-gpu') ? ['gpu', 'gpu.service', 'disabled-by-default-gpu.service', 'viz', 'skia', 'disabled-by-default-skia.gpu', 'cc', 'toplevel', 'shader'] : [])] },
     })
     const url = `${baseUrl}/?perf=1${fullres ? '&fullres=1' : ''}${flag('query', '') ? `&${flag('query', '')}` : ''}`
     const navWallMs = Date.now()
@@ -262,6 +300,8 @@ const runOnce = async (i) => {
       report: window.perfProbe.startup(),
       gl: window.__startupGl,
       frames: window.__startupFrames,
+      loafs: window.__startupLoafs,
+      resizes: window.__startupResizes,
       timeOrigin: performance.timeOrigin,
     }))
     // A busy loop with a known name at a known performance.now(), so the profile's clock can be lined up with the page's marks.
@@ -272,8 +312,10 @@ const runOnce = async (i) => {
       return start
     }) : 0
     const profile = cpu ? (await session.send('Profiler.stop')).profile : null
+    if (profile && args.includes('--save-profile')) fs.writeFileSync(path.join(OUT, `profile-${label}-${i}.json`), JSON.stringify({ profile, alignAt }))
     const trace = await readTrace(session)
-    const { report, gl, frames } = page_
+    if (args.includes('--save-profile')) fs.writeFileSync(path.join(OUT, `trace-${label}-${i}.json`), JSON.stringify(trace))
+    const { report, gl, frames, loafs, resizes } = page_
     const { marks } = report
     const firstPaint = marks['first-contentful-paint'] ?? marks['first-paint'] ?? null
     // The first rAF at or after video-ready: when the backdrop first shows.
@@ -291,6 +333,8 @@ const runOnce = async (i) => {
       { name: 'to first-frame', end: marks['first-frame'] ?? 0 },
       { name: 'to meaningful', end: meaningful ?? 0 },
       { name: 'to settled', end: marks.settled ?? 0 },
+      { name: 'to ui-start', end: marks['ui-start'] ?? 0 },
+      { name: 'to ui (mount)', end: marks.ui ?? 0 },
     ].sort((a, b) => a.end - b.end).concat([{ name: 'after', end: Infinity }])
     const phaseOf = (at) => (phases.find(({ end }) => at < end) || phases[phases.length - 1]).name
     const sumBy = (list) => list.reduce((acc, { at, ms }) => { const p = phaseOf(at); acc[p] = Math.round(((acc[p] || 0) + ms) * 10) / 10; return acc }, {})
@@ -305,6 +349,15 @@ const runOnce = async (i) => {
       shaderMs: sumBy(gl.compile),
       shaderCalls: gl.compile.length,
       uploadMs: sumBy(gl.upload),
+      resizes,
+      loafs: (loafs || []).filter((l) => l.duration > 60).map((l) => ({
+        at: r0(l.start),
+        ms: r0(l.duration),
+        // script time, then style and layout at the end of the frame (renderStart to the end is rendering, styleAndLayoutStart on is style and layout)
+        styleLayout: l.styleAndLayoutStart ? r0(l.start + l.duration - l.styleAndLayoutStart) : 0,
+        render: l.renderStart ? r0(l.start + l.duration - l.renderStart) : 0,
+        scripts: l.scripts.filter((x) => x.duration > 5).map((x) => `${x.file || '?'}:${x.fn || x.invoker} ${r0(x.duration)}${x.forcedLayout > 5 ? ` (forced layout ${r0(x.forcedLayout)})` : ''}`),
+      })),
       longGaps: gaps.map(({ at, gap }) => ({ at: r0(at), gap: r0(gap), phase: phaseOf(at) })),
       frames: report.frames,
       downloads,
@@ -312,7 +365,8 @@ const runOnce = async (i) => {
       cpu: profile ? summarizeProfile(profile, alignAt, phases) : null,
     }
   } finally {
-    await browser.close()
+    if (browser) await browser.close()
+    else await context.close()
   }
 }
 
