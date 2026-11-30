@@ -39,8 +39,8 @@ const OrbitColumnBody = ({ onChange }: OrbitColumnBodyProps): React.ReactElement
   const toggle = (id: 'orbit' | 'particle') => (): void => setOpen((prev) => (prev === id ? null : id))
   return (
     <>
+      <OrbitTypePicker expanded />
       <ConfigSubAccordion title='orbit config' isOpen={open === 'orbit'} onToggle={toggle('orbit')}>
-        <OrbitTypePicker expanded />
         <ConfigSectionItems name='orbit' onChange={onChange} />
       </ConfigSubAccordion>
       <ConfigSubAccordion title='particle config' isOpen={open === 'particle'} onToggle={toggle('particle')}>

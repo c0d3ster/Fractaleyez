@@ -1,0 +1,25 @@
+/* The orbit Type row on the mobile Orbit page: small thumbnails in one row above the knobs, scrolling sideways once there are more types
+   than fit, so it never pushes the knobs down more than one short row. */
+.orbit-types--compact {
+  margin-bottom: 10px;
+}
+
+.orbit-types--compact .fractal-types__row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.orbit-types--compact .fractal-types__row::-webkit-scrollbar {
+  display: none;
+}
+
+.orbit-types--compact .fractal-type {
+  flex: 0 0 64px;
+  padding: 2px;
+}
+
+.orbit-types--compact .fractal-type__label {
+  font-size: 10px;
+}
