@@ -30,7 +30,7 @@ type SubsetPoint = {
   vertex: THREE.Vector3
 }
 
-type ParticleSystem = THREE.Points & {
+type ParticleSystem = THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> & {
   myMaterial: THREE.PointsMaterial
   myLevel: number
   mySubset: number
@@ -156,15 +156,16 @@ export class HopalongVisualizer {
           transparent: true
         })
 
-        const particles = new THREE.Points(geometry, material) as ParticleSystem
-        particles.myMaterial = material
-        particles.myLevel = level
-        particles.mySubset = s
-        particles.mySpriteUrl = spriteUrl
+        const particles: ParticleSystem = Object.assign(new THREE.Points(geometry, material), {
+          myMaterial: material,
+          myLevel: level,
+          mySubset: s,
+          mySpriteUrl: spriteUrl,
+          needsUpdate: 0,
+        })
         particles.position.x = 0
         particles.position.y = 0
         particles.position.z = -this.levelDepth * level - (s * this.levelDepth / this.layers) + window.config.user.scaleFactor.value / 2
-        particles.needsUpdate = 0
         this.colorize(particles, s)
         this.objects.push(particles)
         this.scene.add(particles)
@@ -407,15 +408,16 @@ export class HopalongVisualizer {
         opacity: 0
       })
 
-      const particles = new THREE.Points(geometry, material) as ParticleSystem
-      particles.myMaterial = material
-      particles.myLevel = obj.myLevel
-      particles.mySubset = obj.mySubset
-      particles.mySpriteUrl = obj.mySpriteUrl
+      const particles: ParticleSystem = Object.assign(new THREE.Points(geometry, material), {
+        myMaterial: material,
+        myLevel: obj.myLevel,
+        mySubset: obj.mySubset,
+        mySpriteUrl: obj.mySpriteUrl,
+        needsUpdate: 0,
+      })
       particles.position.copy(obj.position)
       particles.position.z += depthShift
       particles.rotation.z = obj.rotation.z
-      particles.needsUpdate = 0
       this.colorize(particles, obj.mySubset)
       this.scene.add(particles)
       return particles

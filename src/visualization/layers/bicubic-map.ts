@@ -47,22 +47,25 @@ const BICUBIC_PARS = /* glsl */ `
 `
 
 // Only where the map is magnified (fewer than one texel per screen pixel); smaller than that the GPU's mipmapped lookup is right.
+// Replaces three's map_fragment chunk, so it keeps that chunk's names (vMapUv) and its video decode.
 const BICUBIC_MAP_FRAGMENT = /* glsl */ `
   #ifdef USE_MAP
-    vec4 texelColor = texture2D( map, vUv );
+    vec4 sampledDiffuseColor = texture2D( map, vMapUv );
     if ( uBicubic > 0.001 ) {
-      vec2 dx = dFdx( vUv * uMapSize );
-      vec2 dy = dFdy( vUv * uMapSize );
-      if ( max( dot( dx, dx ), dot( dy, dy ) ) < 1.0 ) texelColor = mix( texelColor, sampleCatmullRom( map, vUv, uMapSize ), uBicubic );
+      vec2 dx = dFdx( vMapUv * uMapSize );
+      vec2 dy = dFdy( vMapUv * uMapSize );
+      if ( max( dot( dx, dx ), dot( dy, dy ) ) < 1.0 ) sampledDiffuseColor = mix( sampledDiffuseColor, sampleCatmullRom( map, vMapUv, uMapSize ), uBicubic );
     }
-    texelColor = mapTexelToLinear( texelColor );
-    diffuseColor *= texelColor;
+    #ifdef DECODE_VIDEO_TEXTURE
+      sampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
+    #endif
+    diffuseColor *= sampledDiffuseColor;
   #endif
 `
 
 /**
  * Lets a MeshBasicMaterial sample its map bicubically by the amount in `uniforms.uBicubic` (a mix, so a tier change can fade it in or out).
- * With it at 0 the lookup is the stock one. Needs derivatives in the fragment shader, which WebGL2 has built in, so callers check `isWebGL2` first.
+ * With it at 0 the lookup is the stock one. Needs derivatives in the fragment shader, which WebGL2 has built in.
  */
 export const enableBicubicMap = (material: THREE.MeshBasicMaterial, uniforms: BicubicUniforms): void => {
   material.onBeforeCompile = (shader) => {

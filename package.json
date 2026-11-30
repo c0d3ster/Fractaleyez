@@ -36,14 +36,14 @@
     "dotenv": "^17.4.0",
     "image-size": "^2.0.3",
     "mongoose": "^9.11.4",
-    "postprocessing": "6.29.3",
+    "postprocessing": "6.39.6",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "sprite-strip": "workspace:*",
     "stats-js": "^1.0.0-alpha1",
     "stripe": "^23.1.0",
     "svix": "^2.10.0",
-    "three": "^0.125.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.6",
@@ -68,7 +68,7 @@
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "@types/supertest": "^7.2.0",
-    "@types/three": "^0.183.1",
+    "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^8.66.0",
     "@typescript-eslint/parser": "^8.66.0",
     "@vercel/node": "^5.7.0",
