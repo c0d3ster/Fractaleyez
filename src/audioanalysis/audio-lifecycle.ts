@@ -71,6 +71,8 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   private visible = true
   private wasRunning: boolean
   private hint: SoundHint | undefined = undefined
+  /** A retry's request is in flight: its answer is published even when the hint is unchanged (the sound hint shows the result). */
+  private answerPending = false
 
   constructor(private readonly deps: AudioLifecycleDeps<Mic>) {
     this.wasRunning = deps.context.state === 'running'
@@ -100,13 +102,19 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   }
 
   /** A press on the sound hint or its mute icon: resumes the context and asks for the microphone, inside that press's handler. A
-   * hard-denied microphone is asked for too, since it opens once the site's setting allows it. */
-  retry = (): void => {
-    if (!this.started) return
+   * hard-denied microphone is asked for too, since it opens once the site's setting allows it. Returns true when it asked for the
+   * microphone: the hint is then set again once the request is answered, even if unchanged. */
+  retry = (): boolean => {
+    if (!this.started) return false
     this.settled = true
     this.resumeContext()
-    if (this.wantsMicrophone()) this.connect(true)
+    const asks = this.wantsMicrophone()
+    if (asks) {
+      this.answerPending = true
+      this.connect(true)
+    }
     this.publish()
+    return asks
   }
 
   /** The page was hidden (locked, another tab, another app) or shown again. */
@@ -261,7 +269,9 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
 
   private publish = (): void => {
     const hint = this.currentHint()
-    if (hint === this.hint) return
+    const answered = this.answerPending && this.mic !== 'connecting'
+    if (answered) this.answerPending = false
+    if (hint === this.hint && !answered) return
     this.hint = hint
     this.deps.setHint(hint)
   }

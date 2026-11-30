@@ -251,13 +251,15 @@ const countMenuOpens = (page) => page.evaluate(() => {
   window.subscribeOpenAccount?.(() => { window.__accountOpens += 1 })
 })
 
-// A pointerdown on the document in the bar's strip (not the canvas, so nothing steers) brings the bar and badge back from their idle fade.
-const wake = (page) => page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 20, clientY: window.innerHeight - 4 })))
+// A pointerdown on the dock in its strip (not the canvas, so nothing steers) brings the dock and badge back from their idle fade, or
+// restarts the countdown while they show (only a touch on the dock or the badge does).
+const wake = (page) => page.evaluate(() => (document.querySelector('.mobile-bar') ?? document)
+  .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 20, clientY: window.innerHeight - 4 })))
 
 // The center of the first element matching `selector`, for a touch on it.
 const centerOf = (page, selector) => page.evaluate((sel) => {
   // The before screenshot can take longer than the idle fade under software GL, and a faded button takes no touches.
-  document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  ;(document.querySelector('.mobile-bar') ?? document).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 20, clientY: window.innerHeight - 4 }))
   const box = document.querySelector(sel).getBoundingClientRect()
   return [box.left + box.width / 2, box.top + box.height / 2]
 }, selector)
@@ -482,10 +484,11 @@ const SCENARIOS = {
   // The account sheet (`#367`). Compare the screenshots with docs/mobile-design/AccountGuest.html (signed out),
   // AccountSheet.html (signed in, which needs a real Clerk key) and UIMode.html (the picker).
   ...accountScenarios(),
-  // The sound hint (`#368`): with the microphone refused, the hint's text shows near the top, then the mute icon, on mobile only while
-  // the menu sheet is open, just above its top edge. A real touch on the icon reaches its button (a click on it, not swallowed by the
-  // shell's wake tap) and asks for the microphone again; a refusal that fast reads as blocked and brings back the
-  // blocked text. Screenshots: `sound-hint-text-mid.png` (the hint) and `sound-icon-menu-mid.png` (the menu open with the icon).
+  // The sound hint (`#368`): with the microphone refused, the hint's text shows near the top, then the mute icon, on mobile as part of
+  // the dock: a round button just above its top-left edge, only while the dock shows (not faded, not under a sheet). A real touch on
+  // the icon reaches its button (a click on it, not swallowed by the shell's wake tap) and asks for the microphone again; a refusal
+  // that fast reads as blocked and brings back the blocked text. Screenshots: `sound-icon-dock-mid.png` (the dock with the icon),
+  // `sound-hint-text-mid.png` (the blocked text) and `sound-icon-menu-mid.png` (the menu open, no icon).
   'sound-icon-tap': {
     changes: [],
     init: async (ctx) => {
@@ -501,41 +504,91 @@ const SCENARIOS = {
       const soundState = () => page.evaluate(() => {
         const icon = document.querySelector('[data-sound-hint="icon"]')
         const text = document.querySelector('[data-sound-hint="text"]')
-        const sheet = document.querySelector('[data-bottom-sheet]')
+        const bar = document.querySelector('[data-mobile-bar]')
         const box = icon?.getBoundingClientRect()
         const hit = box ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('[data-sound-hint]') === icon : false
+        const layer = document.querySelector('[data-layer]')?.getBoundingClientRect()
         return {
           gum: window.__gum, text: text?.textContent ?? null, icon: box ? { top: box.top, bottom: box.bottom, left: box.left, width: box.width, height: box.height } : null,
-          hit, sheetTop: sheet ? sheet.getBoundingClientRect().top : null, iconClicks: window.__iconClicks ?? 0,
-          bar: document.querySelector('[data-mobile-bar]')?.dataset.mobileBar ?? null,
+          hit, inDock: !!icon?.closest('.mobile-bar'), barTop: bar ? bar.getBoundingClientRect().top : null, layerWidth: layer?.width ?? null,
+          iconClicks: window.__iconClicks ?? 0, bar: bar?.dataset.mobileBar ?? null,
+          sheet: !!document.querySelector('[data-bottom-sheet="open"]'),
         }
       })
-      // The load-time text may have shrunk already under software GL; either way, with the menu closed no icon shows on mobile.
+      // The load-time text may have shrunk already under software GL.
       const textShown = await soundState()
       await page.waitForFunction(() => !document.querySelector('[data-sound-hint="text"]'), null, { timeout: 10000 })
-      const closed = await soundState()
       await wake(page)
-      await openSheet(cdp, page)
-      // The tap that opened the menu asked again too; refused at once, it shows the blocked text, which shrinks to the icon.
       await page.waitForSelector('[data-sound-hint="icon"]', { timeout: 10000 })
       await page.evaluate(() => {
         window.__iconClicks = 0
         document.querySelector('[data-sound-hint="icon"]')?.addEventListener('click', () => { window.__iconClicks += 1 })
       })
-      const open = await soundState()
-      const menu = await snap(cdp, page, 'sound-icon-menu')
-      if (open.icon) await tap(cdp, open.icon.left + open.icon.width / 2, open.icon.top + open.icon.height / 2)
+      const dock = await soundState()
+      const dockShot = await snap(cdp, page, 'sound-icon-dock')
+      if (dock.icon) await tap(cdp, dock.icon.left + dock.icon.width / 2, dock.icon.top + dock.icon.height / 2)
       await sleep(800)
       const pressed = await soundState()
       const hint = await snap(cdp, page, 'sound-hint-text')
-      return { hint, menu, textShown, closed, open, pressed }
+      await wake(page)
+      await openSheet(cdp, page)
+      const menu = await snap(cdp, page, 'sound-icon-menu')
+      const open = await soundState()
+      return { hint, menu, dockShot, textShown, dock, pressed, open }
     },
     expect: (before, after, mid) => {
-      console.log('  sound-icon-tap', JSON.stringify({ textShown: mid.textShown, closed: mid.closed, open: mid.open, pressed: mid.pressed }))
-      const { textShown, closed, open, pressed } = mid
-      return (textShown.text === null || textShown.text === 'Tap to start sound') && closed.icon === null
-        && open.icon !== null && open.hit && open.icon.width === 44 && open.sheetTop !== null && open.icon.bottom <= open.sheetTop
-        && pressed.iconClicks === 1 && pressed.gum > open.gum && (pressed.text ?? '').startsWith('Microphone blocked.')
+      console.log('  sound-icon-tap', JSON.stringify({ textShown: mid.textShown, dock: mid.dock, pressed: mid.pressed, open: mid.open }))
+      const { textShown, dock, pressed, open } = mid
+      return (textShown.text === null || textShown.text === 'Tap to start sound')
+        && dock.bar === 'shown' && dock.icon !== null && dock.inDock && dock.hit && dock.icon.width >= 40 && dock.icon.width <= 44
+        && dock.icon.bottom <= dock.barTop && dock.icon.left < 40 && dock.layerWidth >= 44
+        && pressed.iconClicks === 1 && pressed.gum > dock.gum && (pressed.text ?? '').startsWith('Microphone blocked.')
+        && open.sheet && open.icon === null
+    },
+  },
+  // Blocked, then the site's setting reset to ask (the Permissions API's onchange, 'denied' to 'prompt'): the tap text comes back,
+  // and a press on it asks for the microphone. A tap on the visual never asks.
+  'sound-unblocked-hint': {
+    changes: ['camera'],
+    init: async (ctx) => {
+      await ctx.addInitScript(() => {
+        window.__gum = 0
+        const status = { state: 'denied', onchange: null }
+        window.__micPermission = status
+        const query = navigator.permissions.query.bind(navigator.permissions)
+        navigator.permissions.query = (descriptor) => (descriptor?.name === 'microphone' ? Promise.resolve(status) : query(descriptor))
+        navigator.mediaDevices.getUserMedia = () => {
+          window.__gum += 1
+          return Promise.reject(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
+        }
+      })
+    },
+    run: async (cdp, page) => {
+      const state = () => page.evaluate(() => ({ gum: window.__gum, text: document.querySelector('[data-sound-hint="text"]')?.textContent ?? null }))
+      await page.waitForFunction(() => window.__gum > 0, null, { timeout: 10000 })
+      await sleep(500)
+      const blocked = await state()
+      await tap(cdp, W * 0.2, H * 0.3)
+      await sleep(500)
+      const steered = await state()
+      await page.evaluate(() => {
+        window.__micPermission.state = 'prompt'
+        window.__micPermission.onchange?.(new Event('change'))
+      })
+      await sleep(400)
+      const reset = await state()
+      const shot = await snap(cdp, page, 'sound-unblocked-hint')
+      const box = await page.evaluate(() => {
+        const r = document.querySelector('[data-sound-hint="text"]')?.getBoundingClientRect()
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null
+      })
+      if (box) await tap(cdp, box.x, box.y)
+      await sleep(600)
+      return { blocked, steered, reset, shot, pressed: await state() }
+    },
+    expect: (before, after, mid) => {
+      console.log('  sound-unblocked-hint', JSON.stringify({ blocked: mid.blocked, steered: mid.steered, reset: mid.reset, pressed: mid.pressed }))
+      return mid.steered.gum === mid.blocked.gum && mid.reset.text === 'Tap to start sound' && mid.pressed.gum > mid.reset.gum
     },
   },
   // No screen of the menu or the account sheet scrolls on an iPhone 13 (the sheet is 374px): every tab, layer page, sub-tab and
@@ -1367,6 +1420,43 @@ function shellScenarios() {
     },
     expect: (before, after, mid) => before.ui.bar === 'shown' && mid.faded.ui.bar === 'faded' && mid.faded.ui.badge === 'faded'
       && mid.stillFaded.ui.bar === 'faded' && mid.back.ui.bar === 'shown' && mid.back.ui.badge === 'shown',
+  }
+  // A touch on the visual never wakes the dock or keeps it up (#380): once faded, a steer tap and a two-finger drag leave it faded (it
+  // does not slide off either, which would show it for the length of the slide); while it shows, repeated steer taps don't hold it.
+  scenarios['bar-faded-gestures'] = {
+    fadeMs: 3000,
+    changes: ['camera', 'speed'],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await page.waitForFunction(() => document.querySelector('[data-mobile-bar]')?.dataset.mobileBar === 'faded', null, { timeout: 10000 })
+      await tap(cdp, W * 0.2, H * 0.25)
+      await sleep(400)
+      const afterTap = await page.evaluate(READ)
+      await press(cdp, [[C[0] - 60, H * 0.6], [C[0] + 60, H * 0.6]], [[C[0] - 60, H * 0.35], [C[0] + 60, H * 0.35]])
+      const during = await snap(cdp, page, 'bar-faded-gestures')
+      await lift(cdp)
+      await sleep(500)
+      return { afterTap, during, afterDrag: await page.evaluate(READ) }
+    },
+    expect: (before, after, mid) => before.ui.bar === 'shown'
+      && [mid.afterTap, mid.during, mid.afterDrag, after].every((r) => r.ui.bar === 'faded' && r.ui.badge === 'faded'),
+  }
+  scenarios['bar-steer-taps-fade'] = {
+    fadeMs: 3000,
+    changes: ['camera'],
+    prepare: wake,
+    run: async (cdp, page) => {
+      const startedAt = Date.now()
+      const seen = []
+      // Steer taps every ~half second for well past the fade time.
+      while (Date.now() - startedAt < 5000) {
+        await tap(cdp, W * (0.2 + 0.1 * (seen.length % 4)), H * 0.3)
+        seen.push(await page.evaluate(() => document.querySelector('[data-mobile-bar]')?.dataset.mobileBar ?? null))
+        await sleep(400)
+      }
+      return { seen, final: await page.evaluate(READ) }
+    },
+    expect: (before, after, mid) => before.ui.bar === 'shown' && mid.final.ui.bar === 'faded' && mid.final.ui.badge === 'faded',
   }
   // A tap in the faded bar's strip wakes it without steering.
   scenarios['bar-wake-no-steer'] = {

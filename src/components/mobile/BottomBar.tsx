@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { audioAnalysis } from '../../audio'
+import { soundHint } from '../../audioanalysis/sound-hint'
 import type { AppConfig, LayerKey } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
 import { shallowEqual } from '../config/context/configStore'
@@ -8,6 +9,7 @@ import { useConfigSelector } from '../config/context/useConfigSelector'
 import { createPulse, pulsingEffects } from '../config/effectPulse'
 import { EFFECT_KEYS, type EffectKey, type MotionEffects } from '../config/useGalaxyMotion'
 import { previewLock } from '../presets/previewLock'
+import { hintText, MuteIcon } from '../SoundHint'
 import { EffectIcon, type EffectIconKey, MenuIcon } from './EffectIcons'
 import { createLongPress } from './longPress'
 import { openMenu } from './menuBus'
@@ -204,6 +206,22 @@ const EffectButton = ({ effect, on, name, onNote, buttonRef }: EffectButtonProps
   )
 }
 
+/**
+ * The mute icon, part of the dock: a round button just above the dock's top-left edge (the on/off note is centered, so it stays left),
+ * while the sound hint has shrunk to its icon. It fades with the dock and is not drawn while the dock slides away or a sheet is open
+ * (the dock is off then). A press asks for the microphone inside the click (soundHint.press).
+ */
+const DockMuteButton = (): React.ReactElement | null => {
+  const { hint, mode } = useSyncExternalStore(soundHint.subscribe, soundHint.get)
+  if (!hint || mode !== 'icon') return null
+  const text = hintText(hint, 'Tap')
+  return (
+    <button type='button' className='mobile-bar__mute' data-sound-hint='icon' aria-label={text} title={text} onClick={soundHint.press}>
+      <MuteIcon />
+    </button>
+  )
+}
+
 export const BottomBar = ({ state }: { state: BarState }): React.ReactElement => {
   const effects = useConfigSelector(selectEffects, shallowEqual)
   const names = useConfigSelector(selectEffectNames, shallowEqual)
@@ -214,6 +232,7 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
   return (
     <div className='mobile-bar' data-mobile-bar={state} aria-hidden={state !== 'shown'}>
       {note && state === 'shown' && <div key={note.id} className='mobile-bar__note' role='status' data-bar-note>{note.text}</div>}
+      {(state === 'shown' || state === 'faded') && <DockMuteButton />}
       <div className='mobile-bar__row mobile-bar__row--layers' role='group' aria-label='Layers'>
         {BAR_LAYERS.map((key) => <LayerButton key={key} layerKey={key} onNote={showNote} />)}
         <button type='button' className='mobile-bar__button mobile-bar__menu' aria-label='Open menu' onClick={() => openMenu()}>

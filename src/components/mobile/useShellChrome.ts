@@ -11,6 +11,9 @@ const gestureActive = (): boolean => getGesture() !== null
 /** A press on the sound hint or its mute icon (SoundHint.tsx) is always theirs: never a wake tap, never swallowed. */
 const onSoundHint = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[data-sound-hint]') !== null
 
+/** The dock (its mute icon included) or the account badge: the only touches that restart the idle countdown. */
+const onChrome = (target: EventTarget | null): boolean => target instanceof Element && target.closest('.mobile-bar, .mobile-badge') !== null
+
 /** How soon after a wake tap its click arrives; a click later than this is a new tap. */
 const WAKE_CLICK_MS = 700
 
@@ -31,11 +34,13 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
   badgeWakes.current = visibility.restsShown
   const idle = useSyncExternalStore(fade.subscribe, fade.isIdle, fade.isIdle)
 
-  // While the bar and badge show, every touch restarts the countdown (letting go too, so a long hold is not idle time). Once they
-  // have faded, only a touch where they were brings them back, and that touch is swallowed so it can't steer or start a gesture;
-  // a touch on the rest of the visual leaves them faded and steers.
+  // While the dock and badge show, a touch on them restarts the countdown (letting go too, so a long hold is not idle time); a touch
+  // on the visual never does, so steering and gestures let them fade. Once they have faded, only a touch where they were brings them
+  // back, and that touch is swallowed so it can't steer or start a gesture; a touch on the rest of the visual leaves them faded and steers.
   useEffect(() => {
     const swallowed = new Set<number>()
+    // Pointers that went down on the dock or the badge while shown: their release restarts the countdown too.
+    const onChromePointers = new Set<number>()
     // When a wake tap last landed; only the click that same tap makes right after is dropped.
     let wokeAt = -Infinity
     const swallow = (event: PointerEvent): void => {
@@ -43,10 +48,8 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
       event.stopImmediatePropagation()
     }
     const down = (event: PointerEvent): void => {
-      if (onSoundHint(event.target)) {
-        if (!fade.isIdle()) fade.touch()
-        return
-      }
+      // The hint's text is not the dock: it neither wakes nor keeps them up, and is never swallowed. The mute icon sits in the dock.
+      if (onSoundHint(event.target) && !onChrome(event.target)) return
       const bar = document.querySelector('.mobile-bar')
       const badge = document.querySelector('.mobile-badge')
       const what = wakeTouch({
@@ -55,10 +58,14 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
         y: event.clientY,
         barTop: bar ? bar.getBoundingClientRect().top : null,
         badge: badge && badgeWakes.current ? badge.getBoundingClientRect() : null,
+        onChrome: onChrome(event.target),
       })
-      if (what === 'keep-faded') return
+      if (what === 'keep-faded' || what === 'pass') return
       fade.touch()
-      if (what !== 'wake') return
+      if (what === 'restart') {
+        onChromePointers.add(event.pointerId)
+        return
+      }
       swallowed.add(event.pointerId)
       wokeAt = performance.now()
       swallow(event)
@@ -71,7 +78,7 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
         swallow(event)
         return
       }
-      if (!fade.isIdle()) fade.touch()
+      if (onChromePointers.delete(event.pointerId) && !fade.isIdle()) fade.touch()
     }
     // The click a swallowed tap would still produce on a bar button must not toggle it either.
     const click = (event: MouseEvent): void => {

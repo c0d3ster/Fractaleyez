@@ -24,12 +24,15 @@ const defaultTimers: Timers = {
 // a press on it), then the mute icon takes its place until the sound starts; a press on either asks for the sound again. Once shrunk it
 // stays an icon while the sound is off, so a failed retry of a dismissed prompt does not bring the text back; running sound resets it.
 // A blocked microphone is the exception: the browser will not ask again, so the blocked text (how to allow it) shows afresh when the hint
-// turns blocked and on every press while it is blocked.
+// turns blocked and on every press while it is blocked, and the tap text shows afresh when it stops being blocked (the setting reset to
+// ask, where only a press can prompt) and after a press's request is answered (granted hides it, refused or dismissed shows its text).
 export const createSoundPrompt = (timers: Timers = defaultTimers) => {
   let view: SoundPromptView = HIDDEN
   let collapsed = false
   let timer: unknown = null
-  let retry: (() => void) | null = null
+  let retry: (() => boolean | void) | null = null
+  // A press asked for the microphone (a prompt may be up): its answer shows as text, whatever it is, so the person sees the result.
+  let awaitingAnswer = false
   const listeners = new Set<() => void>()
 
   const clearTimer = (): void => {
@@ -64,22 +67,30 @@ export const createSoundPrompt = (timers: Timers = defaultTimers) => {
       if (!hint) {
         clearTimer()
         collapsed = false
+        awaitingAnswer = false
         show(HIDDEN)
         return
       }
+      if (awaitingAnswer) {
+        awaitingAnswer = false
+        return showText(hint)
+      }
       if (hint === 'blocked' && view.hint !== 'blocked') return showText(hint)
+      // Unblocked (the site's setting reset to ask): only a press can prompt now, so the tap text comes back to be pressed.
+      if (view.hint === 'blocked' && hint === 'tap') return showText(hint)
       if (collapsed) return show({ hint, mode: 'icon' })
       if (view.mode === null) timer = timers.setTimeout(collapse, HINT_TEXT_MS)
       show({ hint, mode: 'text' })
     },
-    /** The request to run on a press, set by main.ts. It must resume the context and open the microphone before awaiting anything. */
-    setRetry: (next: (() => void) | null): void => {
+    /** The request to run on a press, set by main.ts. It must resume the context and open the microphone before awaiting anything, and
+     * return true when it asked for the microphone (the lifecycle then sets the hint again once that request is answered). */
+    setRetry: (next: (() => boolean | void) | null): void => {
       retry = next
     },
     /** A press on the text or the icon: asks for the sound again in this same call stack (in case the setting was changed), then shows
      * the blocked text again while the microphone is blocked, or leaves the icon up until the sound starts. */
     press: (): void => {
-      retry?.()
+      awaitingAnswer = retry?.() === true
       if (view.hint === 'blocked') showText('blocked')
       else if (view.hint) collapse()
     },

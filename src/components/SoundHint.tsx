@@ -1,10 +1,9 @@
 import React, { useSyncExternalStore } from 'react'
 
 import { soundHint } from '../audioanalysis/sound-hint'
-import { useMenuOpen } from './mobile/menuBus'
 import { useMobileShell } from '../utils/useMobileShell'
 
-const hintText = (hint: 'tap' | 'blocked', verb: 'Tap' | 'Click'): string => hint === 'tap'
+export const hintText = (hint: 'tap' | 'blocked', verb: 'Tap' | 'Click'): string => hint === 'tap'
   ? `${verb} to start sound`
   : `Microphone blocked. ${verb} the lock or tune icon by the address bar, allow the microphone, then ${verb.toLowerCase()} here.`
 
@@ -43,17 +42,10 @@ const ICON_STYLE: React.CSSProperties = {
   WebkitTapHighlightColor: 'transparent',
 }
 
-// Mobile: only while a sheet (the menu or the account sheet) is open, just above its top edge on the left (the sheet is
-// `min(374px, 60dvh)` plus the bottom safe area, BottomSheet.css), above the sheet's layer (950). Desktop: the bottom-right corner.
-const ICON_STYLE_MOBILE: React.CSSProperties = {
-  ...ICON_STYLE,
-  zIndex: 960,
-  left: 'max(16px, env(safe-area-inset-left, 0px))',
-  bottom: 'calc(min(374px, 60dvh) + env(safe-area-inset-bottom, 0px) + 12px)',
-}
+// Desktop: the bottom-right corner. Mobile: part of the dock (DockMuteButton), so only while the dock shows.
 const ICON_STYLE_DESKTOP: React.CSSProperties = { ...ICON_STYLE, zIndex: 860, right: 24, bottom: 24 }
 
-const MuteIcon = (): React.ReactElement => (
+export const MuteIcon = (): React.ReactElement => (
   <svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>
     <path d='M11 5 6 9H3v6h3l5 4V5z' fill='currentColor' />
     <line x1='16' y1='9' x2='22' y2='15' />
@@ -62,16 +54,15 @@ const MuteIcon = (): React.ReactElement => (
 )
 
 // Shown while there is no sound: the hint's text near the top for a few seconds, then a mute icon that stays until the sound runs (on
-// mobile, only while a sheet is open). A press on either asks for the microphone again inside the click (see createSoundPrompt and
+// mobile the dock draws it, DockMuteButton, so it shows only with the dock). A press on either asks for the microphone again inside the click (see createSoundPrompt and
 // AudioLifecycle.retry). `data-sound-hint` keeps the mobile shell's wake tap from swallowing a press on them (useShellChrome).
 export const SoundHint = (): React.ReactElement | null => {
   const { hint, mode } = useSyncExternalStore(soundHint.subscribe, soundHint.get)
   const mobileShell = useMobileShell()
-  const sheetOpen = useMenuOpen()
   if (!hint || !mode) return null
   const text = hintText(hint, mobileShell ? 'Tap' : 'Click')
   if (mode === 'icon') {
-    if (mobileShell && !sheetOpen) return null
+    if (mobileShell) return null
     return (
       <button
         type='button'
@@ -79,7 +70,7 @@ export const SoundHint = (): React.ReactElement | null => {
         aria-label={text}
         title={text}
         onClick={soundHint.press}
-        style={mobileShell ? ICON_STYLE_MOBILE : ICON_STYLE_DESKTOP}>
+        style={ICON_STYLE_DESKTOP}>
         <MuteIcon />
       </button>
     )
