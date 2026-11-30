@@ -12,6 +12,6 @@ describe('kickStrength', () => {
   })
 
   it('kicks gently at the default Speed of 2 with the music lifting it a little', () => {
-    expect(kickStrength(2 * 1.3)).toBeLessThan(0.25)
+    expect(kickStrength(2 * 1.3)).toBeLessThan(0.12)
   })
 })

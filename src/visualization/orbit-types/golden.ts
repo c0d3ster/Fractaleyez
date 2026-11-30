@@ -1,3 +1,4 @@
+import { orbitConfig } from '../../config/orbit.config'
 import type { OrbitType } from './orbit-type'
 
 /** The golden ratio. */
@@ -6,15 +7,15 @@ export const PHI = (1 + Math.sqrt(5)) / 2
 /** 360° / φ², about 137.508°: the turn between seeds that packs a sunflower head with no gaps and no straight rows. */
 export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
 
-/** The Fibonacci numbers Arms (Spread) steps through. */
-export const FIBONACCI = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89] as const
+/** The Fibonacci numbers Arms (Spread) steps through: nine, so the middle of the knob (0.5, Spread's default) is 8. */
+export const FIBONACCI = [1, 2, 3, 5, 8, 13, 21, 34, 55] as const
 
 /** How far Drift detunes from the golden angle at its top, in radians (8°): enough to straighten five or more arms into spokes and turn them over. */
 const MAX_DETUNE = (8 * Math.PI) / 180
 /** The most Sharpness scatters a particle, as a share of its distance from the center. */
 const MAX_JITTER = 0.12
-/** The opening at the top of Radius, as a share of the outer edge. */
-const MAX_OPENING = 0.8
+/** The opening at the top of Radius, as a share of the outer edge. It grows with the square of Radius, so the default (5) is a narrow tunnel. */
+const MAX_OPENING = 0.5
 /** The smallest opening (Radius at 1): the arms wind in close enough to the center to read as reaching it. */
 const MIN_OPENING = PHI ** -20
 
@@ -33,14 +34,14 @@ export const wrapTurn = (angle: number): number => angle - 2 * Math.PI * Math.ro
  */
 export const seedAngle = (e: number): number => GOLDEN_ANGLE + Math.sign(e) * e * e * MAX_DETUNE
 
-/** How many arms for a given Arms (`b`, Spread): a Fibonacci number, from 1 at 0 to 89 at 1. */
+/** How many arms for a given Arms (`b`, Spread): a Fibonacci number, from 1 at 0 through 8 at 0.5 to 55 at 1. */
 export const armCount = (b: number): number => FIBONACCI[Math.min(FIBONACCI.length - 1, Math.max(0, Math.round(b * (FIBONACCI.length - 1))))]!
 
 /** The Arms value that gives `arms` arms. */
 export const armsValue = (arms: (typeof FIBONACCI)[number]): number => FIBONACCI.indexOf(arms) / (FIBONACCI.length - 1)
 
-/** The tunnel opening for a given Radius (`a`), as a share of the outer edge: next to none at 1, widest at 10. */
-export const openingOf = (a: number): number => Math.max(MIN_OPENING, ((a - 1) / 9) * MAX_OPENING)
+/** The tunnel opening for a given Radius (`a`), as a share of the outer edge: next to none at 1, about a tenth at 5, half at 10. */
+export const openingOf = (a: number): number => Math.max(MIN_OPENING, ((a - 1) / 9) ** 2 * MAX_OPENING)
 
 /**
  * How much the radius shrinks per seed (as a log) for `arms` arms. Seeds `arms` apart lie on one arm, and this makes that arm a golden
@@ -73,7 +74,7 @@ export const goldenType: OrbitType = {
     a: { name: 'Radius', description: 'The opening in the middle. Higher widens the tunnel, lower runs the spirals into the center.' },
     b: {
       name: 'Arms',
-      description: 'How many spiral arms, always a Fibonacci number: 1, 2, 3, 5, 8, 13, 21, 34, 55 or 89.',
+      description: 'How many spiral arms, always a Fibonacci number: 1, 2, 3, 5, 8, 13, 21, 34 or 55.',
       step: 1 / (FIBONACCI.length - 1),
       format: (value) => String(armCount(value)),
     },
@@ -81,7 +82,8 @@ export const goldenType: OrbitType = {
     d: { name: 'Seeds', description: 'At 0 the arms are smooth lines. Higher gathers the particles into the seeds along them, like the dots of a sunflower head.' },
     e: { name: 'Drift', description: 'At 0 the seeds turn exactly the golden angle and every arm is a golden spiral. Higher detunes it: the arms curl, straighten into spokes, then turn the other way.' },
   },
-  defaults: { a: 3, b: armsValue(8), c: 7, d: 0.5, e: 0 },
+  // The same as Hopalong's, so switching types keeps the feel: Radius 5, 8 arms, Sharpness 5.5, Seeds 0.5 (sunflower dots), Drift 0.
+  defaults: { a: orbitConfig.A_DEFAULT, b: orbitConfig.B_DEFAULT, c: orbitConfig.C_DEFAULT, d: orbitConfig.D_DEFAULT, e: orbitConfig.E_DEFAULT },
   smooth: true,
   centered: true,
   // The kick moves the detune itself (Drift squared, signed), so its strength reads the same wherever Drift rests.

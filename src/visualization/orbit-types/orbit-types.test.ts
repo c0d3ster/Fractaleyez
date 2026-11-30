@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { orbitConfig } from '../../config/orbit.config'
 import {
+  knobsAfterSwitch,
   armCount,
   armsValue,
   FIBONACCI,
@@ -142,9 +143,10 @@ describe('Golden', () => {
   it('steps Arms through the Fibonacci numbers', () => {
     expect(FIBONACCI.map((arms) => armCount(armsValue(arms)))).toEqual([...FIBONACCI])
     expect(armCount(0)).toBe(1)
-    expect(armCount(1)).toBe(89)
+    expect(armCount(0.5)).toBe(8)
+    expect(armCount(1)).toBe(55)
     expect(armCount(-1)).toBe(1)
-    expect(armCount(2)).toBe(89)
+    expect(armCount(2)).toBe(55)
   })
 
   it.each([3, 5, 8, 13, 21] as const)('draws %i arms that are golden spirals at the golden angle, growing by φ every quarter turn', (arms) => {
@@ -202,11 +204,13 @@ describe('Golden', () => {
     expect(armCount(armsValue(5) + arms.step!)).toBe(8)
   })
 
-  it('starts as an eight-arm tunnel of sunflower seeds', () => {
+  it('starts from Hopalong\'s defaults: a narrow eight-arm tunnel of sunflower seeds on the golden angle', () => {
+    expect(goldenType.defaults).toEqual(hopalongType.defaults)
     expect(armCount(goldenType.defaults.b)).toBe(8)
     expect(goldenType.defaults.d).toBe(0.5)
-    expect(goldenType.defaults.e).toBe(0)
-    expect(openingOf(goldenType.defaults.a)).toBeGreaterThan(0.1)
+    expect(seedAngle(goldenType.defaults.e)).toBe(GOLDEN_ANGLE)
+    expect(openingOf(goldenType.defaults.a)).toBeGreaterThan(0.08)
+    expect(openingOf(goldenType.defaults.a)).toBeLessThan(0.12)
     expect(goldenType.smooth).toBe(true)
     expect(goldenType.centered).toBe(true)
   })
@@ -216,5 +220,19 @@ describe('Golden', () => {
     expect(goldenType.knobs.c?.name).toBe('Sharpness')
     expect(goldenType.knobs.e?.name).toBe('Drift')
     ORBIT_KNOBS.forEach((knob) => expect(goldenType.knobs[knob]?.description).toBeTruthy())
+  })
+})
+
+describe('switching types', () => {
+  const NAMES = { a: 'Radius', b: 'Spread', c: 'Sharpness', d: 'Shift', e: 'Drift' } as const
+  const tuned: OrbitParams = { a: 7, b: 0.8, c: 3, d: 0.2, e: 0.4 }
+
+  it('keeps the knobs both types name the same and resets the ones they read differently', () => {
+    expect(knobsAfterSwitch(hopalongType, goldenType, tuned, NAMES)).toEqual({ a: 7, b: goldenType.defaults.b, c: 3, d: goldenType.defaults.d, e: 0.4 })
+    expect(knobsAfterSwitch(goldenType, hopalongType, tuned, NAMES)).toEqual({ a: 7, b: hopalongType.defaults.b, c: 3, d: hopalongType.defaults.d, e: 0.4 })
+  })
+
+  it('changes nothing when switching to the same type', () => {
+    expect(knobsAfterSwitch(goldenType, goldenType, tuned, NAMES)).toEqual(tuned)
   })
 })

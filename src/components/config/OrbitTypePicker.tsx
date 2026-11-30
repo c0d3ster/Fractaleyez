@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react'
 
-import { ORBIT_KNOBS, ORBIT_TYPES, orbitTypesEnabled, type OrbitType } from '../../visualization/orbit-types'
+import { configDefaults } from '../../config/configDefaults'
+import { getOrbitType, knobsAfterSwitch, ORBIT_KNOBS, ORBIT_TYPES, orbitTypesEnabled, type OrbitKnob, type OrbitParams, type OrbitType } from '../../visualization/orbit-types'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
@@ -11,6 +12,9 @@ import './OrbitTypePicker.css'
 const THUMB_W = 90
 const THUMB_H = 60
 const THUMB_POINTS = 1500
+
+/** The knobs' default names, for telling which knobs two types share (a type that keeps a name keeps the knob's meaning). */
+const DEFAULT_KNOB_NAMES = Object.fromEntries(ORBIT_KNOBS.map((knob) => [knob, configDefaults.orbit[knob].name])) as Record<OrbitKnob, string>
 
 /** A dot picture of one layer of the type at its own defaults, fitted inside the thumbnail. */
 const drawThumbnail = (canvas: HTMLCanvasElement, type: OrbitType): void => {
@@ -75,13 +79,18 @@ type OrbitTypePickerProps = {
 const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePickerProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.orbit.kind.value))
-  // Picking a different type also sets the knobs to its defaults, so it starts from its best look (each type reads them its own way).
+  // Switching types keeps the knobs that mean the same in both and sets the ones the new type reads differently to its defaults.
   const handlePick = useCallback((index: number): void => {
-    if (index === Math.round(window.config.orbit.kind.value)) return
-    const type = ORBIT_TYPES[index]
-    if (!type) return
+    const { orbit } = window.config
+    if (index === Math.round(orbit.kind.value)) return
+    const to = ORBIT_TYPES[index]
+    if (!to) return
+    const knobs = Object.fromEntries(ORBIT_KNOBS.map((knob) => [knob, orbit[knob].value])) as OrbitParams
+    const next = knobsAfterSwitch(getOrbitType(orbit.kind.value), to, knobs, DEFAULT_KNOB_NAMES)
     updateConfigItem('orbit', 'kind', index)
-    ORBIT_KNOBS.forEach((knob) => updateConfigItem('orbit', knob, type.defaults[knob]))
+    ORBIT_KNOBS.forEach((knob) => {
+      if (next[knob] !== knobs[knob]) updateConfigItem('orbit', knob, next[knob])
+    })
   }, [updateConfigItem])
   return (
     <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}${compact ? ' orbit-types--compact' : ''}`}>

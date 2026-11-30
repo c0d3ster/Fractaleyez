@@ -2,7 +2,7 @@
 export const KICK_DEPTH = 0.36
 
 /** The final travel speed (Speed × the music's speed multiplier) at which a kick reaches full strength. */
-export const KICK_FULL_SPEED = 12
+export const KICK_FULL_SPEED = 24
 
 /**
  * How strong a beat's kick is at a final travel speed (Speed × the music's speed multiplier): in proportion to it, full from KICK_FULL_SPEED
