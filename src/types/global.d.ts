@@ -39,6 +39,8 @@ declare global {
     setJuliaShape?: (re: number, im: number) => void
     /** Sets off the post-processing shockwave now, as a beat would (scripts/bench/parity.js uses it, since a scripted page has no beats). */
     triggerShockwave?: () => void
+    /** Holds the Glow's bloom at this opacity instead of following the beat (null follows it again); for scripts/bench/parity.js. */
+    setGlowLevel?: (level: number | null) => void
     getJuliaShape?: () => { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number; homeRe: number; homeIm: number }
     clearJuliaShape?: () => void
     setLayerEnabled?: (key: LayerKey, enabled: boolean) => boolean
