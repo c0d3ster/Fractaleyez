@@ -163,7 +163,11 @@ three.js's UUIDs, no microphone), draws an exact number of frames per scenario a
 Software GL is fine, since only the pixels matter. On one machine and browser, `fractal-only`, `orbit-only`, `orbit-levels` and `fractal-orbit` are bit-identical run to run;
 scenes that also have the logo or video layers drift by a few hundred pixels of at most 2 levels. Capture the unchanged code twice to see that floor, and treat anything inside it as no change.
 It cannot see anything that needs a beat (Switcheroo): `hopalong-visualizer.test.ts` covers Switcheroo directly. The shockwave is set off by `window.triggerShockwave` a few frames before the capture (`effects-shockwave`).
-The scenarios cover the default look, each effect alone, each layer alone, every fractal Type (`fractal-type-1` to `-5`, `fractal-only` is Type 0) and the logo in 3D, flat and on Ultra (bicubic magnification).
+The scenarios cover the default look, each effect alone, each layer alone, every fractal Type (`fractal-type-1` to `-5`, `fractal-only` is Type 0) and the logo in 3D, flat and on Ultra (bicubic magnification). The video's frame depends on real time, so every scene with the video drifts by up to about 8 levels between two
+captures of the same code; `novideo-glow`, `novideo-kaleidoscope` and `novideo-all` put the effects over every other layer so they compare exactly.
+
+Compare against the dev build (`webpack --mode development`), not the production one: the minifier renames three's `generateUUID`, so the
+UUID stream is no longer kept apart from the scene's random numbers and the orbit draws differently on every three version.
 
 ## Digging into a result
 
