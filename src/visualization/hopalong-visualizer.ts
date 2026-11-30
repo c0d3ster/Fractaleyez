@@ -12,6 +12,7 @@ import { getDisplayedColor } from '../config/displayedColor'
 import { sampleLut } from '../config/paletteLut'
 import { getMusicSpeedMultiplier } from './music-speed'
 import { geometryGroup, isReshapedOnBeat } from './orbit-geometry-groups'
+import { activeOrbitType } from './orbit-types'
 
 /*
  * ORIGINAL AUTHOR: Iacopo Sassarini
@@ -67,7 +68,7 @@ export class HopalongVisualizer {
   elapsedTime: number
   audioPeak: boolean
   peakCountdown: number
-  lastOrbitParams: { a: number; b: number; c: number; d: number; e: number; scaleFactor: number }
+  lastOrbitParams: { a: number; b: number; c: number; d: number; e: number; kind: number; scaleFactor: number }
   orbit: { subsets: SubsetPoint[][]; xMin: number; xMax: number; yMin: number; yMax: number; scaleX: number; scaleY: number }
   private updateInterval: ReturnType<typeof setInterval> | undefined
   /** Set once this visualizer becomes the outgoing half of a crossfade, so it stops reshaping
@@ -113,6 +114,7 @@ export class HopalongVisualizer {
       c: window.config.orbit.c.value,
       d: window.config.orbit.d.value,
       e: window.config.orbit.e.value,
+      kind: window.config.orbit.kind.value,
       scaleFactor: window.config.user.scaleFactor.value
     }
     this.orbit = { subsets: [], xMin: 0, xMax: 0, yMin: 0, yMax: 0, scaleX: 0, scaleY: 0 }
@@ -342,6 +344,7 @@ export class HopalongVisualizer {
     const newC = window.config.orbit.c.value
     const newD = window.config.orbit.d.value
     const newE = window.config.orbit.e.value
+    const newKind = window.config.orbit.kind.value
     const newScaleFactor = window.config.user.scaleFactor.value
 
     const paramsChanged = newA !== this.lastOrbitParams.a
@@ -349,6 +352,7 @@ export class HopalongVisualizer {
       || newC !== this.lastOrbitParams.c
       || newD !== this.lastOrbitParams.d
       || newE !== this.lastOrbitParams.e
+      || newKind !== this.lastOrbitParams.kind
       || newScaleFactor !== this.lastOrbitParams.scaleFactor
 
     if (!paramsChanged) return
@@ -359,7 +363,7 @@ export class HopalongVisualizer {
     // updateOrbit() applied before this became a crossfade.
     const depthShift = (newScaleFactor - this.lastOrbitParams.scaleFactor) / 2
 
-    this.lastOrbitParams = { a: newA, b: newB, c: newC, d: newD, e: newE, scaleFactor: newScaleFactor }
+    this.lastOrbitParams = { a: newA, b: newB, c: newC, d: newD, e: newE, kind: newKind, scaleFactor: newScaleFactor }
 
     this.generateOrbit()
 
@@ -460,37 +464,22 @@ export class HopalongVisualizer {
   }
 
   generateOrbit(): void {
-    let x = 0; let y = 0; let z = 0; let x1 = 0
     this.prepareOrbit()
 
-    const la = a; const lb = b; const lc = c; const ld = d; const le = e
     const scale_factor_l = window.config.user.scaleFactor.value
 
     let xMin = 0; let xMax = 0; let yMin = 0; let yMax = 0
 
-    for (let s = 0; s < this.layers; s++) {
-      x = s * 0.005 * (1 - Math.random())
-      y = s * 0.005 * (1 - Math.random())
-
-      const currentSubset = this.orbit.subsets[s]!
-
-      for (let i = 0; i < this.particlesPerLayer; i++) {
-        z = (ld + Math.sqrt(Math.sqrt(Math.abs(lb * x - lc))))
-        if (x > 0) x1 = y - z
-        else if (x === 0) x1 = y
-        else x1 = y + z
-        y = la - x
-        x = x1 + le
-
-        currentSubset[i]!.x = x
-        currentSubset[i]!.y = y
-
-        if (x < xMin) { xMin = x }
-        else if (x > xMax) { xMax = x }
-        if (y < yMin) { yMin = y }
-        else if (y > yMax) { yMax = y }
-      }
-    }
+    // The active orbit type places every point; the bounds it covers decide the scale that fits it on screen.
+    activeOrbitType(window.config.orbit.kind.value).generate({ a, b, c, d, e }, this.layers, this.particlesPerLayer, (s, i, x, y) => {
+      const point = this.orbit.subsets[s]![i]!
+      point.x = x
+      point.y = y
+      if (x < xMin) { xMin = x }
+      else if (x > xMax) { xMax = x }
+      if (y < yMin) { yMin = y }
+      else if (y > yMax) { yMax = y }
+    })
 
     const scaleX = 2 * scale_factor_l / (xMax - xMin)
     const scaleY = 2 * scale_factor_l / (yMax - yMin)

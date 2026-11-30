@@ -7,6 +7,7 @@ import { ConfigVideoBody } from './ConfigVideoBody'
 import { ColorConfigBody } from './ColorConfigBody'
 import { LogoConfigBody } from './LogoConfigBody'
 import { FractalTypePicker } from './FractalTypePicker'
+import { OrbitTypePicker } from './OrbitTypePicker'
 import { ShapePad } from './ShapePad'
 import { AutoSwitch } from './AutoSwitch'
 import { ParticleSpriteHud } from '../huds'
@@ -43,6 +44,7 @@ const Entry = ({ entry, onChange, isOpen, toggleOpen }: EntryProps): React.React
     return (
       <ConfigCategory {...shared} bare>
         <ConfigSubAccordion title='orbit config'>
+          <OrbitTypePicker />
           <ConfigSectionItems name='orbit' onChange={onChange} />
         </ConfigSubAccordion>
         <ConfigSubAccordion title='particle config'>

@@ -15,6 +15,7 @@ import { ConfigContext, ConfigContextValue, useConfigContext } from './context/C
 import { pickNearestScreen } from './popoutScreen'
 import { UserConfigBody } from './UserConfigBody'
 import { FractalTypePicker } from './FractalTypePicker'
+import { OrbitTypePicker } from './OrbitTypePicker'
 import { ShapePad } from './ShapePad'
 import { LogConfigButton } from './LogConfigButton'
 import { ColorConfigBody } from './ColorConfigBody'
@@ -39,6 +40,7 @@ const OrbitColumnBody = ({ onChange }: OrbitColumnBodyProps): React.ReactElement
   return (
     <>
       <ConfigSubAccordion title='orbit config' isOpen={open === 'orbit'} onToggle={toggle('orbit')}>
+        <OrbitTypePicker expanded />
         <ConfigSectionItems name='orbit' onChange={onChange} />
       </ConfigSubAccordion>
       <ConfigSubAccordion title='particle config' isOpen={open === 'particle'} onToggle={toggle('particle')}>

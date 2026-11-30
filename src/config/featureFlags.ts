@@ -2,7 +2,7 @@
 // by webpack; every flag is on in a development build) or when this browser does: `?flags=fractalTypes` in the address turns it on and
 // remembers it (the pop-out config window shares the memory), `?flags=-fractalTypes` turns it off again.
 
-export const FEATURE_FLAGS = ['fractalTypes'] as const
+export const FEATURE_FLAGS = ['fractalTypes', 'orbitTypes'] as const
 export type FeatureFlag = typeof FEATURE_FLAGS[number]
 
 const STORAGE_KEY = 'featureFlags'

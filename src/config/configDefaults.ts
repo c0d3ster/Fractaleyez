@@ -74,6 +74,7 @@ export type EffectsConfigSection = {
 }
 
 export type OrbitConfigSection = {
+  kind: SliderItem // index into ORBIT_TYPES; picked on the orbit Type row above the knobs, not a slider
   a: SliderItem
   b: SliderItem
   c: SliderItem
@@ -300,6 +301,7 @@ export const configDefaults: AppConfig = {
     sprites: { name: 'Sprites', type: 'multiselect', defaultValue: [...particleConfig.sprites_DEFAULT], value: [...particleConfig.sprites_DEFAULT], min: particleConfig.sprites_MIN, max: particleConfig.sprites_MAX },
   },
   orbit: {
+    kind: { name: 'Type', description: 'Which kind of orbit the particles trace. Each type reads the five shape knobs its own way.', type: 'slider', defaultValue: orbitConfig.KIND_DEFAULT, value: orbitConfig.KIND_DEFAULT, min: orbitConfig.KIND_MIN, max: orbitConfig.KIND_MAX, step: orbitConfig.KIND_STEP_SIZE },
     a: { name: 'Radius', description: 'The overall size of the orbit. Higher values spread it outward.', type: 'slider', defaultValue: orbitConfig.A_DEFAULT, value: orbitConfig.A_DEFAULT, min: orbitConfig.A_MIN, max: orbitConfig.A_MAX, step: orbitConfig.A_STEP_SIZE },
     b: { name: 'Spread', description: 'How densely or loosely the pattern is spread out.', type: 'slider', defaultValue: orbitConfig.B_DEFAULT, value: orbitConfig.B_DEFAULT, min: orbitConfig.B_MIN, max: orbitConfig.B_MAX, step: orbitConfig.B_STEP_SIZE },
     c: { name: 'Sharpness', description: 'How soft or sharp the edges between the orbit arms are. Low is gradual and high is more defined.', type: 'slider', defaultValue: orbitConfig.C_DEFAULT, value: orbitConfig.C_DEFAULT, min: orbitConfig.C_MIN, max: orbitConfig.C_MAX, step: orbitConfig.C_STEP_SIZE },
