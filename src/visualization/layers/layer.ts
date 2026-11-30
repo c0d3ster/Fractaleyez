@@ -10,6 +10,11 @@ export type Layer = {
   dispose: () => void
   /** False while what the layer shows is still loading (its image, its clip), so at startup it joins once there is something to see. Omitted means ready. */
   isReady?: () => boolean
+  /**
+   * Compiles the programs the layer draws with, without holding up a frame (see compileScene). Called once the layer is ready, and it joins
+   * when the promise resolves, so its first frame does not stall on a shader compile. Omitted means nothing to compile ahead.
+   */
+  compile?: () => Promise<void>
   /** When it returns false the layer is skipped this frame, same as a disabled one. Omitted means always active. */
   isActive?: () => boolean
   /** When it returns true the layer fades out even though it is enabled (e.g. video with every clip unselected). */

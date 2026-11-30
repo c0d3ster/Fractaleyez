@@ -17,12 +17,11 @@ export class FractalLayer implements Layer {
     this.visualizer.renderTo(this.renderer, target)
   }
 
-  warm = (): void => {
-    this.visualizer.warm(this.renderer)
-  }
+  /** Compiles the Type on screen; see JuliaVisualizer.compile. */
+  compile = (): Promise<void> => this.visualizer.compile(this.renderer)
 
-  /** Compiles one more fractal Type; false once all are ready. See JuliaVisualizer.warmNextFamily. */
-  warmNext = (): boolean => this.visualizer.warmNextFamily(this.renderer)
+  /** Compiles one more fractal Type; false once all are ready. See JuliaVisualizer.compileNextFamily. */
+  warmNext = (): Promise<boolean> => this.visualizer.compileNextFamily(this.renderer)
 
   setMaxIterations = (iterations: number): void => {
     this.visualizer.setMaxIterations(iterations)

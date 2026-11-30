@@ -11,6 +11,7 @@ import { logoHeading, wrapAngle } from '../../config/heading'
 import { HeadingFollower } from '../../config/headingFollower'
 import { logoBoxCorners, type ScreenPoint } from '../../input/logoDragGeometry'
 import { CameraManager } from '../camera-manager'
+import { compileScene } from './compile-scene'
 import { getMusicSpeedMultiplier } from '../music-speed'
 import { createBicubicUniforms, enableBicubicMap } from './bicubic-map'
 import { fillFromEdges } from './edge-fill'
@@ -209,6 +210,12 @@ export class LogoLayer implements Layer {
 
   /** Ready once the image has loaded, or when there is none to show. */
   isReady = (): boolean => this.spriteUrl === '' || hasSize(this.texture?.image)
+
+  /** Gives the caps their copy of the image first (as the first frame would), so their program is the one they draw with. */
+  compile = (): Promise<void> => {
+    if (this.texture && !this.capTexture && hasSize(this.texture.image)) this.createSides(this.texture)
+    return compileScene(this.renderer, this.scene, this.cameraManager.getCamera())
+  }
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot): void => {
     this.syncSprite()

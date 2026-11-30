@@ -81,8 +81,11 @@ export class PostEffects {
     timePass(this.plainPass, 'post.effects')
   }
 
-  // The Glow settings the effect passes have drawn with, so their shaders are compiled (see warmNext).
-  private readonly warmedGlow = new Set<boolean>()
+  // The Glow settings whose effect pass has compiled, and the compiles under way (see compile).
+  private readonly compiledGlow = new Set<boolean>()
+  private readonly compilingGlow = new Map<boolean, Promise<void>>()
+  // A quad to hang the effect materials on for compileAsync; the passes draw with their own geometry, which needs nothing of the program.
+  private readonly compileQuad = new THREE.PlaneGeometry(2, 2)
 
   private syncGlow = (glow: boolean): void => {
     this.glowPass.enabled = glow
@@ -136,8 +139,11 @@ export class PostEffects {
     this.kaleidoscopeEffect.setFold(count, mode, kaleidoscopeSource.value, auto ? AUTO_FOLD_MORPH_MS : undefined)
     this.shockwaveEffect.speed =SHOCKWAVE_BASE_SPEED + (window.config.user.speed.value / 15) + audio.beat.value * 1.25
     const glow = window.config.effects.glow.value
-    this.syncGlow(glow)
-    if (glow) this.bloomEffect.blendMode.opacity.value = this.glowLevel ?? audio.beat.value * audio.beat.energy
+    // The pass for the Glow setting draws once it has compiled; until then (a toggle before the background compile got to it) the other one
+    // stands in, the glow pass with its bloom at zero for no glow, so the toggle shows a few frames late instead of freezing one.
+    const drawGlow = this.compiledPass(glow)
+    if (drawGlow !== null) this.syncGlow(drawGlow)
+    if (drawGlow) this.bloomEffect.blendMode.opacity.value = glow ? this.glowLevel ?? audio.beat.value * audio.beat.energy : 0
     // The wave's source follows the camera while it is out (the effect re-projects its position every frame).
     this.aimShockwaveAtCameraPointer()
     // Which bands can set off a beat is chosen in the Frequency HUD and applied by the beat detector itself.
@@ -147,11 +153,15 @@ export class PostEffects {
     // Read every frame, drawn through the composer or not: the clock hands out the time since its last read, and a morph or a wave that
     // starts after a long idle stretch must not get all of that time in its first frame and finish at once.
     const deltaTime = this.clock.getDelta()
-    if (!glow && this.isIdle()) this.drawCompositeDirect()
-    else {
-      this.composer.render(deltaTime)
-      this.warmedGlow.add(glow)
-    }
+    if (drawGlow === null || (!drawGlow && this.isIdle())) this.drawCompositeDirect()
+    else this.composer.render(deltaTime)
+  }
+
+  /** The Glow setting to draw with: `glow` once its pass has compiled, else the other if that one has, else null (starting the compile either way). */
+  private compiledPass = (glow: boolean): boolean | null => {
+    if (this.compiledGlow.has(glow)) return glow
+    void this.compile(glow)
+    return this.compiledGlow.has(!glow) ? !glow : null
   }
 
   /** With nothing to add, the effect pass would copy the composite to the screen unchanged, at the cost of a second full-screen pass and its buffer. */
@@ -165,21 +175,36 @@ export class PostEffects {
   }
 
   /**
-   * Draws one frame through the effect passes, with Glow as it is set and then the other way, so their shaders compile in the background
-   * after startup instead of the first time Glow is switched or a shockwave fires. One variant per call; false once both are ready.
-   * The next drawn frame covers it.
+   * Compiles the effect pass for a Glow setting without holding up a frame (compileAsync): the pass's own material and, with Glow, the
+   * bloom's luminance, blur and copy materials. Resolves once they are linked; a second call returns the same compile.
    */
-  warmNext = (): boolean => {
+  compile = (glow: boolean): Promise<void> => {
+    const running = this.compilingGlow.get(glow)
+    if (running) return running
+    const pass = glow ? this.glowPass : this.plainPass
+    pass.recompile()
+    const { luminancePass, blurPass } = this.bloomEffect
+    // The blur's last step draws with a copy material its type definitions leave out.
+    const copy = 'copyMaterial' in blurPass && blurPass.copyMaterial instanceof THREE.Material ? [blurPass.copyMaterial] : []
+    const materials = glow ? [pass.fullscreenMaterial, luminancePass.fullscreenMaterial, blurPass.blurMaterial, ...copy] : [pass.fullscreenMaterial]
+    const scene = new THREE.Scene()
+    materials.forEach((material) => scene.add(new THREE.Mesh(this.compileQuad, material)))
+    const compiling = startupTimeline
+      .span(`effects-glow:${glow ? 'on' : 'off'}`, () => this.renderer.compileAsync(scene, this.camera))
+      .then(() => {
+        this.compiledGlow.add(glow)
+      })
+    this.compilingGlow.set(glow, compiling)
+    return compiling
+  }
+
+  /** Compiles the effect pass for the Glow setting not compiled yet, the one in use first; resolves false once both are ready. */
+  warmNext = async (): Promise<boolean> => {
     const glow = window.config.effects.glow.value
-    const next = [glow, !glow].find((withGlow) => !this.warmedGlow.has(withGlow))
+    const next = [glow, !glow].find((withGlow) => !this.compiledGlow.has(withGlow))
     if (next === undefined) return false
-    startupTimeline.span(`effects-glow:${next ? 'on' : 'off'}`, () => {
-      this.syncGlow(next)
-      this.composer.render(0)
-      this.syncGlow(glow)
-    })
-    this.warmedGlow.add(next)
-    return this.warmedGlow.size < 2
+    await this.compile(next)
+    return this.compiledGlow.size < 2
   }
 
   /** The glow's blur runs at this fraction of the screen size. */
@@ -193,5 +218,6 @@ export class PostEffects {
 
   dispose = (): void => {
     this.composer.dispose()
+    this.compileQuad.dispose()
   }
 }
