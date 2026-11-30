@@ -61,5 +61,5 @@ Suggested order: IFS and Apollonian first (one chaos-game core, both smooth, and
 
 ## Open questions
 
-- Switcheroo already means something per type (Hopalong re-rolls its seeds, Golden kicks its Angle; the chaos-game types could re-roll each particle's map sequence). Whether the effects should say so in their descriptions when a type changes them.
+- Switcheroo already means something per type (Hopalong re-rolls its seeds, Golden kicks its Drift; the chaos-game types could re-roll each particle's map sequence). Whether the effects should say so in their descriptions when a type changes them.
 - Whether types beyond the first few are free or part of a paid tier (same question as the fractal types).
