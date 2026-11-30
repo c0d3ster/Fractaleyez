@@ -25,7 +25,7 @@ import { activeOrbitType } from './orbit-types'
 const maxMotionDeltaMs = 100
 
 /** How quickly the kick eases back (ms for it to fall to about a third). */
-const KICK_EASE_MS = 220
+const KICK_EASE_MS = 200
 /** Below this the kick is over and the shape rests on the knobs. */
 const KICK_REST = 0.01
 
