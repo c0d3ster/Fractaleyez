@@ -38,12 +38,16 @@ How it fits together:
 
 Candidates, all of which fit the `generate` contract as is:
 
+- **IFS (kaleidoscope)**: an iterated function system played as a chaos game. A handful of maps that each shrink, turn and shift the plane; each particle starts somewhere and takes a fixed number of steps (about 25), applying one of the maps chosen at random each step, and lands on the fractal. This is how the Barnsley fern and the Sierpinski triangle are drawn, and with a mirror in each map it gives the "kaleidoscopic IFS" look. Knobs: **Copies** (3 to 8 maps, set evenly around the center, which sets the symmetry), **Shrink** (how much each map shrinks, dense to lacy), **Twist** (each map's turn, straight branches to spirals), **Reach** (how far each map shifts from the center) and **Fold** (a mirror inside each map). Each particle's sequence of map choices is fixed by its index (a seeded sequence, not a fresh random pick), so its landing point moves continuously with the knobs: a smooth type, like Golden, that can live morph and follow the audio (bass on Twist or Shrink) instead of needing the crossfade. Only Copies changes the picture in steps.
+- **Apollonian**: the Apollonian gasket, circles packed into circles forever, played as the same chaos game with circle inversions instead of affine maps. Start from three circles touching each other inside a fourth; the four circles that pass through each three of their touching points are the gasket's mirrors, and inverting a point in one of them at random (never the same one twice in a row) settles it onto the gasket. As particles it draws rings of glowing dots tracing every circle, not the filled discs of the escape-time picture in `fractal-types` previews. Knobs: **Shift** and **Shift angle** (a Möbius shift of the disc, which smoothly reshapes the gasket from three equal circles to one large circle and many small ones), **Twist** (turns the whole gasket), **Depth** (steps per particle, from only the big circles to fine dust) and **Spread** (how many particles each depth gets, so large circles do not hog the particle budget). It shares the chaos-game code with IFS and is smooth the same way, so it can live morph too: bass on Shift makes the circles bulge and squeeze. The filled version would be a fractal layer Type instead (breathing zoom only, since the seamless dive needs a Koenigs coordinate), and is more work.
 - **Clifford**: x′ = sin(a·y) + c·cos(a·x), y′ = sin(b·x) + d·cos(b·y). Smoky ribbons and veils, the best known attractor in generative art. Chaotic like Hopalong, so it keeps the crossfade. The four parameters live in about [−3, 3]; map the five knob ranges onto that, and use `e` for a small symmetric perturbation.
 - **De Jong**: x′ = sin(a·y) − cos(b·x), y′ = sin(c·x) − cos(d·y). Similar ribbons with sharper folds; worth adding right after Clifford since the knob mapping is the same.
 - **Gumowski–Mira**: feathers, birds and starfish shapes from a single parameter pair; a softer, more organic look than the sine attractors. Needs a long warm-up before writing points.
 - **Rose / Lissajous**: r = cos(k·θ) and related curves. Smooth and symmetric, so it can use the live morph like Golden; not self-similar, so its depth copies won't line up the way Golden's do. Good for calm sections.
 - **Any other self-similar shape** (a log-spiral galaxy, nested polygons turning by a fixed angle per step) can line up through the depth the same way: give it a `depthTwist`.
-- Not worth adding as an orbit type: anything that is a picture rather than points (an escape-time fractal belongs in the fractal layer).
+- Not worth adding as an orbit type: anything that is a picture rather than points (an escape-time fractal belongs in the fractal layer). IFS and Apollonian are the exception that proves it: they are built from points to begin with.
+
+Suggested order: IFS and Apollonian first (one chaos-game core, both smooth, and the most different from Hopalong), then Clifford and De Jong together.
 
 ### Adding a type
 
@@ -57,5 +61,5 @@ Candidates, all of which fit the `generate` contract as is:
 ## Open questions
 
 - Whether to give each type its own knob defaults, so picking a type moves the knobs to its best look. Today every type shares one set of defaults, which keeps presets simple but means each mapping has to look good at the same values.
-- Switcheroo already means something per type (Hopalong re-rolls its seeds, Golden kicks its Angle). Whether the effects should say so in their descriptions when a type changes them.
+- Switcheroo already means something per type (Hopalong re-rolls its seeds, Golden kicks its Angle; the chaos-game types could re-roll each particle's map sequence). Whether the effects should say so in their descriptions when a type changes them.
 - Whether types beyond the first few are free or part of a paid tier (same question as the fractal types).
