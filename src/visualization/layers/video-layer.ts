@@ -7,6 +7,7 @@ import { loadTracker } from '../load-tracker'
 import { startupTimeline } from '../perf/startup'
 import { videoStutters } from '../stutter-monitor'
 import { videoFrameSignal } from '../video-frame-signal'
+import { ClipTexture } from './clip-texture'
 import { isNearEnd, stepOpacity } from './fade'
 import { Layer } from './layer'
 import { RedrawGate } from './redraw-gate'
@@ -263,10 +264,9 @@ export class VideoLayer implements Layer {
     // A live feed cannot be stepped like a paused clip, so it plays even while it is the incoming one.
     if (autoplay && !live) video.play().catch(() => undefined)
 
-    // A plain texture with our own frame callback instead of THREE.VideoTexture: that one starts a
-    // requestVideoFrameCallback loop that dispose() never cancels. The callback only marks the texture dirty
-    // when the video shows a new frame, so a 4K frame is uploaded at the video's frame rate, not the render rate.
-    const texture = new THREE.Texture(video)
+    // Our own frame callback instead of THREE.VideoTexture's (see ClipTexture): it only marks the texture dirty when the video shows a
+    // new frame, at most at the tier's upload rate, so a 4K frame is uploaded at the video's frame rate, not the render rate.
+    const texture = new ClipTexture(video)
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
     texture.generateMipmaps = false

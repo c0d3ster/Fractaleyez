@@ -165,7 +165,10 @@ export class LayerCompositor {
     const [w, h] = this.targetSize(key, x, y)
     // Only the logo needs a depth buffer: its opaque caps and walls hide the far face and the inside of the 3D solid. The other
     // layers draw with depth testing off (additive points, full-screen quads), so one would only cost memory bandwidth to clear.
-    const target = new THREE.WebGLRenderTarget(w, h, { depthBuffer: key === 'logo' })
+    // The logo's is 16-bit, as three r125 made every depth buffer (newer three makes 24-bit ones): the caps' and walls' polygon offset was
+    // tuned against it, and a 24-bit one picks a different side at a few pixels of the outline.
+    const depthTexture = key === 'logo' ? new THREE.DepthTexture(w, h, THREE.UnsignedShortType) : null
+    const target = new THREE.WebGLRenderTarget(w, h, { depthBuffer: key === 'logo', depthTexture })
     this.targets.set(key, target)
     return target
   }

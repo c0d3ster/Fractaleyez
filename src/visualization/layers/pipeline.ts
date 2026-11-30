@@ -34,9 +34,25 @@ export type LayerPipeline = {
 
 const JOIN_ORDER: LayerKey[] = ['logo', 'fractal', 'orbit', 'video']
 
+/**
+ * three (since r152) uploads a texture with no color space with UNPACK_COLORSPACE_CONVERSION_WEBGL set to NONE, so the browser skips an
+ * image's or a video's own color conversion; r125 never set it, so the browser's default applied and the sprites, logo and clips showed
+ * as they do in an <img> or <video>. Keeps the default for every upload.
+ */
+const keepBrowserColorConversion = (gl: WebGLRenderingContext | WebGL2RenderingContext): void => {
+  const pixelStorei = gl.pixelStorei.bind(gl)
+  gl.pixelStorei = (pname: GLenum, param: GLint | GLboolean): void =>
+    pixelStorei(pname, pname === gl.UNPACK_COLORSPACE_CONVERSION_WEBGL ? gl.BROWSER_DEFAULT_WEBGL : param)
+}
+
 /** One renderer and canvas; Video, Orbit, Fractal and Logo draw to their own targets, composed in `layers.order`, then bloom and shockwave. */
 export const createLayerPipeline = (quality: QualityController): LayerPipeline => {
+  // Colors as three r125 drew them (the app's look was tuned there): Color setters take values as given, not as sRGB to convert, and
+  // nothing is encoded on the way to the screen. Textures keep their default NoColorSpace, so they are sampled as stored.
+  THREE.ColorManagement.enabled = false
   const renderer = new THREE.WebGLRenderer({ antialias: false })
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+  keepBrowserColorConversion(renderer.getContext())
   renderer.setClearColor(0x000000, 1)
   renderer.setSize(window.innerWidth, window.innerHeight)
   renderer.domElement.style.position = 'fixed'

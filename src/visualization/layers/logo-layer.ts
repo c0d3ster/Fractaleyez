@@ -191,10 +191,7 @@ export class LogoLayer implements Layer {
   private readonly outlineCorner = new THREE.Vector3()
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
-    // The bicubic lookup needs fragment derivatives, which only WebGL2 has without an extension.
-    if (renderer.capabilities.isWebGL2) {
-      this.solids.flatMap((solid) => solid.faces).forEach((material) => enableBicubicMap(material, this.bicubic))
-    }
+    this.solids.flatMap((solid) => solid.faces).forEach((material) => enableBicubicMap(material, this.bicubic))
     this.cameraManager.init()
     const camera = this.cameraManager.getCamera()
     this.solids.forEach((solid) => {
@@ -359,7 +356,7 @@ export class LogoLayer implements Layer {
     }
     const texture = read ? new THREE.CanvasTexture(read.context.canvas) : source.clone()
     if (read) {
-      texture.encoding = source.encoding
+      texture.colorSpace = source.colorSpace
       texture.flipY = source.flipY
     }
     texture.generateMipmaps = false

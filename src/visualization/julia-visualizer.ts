@@ -1186,7 +1186,7 @@ export class JuliaVisualizer {
     uniforms.uPalettePhase!.value = color.phase
     if (color.key !== this.paletteKey) {
       this.paletteKey = color.key
-      this.paletteTexture.image.data.set(color.lut)
+      this.paletteTexture.image.data?.set(color.lut)
       this.paletteTexture.needsUpdate = true
     }
     uniforms.uShockRadius!.value = this.shockRadius
