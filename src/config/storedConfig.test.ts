@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { AppConfig, LayerKey, configDefaults } from './configDefaults'
-import { presentLayers } from './mergeLayers'
+import { mergeLayers, presentLayers } from './mergeLayers'
 import { bearingStart, cameraStart, keepDisabledLayerSections, toStoredConfig } from './storedConfig'
 
 const withLayers = (enabled: Record<LayerKey, boolean>, bound = configDefaults.user.sway.value): AppConfig => {
@@ -29,6 +29,13 @@ describe('toStoredConfig', () => {
 
   it('stores no enabled flags and no layers section when everything is default', () => {
     expect(toStoredConfig(withLayers({ video: true, fractal: true, orbit: true, logo: true })).layers).toBeUndefined()
+  })
+
+  it('marks orbit off when every layer is off, so the preset loads with nothing on', () => {
+    const stored = toStoredConfig(withLayers(allOff))
+    expect(stored.layers).toEqual({ meta: { orbit: { enabled: false } } })
+    const merged = mergeLayers(stored.layers, presentLayers(stored, 0))
+    expect(Object.values(merged.meta).map(meta => meta.enabled.value)).toEqual([false, false, false, false])
   })
 
   it('stores opacity and blend mode only for included layers, and only when they differ', () => {

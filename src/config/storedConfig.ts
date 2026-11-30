@@ -25,7 +25,8 @@ export type StoredCamera = { x: number; y: number }
 /**
  * `order` lists only the layers the preset includes, and only when their relative order differs from the default.
  * `meta` holds a layer's non-default opacity and blend mode. Whether a layer is on comes from its sections being
- * stored; `enabled` is only read from older presets, which stored it for every layer.
+ * stored; `enabled` is read from older presets, which stored it for every layer, and is written only as
+ * `orbit: { enabled: false }` when every layer is off (a preset with no layer at all would otherwise load with orbit).
  */
 export type StoredLayerMeta = { enabled?: boolean; opacity?: number; blendMode?: BlendMode }
 
@@ -78,6 +79,7 @@ const valuesOf = <S extends Record<string, ConfigItem>>(section: S): ItemValues<
 /** Only what differs from the defaults, for the layers that are on; undefined when that is nothing. */
 const toStoredLayers = ({ order, meta }: LayersConfigSection): StoredLayersSection | undefined => {
   const included = DEFAULT_LAYER_ORDER.filter(key => meta[key].enabled.value)
+  if (included.length === 0) return { meta: { orbit: { enabled: false } } }
   const includedOrder = order.filter(key => included.includes(key))
   const storedOrder = includedOrder.some((key, i) => key !== included[i]) ? includedOrder : undefined
   const storedMeta: Partial<Record<LayerKey, StoredLayerMeta>> = {}
