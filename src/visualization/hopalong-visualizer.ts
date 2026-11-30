@@ -79,7 +79,8 @@ export class HopalongVisualizer {
   /** Current (newest) orbit shape's own fade-in progress. */
   private orbitIncomingElapsedMs: number
   /** How far the clockwise group of systems has turned (radians clockwise), which the Rotation dial draws. */
-  private bearing = 0
+  // Starts where the dial points: an orbit built after a preset load (or for a crossfade) starts on that bearing, not up.
+  private bearing = userHeading.angle
   private readonly headingFollower = new HeadingFollower(userHeading)
 
   constructor() {

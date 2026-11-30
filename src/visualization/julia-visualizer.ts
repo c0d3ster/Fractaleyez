@@ -273,7 +273,8 @@ export class JuliaVisualizer {
   private smoothBass = 0
   private smoothTreble = 0
   private smoothEnergy = 0
-  private rotation = 0
+  // Starts where the dial points, so a fractal layer created after a preset set the bearing starts on it.
+  private rotation = userHeading.angle
   private readonly headingFollower = new HeadingFollower(userHeading)
   private steerX = 0
   private steerY = 0

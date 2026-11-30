@@ -10,7 +10,8 @@ import { LagProbe } from './audioanalysis/lag-probe'
 import { LAYER_REGISTRY } from './config/layers'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
-import { cameraStart } from './config/storedConfig'
+import { userHeading } from './config/heading'
+import { bearingStart, cameraStart } from './config/storedConfig'
 import { configDefaults, LayerKey } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip } from './visualization/layers'
 import { shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
@@ -430,6 +431,8 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   const preset = await waitForBootPreset()
   if (preset) {
     bootOnPreset(preset.id, preset.config)
+    // Before the visuals start, so the layers are built pointing at the preset's bearing.
+    userHeading.set(bearingStart(preset.stored.user))
     startupTimeline.mark('boot-preset')
   }
   try {
