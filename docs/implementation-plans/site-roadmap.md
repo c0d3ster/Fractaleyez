@@ -2,7 +2,7 @@
 
 ## Context
 
-Fractaleyez started as the visualizer. This plan is for the site around it: a place where people learn how it works, get started without friction, share and find looks, buy and sell packs, and book a live show. One goal shapes several of these: bringing Fractaleyez to festivals as an **art exhibit**, an installation people walk into, not only visuals behind a DJ. It ties together plans that already exist (`learn-page.md`, `docs/research/monetization.md`, `docs/research/preset-visibility.md`) and adds the rest, so each piece can be built on its own but fits one site.
+Fractaleyez started as the visualizer. This plan is for the site around it: a place where people learn how it works, get started without friction, share and find looks, buy and sell packs, and book a live show. One goal shapes several of these: bringing Fractaleyez to festivals as an **art exhibit**, an installation people walk into, not only visuals behind a DJ. It ties together plans that already exist (`learn-page.md`, `docs/prd/monetization.md`, `docs/research/preset-visibility.md`) and adds the rest, so each piece can be built on its own but fits one site.
 
 The guiding rule stays the same as in the app: the visualizer is the product and stays simple; everything that explains, organizes or sells lives around it, never inside the visual.
 

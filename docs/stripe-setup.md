@@ -1,6 +1,6 @@
 # Stripe setup
 
-How subscriptions are wired, and the steps outside the code to make them work. The plan and tiers are in `docs/research/monetization.md`.
+How subscriptions are wired, and the steps outside the code to make them work. The plan and tiers are in `docs/prd/monetization.md`.
 
 ## How it works
 
