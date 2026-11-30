@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass, ShockWaveEffect } from 'postprocessing'
+import { BloomEffect, EffectComposer, EffectPass, KernelSize, Pass, RenderPass, ShockWaveEffect } from 'postprocessing'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT } from '../../config/visualizer.config'
@@ -34,7 +34,9 @@ const timePass = (pass: Pass, name: string): void => {
 /** Bloom and shockwave, run once over the compositor's output (not per layer) and drawn to the screen. */
 export class PostEffects {
   private readonly composer: EffectComposer
-  private readonly bloomEffect = new BloomEffect()
+  // postprocessing 6.29's defaults, which the Glow was tuned with (6.30+ turned mipmap blur on and moved the threshold): the Kawase blur, whose
+  // resolution the tier's bloomScale sets.
+  private readonly bloomEffect = new BloomEffect({ mipmapBlur: false, luminanceThreshold: 0.9, luminanceSmoothing: 0.025, kernelSize: KernelSize.SMALL })
   private readonly kaleidoscopeEffect = new KaleidoscopeEffect()
   private readonly shockwaveEffect: RunningShockWave
   // Two passes over the same kaleidoscope and shockwave, one with bloom and one without; Glow picks which runs. A bloom held at
@@ -45,6 +47,8 @@ export class PostEffects {
   // always projects to screen center). Moved to the camera pointer before each explosion.
   private readonly shockwavePosition = new THREE.Vector3(0, 0, SHOCKWAVE_PLANE_Z)
   private readonly clock = new THREE.Clock()
+  // The bloom's opacity when held (setGlowLevel), else null and it follows the beat.
+  private glowLevel: number | null = null
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -56,7 +60,6 @@ export class PostEffects {
     this.composer = new EffectComposer(renderer, { depthBuffer: false })
     const compositePass = new RenderPass(scene, camera)
     this.composer.addPass(compositePass)
-    this.bloomEffect.kernelSize = 1
 
     const fakeCamera = new THREE.PerspectiveCamera(SHOCKWAVE_CAMERA_FOV, window.innerWidth / window.innerHeight)
     fakeCamera.position.z = SHOCKWAVE_CAMERA_Z
@@ -84,6 +87,11 @@ export class PostEffects {
   private syncGlow = (glow: boolean): void => {
     this.glowPass.enabled = glow
     this.plainPass.enabled = !glow
+  }
+
+  /** Holds the bloom at `level` (0 to 1) instead of the beat's, or follows the beat again with null. */
+  setGlowLevel = (level: number | null): void => {
+    this.glowLevel = level
   }
 
   // Fires the shockwave on demand (the S key), regardless of the audio, for testing and tuning.
@@ -129,7 +137,7 @@ export class PostEffects {
     this.shockwaveEffect.speed =SHOCKWAVE_BASE_SPEED + (window.config.user.speed.value / 15) + audio.beat.value * 1.25
     const glow = window.config.effects.glow.value
     this.syncGlow(glow)
-    if (glow) this.bloomEffect.blendMode.opacity.value = audio.beat.value * audio.beat.energy
+    if (glow) this.bloomEffect.blendMode.opacity.value = this.glowLevel ?? audio.beat.value * audio.beat.energy
     // The wave's source follows the camera while it is out (the effect re-projects its position every frame).
     this.aimShockwaveAtCameraPointer()
     // Which bands can set off a beat is chosen in the Frequency HUD and applied by the beat detector itself.

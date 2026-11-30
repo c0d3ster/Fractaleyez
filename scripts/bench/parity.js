@@ -89,6 +89,9 @@ const SCENARIOS = {
   'novideo-glow': `window.setLayerEnabled('video', false);${set('effects', 'glow', true)};${set('effects', 'kaleidoscope', false)};${set('effects', 'shockwave', false)}`,
   'novideo-kaleidoscope': `window.setLayerEnabled('video', false);${set('effects', 'glow', false)};${set('effects', 'kaleidoscope', true)};${set('effects', 'kaleidoscopeCount', 6)};${set('effects', 'shockwave', false)}`,
   'novideo-all': `window.setLayerEnabled('video', false);${set('effects', 'glow', true)};${set('effects', 'kaleidoscope', true)};${set('effects', 'kaleidoscopeCount', 4)};${set('effects', 'shockwave', true)}`,
+  // The bloom held at full strength (it follows the beat, and a scripted page has none), at the Quality tier's resolution and at Saver's.
+  'novideo-bloom': `window.setLayerEnabled('video', false);${set('effects', 'glow', true)};${set('effects', 'kaleidoscope', false)};${set('effects', 'shockwave', false)};window.setGlowLevel(1)`,
+  'novideo-bloom-saver': `window.setQuality('saver');window.setLayerEnabled('video', false);${set('effects', 'glow', true)};${set('effects', 'kaleidoscope', false)};${set('effects', 'shockwave', false)};window.setGlowLevel(1)`,
   // Each fractal Type on its own (fractal-only is Type 0).
   ...Object.fromEntries([1, 2, 3, 4, 5].map((family) => [`fractal-type-${family}`, `${only('fractal')};${set('effects', 'glow', false)};${set('fractal', 'family', family)}`])),
   'logo-3d': `${only('logo')};${set('effects', 'glow', false)};${set('logo', 'threeD', true)}`,
