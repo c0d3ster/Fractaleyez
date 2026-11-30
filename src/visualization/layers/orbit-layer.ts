@@ -47,8 +47,14 @@ export class OrbitLayer implements Layer {
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot): void => {
     if (this.particleConfigChanged()) this.startCrossfade()
+    // A self-similar orbit turns each depth copy by how big it draws, which depends on how far it is from the camera.
+    const viewerZ = this.cameraManager.getCamera().position.z
+    this.visualizer.viewerZ = viewerZ
     this.visualizer.update(deltaTime, audio)
-    this.crossfades.forEach((cf) => cf.outgoing.update(deltaTime, audio))
+    this.crossfades.forEach((cf) => {
+      cf.outgoing.viewerZ = viewerZ
+      cf.outgoing.update(deltaTime, audio)
+    })
     this.advanceCrossfades(deltaTime)
     this.renderer.setRenderTarget(target)
     this.renderer.setClearColor(0x000000, 1)

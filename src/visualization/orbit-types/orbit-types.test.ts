@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { orbitConfig } from '../../config/orbit.config'
 import {
+  armCount,
+  armPitch,
+  FIBONACCI,
   GOLDEN_ANGLE,
   getOrbitType,
   goldenType,
@@ -9,8 +12,9 @@ import {
   ORBIT_KNOBS,
   ORBIT_TYPES,
   orbitKnobText,
-  radiusExponent,
+  PHI,
   seedAngle,
+  wrapTurn,
   type OrbitParams,
   type OrbitType,
 } from '.'
@@ -118,6 +122,10 @@ describe('Hopalong', () => {
 })
 
 describe('Golden', () => {
+  /** Sharp (no scatter), smooth arms, one layer: the bare geometry. */
+  const SHARP: OrbitParams = { ...DEFAULTS, c: 10, e: 0 }
+  const polar = ({ x, y }: { x: number; y: number }): { r: number; theta: number } => ({ r: Math.hypot(x, y), theta: Math.atan2(y, x) })
+
   it('turns exactly the golden angle at the middle of Angle', () => {
     expect(seedAngle(0.5)).toBe(GOLDEN_ANGLE)
     expect(GOLDEN_ANGLE * (180 / Math.PI)).toBeCloseTo(137.508, 3)
@@ -127,29 +135,61 @@ describe('Golden', () => {
     expect(seedAngle(0.51) - seedAngle(0.5)).toBeLessThan((seedAngle(1) - seedAngle(0.99)) / 10)
   })
 
-  it('spreads seeds evenly over the disc at the middle of Pull', () => {
-    expect(radiusExponent(0.5)).toBeCloseTo(0.5)
-    expect(radiusExponent(1)).toBeGreaterThan(radiusExponent(0))
+  it('steps Arms through the Fibonacci numbers', () => {
+    expect(FIBONACCI.map((_, index) => armCount(index + 1))).toEqual([1, 2, 3, 5, 8, 13, 21, 34, 55, 89])
+    expect(armCount(5)).toBe(8)
+    expect(armCount(0)).toBe(1)
+    expect(armCount(42)).toBe(89)
   })
 
-  it('places each seed a golden angle round from the last when sharp and untwisted', () => {
-    const points = collect(goldenType, { ...DEFAULTS, a: 1, c: 10, e: 0 }, 1, 50)
-    for (let n = 1; n < points.length; n++) {
-      const turn = Math.atan2(points[n]!.y, points[n]!.x) - Math.atan2(points[n - 1]!.y, points[n - 1]!.x)
-      const wrapped = ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
-      expect(wrapped).toBeCloseTo(GOLDEN_ANGLE, 9)
+  it.each([3, 5, 8, 13, 21])('draws %i arms that are golden spirals at the golden angle, growing by φ every quarter turn', (arms) => {
+    const a = FIBONACCI.indexOf(arms as (typeof FIBONACCI)[number]) + 1
+    const points = collect(goldenType, { ...SHARP, a }, 1, arms * 200)
+    // Particles `arms` apart are neighbours on one arm (arm 0 here).
+    for (let k = 0; k < 150; k += 10) {
+      const inner = polar(points[(k + 1) * arms]!)
+      const outer = polar(points[k * arms]!)
+      const growth = Math.log(outer.r / inner.r)
+      const turn = Math.abs(wrapTurn(inner.theta - outer.theta))
+      expect(growth / turn).toBeCloseTo(Math.log(PHI) / (Math.PI / 2), 6)
     }
   })
 
-  it('grows the radius like the square root of the seed number at the middle of Pull', () => {
-    const points = collect(goldenType, { ...DEFAULTS, a: 1, c: 10 }, 1, 400)
-    const radius = (n: number): number => Math.hypot(points[n - 1]!.x, points[n - 1]!.y)
-    expect(radius(400) / radius(100)).toBeCloseTo(2, 9)
+  it('lays a scaled copy exactly over itself once turned by the depth twist', () => {
+    const params = { ...SHARP, b: 0.62 }
+    const points = collect(goldenType, params, 1, 8 * 200)
+    const pitch = armPitch(params)
+    // Two points on arm 0: scaling the outer one down to the inner one's radius and turning it by the twist lands on the inner one.
+    const outer = polar(points[8 * 10]!)
+    const inner = polar(points[8 * 90]!)
+    const scale = inner.r / outer.r
+    const turned = outer.theta + pitch * Math.log(scale)
+    expect(Math.abs(wrapTurn(turned - inner.theta))).toBeLessThan(1e-9)
   })
 
-  it('opens a hole in the middle as Core rises', () => {
-    const innermost = (a: number): number => Math.min(...collect(goldenType, { ...DEFAULTS, a, c: 10 }, 1, 2000).map(({ x, y }) => Math.hypot(x, y)))
-    expect(innermost(10)).toBeGreaterThan(innermost(1) * 5)
+  it('curls the arms the other way when Angle crosses where they run straight', () => {
+    const turnPerStep = (b: number): number => wrapTurn(8 * seedAngle(b))
+    expect(Math.sign(turnPerStep(0.5))).not.toBe(Math.sign(turnPerStep(0)))
+  })
+
+  it('sets each color layer a share of the gap between arms further round', () => {
+    const points = collect(goldenType, SHARP, 4, 800)
+    const first = polar(points.find(({ s, i }) => s === 0 && i === 0)!)
+    const second = polar(points.find(({ s, i }) => s === 1 && i === 0)!)
+    expect(wrapTurn(second.theta - first.theta)).toBeCloseTo((2 * Math.PI) / (8 * 4), 9)
+    expect(second.r).toBeCloseTo(first.r, 9)
+  })
+
+  it('gathers the particles onto the seeds at full Seeds', () => {
+    const spots = (e: number): number => new Set(collect(goldenType, { ...SHARP, e }, 1, 4000).map(({ x, y }) => `${x.toFixed(9)},${y.toFixed(9)}`)).size
+    expect(spots(1)).toBeLessThan(spots(0) / 4)
+  })
+
+  it('is smooth and self-similar, unlike Hopalong', () => {
+    expect(goldenType.smooth).toBe(true)
+    expect(goldenType.depthTwist).toBe(armPitch)
+    expect(hopalongType.smooth).toBeUndefined()
+    expect(hopalongType.depthTwist).toBeUndefined()
   })
 
   it('names all five knobs its own way', () => {

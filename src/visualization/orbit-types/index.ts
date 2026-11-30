@@ -4,7 +4,7 @@ import { hopalongType } from './hopalong'
 import type { KnobText, OrbitKnob, OrbitType } from './orbit-type'
 
 export * from './orbit-type'
-export { GOLDEN_ANGLE, goldenType, radiusExponent, seedAngle } from './golden'
+export { armCount, armPitch, armPlace, FIBONACCI, GOLDEN_ANGLE, goldenType, PHI, seedAngle, seedShrink, wrapTurn } from './golden'
 export { hopalongType } from './hopalong'
 
 /** Every type the orbit Type picker offers, in its order. A preset stores the index, so only ever append. */

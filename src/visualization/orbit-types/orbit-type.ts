@@ -24,5 +24,15 @@ export type OrbitType = {
   description: string
   /** What each knob does for this type. A knob left out keeps the name and description in configDefaults. */
   knobs: Partial<Record<OrbitKnob, KnobText>>
+  /**
+   * Whether a small knob change makes a small change to the points. A smooth type's knobs (and the audio) reshape it in place, every frame
+   * if need be; any other type (Hopalong reshuffles every point) changes shape behind a crossfade.
+   */
+  smooth?: boolean
+  /**
+   * For a self-similar type: the turn (radians) per unit of log scale that lays a scaled copy over the original. The visualizer turns each
+   * depth copy by it times the log of how big that copy draws, so every copy lines up and the dive reads as one shape.
+   */
+  depthTwist?: (params: OrbitParams) => number
   generate: (params: OrbitParams, layers: number, particlesPerLayer: number, write: WritePoint) => void
 }
