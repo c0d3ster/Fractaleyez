@@ -2,7 +2,7 @@ import React, { useCallback } from 'react'
 import { useInfo } from './info/info'
 import './Slider.css'
 import { SliderZone } from '../../config/juliaScale.config'
-import { sliderGhostFraction } from '../../utils/ghostStore'
+import { currentKey, sliderGhostFraction } from '../../utils/ghostStore'
 import { useGhost } from './context/useGhost'
 
 type ConfigSliderProps = {
@@ -47,6 +47,9 @@ const zoneGradient = (zones: readonly SliderZone[], min: number, max: number): s
 export const ConfigSlider = React.memo(({ name, label, description, ghostKey, value, displayValue, zones, min, max, step, onChange, onReset, onCommit }: ConfigSliderProps) => {
   const info = useInfo()
   const ghostFraction = sliderGhostFraction(useGhost(ghostKey), value, min, max)
+  // Where the value actually is right now, when it trails the slider (see currentKey): a tick on the track and its number.
+  const current = useGhost(ghostKey === undefined ? undefined : currentKey(ghostKey))
+  const currentFraction = sliderGhostFraction(current, value, min, max)
   const handleCommit = useCallback((e: React.SyntheticEvent<HTMLInputElement>): void => {
     onCommit?.(Number(e.currentTarget.value))
   }, [onCommit])
@@ -60,6 +63,7 @@ export const ConfigSlider = React.memo(({ name, label, description, ghostKey, va
       <div className="slider-info">
         <h4 className="slider-name">{label || name}: </h4>
         <h4 className="slider-value">{displayValue ?? value}</h4>
+        {currentFraction !== null && typeof current === 'number' && <span className='slider-current-value'>now {current}</span>}
       </div>
       <div className='slider-track'>
         <input type="range"
@@ -76,6 +80,7 @@ export const ConfigSlider = React.memo(({ name, label, description, ghostKey, va
           onPointerUp={handleCommit}
           onKeyUp={handleCommit} />
         {ghostFraction !== null && <span className='slider-ghost' aria-hidden='true' style={{ '--ghost': ghostFraction } as React.CSSProperties} />}
+        {currentFraction !== null && <span className='slider-current' aria-hidden='true' style={{ '--ghost': currentFraction } as React.CSSProperties} />}
       </div>
       {currentZone?.label && <span className='slider-zone-tag'>{currentZone.label}</span>}
     </div>
