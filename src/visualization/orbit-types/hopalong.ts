@@ -1,3 +1,4 @@
+import { orbitConfig } from '../../config/orbit.config'
 import type { OrbitType } from './orbit-type'
 
 /**
@@ -9,6 +10,7 @@ export const hopalongType: OrbitType = {
   label: 'Hopalong',
   description: 'Barry Martin’s Hopalong attractor: one point hopping around the plane, leaving arms and petals behind it.',
   knobs: {},
+  defaults: { a: orbitConfig.A_DEFAULT, b: orbitConfig.B_DEFAULT, c: orbitConfig.C_DEFAULT, d: orbitConfig.D_DEFAULT, e: orbitConfig.E_DEFAULT },
   generate: ({ a, b, c, d, e }, layers, particlesPerLayer, write) => {
     let x1 = 0
     for (let s = 0; s < layers; s++) {

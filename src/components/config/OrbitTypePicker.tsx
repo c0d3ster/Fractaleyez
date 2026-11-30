@@ -1,32 +1,24 @@
 import React, { useCallback, useEffect, useRef } from 'react'
 
-import { configDefaults } from '../../config/configDefaults'
-import { ORBIT_TYPES, orbitTypesEnabled, type OrbitParams, type OrbitType } from '../../visualization/orbit-types'
+import { ORBIT_KNOBS, ORBIT_TYPES, orbitTypesEnabled, type OrbitType } from '../../visualization/orbit-types'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { useInfo } from './info/info'
 import './FractalTypePicker.css'
+import './OrbitTypePicker.css'
 
 const THUMB_W = 90
 const THUMB_H = 60
 const THUMB_POINTS = 1500
 
-const DEFAULT_PARAMS: OrbitParams = {
-  a: configDefaults.orbit.a.defaultValue as number,
-  b: configDefaults.orbit.b.defaultValue as number,
-  c: configDefaults.orbit.c.defaultValue as number,
-  d: configDefaults.orbit.d.defaultValue as number,
-  e: configDefaults.orbit.e.defaultValue as number,
-}
-
-/** A dot picture of one layer of the type at the default knobs, fitted to the thumbnail like the visualizer fits the orbit. */
+/** A dot picture of one layer of the type at its own defaults, fitted inside the thumbnail. */
 const drawThumbnail = (canvas: HTMLCanvasElement, type: OrbitType): void => {
   const context = canvas.getContext('2d')
   if (!context) return
   const xs = new Float32Array(THUMB_POINTS)
   const ys = new Float32Array(THUMB_POINTS)
-  type.generate(DEFAULT_PARAMS, 1, THUMB_POINTS, (_layer, index, x, y) => {
+  type.generate(type.defaults, 1, THUMB_POINTS, (_layer, index, x, y) => {
     xs[index] = x
     ys[index] = y
   })
@@ -73,17 +65,26 @@ const TypeButton = ({ type, index, selected, onPick }: TypeButtonProps): React.R
 }
 
 type OrbitTypePickerProps = {
-  /** The expanded config window or the mobile sheet: the bigger spacing of the fractal Type row. */
+  /** The expanded config window: the bigger spacing of the fractal Type row. */
   expanded?: boolean
+  /** The mobile Orbit page: one row of small thumbnails above the knobs, scrolling sideways once the types outgrow it. */
+  compact?: boolean
 }
 
-/** The orbit layer's Type: one button per orbit type, each with a dot picture of it, above the shape knobs. */
-const OrbitTypePickerInner = ({ expanded = false }: OrbitTypePickerProps): React.ReactElement => {
+/** The orbit layer's Type: one button per orbit type, each with a dot picture of it, at the top of the orbit section like the fractal's. */
+const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePickerProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.orbit.kind.value))
-  const handlePick = useCallback((index: number): void => updateConfigItem('orbit', 'kind', index), [updateConfigItem])
+  // Picking a different type also sets the knobs to its defaults, so it starts from its best look (each type reads them its own way).
+  const handlePick = useCallback((index: number): void => {
+    if (index === Math.round(window.config.orbit.kind.value)) return
+    const type = ORBIT_TYPES[index]
+    if (!type) return
+    updateConfigItem('orbit', 'kind', index)
+    ORBIT_KNOBS.forEach((knob) => updateConfigItem('orbit', knob, type.defaults[knob]))
+  }, [updateConfigItem])
   return (
-    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}`}>
+    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}${compact ? ' orbit-types--compact' : ''}`}>
       <div className='fractal-types__row' role='group' aria-label='Orbit type'>
         {ORBIT_TYPES.map((each, index) => (
           <TypeButton key={each.key} type={each} index={index} selected={index === current} onPick={handlePick} />

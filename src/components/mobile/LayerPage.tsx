@@ -180,9 +180,10 @@ const PageBody = ({ layer, subTab }: { layer: LayerKey; subTab: LayerSubTab | nu
   case 'orbit':
     if (subTab === 'particles') return <OneSliderSection {...ONE_SLIDER_SETS.orbitParticles} />
     if (subTab === 'sprites') return <ParticleSpriteHud pickerOnly />
+    // The Type row sits above the knobs it renames, compact, instead of taking a fourth sub-tab.
     return (
       <>
-        <OrbitTypePicker expanded />
+        <OrbitTypePicker compact />
         <OneSliderSection {...ONE_SLIDER_SETS.orbitShape} />
       </>
     )

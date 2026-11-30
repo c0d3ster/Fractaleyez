@@ -43,8 +43,8 @@ const Entry = ({ entry, onChange, isOpen, toggleOpen }: EntryProps): React.React
   case 'orbit':
     return (
       <ConfigCategory {...shared} bare>
+        <OrbitTypePicker />
         <ConfigSubAccordion title='orbit config'>
-          <OrbitTypePicker />
           <ConfigSectionItems name='orbit' onChange={onChange} />
         </ConfigSubAccordion>
         <ConfigSubAccordion title='particle config'>
