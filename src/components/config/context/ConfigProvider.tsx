@@ -5,10 +5,11 @@ import { configStore } from './useConfigSelector'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
 
-import { bearingStart, cameraStart, keepDisabledLayerSections, toStoredConfig } from '../../../config/storedConfig'
+import { toStoredConfig } from '../../../config/storedConfig'
 import { userHeading } from '../../../config/heading'
+import { applyPresetStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
-import { normalizeLoadedPreset, normalizeParticleSpritesValue } from '../../../config/loadedPreset'
+import { normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
 import { AppConfig, BlendMode, ConfigItem, LayerKey, configDefaults } from '../../../config/configDefaults'
 import { LAYER_CAP } from '../../../config/layers'
 import { particleConfig } from '../../../config/particle.config'
@@ -844,7 +845,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     // Effective clips: a disabled video layer has no plane, same as an empty clip list.
     const prevClips = window.config.layers.meta.video.enabled.value ? window.config.video.clips : []
-    const loaded = keepDisabledLayerSections(normalizeLoadedPreset(cfg), cfg, window.config)
+    const { config: loaded, start } = readPreset(cfg, window.config)
     const { config: resolved, active } = resolveUserReferenceIn(loaded, userContextRef.current)
     // A stored focus belongs to the image it was set on, and an `@user` logo is a different image for every viewer.
     const next = active.logo ? await withSuggestedLogoFocus(resolved) : resolved
@@ -860,11 +861,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     window.config = next
     // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.
     window.clearJuliaShape?.()
-    // A preset only stores a camera when it starts off center, so one without it puts the camera back in the middle.
-    const camera = cameraStart(cfg.user, next.user.sway.value)
-    window.setVirtualCameraPosition?.(camera.x, camera.y)
-    // Likewise the Rotation bearing: the preset's, or straight up when it stores none.
-    userHeading.set(bearingStart(cfg.user))
+    applyPresetStart(start)
     const nextClips = next.layers.meta.video.enabled.value ? next.video.clips : []
     const sameClips =
       prevClips.length === nextClips.length &&

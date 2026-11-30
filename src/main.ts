@@ -10,8 +10,7 @@ import { LagProbe } from './audioanalysis/lag-probe'
 import { LAYER_REGISTRY } from './config/layers'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
-import { userHeading } from './config/heading'
-import { bearingStart, cameraStart } from './config/storedConfig'
+import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerKey } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip } from './visualization/layers'
 import { shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
@@ -431,8 +430,6 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   const preset = await waitForBootPreset()
   if (preset) {
     bootOnPreset(preset.id, preset.config)
-    // Before the visuals start, so the layers are built pointing at the preset's bearing.
-    userHeading.set(bearingStart(preset.stored.user))
     startupTimeline.mark('boot-preset')
   }
   try {
@@ -443,10 +440,7 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   }
   // After the draw loop starts, so a page that loads hidden pauses it.
   audioLifecycle?.attach(document, window)
-  // A preset only stores a camera when it starts off center (as when ConfigProvider loads one).
-  if (!preset) return
-  const camera = cameraStart(preset.stored.user, preset.config.user.sway.value)
-  window.setVirtualCameraPosition?.(camera.x, camera.y)
+  if (preset) applyPresetStart(preset.start)
 }
 
 window.setTimeout(() => {

@@ -1,6 +1,5 @@
 import { AppConfig, configDefaults } from './configDefaults'
-import { normalizeLoadedPreset } from './loadedPreset'
-import { keepDisabledLayerSections } from './storedConfig'
+import { PresetStart, readPreset } from './loadedPreset'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../utils/presetBodyCache'
 import { isApiPack, isApiPreset } from '../utils/presetListCache'
 import { PRESET_LINK_PARAM, resolvePresetLink } from '../utils/presetLink'
@@ -9,8 +8,8 @@ import { USER_REFERENCE } from '../utils/userReference'
 /** A shared link's preset, read before the UI exists so the first frame is already that preset. */
 export type BootPreset = {
   id: string
-  /** As stored, for what the live config does not keep (the camera start). */
-  stored: Record<string, unknown>
+  /** Where the view starts, which the live config does not keep (applied with applyPresetStart). */
+  start: PresetStart
   config: AppConfig
 }
 
@@ -58,8 +57,8 @@ export const loadBootPreset = async (search: string, signal?: AbortSignal): Prom
   if (!preset?.id) return null
   const stored = await storedConfigOf(preset.id, preset.updatedAt, signal)
   if (!stored) return null
-  const config = keepDisabledLayerSections(normalizeLoadedPreset(stored), stored, configDefaults)
-  return usesUserReference(config) ? null : { id: preset.id, stored, config }
+  const { config, start } = readPreset(stored, configDefaults)
+  return usesUserReference(config) ? null : { id: preset.id, start, config }
 }
 
 /** Whether the address is a shared preset link, so startup waits (briefly) for its preset. */
