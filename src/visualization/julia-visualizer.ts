@@ -10,7 +10,7 @@ import { FRACTAL_MAX_ITERATIONS, QUALITY_PROFILES } from '../config/quality.conf
 import { getDisplayedColor } from '../config/displayedColor'
 import { LUT_SIZE } from '../config/paletteLut'
 import { JULIA_SCALE, SCALE_UNITS_PER_SLIDER_STEP } from '../config/juliaScale.config'
-import { ghostKey, ghostStore } from '../utils/ghostStore'
+import { currentKey, ghostKey, ghostStore } from '../utils/ghostStore'
 import { stepToward } from './step-toward'
 import { frameAxis } from './frame-axis'
 import { pathToSlider, sliderToPath, tourPoint } from './tour-path'
@@ -21,6 +21,7 @@ import { startupTimeline } from './perf/startup'
 import { SHAPE_EASE_SECONDS, SHAPE_MAX_TRANSITION_SECONDS, SHAPE_VELOCITY_HALF_LIFE_SECONDS, ShapeGlider } from './shape-glider'
 
 const TOUR_GHOST = ghostKey('fractal', 'tour')
+const TOUR_CURRENT = currentKey(TOUR_GHOST)
 
 // A tier change moves the iteration cap this fast (Quality to Balanced, 128 to 96, takes about half a second).
 const ITERATION_STEP_PER_SECOND = 64
@@ -730,7 +731,7 @@ export class JuliaVisualizer {
 
   // The shape's current c (before the small drift and audio offsets), whether it is manual, and the
   // current palette hue and saturation so the shape pad can match the visualizer's colors.
-  getShape(): { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number } {
+  getShape(): { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number; homeRe: number; homeIm: number } {
     const hue = this.huePhase
     const saturation = getDisplayedColor().saturation
     if (this.hasShape) {
@@ -739,24 +740,31 @@ export class JuliaVisualizer {
       const tourTarget = tourPoint(this.family.tour, this.currentTourTarget())
       const targetRe = this.manual ? this.manualHomeRe + this.manualHopRe : tourTarget.re
       const targetIm = this.manual ? this.manualHomeIm + this.manualHopIm : tourTarget.im
-      return { re: this.shapeRe, im: this.shapeIm, manual: this.manual, hue, saturation, targetRe, targetIm }
+      // Home is the value a preset stores: the point you picked in manual mode, the Tour slider's own spot on the tour (no hop).
+      const home = this.manual ? { re: this.manualHomeRe, im: this.manualHomeIm } : tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition()))
+      return { re: this.shapeRe, im: this.shapeIm, manual: this.manual, hue, saturation, targetRe, targetIm, homeRe: home.re, homeIm: home.im }
     }
     const start = tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition()))
-    return { re: start.re, im: start.im, manual: false, hue, saturation, targetRe: start.re, targetIm: start.im }
+    return { re: start.re, im: start.im, manual: false, hue, saturation, targetRe: start.re, targetIm: start.im, homeRe: start.re, homeIm: start.im }
   }
 
-  // Shows the Tour slider where a Switcheroo hop has the shape headed, beside the slider's own thumb (which stays on the stored value).
-  // Only on the tour and only while a hop is in effect; in manual mode the slider is not what steers the shape.
+  // Shows the Tour slider where a Switcheroo hop has the shape headed, beside the slider's own thumb (which stays on the stored value),
+  // and where the shape actually is while it glides there (slowly near Bouquet's 1/e), to the slider's step. Only on the tour; in manual
+  // mode the slider is not what steers the shape.
   private publishTourGhost(): void {
     const { tour } = window.config.fractal
     const hopped = !this.manual && this.switcherooHop !== 0
     const along = pathToSlider(this.family, this.currentTourTarget())
     ghostStore.set(TOUR_GHOST, hopped ? tour.min + along * (tour.max - tour.min) : null)
+    const decimals = Math.max(0, Math.ceil(-Math.log10(tour.step)))
+    const now = Number((tour.min + pathToSlider(this.family, this.tourGlider.position) * (tour.max - tour.min)).toFixed(decimals))
+    ghostStore.set(TOUR_CURRENT, this.manual || now === Number(tour.value.toFixed(decimals)) ? null : now)
   }
 
-  /** Clears the Tour ghost while the layer is hidden: `update` stops running then, so nothing else would take it down. */
+  /** Clears the Tour ghosts while the layer is hidden: `update` stops running then, so nothing else would take them down. */
   clearTourGhost(): void {
     ghostStore.set(TOUR_GHOST, null)
+    ghostStore.set(TOUR_CURRENT, null)
   }
 
   private currentTourTarget(): number {
@@ -1199,7 +1207,7 @@ export class JuliaVisualizer {
     delete window.setJuliaShape
     delete window.getJuliaShape
     delete window.clearJuliaShape
-    ghostStore.set(TOUR_GHOST, null)
+    this.clearTourGhost()
     this.familyMeshes.forEach(({ material }) => material.dispose())
     this.familyMeshes.clear()
     this.outgoing = null

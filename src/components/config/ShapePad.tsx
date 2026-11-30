@@ -22,7 +22,7 @@ const BACKING = 1
 // The map is only a coarse color picture, so it is drawn at a quarter of the overlay's pixels and CSS scales it up.
 const MAP_BACKING = 0.5
 
-type ShapeReadout = { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number }
+type ShapeReadout = { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number; homeRe: number; homeIm: number }
 
 const toPixel = ({ mapView }: FractalFamily, re: number, im: number, width: number, height: number): [number, number] => [
   ((re - mapView.reMin) / (mapView.reMax - mapView.reMin)) * width,
@@ -69,25 +69,44 @@ const drawOverlay = (canvas: HTMLCanvasElement, family: FractalFamily, shape: Sh
     context.stroke()
   }
 
-  const [dotX, dotY] = toPixel(family, shape.re, shape.im, width, height)
+  // The crosshair is the value a preset stores (the Tour slider's spot, or the point picked in manual mode). While the shape is
+  // somewhere else, for instance during a Switcheroo hop or the glide back after one, a faded crosshair marks where it is right now,
+  // as the Tour slider shows it with a faded thumb.
+  const color = shape.manual ? '#ff5db1' : '#ffffff'
+  const [homeX, homeY] = toPixel(family, shape.homeRe, shape.homeIm, width, height)
+  const [nowX, nowY] = toPixel(family, shape.re, shape.im, width, height)
+  if (Math.hypot(homeX - nowX, homeY - nowY) > CURRENT_MIN_PIXELS) {
+    context.save()
+    context.globalAlpha = CURRENT_ALPHA
+    drawCrosshair(context, nowX, nowY, color)
+    context.restore()
+  }
+  drawCrosshair(context, homeX, homeY, color)
+}
+
+// Within this many pixels of the crosshair the faded one would only blur it, so it is left out.
+const CURRENT_MIN_PIXELS = 3
+const CURRENT_ALPHA = 0.4
+
+const drawCrosshair = (context: CanvasRenderingContext2D, x: number, y: number, color: string): void => {
   context.lineWidth = 2
-  context.strokeStyle = shape.manual ? '#ff5db1' : '#ffffff'
+  context.strokeStyle = color
   context.beginPath()
-  context.arc(dotX, dotY, 8, 0, Math.PI * 2)
+  context.arc(x, y, 8, 0, Math.PI * 2)
   context.stroke()
   context.beginPath()
-  context.moveTo(dotX - 14, dotY)
-  context.lineTo(dotX - 4, dotY)
-  context.moveTo(dotX + 4, dotY)
-  context.lineTo(dotX + 14, dotY)
-  context.moveTo(dotX, dotY - 14)
-  context.lineTo(dotX, dotY - 4)
-  context.moveTo(dotX, dotY + 4)
-  context.lineTo(dotX, dotY + 14)
+  context.moveTo(x - 14, y)
+  context.lineTo(x - 4, y)
+  context.moveTo(x + 4, y)
+  context.lineTo(x + 14, y)
+  context.moveTo(x, y - 14)
+  context.lineTo(x, y - 4)
+  context.moveTo(x, y + 4)
+  context.lineTo(x, y + 14)
   context.stroke()
-  context.fillStyle = shape.manual ? '#ff5db1' : '#ffffff'
+  context.fillStyle = color
   context.beginPath()
-  context.arc(dotX, dotY, 2, 0, Math.PI * 2)
+  context.arc(x, y, 2, 0, Math.PI * 2)
   context.fill()
 }
 
@@ -145,7 +164,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   familyRef.current = family
   const manualLocked = entitlements?.features.customFractalPath !== true
   const { requestUpgrade } = useUpgrade()
-  const [readout, setReadout] = useState<ShapeReadout>({ re: -0.75, im: 0, manual: false, hue: 0, saturation: colorConfig.saturation_DEFAULT, targetRe: -0.75, targetIm: 0 })
+  const [readout, setReadout] = useState<ShapeReadout>({ re: -0.75, im: 0, manual: false, hue: 0, saturation: colorConfig.saturation_DEFAULT, targetRe: -0.75, targetIm: 0, homeRe: -0.75, homeIm: 0 })
 
   // The map is the family's own parameter plane, so a new Type redraws it and the overlay. The first one waits until startup has settled.
   const ready = useAfterStartup()
@@ -186,7 +205,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
         drawEscapeCounts(map, iterations, shape.hue, color)
       }
       if (overlay && shape) {
-        const key = `${familyRef.current.key},${shape.re.toFixed(4)},${shape.im.toFixed(4)},${shape.manual},${shape.targetRe.toFixed(3)},${shape.targetIm.toFixed(3)}`
+        const key = `${familyRef.current.key},${shape.re.toFixed(4)},${shape.im.toFixed(4)},${shape.manual},${shape.targetRe.toFixed(3)},${shape.targetIm.toFixed(3)},${shape.homeRe.toFixed(3)},${shape.homeIm.toFixed(3)}`
         if (key !== lastDrawnKey.current) {
           lastDrawnKey.current = key
           drawOverlay(overlay, familyRef.current, shape)

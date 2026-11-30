@@ -37,7 +37,7 @@ declare global {
     steerCameraTo?: (point: { clientX: number; clientY: number }) => void
     setCameraMouseTracking?: (enabled: boolean) => void
     setJuliaShape?: (re: number, im: number) => void
-    getJuliaShape?: () => { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number }
+    getJuliaShape?: () => { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number; homeRe: number; homeIm: number }
     clearJuliaShape?: () => void
     setLayerEnabled?: (key: LayerKey, enabled: boolean) => boolean
     updateConfigItem?: (category: string, item: string, value: string | boolean | number) => void

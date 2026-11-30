@@ -7,6 +7,12 @@ type Listener = () => void
 export const ghostKey = (category: string, item: string): string => `${category}.${item}`
 
 /**
+ * The key for where a control's value actually is right now, when something follows the stored value with a lag (the fractal's shape
+ * glides along the Tour, slowly near Bouquet's 1/e), so a slider can show both where it is headed and where it currently is.
+ */
+export const currentKey = (key: string): string => `${key}:current`
+
+/**
  * Where something other than the user (Auto mode, a Switcheroo hop on the Tour) has a control right now, kept apart from
  * the config. The config holds what the user chose and the preset stores; a ghost is only shown beside it, so nothing here
  * is ever saved, and clearing a ghost leaves the config exactly as it was. A control reads the ghost under its own key and
