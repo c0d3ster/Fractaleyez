@@ -22,6 +22,13 @@ import { activeOrbitType } from './orbit-types'
 // Longest frame (ms) that advances Z motion, so a tab stall doesn't launch particles.
 const maxMotionDeltaMs = 100
 
+/** How far a beat kicks a smooth type's Angle, in knob units (Angle runs 0 to 1, golden at 0.5). */
+const KICK_DEPTH = 0.35
+/** How quickly the kick eases back (ms for it to fall to about a third). */
+const KICK_EASE_MS = 220
+/** Below this the kick is over and the shape rests on the knobs. */
+const KICK_REST = 0.01
+
 // Orbit parameters
 let a = 0; let b = 0; let c = 0; let d = 0; let e = 0
 
@@ -31,7 +38,7 @@ type SubsetPoint = {
   vertex: THREE.Vector3
 }
 
-type ParticleSystem = THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> & {
+type ParticleSystem = THREE.Points & {
   myMaterial: THREE.PointsMaterial
   myLevel: number
   mySubset: number
@@ -39,6 +46,10 @@ type ParticleSystem = THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> &
    * crossfade can rebuild an equivalent object without re-deriving the round-robin sprite index. */
   mySpriteUrl: string
   needsUpdate: number
+  /** The orbit type's depth twist when this system's shape was made (0 for a type that is not self-similar). */
+  myPitch: number
+  /** The depth twist this system's rotation already carries, so each frame adds only the change. */
+  myTwist: number
 }
 
 /** In-flight opacity crossfade between an orbit-shape change's old and new particle objects,
@@ -50,6 +61,14 @@ type OrbitFade = {
 }
 
 export class HopalongVisualizer {
+  /** The camera's z, set by the orbit layer every frame: how far a system is from it decides how big it draws, which the depth twist uses. */
+  viewerZ = window.config.user.scaleFactor.value / 3
+  /** The active type's depth twist for the current shape (see OrbitType.depthTwist). */
+  private pitch = 0
+  /** How far the last beat's kick still bends a smooth type's Angle (1 on the beat, easing to 0); see morphOnBeat. */
+  private kick = 0
+  /** Which way the next kick bends, flipped each beat. */
+  private kickSign = 1
   particlesPerLayer: number
   layers: number
   levels: number
@@ -79,11 +98,8 @@ export class HopalongVisualizer {
   private orbitFades: OrbitFade[]
   /** Current (newest) orbit shape's own fade-in progress. */
   private orbitIncomingElapsedMs: number
-  /**
-   * How far the clockwise group of systems has turned (radians clockwise), which the Rotation dial draws. Starts where the
-   * dial points, so an orbit built after a preset load (or for a crossfade) starts on that bearing, not straight up.
-   */
-  private bearing = userHeading.angle
+  /** How far the clockwise group of systems has turned (radians clockwise), which the Rotation dial draws. */
+  private bearing = 0
   private readonly headingFollower = new HeadingFollower(userHeading)
 
   constructor() {
@@ -158,16 +174,17 @@ export class HopalongVisualizer {
           transparent: true
         })
 
-        const particles: ParticleSystem = Object.assign(new THREE.Points(geometry, material), {
-          myMaterial: material,
-          myLevel: level,
-          mySubset: s,
-          mySpriteUrl: spriteUrl,
-          needsUpdate: 0,
-        })
+        const particles = new THREE.Points(geometry, material) as ParticleSystem
+        particles.myMaterial = material
+        particles.myLevel = level
+        particles.mySubset = s
+        particles.mySpriteUrl = spriteUrl
+        particles.myPitch = this.pitch
+        particles.myTwist = 0
         particles.position.x = 0
         particles.position.y = 0
         particles.position.z = -this.levelDepth * level - (s * this.levelDepth / this.layers) + window.config.user.scaleFactor.value / 2
+        particles.needsUpdate = 0
         this.colorize(particles, s)
         this.objects.push(particles)
         this.scene.add(particles)
@@ -190,7 +207,11 @@ export class HopalongVisualizer {
     // time on a slower CPU, and the shape just holds until the next beat anyway.
     if (audioData.beat.fresh && window.config.effects.colorShift.value) this.rerollColors()
 
-    const reshapeOnBeat = audioData.beat.fresh && window.config.effects.switcheroo.value && !this.frozen
+    const switcherooBeat = audioData.beat.fresh && window.config.effects.switcheroo.value && !this.frozen
+    // A smooth type takes Switcheroo as a kick that bends its shape and eases back; the others reshape on the beat.
+    const smooth = activeOrbitType(window.config.orbit.kind.value).smooth === true
+    const reshapeOnBeat = switcherooBeat && !smooth
+    if (smooth && !this.frozen) this.morph(deltaTime, switcherooBeat)
 
     this.deltaTime = deltaTime
     this.elapsedTime += deltaTime
@@ -311,15 +332,33 @@ export class HopalongVisualizer {
     }
 
     if (window.config.effects.cyclone.value) {
-      if (count % 3 === 0) {
+      // A self-similar shape groups by color layer, so each layer turns as one through every depth and stays lined up with itself; the
+      // strands then wind against each other instead of the copies of one strand coming apart.
+      const group = obj.myPitch !== 0 ? obj.mySubset : count
+      if (group % 3 === 0) {
         obj.rotation.z -= spin
-      } else if (count % 3 === 1) {
+      } else if (group % 3 === 1) {
         obj.rotation.z += spin
       }
     } else {
       // rotation.z grows counter-clockwise, so subtract: a positive Rotation (slider to the right) is clockwise.
       obj.rotation.z -= spin
     }
+
+    this.applyDepthTwist(obj)
+  }
+
+  /**
+   * Turns a self-similar shape's copy so it lies over the copies at other depths: a copy draws in proportion to 1 / its distance from the
+   * camera, and the type's pitch says how far a copy that much bigger has to turn. Only the change since last frame is added, so the spin and
+   * Cyclone keep working on top of it.
+   */
+  private applyDepthTwist = (obj: ParticleSystem): void => {
+    if (obj.myPitch === 0 && obj.myTwist === 0) return
+    const distance = Math.max(1, this.viewerZ - obj.position.z)
+    const twist = -obj.myPitch * Math.log(distance)
+    obj.rotation.z += twist - obj.myTwist
+    obj.myTwist = twist
   }
 
   /** The geometry for the system at `objectIndex` of `subset`, built from the current orbit the first time its group asks for it. */
@@ -363,7 +402,15 @@ export class HopalongVisualizer {
     // updateOrbit() applied before this became a crossfade.
     const depthShift = (newScaleFactor - this.lastOrbitParams.scaleFactor) / 2
 
+    const sameType = newKind === this.lastOrbitParams.kind && newScaleFactor === this.lastOrbitParams.scaleFactor
     this.lastOrbitParams = { a: newA, b: newB, c: newC, d: newD, e: newE, kind: newKind, scaleFactor: newScaleFactor }
+
+    // A smooth type follows its knobs live; the kick, if one is still easing out, carries on from the new knobs.
+    if (sameType && activeOrbitType(newKind).smooth) {
+      this.generateOrbit(this.kickAngle())
+      this.reshapeInPlace()
+      return
+    }
 
     this.generateOrbit()
 
@@ -412,16 +459,17 @@ export class HopalongVisualizer {
         opacity: 0
       })
 
-      const particles: ParticleSystem = Object.assign(new THREE.Points(geometry, material), {
-        myMaterial: material,
-        myLevel: obj.myLevel,
-        mySubset: obj.mySubset,
-        mySpriteUrl: obj.mySpriteUrl,
-        needsUpdate: 0,
-      })
+      const particles = new THREE.Points(geometry, material) as ParticleSystem
+      particles.myMaterial = material
+      particles.myLevel = obj.myLevel
+      particles.mySubset = obj.mySubset
+      particles.mySpriteUrl = obj.mySpriteUrl
       particles.position.copy(obj.position)
       particles.position.z += depthShift
       particles.rotation.z = obj.rotation.z
+      particles.myPitch = this.pitch
+      particles.myTwist = obj.myTwist
+      particles.needsUpdate = 0
       this.colorize(particles, obj.mySubset)
       this.scene.add(particles)
       return particles
@@ -463,15 +511,19 @@ export class HopalongVisualizer {
     })
   }
 
-  generateOrbit(): void {
+  /** `angleKick` bends a smooth type's Angle (`b`) for the beat kick, without touching the config. */
+  generateOrbit(angleKick = 0): void {
     this.prepareOrbit()
 
     const scale_factor_l = window.config.user.scaleFactor.value
+    const type = activeOrbitType(window.config.orbit.kind.value)
+    const params = { a, b: b + angleKick, c, d, e }
+    this.pitch = type.depthTwist?.(params) ?? 0
 
     let xMin = 0; let xMax = 0; let yMin = 0; let yMax = 0
 
     // The active orbit type places every point; the bounds it covers decide the scale that fits it on screen.
-    activeOrbitType(window.config.orbit.kind.value).generate({ a, b, c, d, e }, this.layers, this.particlesPerLayer, (s, i, x, y) => {
+    type.generate(params, this.layers, this.particlesPerLayer, (s, i, x, y) => {
       const point = this.orbit.subsets[s]![i]!
       point.x = x
       point.y = y
@@ -481,8 +533,14 @@ export class HopalongVisualizer {
       else if (y > yMax) { yMax = y }
     })
 
-    const scaleX = 2 * scale_factor_l / (xMax - xMin)
-    const scaleY = 2 * scale_factor_l / (yMax - yMin)
+    // A self-similar type keeps its center on the origin and one scale on both axes, so the depth twist turns every copy about the
+    // shape's own center; the others are stretched to fill the box, as Hopalong always was.
+    const reach = Math.max(-xMin, xMax, -yMin, yMax)
+    const centered = type.depthTwist !== undefined && reach > 0
+    const scaleX = centered ? scale_factor_l / reach : 2 * scale_factor_l / (xMax - xMin)
+    const scaleY = centered ? scale_factor_l / reach : 2 * scale_factor_l / (yMax - yMin)
+    const offsetX = centered ? 0 : -scaleX * xMin - scale_factor_l
+    const offsetY = centered ? 0 : -scaleY * yMin - scale_factor_l
 
     this.orbit.xMin = xMin
     this.orbit.yMin = yMin
@@ -494,10 +552,53 @@ export class HopalongVisualizer {
     for (let s = 0; s < this.layers; s++) {
       const currentSubset = this.orbit.subsets[s]!
       for (let i = 0; i < this.particlesPerLayer; i++) {
-        currentSubset[i]!.vertex.setX(scaleX * (currentSubset[i]!.x - xMin) - scale_factor_l)
-        currentSubset[i]!.vertex.setY(scaleY * (currentSubset[i]!.y - yMin) - scale_factor_l)
+        currentSubset[i]!.vertex.setX(scaleX * currentSubset[i]!.x + offsetX)
+        currentSubset[i]!.vertex.setY(scaleY * currentSubset[i]!.y + offsetY)
       }
     }
+  }
+
+  /** How far the kick bends Angle (`b`) right now, in knob units. */
+  private kickAngle = (): number => this.kick * this.kickSign * KICK_DEPTH
+
+  /**
+   * A smooth type's live morph, every frame: the knobs apply as they move (not on the 250 ms poll), and a Switcheroo beat kicks Angle off
+   * the golden angle, alternating sides, then lets it ease back, so each beat curls or unwinds the arms and they settle again.
+   */
+  private morph = (deltaTime: number, beat: boolean): void => {
+    if (beat) {
+      this.kick = 1
+      this.kickSign = -this.kickSign
+    }
+    const wasKicking = this.kick > 0
+    this.kick = this.kick * Math.exp(-deltaTime / KICK_EASE_MS)
+    if (this.kick < KICK_REST) this.kick = 0
+    if (wasKicking) {
+      this.generateOrbit(this.kickAngle())
+      this.reshapeInPlace()
+      return
+    }
+    this.updateOrbit()
+  }
+
+  /**
+   * Writes the current orbit into every system's buffer at once, no crossfade: how a smooth type follows its knobs and the beat kick. Each
+   * shared geometry is uploaded once, and every system takes the new depth twist.
+   */
+  private reshapeInPlace = (): void => {
+    const written = new Set<THREE.BufferGeometry>()
+    this.objects.forEach((obj) => {
+      obj.myPitch = this.pitch
+      if (written.has(obj.geometry)) return
+      written.add(obj.geometry)
+      const currentSubset = this.orbit.subsets[obj.mySubset]!
+      const posArray = obj.geometry.attributes.position!.array as Float32Array
+      for (let i = 0; i < this.particlesPerLayer; i++) {
+        posArray[i * 3] = currentSubset[i]!.vertex.x
+        posArray[i * 3 + 1] = currentSubset[i]!.vertex.y
+      }
+      obj.geometry.attributes.position!.needsUpdate = true
+    })
   }
 
   prepareOrbit(): void {
