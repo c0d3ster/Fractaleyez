@@ -2,6 +2,7 @@ import type { ConfigSectionKey } from '../components/config/context/ConfigProvid
 import { AppConfig, ConfigItem, ParticleConfigSection, configDefaults } from './configDefaults'
 import { mergeLayers, presentLayers } from './mergeLayers'
 import { particleConfig } from './particle.config'
+import { StoredCamera, bearingStart, cameraStart, keepDisabledLayerSections } from './storedConfig'
 import { normalizeClips } from './video.config'
 
 // Turning a stored preset config into a live one. Kept out of ConfigProvider so the visuals can load a preset before the UI exists
@@ -100,4 +101,18 @@ export const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig =
     // A preset that stores no `auto` (every one saved before it existed) gets every area on.
     auto: mergeConfigSection('auto', cfg.auto as Record<string, unknown> | undefined),
   }
+}
+
+/** Where the view starts when a preset loads: the camera pad spot and the Rotation bearing (radians). Motion state, so not in the live config. */
+export type PresetStart = { camera: StoredCamera; bearing: number }
+
+export type ReadPreset = { config: AppConfig; start: PresetStart }
+
+/**
+ * A stored preset, read the one way every load uses (clicking one in ConfigProvider, booting on a shared link in bootPreset.ts): the
+ * live config, with a switched-off layer's sections kept from `previous`, and where the view starts (applied with applyPresetStart).
+ */
+export const readPreset = (stored: Record<string, unknown>, previous: AppConfig): ReadPreset => {
+  const config = keepDisabledLayerSections(normalizeLoadedPreset(stored), stored, previous)
+  return { config, start: { camera: cameraStart(stored.user, config.user.sway.value), bearing: bearingStart(stored.user) } }
 }

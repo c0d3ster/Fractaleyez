@@ -46,7 +46,7 @@ describe('loadBootPreset', () => {
     expect(hasPresetLink('?preset=reddit/fractaldive')).toBe(true)
     const booted = await loadBootPreset('?preset=reddit/fractaldive')
     expect(booted?.id).toBe('p1')
-    expect(booted?.stored).toEqual(stored)
+    expect(booted?.start).toEqual({ camera: { x: 220, y: 220 }, bearing: 0 })
     expect(booted?.config.user.sway.value).toBe(220)
     expect(booted?.config.logo.size.value).toBe(0.33)
     expect(booted?.config.auto.effects.value).toBe(true)
