@@ -19,7 +19,6 @@ const packs = [
   { name: 'Sprites',    isPremium: false },
   { name: 'Elemental',  isPremium: false },
   { name: 'Shlump',     isPremium: false },
-  { name: 'Emorfik',    isPremium: false },
   { name: 'Galaxy',     isPremium: true  },
   { name: 'Sacred',     isPremium: true  },
   { name: '@user',      isPremium: true  },
