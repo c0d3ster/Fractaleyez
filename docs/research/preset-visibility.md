@@ -18,7 +18,7 @@ Today every preset and pack is returned to every viewer: the list endpoints appl
   - `Pack.userId` is required, so there is no "global pack" shape. Built-in packs are owned by the admin account's id, indistinguishable from a user pack except by who that user is.
   - `Pack.isPremium` / `price` are the only other classification. `User.isAdmin` exists (top-level, only settable in Mongo), and `PresetService.savePreset` already uses it to gate `@user` presets.
 - Uniqueness: presets are unique on `(name, userId)`; packs are globally unique on `slug`.
-- Practical effect: a user's "private" preset is visible and loadable by everyone. The monetization plan (`docs/research/monetization.md`) already assumes private and public packs exist as tiers, which the code cannot express.
+- Practical effect: a user's "private" preset is visible and loadable by everyone. The monetization plan (`docs/prd/monetization.md`) already assumes private and public packs exist as tiers, which the code cannot express.
 
 ### Gaps
 
@@ -177,7 +177,7 @@ All from this repository at the time of writing:
 - `server/repositories/PresetRepository.ts`, `PackRepository.ts` (`findAll`, `findByUserId`)
 - `server/models/Preset.ts`, `Pack.ts`, `User.ts`
 - `server/routes/presetsHandler.ts`, `packsHandler.ts`, `presetHandler.ts`, `createPackHandler.ts`
-- `docs/research/monetization.md` (tiers, `Pack.origin`, entitlements)
+- `docs/prd/monetization.md` (tiers, `Pack.origin`, entitlements)
 - `TASKS.md` entries `#6`, `#11`, `#39` (read for scope only)
 
 No external sources were consulted.

@@ -16,7 +16,7 @@ export type Entitlements = {
   features: {
     /** Built-in premium packs (admin-made and the `@user` builds). */
     builtInPremiumPacks: boolean
-    /** Every pack, creator packs included (see docs/research/monetization.md, "Open, later"). */
+    /** Every pack, creator packs included (see docs/prd/monetization.md, "Tiers"). */
     allPacks: boolean
     customFractalPath: boolean
   }
@@ -25,7 +25,7 @@ export type Entitlements = {
 type PlanEntitlements = Omit<Entitlements, 'plan'>
 
 /**
- * The tier table in docs/research/monetization.md, and the one place its numbers live: the server enforces these
+ * The tier table in docs/prd/monetization.md, and the one place its numbers live: the server enforces these
  * (EntitlementService) and `/api/me` hands the same object to the client for its locks and upgrade prompts.
  * The numbers are placeholders until real usage says otherwise.
  */

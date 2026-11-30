@@ -17,7 +17,7 @@ export const PLAN_PRICE_LABELS: Record<PlanId, string> = {
   tier2: '$20/mo',
 }
 
-/** The tier table in docs/research/monetization.md, in words. */
+/** The tier table in docs/prd/monetization.md, in words. */
 export const PLAN_PERKS: Record<PlanId, readonly string[]> = {
   free: ['3 saved presets', '3 particle uploads', '1 private pack'],
   tier1: ['15 saved presets', '15 particle uploads', 'Private and public packs', 'Every built-in premium pack', 'Custom fractal path'],
