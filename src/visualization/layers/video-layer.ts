@@ -8,6 +8,7 @@ import { startupTimeline } from '../perf/startup'
 import { videoStutters } from '../stutter-monitor'
 import { videoFrameSignal } from '../video-frame-signal'
 import { ClipTexture } from './clip-texture'
+import { compileScene } from './compile-scene'
 import { isNearEnd, stepOpacity } from './fade'
 import { Layer } from './layer'
 import { RedrawGate } from './redraw-gate'
@@ -151,6 +152,8 @@ export class VideoLayer implements Layer {
     this.teardownWhenHidden = false
     this.disposeVideo()
   }
+
+  compile = (): Promise<void> => compileScene(this.renderer, this.scene, this.camera)
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number): void => {
     this.updateCrossfade(deltaTime)

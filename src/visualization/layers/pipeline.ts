@@ -9,6 +9,7 @@ import { perfProbe, startupTimeline } from '../perf'
 import { ProfileRamp, RampedValues } from '../profile-ramp'
 import { QualityController } from '../quality-controller'
 import { warmInBackground } from './background-warm'
+import { compileScene } from './compile-scene'
 import { LayerCompositor } from './compositor'
 import type { Layer } from './layer'
 import { LayerJoin } from './layer-join'
@@ -33,6 +34,7 @@ export type LayerPipeline = {
 }
 
 const JOIN_ORDER: LayerKey[] = ['logo', 'fractal', 'orbit', 'video']
+const COMPILE_POLL_MS = 50
 
 /**
  * three (since r152) uploads a texture with no color space with UNPACK_COLORSPACE_CONVERSION_WEBGL set to NONE, so the browser skips an
@@ -70,9 +72,27 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // The logo comes first (it is ready soonest and is what the visitor recognizes), then the fractal and the orbit, and the video once its
   // clip has its first frame; one per frame, each fading in.
   const layers: Record<LayerKey, Layer> = { orbit, fractal, video, logo }
+  // A layer joins once what it shows has loaded and its programs have compiled, off the main thread (Layer.compile), so its first frame
+  // never stalls on a compile. The composite and the effect pass compile first: until then nothing joins and the frame is cleared black.
+  let baseCompiled = false
+  const compiled = new Map<LayerKey, boolean>()
+  const isLoaded = (key: LayerKey): boolean => layers[key].isReady?.() !== false
+  // Every enabled layer that has loaded starts its compile at once, not in join order, so the compiles run side by side.
+  const startCompiles = (): void => {
+    JOIN_ORDER.forEach((key) => {
+      if (compiled.has(key) || !window.config.layers.meta[key].enabled.value || !isLoaded(key)) return
+      const compile = layers[key].compile
+      if (!compile) {
+        compiled.set(key, true)
+        return
+      }
+      compiled.set(key, false)
+      compile().catch(() => undefined).then(() => compiled.set(key, true))
+    })
+  }
   const join = new LayerJoin(JOIN_ORDER, (key) => {
     if (!window.config.layers.meta[key].enabled.value) return 'off'
-    return layers[key].isReady?.() === false ? 'waiting' : 'ready'
+    return baseCompiled && isLoaded(key) && compiled.get(key) === true ? 'ready' : 'waiting'
   })
   const compositor = new LayerCompositor(renderer, layers, { isJoined: join.has })
   let firstLayerShown = false
@@ -81,17 +101,29 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   const getVisualCenter = (): { x: number; y: number } =>
     window.config.layers.meta.fractal.enabled.value ? fractal.getSteerPosition() : orbit.getCameraTrailPosition()
   const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter)
+  Promise.all([compileScene(renderer, compositor.getScene(), compositor.getCamera()), effects.compile(window.config.effects.glow.value)])
+    .catch(() => undefined)
+    .then(() => {
+      baseCompiled = true
+    })
   window.triggerShockwave = effects.triggerShockwave
   window.setGlowLevel = effects.setGlowLevel
-  // The fractal Type on screen compiles now; what is not on screen yet (the effect passes, with and without Glow, then the other fractal
-  // Types) compiles one piece at a time over the next few seconds, so the first frame only pays for what it draws.
-  fractal.warm()
-  const backgroundSteps: (() => boolean)[] = [effects.warmNext, fractal.warmNext]
+  // What is not on screen yet (the effect pass for the other Glow setting, then the other fractal Types) compiles one piece at a time
+  // after startup, off the main thread like the layers.
+  const backgroundSteps: (() => Promise<boolean>)[] = [effects.warmNext, fractal.warmNext]
+  startCompiles()
+  // Between frames too, until every enabled layer has started: a layer whose image or first clip frame arrives starts compiling at once.
+  const compilePoll = window.setInterval(() => {
+    startCompiles()
+    if (JOIN_ORDER.every((key) => compiled.has(key) || !window.config.layers.meta[key].enabled.value)) window.clearInterval(compilePoll)
+  }, COMPILE_POLL_MS)
   const stopBackgroundWarm = warmInBackground(() => {
     const [step] = backgroundSteps
     if (!step) return false
-    if (!step()) backgroundSteps.shift()
-    return backgroundSteps.length > 0
+    return step().then((more) => {
+      if (!more) backgroundSteps.shift()
+      return backgroundSteps.length > 0
+    })
   })
 
   // The tier sets how much each layer and effect spends; it is applied now and again whenever Auto or the user changes it. What would show as
@@ -122,6 +154,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   return {
     allLayersShown: () => JOIN_ORDER.every((key) => !window.config.layers.meta[key].enabled.value || join.has(key)),
     render: (deltaTime, audio) => {
+      startCompiles()
       join.beginFrame()
       if (!firstLayerShown && JOIN_ORDER.some(join.has)) {
         firstLayerShown = true
@@ -130,10 +163,16 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       // The Color config's palette, saturation, phase and cycles ease over the crossfade time; every layer then draws with the same shown colors.
       stepDisplayedColor(deltaTime)
       applyRamped(ramp.step(deltaTime))
-      compositor.renderLayers(deltaTime, audio, window.config.layers)
+      if (baseCompiled) compositor.renderLayers(deltaTime, audio, window.config.layers)
       perfProbe.begin('camera')
       orbit.stepCamera(deltaTime)
       perfProbe.end('camera')
+      if (!baseCompiled) {
+        // Nothing has joined yet, so the picture is black either way; drawing the composite now would compile it on this frame.
+        renderer.setRenderTarget(null)
+        renderer.clear()
+        return
+      }
       effects.render(audio)
     },
     canvas: renderer.domElement,
@@ -144,6 +183,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     },
     dispose: () => {
       stopBackgroundWarm()
+      window.clearInterval(compilePoll)
       delete window.triggerShockwave
       delete window.setGlowLevel
       window.removeEventListener('resize', onResize)

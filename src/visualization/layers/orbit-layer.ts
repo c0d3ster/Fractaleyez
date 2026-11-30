@@ -6,6 +6,7 @@ import { isMobileShell } from '../../utils/useMobileShell'
 import { isLogoDragActive } from '../../input/logoDrag'
 import { getParticleCrossfadeDurationMs, MAX_CROSSFADE_GENERATIONS } from '../../config/visualizer.config'
 import { CameraManager, cameraFollowSign } from '../camera-manager'
+import { compileScene } from './compile-scene'
 import { HopalongVisualizer } from '../hopalong-visualizer'
 import { Layer } from './layer'
 
@@ -41,6 +42,8 @@ export class OrbitLayer implements Layer {
     this.setMouseTracking(true)
     document.addEventListener('keydown', this.onKeyDown)
   }
+
+  compile = (): Promise<void> => compileScene(this.renderer, this.visualizer.getScene(), this.cameraManager.getCamera())
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot): void => {
     if (this.particleConfigChanged()) this.startCrossfade()

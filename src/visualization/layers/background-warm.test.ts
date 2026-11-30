@@ -73,6 +73,35 @@ describe('warmInBackground', () => {
     expect(runs).toBe(3)
   })
 
+  it('waits for a step that returns a promise before the gap to the next one', async () => {
+    const { scheduler, advance, flushIdle } = manualScheduler()
+    let runs = 0
+    let finish: (more: boolean) => void = () => undefined
+    warmInBackground(() => {
+      runs++
+      return new Promise<boolean>((resolve) => {
+        finish = resolve
+      })
+    }, scheduler)
+    advance(BACKGROUND_WARM_START_MS)
+    flushIdle()
+    expect(runs).toBe(1)
+    // Still compiling: the gap has not started, so no second step however long it takes.
+    advance(BACKGROUND_WARM_GAP_MS * 3)
+    flushIdle()
+    expect(runs).toBe(1)
+    finish(true)
+    await Promise.resolve()
+    advance(BACKGROUND_WARM_GAP_MS)
+    flushIdle()
+    expect(runs).toBe(2)
+    finish(false)
+    await Promise.resolve()
+    advance(BACKGROUND_WARM_GAP_MS)
+    flushIdle()
+    expect(runs).toBe(2)
+  })
+
   it('stops when cancelled', () => {
     const { scheduler, advance, flushIdle } = manualScheduler()
     let runs = 0

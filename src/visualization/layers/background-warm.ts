@@ -32,9 +32,10 @@ const browserScheduler = (): Scheduler => {
 
 /**
  * Runs `step` in idle time until it returns false: the first after BACKGROUND_WARM_START_MS, then one per idle period at least
- * BACKGROUND_WARM_GAP_MS apart. Returns a function that stops it.
+ * BACKGROUND_WARM_GAP_MS apart. A step that returns a promise (a compile running off the main thread) is waited for before the gap starts,
+ * so one compile runs at a time. Returns a function that stops it.
  */
-export const warmInBackground = (step: () => boolean, scheduler: Scheduler = browserScheduler()): (() => void) => {
+export const warmInBackground = (step: () => boolean | Promise<boolean>, scheduler: Scheduler = browserScheduler()): (() => void) => {
   let timer: number | null = null
   let idle: number | null = null
   let stopped = false
@@ -43,7 +44,15 @@ export const warmInBackground = (step: () => boolean, scheduler: Scheduler = bro
       timer = null
       idle = scheduler.requestIdle(() => {
         idle = null
-        if (!stopped && step()) queue(BACKGROUND_WARM_GAP_MS)
+        if (stopped) return
+        const more = step()
+        if (typeof more === 'boolean') {
+          if (more) queue(BACKGROUND_WARM_GAP_MS)
+          return
+        }
+        more.then((next) => {
+          if (!stopped && next) queue(BACKGROUND_WARM_GAP_MS)
+        }, () => undefined)
       })
     }, delayMs)
   }

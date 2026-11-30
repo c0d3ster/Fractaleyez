@@ -439,44 +439,40 @@ export class JuliaVisualizer {
   }
 
   /**
-   * Compiles the shown Type's shader now. Its long loop takes a while to compile, and left until the layer is first switched on that shows
-   * as a freeze. The other Types compile later, one at a time, through warmNextFamily.
+   * Compiles the shown Type's shader without holding up a frame (its long loop takes a while to compile); the layer joins once it is done.
+   * The other Types compile later, one at a time, through compileNextFamily.
    */
-  warm(renderer: THREE.WebGLRenderer): void {
-    this.warmFamily(renderer, this.family)
+  compile(renderer: THREE.WebGLRenderer): Promise<void> {
+    return this.compileFamily(renderer, this.family)
   }
 
   /**
-   * Compiles one Type the viewer has not seen yet (each is a separate freeze, so the caller spreads them out over idle time). Returns false
-   * once every Type is ready. A Type picked before its turn compiles when it first draws, as before.
+   * Compiles one Type the viewer has not seen yet, off the main thread like compile. Resolves false once every Type is ready. A Type picked
+   * before its turn compiles when it first draws, as before.
    */
-  warmNextFamily(renderer: THREE.WebGLRenderer): boolean {
+  async compileNextFamily(renderer: THREE.WebGLRenderer): Promise<boolean> {
     if (!fractalTypesEnabled()) return false
     const next = FRACTAL_FAMILIES.find((family) => !this.warmedFamilies.has(family))
     if (!next) return false
-    this.warmFamily(renderer, next)
+    await this.compileFamily(renderer, next)
     return FRACTAL_FAMILIES.some((family) => !this.warmedFamilies.has(family))
   }
 
-  // Draws one Type alone into a 1x1 target: that compiles its shader, and also finishes it on drivers that only do so at the first draw.
-  private warmFamily(renderer: THREE.WebGLRenderer, family: FractalFamily): void {
+  // Compiles one Type alone: the others are hidden while three walks the scene, which it does before compileAsync returns.
+  private async compileFamily(renderer: THREE.WebGLRenderer, family: FractalFamily): Promise<void> {
     const { scene, camera } = this
     const mesh = this.familyMeshes.get(family)
     if (!scene || !camera || !mesh) return
-    const target = new THREE.WebGLRenderTarget(1, 1)
     const shown = new Map([...this.familyMeshes.values()].map((other) => [other, other.visible]))
     shown.forEach((_visible, other) => {
       other.visible = other === mesh
     })
-    startupTimeline.span(`fractal-type:${family.key}`, () => {
-      renderer.setRenderTarget(target)
-      renderer.render(scene, camera)
-      renderer.setRenderTarget(null)
-    })
+    // The span is what the main thread pays to start the compile; the compile itself runs in the browser's own threads.
+    const compiling = startupTimeline.span(`fractal-type:${family.key}`, () => renderer.compileAsync(scene, camera))
     shown.forEach((visible, other) => {
       other.visible = visible
     })
-    target.dispose()
+    await compiling
     this.warmedFamilies.add(family)
   }
 
