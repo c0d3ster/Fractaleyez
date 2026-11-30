@@ -16,6 +16,7 @@ import {
   UserConfigSection,
   configDefaults,
 } from './configDefaults'
+import { TAU, wrapAngle } from './heading'
 import { DEFAULT_LAYER_ORDER } from './layers'
 
 /** Where the camera pad starts when a preset loads, in pad units (within +/- Sway). Absent means centered. */
@@ -41,8 +42,9 @@ type ItemValues<S> = { [K in keyof S]: S[K] extends { value: infer V } ? V : nev
  * the loader fills whatever a preset omits from `configDefaults`.
  */
 export type StoredConfig = {
-  // The camera pad's starting spot rides along in user; it is not a slider, so the loader reads it separately.
-  user?: Partial<ItemValues<UserConfigSection>> & { cameraX?: number; cameraY?: number }
+  // The camera pad's starting spot and the Rotation bearing (degrees clockwise from up) ride along in user; they are not
+  // sliders, so the loader reads them separately.
+  user?: Partial<ItemValues<UserConfigSection>> & { cameraX?: number; cameraY?: number; bearing?: number }
   fractal?: Partial<ItemValues<FractalConfigSection>>
   audio?: Partial<ItemValues<AudioConfigSection>>
   effects?: Partial<ItemValues<EffectsConfigSection>>
@@ -57,9 +59,21 @@ export type StoredConfig = {
   auto?: Partial<ItemValues<AutoConfigSection>>
 }
 
+const DECIMALS = 1000
+
+/** Three decimals is finer than any slider's step (0.01 at the smallest), and keeps stored presets small. */
+export const roundStored = (n: number): number => Math.round(n * DECIMALS) / DECIMALS || 0
+
+const roundDeep = (value: unknown): unknown => {
+  if (typeof value === 'number') return Number.isFinite(value) ? roundStored(value) : value
+  if (Array.isArray(value)) return value.map(roundDeep)
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, roundDeep(v)]))
+  return value
+}
+
 // Object.fromEntries widens to an index signature, so the one cast lives here instead of at each section.
 const valuesOf = <S extends Record<string, ConfigItem>>(section: S): ItemValues<S> =>
-  Object.fromEntries(Object.entries(section).map(([key, item]) => [key, item.value])) as ItemValues<S>
+  Object.fromEntries(Object.entries(section).map(([key, item]) => [key, roundDeep(item.value)])) as ItemValues<S>
 
 /** Only what differs from the defaults, for the layers that are on; undefined when that is nothing. */
 const toStoredLayers = ({ order, meta }: LayersConfigSection): StoredLayersSection | undefined => {
@@ -71,7 +85,7 @@ const toStoredLayers = ({ order, meta }: LayersConfigSection): StoredLayersSecti
     const base = configDefaults.layers.meta[key]
     const { opacity, blendMode } = meta[key]
     const changed: StoredLayerMeta = {
-      ...(opacity.value !== base.opacity.defaultValue && { opacity: opacity.value }),
+      ...(opacity.value !== base.opacity.defaultValue && { opacity: roundStored(opacity.value) }),
       ...(blendMode !== base.blendMode && { blendMode }),
     }
     if (Object.keys(changed).length > 0) storedMeta[key] = changed
@@ -101,16 +115,31 @@ export const toStoredCamera = (position: StoredCamera | undefined, bound: number
   return x === 0 && y === 0 ? undefined : { cameraX: x, cameraY: y }
 }
 
+const DEGREES_PER_RADIAN = 360 / TAU
+
+/** The bearing a preset starts at, in radians: its stored `bearing` (degrees), 0 when it has none. */
+export const bearingStart = (storedUser: unknown): number => {
+  const { bearing } = isRecord(storedUser) ? storedUser : {}
+  return wrapAngle(finiteNumber(bearing) / DEGREES_PER_RADIAN)
+}
+
+/** A bearing (radians) as stored: degrees clockwise from up, left out when it points straight up. */
+export const toStoredBearing = (angle: number | undefined): { bearing: number } | undefined => {
+  if (angle === undefined) return undefined
+  const degrees = roundStored(wrapAngle(angle) * DEGREES_PER_RADIAN) % 360
+  return degrees === 0 ? undefined : { bearing: degrees }
+}
+
 /**
  * Sections that belong to a layer that is switched off are left out: the loader keeps whatever the previous preset had
  * for them (see keepDisabledLayerSections). A layer is on when its sections are stored, so no enabled flag is written.
  */
-export const toStoredConfig = (config: AppConfig, camera?: StoredCamera): StoredConfig => {
+export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing?: number): StoredConfig => {
   const { user, fractal, audio, effects, color, particle, orbit, video, logo, layers, auto } = config
   const on = (key: LayerKey): boolean => layers.meta[key].enabled.value
   const storedLayers = toStoredLayers(layers)
   return {
-    user: { ...valuesOf(user), ...toStoredCamera(camera, user.sway.value) },
+    user: { ...valuesOf(user), ...toStoredCamera(camera, user.sway.value), ...toStoredBearing(bearing) },
     ...(on('fractal') && { fractal: valuesOf(fractal) }),
     audio: valuesOf(audio),
     effects: valuesOf(effects),
