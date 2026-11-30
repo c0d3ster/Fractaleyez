@@ -1,5 +1,5 @@
 /** How hard a beat kicks a smooth orbit type at full strength (the signed amount OrbitType.kick gets on the beat). */
-export const KICK_DEPTH = 0.36
+export const KICK_DEPTH = 0.27
 
 /** The final travel speed (Speed × the music's speed multiplier) at which a kick reaches full strength. */
 export const KICK_FULL_SPEED = 24
