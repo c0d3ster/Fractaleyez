@@ -85,6 +85,10 @@ const SCENARIOS = {
   'fractal-only': `${only('fractal')};${set('effects', 'glow', false)}`,
   // Fractal and orbit together, effects off: both are exact run to run, so this one shows any change the effect pass makes with nothing to add.
   'fractal-orbit': `window.setLayerEnabled('video', false);window.setLayerEnabled('logo', false);${set('effects', 'glow', false)};${set('effects', 'kaleidoscope', false)};${set('effects', 'shockwave', false)}`,
+  // The effects over every layer but the video (whose frame depends on real time), so they compare exactly.
+  'novideo-glow': `window.setLayerEnabled('video', false);${set('effects', 'glow', true)};${set('effects', 'kaleidoscope', false)};${set('effects', 'shockwave', false)}`,
+  'novideo-kaleidoscope': `window.setLayerEnabled('video', false);${set('effects', 'glow', false)};${set('effects', 'kaleidoscope', true)};${set('effects', 'kaleidoscopeCount', 6)};${set('effects', 'shockwave', false)}`,
+  'novideo-all': `window.setLayerEnabled('video', false);${set('effects', 'glow', true)};${set('effects', 'kaleidoscope', true)};${set('effects', 'kaleidoscopeCount', 4)};${set('effects', 'shockwave', true)}`,
   // Each fractal Type on its own (fractal-only is Type 0).
   ...Object.fromEntries([1, 2, 3, 4, 5].map((family) => [`fractal-type-${family}`, `${only('fractal')};${set('effects', 'glow', false)};${set('fractal', 'family', family)}`])),
   'logo-3d': `${only('logo')};${set('effects', 'glow', false)};${set('logo', 'threeD', true)}`,
