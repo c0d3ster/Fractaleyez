@@ -8,7 +8,7 @@ import { useConfigSelector } from '../config/context/useConfigSelector'
 import { type OneSliderSet, resolveOneSliderItem } from './layerPages'
 import { rememberedSliderItem, rememberSliderItem } from './menuMemory'
 import { scrollLeftToShow } from './menuSheetState'
-import { activeOrbitType, orbitKnobText } from '../../visualization/orbit-types'
+import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
 
 // The one-slider pattern (docs/mobile-design/OrbitShape.html, OrbitParticles.html): a sideways row of buttons, each a setting's name
 // and value, and one large slider under them for the selected one. The slider is the section's own row from ConfigSectionItems
@@ -20,6 +20,10 @@ const BUTTON_MARGIN_PX = 16
 type OneSliderSectionProps = OneSliderSet
 
 type SectionValues = Record<string, number>
+
+/** An orbit knob's readout: the orbit type's own when it has one (Golden's Arms reads as the arm count). */
+const orbitValue = (item: string, value: number, orbitKind: number): string =>
+  activeOrbitType(orbitKind).knobs[item as OrbitKnob]?.format?.(value) ?? formatSliderValue(item, value)
 
 /** A setting's name, which no preset changes (the orbit knobs are named by the orbit type, `orbitKind`). */
 const nameOf = (section: OneSliderSet['section'], item: string, orbitKind: number): string => {
@@ -73,7 +77,7 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
             onClick={() => pick(item)}
           >
             <span className='one-slider__name'>{nameOf(section, item, orbitKind)}</span>
-            <span className='one-slider__value'>{formatSliderValue(item, values[item] ?? 0)}</span>
+            <span className='one-slider__value'>{section === 'orbit' ? orbitValue(item, values[item] ?? 0, orbitKind) : formatSliderValue(item, values[item] ?? 0)}</span>
           </button>
         ))}
       </div>

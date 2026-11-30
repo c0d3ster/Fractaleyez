@@ -185,9 +185,21 @@ describe('Golden', () => {
     expect(spots(1)).toBeLessThan(spots(0) / 4)
   })
 
-  it('kicks by bending Drift and nothing else', () => {
-    expect(goldenType.kick?.(SHARP, 0.4)).toEqual({ ...SHARP, e: 0.4 })
-    expect(goldenType.kick?.(SHARP, -0.4)).toEqual({ ...SHARP, e: -0.4 })
+  it('kicks by moving the detune, and nothing but Drift', () => {
+    const kicked = goldenType.kick!(SHARP, 0.25)
+    expect({ ...kicked, e: 0 }).toEqual(SHARP)
+    // The detune (Drift squared, signed) moves by the kick, wherever Drift rests.
+    const detune = (e: number): number => Math.sign(e) * e * e
+    expect(detune(kicked.e)).toBeCloseTo(0.25)
+    expect(detune(goldenType.kick!(SHARP, -0.25).e)).toBeCloseTo(-0.25)
+    expect(detune(goldenType.kick!({ ...SHARP, e: 0.5 }, 0.25).e)).toBeCloseTo(0.5)
+  })
+
+  it('reads Arms as the arm count and snaps between counts', () => {
+    const arms = goldenType.knobs.b!
+    expect(arms.format?.(armsValue(8))).toBe('8')
+    expect(arms.format?.(4 / 9)).toBe('8')
+    expect(armCount(armsValue(5) + arms.step!)).toBe(8)
   })
 
   it('starts as an eight-arm tunnel of sunflower seeds', () => {

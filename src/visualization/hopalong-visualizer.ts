@@ -13,6 +13,7 @@ import { sampleLut } from '../config/paletteLut'
 import { getMusicSpeedMultiplier } from './music-speed'
 import { geometryGroup, isReshapedOnBeat } from './orbit-geometry-groups'
 import { orbitColorBand } from './orbit-color-bands'
+import { KICK_DEPTH, kickStrength } from './orbit-kick'
 import { activeOrbitType } from './orbit-types'
 
 /*
@@ -23,8 +24,6 @@ import { activeOrbitType } from './orbit-types'
 // Longest frame (ms) that advances Z motion, so a tab stall doesn't launch particles.
 const maxMotionDeltaMs = 100
 
-/** How hard a beat kicks a smooth type (the signed amount OrbitType.kick gets at the beat). */
-const KICK_DEPTH = 0.6
 /** How quickly the kick eases back (ms for it to fall to about a third). */
 const KICK_EASE_MS = 220
 /** Below this the kick is over and the shape rests on the knobs. */
@@ -62,6 +61,8 @@ export class HopalongVisualizer {
   private kick = 0
   /** Which way the next kick bends, flipped each beat. */
   private kickSign = 1
+  /** The last beat's kick strength, from the travel speed on that beat (kept while it eases back, so it fades smoothly). */
+  private kickScale = 1
   particlesPerLayer: number
   layers: number
   levels: number
@@ -203,12 +204,12 @@ export class HopalongVisualizer {
     // A smooth type takes Switcheroo as a kick that bends its shape and eases back; the others reshape on the beat.
     const smooth = activeOrbitType(window.config.orbit.kind.value).smooth === true
     const reshapeOnBeat = switcherooBeat && !smooth
-    if (smooth && !this.frozen) this.morph(deltaTime, switcherooBeat)
 
     this.deltaTime = deltaTime
     this.elapsedTime += deltaTime
 
     const musicSpeedMultiplier = getMusicSpeedMultiplier(audioData)
+    if (smooth && !this.frozen) this.morph(deltaTime, switcherooBeat, window.config.user.speed.value * musicSpeedMultiplier)
 
     // Seconds-based like Julia (deltaTime is in ms), so the spin rate doesn't depend on the frame rate. The turn is what a
     // drag on the Rotation dial still owes; every system takes it the way it takes the step, so Cyclone's opposite
@@ -570,16 +571,18 @@ export class HopalongVisualizer {
   }
 
   /** How far the kick bends the shape right now (signed, see OrbitType.kick). */
-  private kickAmount = (): number => this.kick * this.kickSign * KICK_DEPTH
+  private kickAmount = (): number => this.kick * this.kickSign * this.kickScale * KICK_DEPTH
 
   /**
    * A smooth type's live morph, every frame: the knobs apply as they move (not on the 250 ms poll), and a Switcheroo beat kicks the shape
    * (Golden: off the golden angle), alternating sides, then lets it ease back, so each beat curls or unwinds the arms and they settle again.
+   * The kick is as strong as the travel is fast (`finalSpeed`, Speed × the music's multiplier), so a slow dive bends gently.
    */
-  private morph = (deltaTime: number, beat: boolean): void => {
+  private morph = (deltaTime: number, beat: boolean, finalSpeed: number): void => {
     if (beat) {
       this.kick = 1
       this.kickSign = -this.kickSign
+      this.kickScale = kickStrength(finalSpeed)
     }
     const wasKicking = this.kick > 0
     this.kick = this.kick * Math.exp(-deltaTime / KICK_EASE_MS)

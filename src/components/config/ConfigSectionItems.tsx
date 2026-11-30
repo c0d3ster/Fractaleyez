@@ -28,7 +28,7 @@ import {
   ZONE_COLORS,
 } from '../../config/particleLoad.config'
 import { userConfig } from '../../config/user.config'
-import { activeOrbitType, orbitKnobText } from '../../visualization/orbit-types'
+import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
 
 // Per-field overrides for how a slider's raw numeric value is displayed; the raw value
 // itself (min/max/step/onChange) is untouched, only the text shown next to the slider.
@@ -278,7 +278,7 @@ const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSign
               ghostKey={ghostKey(name, configItem)}
               key={configItem}
               value={value as number}
-              displayValue={SLIDER_DISPLAY_FORMATTERS[configItem]?.(value as number)}
+              displayValue={(orbitType?.knobs[configItem as OrbitKnob]?.format ?? SLIDER_DISPLAY_FORMATTERS[configItem])?.(value as number)}
               zones={name === 'particle' && isParticleLoadKey(configItem)
                 ? particleLoadZones(loadInputs, configItem, min, max)
                 : ALWAYS_ZONES[configItem] ?? (fractalOn ? SLIDER_ZONES[configItem] : undefined)}

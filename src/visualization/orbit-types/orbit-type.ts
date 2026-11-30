@@ -5,8 +5,11 @@ export const ORBIT_KNOBS: readonly OrbitKnob[] = ['a', 'b', 'c', 'd', 'e']
 
 export type OrbitParams = Record<OrbitKnob, number>
 
-/** A knob's name and description for one type, shown on its slider. */
-export type KnobText = { name: string; description: string }
+/**
+ * A knob's name and description for one type, shown on its slider, and optionally its own slider step and readout (Golden's Arms snaps
+ * between Fibonacci counts and reads as the count, not the stored 0 to 1).
+ */
+export type KnobText = { name: string; description: string; step?: number; format?: (value: number) => string }
 
 /** Writes particle `index` of layer `layer` (the visualizer scales every point to fit afterwards). */
 export type WritePoint = (layer: number, index: number, x: number, y: number) => void
@@ -33,7 +36,10 @@ export type OrbitType = {
   smooth?: boolean
   /** Keeps the shape's center on the origin with one scale on both axes, instead of stretching its bounds to fill the screen. */
   centered?: boolean
-  /** A smooth type's knobs bent by a beat kick: `amount` is signed, alternates each beat and eases from about ±0.6 back to 0. */
+  /**
+   * A smooth type's knobs bent by a beat kick. `amount` is signed, alternates each beat and eases back to 0; at full strength it starts at
+   * ±KICK_DEPTH, scaled down at lower travel speeds (see the visualizer's kickStrength).
+   */
   kick?: (params: OrbitParams, amount: number) => OrbitParams
   generate: (params: OrbitParams, layers: number, particlesPerLayer: number, write: WritePoint) => void
 }
