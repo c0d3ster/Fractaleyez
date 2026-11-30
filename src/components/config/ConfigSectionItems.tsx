@@ -28,6 +28,7 @@ import {
   ZONE_COLORS,
 } from '../../config/particleLoad.config'
 import { userConfig } from '../../config/user.config'
+import { activeOrbitType, orbitKnobText } from '../../visualization/orbit-types'
 
 // Per-field overrides for how a slider's raw numeric value is displayed; the raw value
 // itself (min/max/step/onChange) is untouched, only the text shown next to the slider.
@@ -67,6 +68,7 @@ const STEPPER_AMOUNT_ITEMS: readonly string[] = [...Object.values(STEPPER_AMOUNT
 const PAD_ITEMS: Partial<Record<string, readonly string[]>> = {
   logo: ['positionX', 'positionY', 'focusX', 'focusY'],
   fractal: ['family'],
+  orbit: ['kind'],
 }
 
 // Speed settings that turn something. They are drawn as a dial, not a slider, which also shows and sets which way it points.
@@ -109,6 +111,8 @@ type SectionView = {
   particleSize: number
   /** Whether the fractal layer is on (its sliders show their zones only then). */
   fractalOn: boolean
+  /** The orbit's stored type, for the knobs' names (-1 outside the Orbit list). */
+  orbitKind: number
 }
 
 const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSignedIn, userSettings, updateUserSettings }: ConfigSectionItemsProps): React.ReactElement => {
@@ -123,9 +127,12 @@ const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSign
       levels: isParticle ? particle.levels.value : 0,
       particleSize: isParticle ? particle.particleSize.value : 0,
       fractalOn: config.layers.meta.fractal.enabled.value,
+      orbitKind: name === 'orbit' ? config.orbit.kind.value : -1,
     }
   }, [name])
-  const { section: categoryConfig, particlesPerLayer, layers, levels, particleSize, fractalOn } = useConfigSelector(selectView, shallowEqual)
+  const { section: categoryConfig, particlesPerLayer, layers, levels, particleSize, fractalOn, orbitKind } = useConfigSelector(selectView, shallowEqual)
+  // Each orbit type names the five shape knobs its own way.
+  const orbitType = orbitKind < 0 ? null : activeOrbitType(orbitKind)
 
   // Load comes from the count, layers, levels and size sliders together, not any one in isolation.
   const loadInputs = useMemo<ParticleLoadInputs>(() => ({ particlesPerLayer, layers, levels, particleSize }), [particlesPerLayer, layers, levels, particleSize])
@@ -207,7 +214,8 @@ const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSign
         if (PAD_ITEMS[name]?.includes(configItem)) return null
         // The effect switches, the kaleidoscope's included, live under the dial as chips, so they get no row of their own.
         if (name === 'effects' && !only && (configItem === 'kaleidoscope' || EFFECT_KEYS.some((key) => key === configItem))) return null
-        const item = categoryConfig[configItem]!
+        const stored = categoryConfig[configItem]!
+        const item = orbitType ? { ...stored, ...orbitKnobText(orbitType, configItem, stored) } : stored
         const { type, name: label, value } = item
 
         const amountKey = STEPPER_AMOUNTS[configItem]

@@ -10,6 +10,7 @@ import { ConfigVideoBody, useCameraState } from '../config/ConfigVideoBody'
 import { useConfigContext } from '../config/context/ConfigProvider'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { FractalTypePicker } from '../config/FractalTypePicker'
+import { OrbitTypePicker } from '../config/OrbitTypePicker'
 import { LayerHeader } from '../config/LayerHeader'
 import { LogoPad } from '../config/LogoPad'
 import { LogoSpritePicker } from '../config/LogoSpritePicker'
@@ -179,7 +180,12 @@ const PageBody = ({ layer, subTab }: { layer: LayerKey; subTab: LayerSubTab | nu
   case 'orbit':
     if (subTab === 'particles') return <OneSliderSection {...ONE_SLIDER_SETS.orbitParticles} />
     if (subTab === 'sprites') return <ParticleSpriteHud pickerOnly />
-    return <OneSliderSection {...ONE_SLIDER_SETS.orbitShape} />
+    return (
+      <>
+        <OrbitTypePicker expanded />
+        <OneSliderSection {...ONE_SLIDER_SETS.orbitShape} />
+      </>
+    )
   case 'logo':
     if (subTab === 'motion') return <OneSliderSection {...ONE_SLIDER_SETS.logoMotion} />
     if (subTab === 'pad') return <div className='layer-page__pad'><LogoPad /></div>

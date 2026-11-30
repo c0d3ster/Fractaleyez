@@ -8,6 +8,7 @@ import { useConfigSelector } from '../config/context/useConfigSelector'
 import { type OneSliderSet, resolveOneSliderItem } from './layerPages'
 import { rememberedSliderItem, rememberSliderItem } from './menuMemory'
 import { scrollLeftToShow } from './menuSheetState'
+import { activeOrbitType, orbitKnobText } from '../../visualization/orbit-types'
 
 // The one-slider pattern (docs/mobile-design/OrbitShape.html, OrbitParticles.html): a sideways row of buttons, each a setting's name
 // and value, and one large slider under them for the selected one. The slider is the section's own row from ConfigSectionItems
@@ -20,9 +21,12 @@ type OneSliderSectionProps = OneSliderSet
 
 type SectionValues = Record<string, number>
 
-/** A setting's name, which no preset changes. */
-const nameOf = (section: OneSliderSet['section'], item: string): string =>
-  (configDefaults[section] as unknown as Record<string, ConfigItem>)[item]?.name ?? item
+/** A setting's name, which no preset changes (the orbit knobs are named by the orbit type, `orbitKind`). */
+const nameOf = (section: OneSliderSet['section'], item: string, orbitKind: number): string => {
+  const stored = (configDefaults[section] as unknown as Record<string, ConfigItem>)[item]
+  if (!stored) return item
+  return section === 'orbit' ? orbitKnobText(activeOrbitType(orbitKind), item, stored).name : stored.name
+}
 
 export const OneSliderSection = ({ section, items, label }: OneSliderSectionProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
@@ -42,6 +46,7 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
     return Object.fromEntries(items.map((item) => [item, Number(sectionItems[item]?.value ?? 0)]))
   }, [section, items])
   const values = useConfigSelector(selectValues, shallowEqual)
+  const orbitKind = useConfigSelector((config) => config.orbit.kind.value)
 
   // The selected button is always fully in view; the row runs out under the sheet's right edge.
   useLayoutEffect(() => {
@@ -67,7 +72,7 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
             data-one-slider-item={item}
             onClick={() => pick(item)}
           >
-            <span className='one-slider__name'>{nameOf(section, item)}</span>
+            <span className='one-slider__name'>{nameOf(section, item, orbitKind)}</span>
             <span className='one-slider__value'>{formatSliderValue(item, values[item] ?? 0)}</span>
           </button>
         ))}

@@ -1,4 +1,11 @@
 export const orbitConfig = {
+  // Which orbit type (ORBIT_TYPES in visualization/orbit-types), picked on the orbit Type row, not a slider.
+  // The max is the last type's index; orbit-types.test.ts keeps it in step with the list.
+  KIND_DEFAULT: 0,
+  KIND_MIN: 0,
+  KIND_MAX: 1,
+  KIND_STEP_SIZE: 1,
+
   A_MIN: 1,
   A_MAX: 10,
   A_DEFAULT: 5,
