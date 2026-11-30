@@ -5,7 +5,8 @@ import { configStore } from './useConfigSelector'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
 
-import { cameraStart, keepDisabledLayerSections, toStoredConfig } from '../../../config/storedConfig'
+import { bearingStart, cameraStart, keepDisabledLayerSections, toStoredConfig } from '../../../config/storedConfig'
+import { userHeading } from '../../../config/heading'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { normalizeLoadedPreset, normalizeParticleSpritesValue } from '../../../config/loadedPreset'
 import { AppConfig, BlendMode, ConfigItem, LayerKey, configDefaults } from '../../../config/configDefaults'
@@ -862,6 +863,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     // A preset only stores a camera when it starts off center, so one without it puts the camera back in the middle.
     const camera = cameraStart(cfg.user, next.user.sway.value)
     window.setVirtualCameraPosition?.(camera.x, camera.y)
+    // Likewise the Rotation bearing: the preset's, or straight up when it stores none.
+    userHeading.set(bearingStart(cfg.user))
     const nextClips = next.layers.meta.video.enabled.value ? next.video.clips : []
     const sameClips =
       prevClips.length === nextClips.length &&
@@ -1004,7 +1007,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const live = window.config
     const token = await getToken()
     if (!token) throw Object.assign(new Error('Not authenticated'), { response: { status: 401, data: { error: 'Not authenticated — try signing out and back in' } } })
-    const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.())
+    const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.(), userHeading.angle)
     const { data } = await axios.post<{ id: string; name: string; updatedAt?: string | null; isOwn?: boolean }>('/api/savePreset', {
       name,
       pack,

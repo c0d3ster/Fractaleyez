@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { AppConfig, LayerKey, configDefaults } from './configDefaults'
 import { presentLayers } from './mergeLayers'
-import { cameraStart, keepDisabledLayerSections, toStoredConfig } from './storedConfig'
+import { bearingStart, cameraStart, keepDisabledLayerSections, toStoredConfig } from './storedConfig'
 
 const withLayers = (enabled: Record<LayerKey, boolean>, bound = configDefaults.user.sway.value): AppConfig => {
   const config = structuredClone(configDefaults)
@@ -82,6 +82,33 @@ describe('toStoredConfig', () => {
   it('stores an off-center camera inside user, rounded and held within Sway', () => {
     const { user } = toStoredConfig(withLayers(allOff, 200), { x: 80.6, y: -900 })
     expect(user).toMatchObject({ cameraX: 81, cameraY: -200 })
+  })
+})
+
+describe('bearing', () => {
+  it('stores the bearing in degrees, and none when it points straight up', () => {
+    expect(toStoredConfig(withLayers(allOff), undefined, (110 * Math.PI) / 180).user).toMatchObject({ bearing: 110 })
+    expect(toStoredConfig(withLayers(allOff), undefined, 0).user).not.toHaveProperty('bearing')
+    expect(toStoredConfig(withLayers(allOff), undefined, Math.PI * 2).user).not.toHaveProperty('bearing')
+    expect(toStoredConfig(withLayers(allOff)).user).not.toHaveProperty('bearing')
+  })
+
+  it('reads it back as radians, 0 when missing or not a number', () => {
+    expect(bearingStart({ bearing: 110 })).toBeCloseTo((110 * Math.PI) / 180)
+    expect(bearingStart({ bearing: -90 })).toBeCloseTo((270 * Math.PI) / 180)
+    expect(bearingStart({ bearing: 'a' })).toBe(0)
+    expect(bearingStart(undefined)).toBe(0)
+  })
+})
+
+describe('rounding', () => {
+  it('rounds stored numbers to 3 decimals', () => {
+    const config = withLayers({ ...allOff, orbit: true })
+    config.orbit.a.value = 1.23456789
+    config.layers.meta.orbit.opacity.value = 0.123456
+    const stored = toStoredConfig(config)
+    expect(stored.orbit?.a).toBe(1.235)
+    expect(stored.layers?.meta?.orbit?.opacity).toBe(0.123)
   })
 })
 
