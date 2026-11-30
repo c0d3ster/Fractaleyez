@@ -17,25 +17,24 @@ export type ChromeInputs = {
   infoActive: boolean
 }
 
-/** Faded and staying faded: in Limited and None a gesture never brings the resting bar or badge into view (not even sliding off). */
-const restingHidden = ({ visibility, idle }: ChromeInputs): boolean => visibility.fadeWhenIdle && idle && !visibility.restsShown
+/** Faded and staying faded: in every mode a gesture never brings the faded dock or badge into view (not even sliding off, which
+ * would show the dock for the length of its slide). */
+const restingHidden = ({ visibility, idle }: ChromeInputs): boolean => visibility.fadeWhenIdle && idle
 
 export const barState = (inputs: ChromeInputs): BarState => {
-  const { visibility, idle, gestureActive, infoActive } = inputs
+  const { visibility, gestureActive, infoActive } = inputs
   if (!visibility.bar) return 'off'
   if (restingHidden(inputs)) return 'faded'
   if (gestureActive || infoActive) return 'away'
-  if (visibility.fadeWhenIdle && idle) return 'faded'
   return 'shown'
 }
 
 export const badgeState = (inputs: ChromeInputs): BadgeState => {
-  const { visibility, idle, gestureActive } = inputs
+  const { visibility, gestureActive } = inputs
   if (!visibility.badge) return 'off'
   if (restingHidden(inputs)) return 'faded'
   // The badge stays put during a gesture, dimmed, opposite the readout (docs/mobile-design/TopCGesture.html).
   if (gestureActive) return 'dim'
-  if (visibility.fadeWhenIdle && idle) return 'faded'
   return 'shown'
 }
 
@@ -115,14 +114,16 @@ export type Rect = { left: number; top: number; right: number; bottom: number }
 export const BADGE_WAKE_SLOP_PX = 16
 
 /**
- * What a touch does to the faded bar and badge. Once they have faded, only a touch where they were (the bar's strip along the
- * bottom, or the badge's corner when `badge` is given; Limited and None pass none) brings them back, and that touch does nothing else. A touch on the rest of the visual leaves them
- * faded and steers as usual. While they show, every touch restarts the countdown and goes through.
+ * What a touch does to the dock and badge. Once they have faded, only a touch where they were (the dock's strip along the bottom, or
+ * the badge's corner when `badge` is given; Limited and None pass none) brings them back, and that touch does nothing else. A touch on
+ * the rest of the visual leaves them faded and steers as usual. While they show, a touch on the dock or the badge (`onChrome`) restarts
+ * the countdown ('restart'), and a touch on the visual (steer, two fingers, double-tap, long-press) goes through without touching it
+ * ('pass'), so gestures never keep the dock up.
  */
 export const wakeTouch = (
-  { idle, x, y, barTop, badge }: { idle: boolean; x: number; y: number; barTop: number | null; badge: Rect | null },
-): 'wake' | 'pass' | 'keep-faded' => {
-  if (!idle) return 'pass'
+  { idle, x, y, barTop, badge, onChrome = false }: { idle: boolean; x: number; y: number; barTop: number | null; badge: Rect | null; onChrome?: boolean },
+): 'wake' | 'restart' | 'pass' | 'keep-faded' => {
+  if (!idle) return onChrome ? 'restart' : 'pass'
   if (barTop !== null && y >= barTop) return 'wake'
   if (badge && x >= badge.left - BADGE_WAKE_SLOP_PX && x <= badge.right + BADGE_WAKE_SLOP_PX
     && y >= badge.top - BADGE_WAKE_SLOP_PX && y <= badge.bottom + BADGE_WAKE_SLOP_PX) return 'wake'

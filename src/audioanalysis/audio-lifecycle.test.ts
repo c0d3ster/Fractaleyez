@@ -266,6 +266,36 @@ describe('AudioLifecycle', () => {
     expect(lastHint()).toBeNull()
   })
 
+  it('turns the blocked hint into the tap hint when the permission resets to ask, without asking for the microphone', async () => {
+    const permission: MicPermission & { state: string } = { state: 'denied', onchange: null }
+    const { deps, lastHint } = setup({ permission, micResults: ['NotAllowedError', 'ok'] })
+    await flush()
+    expect(lastHint()).toBe('blocked')
+    permission.state = 'prompt'
+    permission.onchange?.({} as Event)
+    await flush()
+    // Only a press can prompt: no request without one.
+    expect(deps.connectMicrophone).toHaveBeenCalledOnce()
+    expect(lastHint()).toBe('tap')
+  })
+
+  it('reports whether a retry asked, and sets the hint again once its request is answered even when unchanged', async () => {
+    let answer: (() => void) | null = null
+    const { lifecycle, deps, hints, lastHint } = setup({ permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError'], resume: 'reject' })
+    await flush()
+    expect(lastHint()).toBe('tap')
+    const dismissed = Object.assign(new Error('dismissed'), { name: 'NotAllowedError' })
+    deps.connectMicrophone.mockImplementationOnce(() => new Promise<FakeMic>((_resolve, reject) => { answer = () => reject(dismissed) }))
+    const shown = hints.length
+    expect(lifecycle.retry()).toBe(true)
+    await flush()
+    expect(hints.length).toBe(shown)
+    answer!()
+    await flush()
+    expect(hints.length).toBe(shown + 1)
+    expect(lastHint()).toBe('tap')
+  })
+
   it('says sound is blocked after a denial where the Permissions API is missing', async () => {
     const { lastHint } = setup({ permission: null, micResults: ['NotAllowedError'] })
     await flush()

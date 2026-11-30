@@ -55,7 +55,45 @@ describe('createSoundPrompt', () => {
     expect(prompt.get()).toEqual({ hint: 'tap', mode: 'icon' })
   })
 
-  it('asks again on a press of the icon and stays an icon while a dismissed prompt keeps failing', () => {
+  it('shows the tap text again when the microphone stops being blocked, so a press can prompt', () => {
+    const { prompt } = setup()
+    prompt.set('blocked')
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'icon' })
+    // The site's setting reset from block to ask (Permissions API onchange): the lifecycle sends 'tap'.
+    prompt.set('tap')
+    expect(prompt.get()).toEqual({ hint: 'tap', mode: 'text' })
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    expect(prompt.get()).toEqual({ hint: 'tap', mode: 'icon' })
+  })
+
+  it('shows the answer of a press that asked for the microphone: the tap text for a dismissed prompt, the blocked text for a refusal', () => {
+    const { prompt, retry } = setup()
+    retry.mockReturnValue(true)
+    prompt.set('tap')
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    prompt.press()
+    expect(prompt.get()).toEqual({ hint: 'tap', mode: 'icon' })
+    // Dismissed: the lifecycle sets the same hint again once answered.
+    prompt.set('tap')
+    expect(prompt.get()).toEqual({ hint: 'tap', mode: 'text' })
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    prompt.press()
+    prompt.set('blocked')
+    expect(prompt.get()).toEqual({ hint: 'blocked', mode: 'text' })
+  })
+
+  it('hides the hint when a press that asked gets the microphone', () => {
+    const { prompt, retry } = setup()
+    retry.mockReturnValue(true)
+    prompt.set('tap')
+    vi.advanceTimersByTime(HINT_TEXT_MS)
+    prompt.press()
+    prompt.set(null)
+    expect(prompt.get()).toEqual({ hint: null, mode: null })
+  })
+
+  it('asks again on a press of the icon and stays an icon while a retry that did not ask keeps failing', () => {
     const { prompt, retry } = setup()
     prompt.set('tap')
     vi.advanceTimersByTime(HINT_TEXT_MS)

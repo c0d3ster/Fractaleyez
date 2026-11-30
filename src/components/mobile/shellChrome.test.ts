@@ -37,10 +37,16 @@ describe('barState', () => {
     expect(barState(inputs({ idle: true }))).toBe('faded')
   })
 
-  it('slides away during a gesture and while the info line shows, idle or not', () => {
+  it('slides away during a gesture and while the info line shows', () => {
     expect(barState(inputs({ gestureActive: true }))).toBe('away')
     expect(barState(inputs({ infoActive: true }))).toBe('away')
-    expect(barState(inputs({ infoActive: true, idle: true }))).toBe('away')
+  })
+
+  it('stays faded in Full when a gesture or the info line comes while it is faded', () => {
+    // Sliding off from faded would show the dock for the length of its slide.
+    expect(barState(inputs({ idle: true, gestureActive: true }))).toBe('faded')
+    expect(barState(inputs({ infoActive: true, idle: true }))).toBe('faded')
+    expect(badgeState(inputs({ idle: true, gestureActive: true }))).toBe('faded')
   })
 
   it('rests faded in Limited and None, shows once woken, and is off under the menu', () => {
@@ -138,9 +144,17 @@ describe('wakeTouch', () => {
   const badge = { left: 330, top: 20, right: 374, bottom: 64 }
   const base = { barTop: 700, badge }
 
-  it('lets every touch through while the bar shows', () => {
+  it('lets every touch through while the dock shows, restarting the countdown only for a touch on the dock or badge', () => {
     expect(wakeTouch({ ...base, idle: false, x: 100, y: 300 })).toBe('pass')
-    expect(wakeTouch({ ...base, idle: false, x: 100, y: 750 })).toBe('pass')
+    expect(wakeTouch({ ...base, idle: false, x: 100, y: 300, onChrome: false })).toBe('pass')
+    expect(wakeTouch({ ...base, idle: false, x: 100, y: 750, onChrome: true })).toBe('restart')
+    expect(wakeTouch({ ...base, idle: false, x: 350, y: 40, onChrome: true })).toBe('restart')
+  })
+
+  it('never wakes for a touch on the visual, whatever its target says once faded', () => {
+    // A faded dock takes no touches, so a touch there lands on the canvas: only its position decides.
+    expect(wakeTouch({ ...base, idle: true, x: 100, y: 300, onChrome: false })).toBe('keep-faded')
+    expect(wakeTouch({ ...base, idle: true, x: 100, y: 750, onChrome: false })).toBe('wake')
   })
 
   it('wakes only from the bar strip or the badge corner once faded', () => {
