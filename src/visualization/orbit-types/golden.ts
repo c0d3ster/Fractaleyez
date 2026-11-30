@@ -71,7 +71,12 @@ export const goldenType: OrbitType = {
   description: 'Golden spirals in a Fibonacci number of arms, their seeds turning the golden angle like a sunflower’s.',
   knobs: {
     a: { name: 'Radius', description: 'The opening in the middle. Higher widens the tunnel, lower runs the spirals into the center.' },
-    b: { name: 'Arms', description: 'How many spiral arms, always a Fibonacci number: 1, 2, 3, 5, 8, 13, 21, 34, 55 or 89.' },
+    b: {
+      name: 'Arms',
+      description: 'How many spiral arms, always a Fibonacci number: 1, 2, 3, 5, 8, 13, 21, 34, 55 or 89.',
+      step: 1 / (FIBONACCI.length - 1),
+      format: (value) => String(armCount(value)),
+    },
     c: { name: 'Sharpness', description: 'How exactly the particles follow the arms. Low scatters them into a soft cloud, high draws crisp lines.' },
     d: { name: 'Seeds', description: 'At 0 the arms are smooth lines. Higher gathers the particles into the seeds along them, like the dots of a sunflower head.' },
     e: { name: 'Drift', description: 'At 0 the seeds turn exactly the golden angle and every arm is a golden spiral. Higher detunes it: the arms curl, straighten into spokes, then turn the other way.' },
@@ -79,7 +84,11 @@ export const goldenType: OrbitType = {
   defaults: { a: 3, b: armsValue(8), c: 7, d: 0.5, e: 0 },
   smooth: true,
   centered: true,
-  kick: (params, amount) => ({ ...params, e: params.e + amount }),
+  // The kick moves the detune itself (Drift squared, signed), so its strength reads the same wherever Drift rests.
+  kick: (params, amount) => {
+    const detune = Math.sign(params.e) * params.e * params.e + amount
+    return { ...params, e: Math.sign(detune) * Math.sqrt(Math.abs(detune)) }
+  },
   generate: ({ a, b, c, d, e }, layers, particlesPerLayer, write) => {
     const arms = armCount(b)
     const angle = seedAngle(e)
