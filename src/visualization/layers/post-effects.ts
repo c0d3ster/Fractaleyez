@@ -84,8 +84,10 @@ export class PostEffects {
   // The Glow settings whose effect pass has compiled, and the compiles under way (see compile).
   private readonly compiledGlow = new Set<boolean>()
   private readonly compilingGlow = new Map<boolean, Promise<void>>()
-  // A quad to hang the effect materials on for compileAsync; the passes draw with their own geometry, which needs nothing of the program.
-  private readonly compileQuad = new THREE.PlaneGeometry(2, 2)
+  // A triangle to hang the effect materials on for compileAsync, with only a position attribute like postprocessing's own fullscreen
+  // triangle: three keys a program on the geometry's attributes too (a PlaneGeometry's normals give another program, compiled again at the
+  // first draw).
+  private readonly compileQuad = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
 
   private syncGlow = (glow: boolean): void => {
     this.glowPass.enabled = glow

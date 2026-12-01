@@ -54,6 +54,9 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   THREE.ColorManagement.enabled = false
   const renderer = new THREE.WebGLRenderer({ antialias: false })
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+  // Checking a program for errors on its first use asks the GPU process for its logs, a round trip that waits behind every compile and
+  // upload queued there (65 ms on the logo's first frame). The development build keeps the checks, so a shader error still shows.
+  renderer.debug.checkShaderErrors = process.env.NODE_ENV === 'development'
   keepBrowserColorConversion(renderer.getContext())
   renderer.setClearColor(0x000000, 1)
   renderer.setSize(window.innerWidth, window.innerHeight)
