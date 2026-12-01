@@ -46,7 +46,9 @@ const run = async () => {
 
   const pack = await Pack.findOne({ slug: PACK_SLUG }).lean()
   const packMemberIds = (pack?.presetIds ?? []).map(String)
-  const candidates = await Preset.find({ ...globalOnly, $or: [{ pack: PACK_NAME }, { _id: { $in: packMemberIds } }] }).lean()
+  const candidates = await Preset.find({
+    $and: [globalOnly, { $or: [{ pack: PACK_NAME }, { _id: { $in: packMemberIds } }] }, { name: { $ne: BLACKOUT } }],
+  }).lean()
 
   // A preset another pack also lists stays, so removing Emorfik never takes a preset out of a pack that keeps it.
   const toDelete = []
