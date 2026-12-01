@@ -65,12 +65,14 @@ export class LogoSolid {
   private opacity = 0
 
   constructor(plane: THREE.PlaneGeometry, walls: THREE.BufferGeometry, { capInset, alphaCutoff }: LogoSolidOptions) {
-    // Back then front: blended without depth writes, so their soft edges blend over what is behind.
-    this.faces = FACE_DEPTHS.map(() => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+    // Back then front: blended without depth writes, so their soft edges blend over what is behind. Each face and cap draws once
+    // (forceSinglePass), as in three r125: newer three draws a transparent double-sided material twice, back faces then front, which
+    // for a flat plane is the same picture at twice the draws and programs.
+    this.faces = FACE_DEPTHS.map(() => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }))
     this.faceMeshes = this.faces.map((material, i) => addMesh(this.group, plane, material, FACE_DEPTHS[i] ?? 0))
     const capDepths = FACE_DEPTHS.map((z) => z - Math.sign(z) * capInset)
     this.caps = capDepths.map(() =>
-      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, alphaTest: alphaCutoff, side: THREE.DoubleSide }))
+      new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, alphaTest: alphaCutoff, side: THREE.DoubleSide, forceSinglePass: true }))
     this.capDepths = capDepths.map(() => createDepthMaterial({ alphaTest: alphaCutoff, side: THREE.DoubleSide }))
     const capMeshes = [...this.caps, ...this.capDepths].map((material, i) => addMesh(this.group, plane, material, capDepths[i % 2] ?? 0))
     // Single-sided: every wall faces out of the solid, so only the near side draws (and writes depth).
