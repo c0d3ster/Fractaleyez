@@ -18,7 +18,7 @@ import { Layer } from './layer'
 import { LogoSolid } from './logo-solid'
 import { shiftProjection } from './logo-projection'
 import { copyMatrix, followTwist, rigidTurn, twistForSpin } from './logo-spiral'
-import { computeSidesOffThread } from './logo-sides'
+import { computeSidesOffThread, prepareSidesWorker } from './logo-sides'
 import { type WallMesh } from './logo-walls'
 
 // Local distance in front of the camera. The logo fills `logoConfig.baseHeightFraction` of the viewport height at Size 1.
@@ -194,6 +194,7 @@ export class LogoLayer implements Layer {
   private readonly outlineCorner = new THREE.Vector3()
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
+    prepareSidesWorker()
     this.solids.flatMap((solid) => solid.faces).forEach((material) => enableBicubicMap(material, this.bicubic))
     this.cameraManager.init()
     const camera = this.cameraManager.getCamera()
