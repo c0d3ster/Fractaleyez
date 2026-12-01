@@ -14,12 +14,12 @@ import { CameraManager } from '../camera-manager'
 import { compileScene } from './compile-scene'
 import { getMusicSpeedMultiplier } from '../music-speed'
 import { createBicubicUniforms, enableBicubicMap } from './bicubic-map'
-import { fillFromEdges } from './edge-fill'
 import { Layer } from './layer'
 import { LogoSolid } from './logo-solid'
 import { shiftProjection } from './logo-projection'
 import { copyMatrix, followTwist, rigidTurn, twistForSpin } from './logo-spiral'
-import { traceWalls, type WallMesh } from './logo-walls'
+import { computeSidesOffThread } from './logo-sides'
+import { type WallMesh } from './logo-walls'
 
 // Local distance in front of the camera. The logo fills `logoConfig.baseHeightFraction` of the viewport height at Size 1.
 const LOGO_DISTANCE = 10
@@ -182,6 +182,8 @@ export class LogoLayer implements Layer {
   // down to a partly transparent blur, which falls under `SIDE_ALPHA_CUTOFF` and cuts the middle of the sliver out.
   // Without mipmaps each pixel samples real texels, so the caps keep their coverage (a little aliasing, briefly).
   private capTexture: THREE.Texture | null = null
+  // The image whose sides are traced or being traced (startSides), so each is traced once.
+  private sidesFor: THREE.Texture | null = null
   // Ultra samples the faces and the zoom copies bicubically where the image is drawn larger than its own size.
   private readonly bicubic = createBicubicUniforms()
   // The visible part of the image (its opaque bounds, as the Logo Pad draws it), for the on-screen outline; the whole frame until read.
@@ -209,13 +211,15 @@ export class LogoLayer implements Layer {
   }
 
   /** Ready once the image has loaded, or when there is none to show. */
-  isReady = (): boolean => this.spriteUrl === '' || hasSize(this.texture?.image)
-
-  /** Gives the caps their copy of the image first (as the first frame would), so their program is the one they draw with. */
-  compile = (): Promise<void> => {
-    if (this.texture && !this.capTexture && hasSize(this.texture.image)) this.createSides(this.texture)
-    return compileScene(this.renderer, this.scene, this.cameraManager.getCamera())
+  /** Ready once the image has loaded and its sides are traced (in a worker, started here), or when there is none to show. */
+  isReady = (): boolean => {
+    if (this.spriteUrl === '') return true
+    if (this.texture && hasSize(this.texture.image)) this.startSides(this.texture)
+    return this.capTexture !== null
   }
+
+  // Called once the layer is ready, so the caps have their copy of the image and compile with the program they draw with.
+  compile = (): Promise<void> => compileScene(this.renderer, this.scene, this.cameraManager.getCamera())
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot): void => {
     this.syncSprite()
@@ -299,6 +303,7 @@ export class LogoLayer implements Layer {
   }
 
   private releaseTexture = (): void => {
+    this.sidesFor = null
     if (this.texture) releaseSpriteTexture(this.texture)
     this.texture = null
     this.capTexture?.dispose()
@@ -342,27 +347,33 @@ export class LogoLayer implements Layer {
 
   /**
    * Once per loaded image: traces the walls from its pixels and gives the caps their copy of it, without mipmaps and with its inside
-   * recolored to the nearest edge; the original (shared, mipmapped) stays on the faces. When the image cannot be read back (a
-   * cross-origin image) there are no walls, and the caps get a plain copy.
+   * recolored to the nearest edge; the original (shared, mipmapped) stays on the faces. The tracing runs in a worker (computeSidesOffThread),
+   * and the logo stays hidden until it is back. When the image cannot be read back (a cross-origin image) there are no walls, and the caps
+   * get a plain copy at once.
    */
-  private createSides = (source: THREE.Texture): void => {
+  private startSides = (source: THREE.Texture): void => {
+    if (this.sidesFor === source) return
+    this.sidesFor = source
     const image: unknown = source.image
     const read = isDrawable(image) && hasSize(image) ? readBack(image, image.width, image.height) : null
-    if (read) {
-      const { context, pixels: { data, width, height } } = read
-      const cutoff = SIDE_ALPHA_CUTOFF * 255
-      this.setWalls(traceWalls(data, width, height, cutoff))
-      const filled = fillFromEdges(data, width, height, cutoff)
-      // The caps draw blended (so a fading zoom copy fades them too), so their solid part is made fully opaque; the alpha test
-      // still cuts them at the cutoff.
-      for (let i = 3; i < filled.length; i += 4) {
-        if ((filled[i] ?? 0) >= cutoff) filled[i] = 255
-      }
-      data.set(filled)
-      context.putImageData(read.pixels, 0, 0)
+    if (!read) {
+      this.setCaps(source, null)
+      return
     }
-    const texture = read ? new THREE.CanvasTexture(read.context.canvas) : source.clone()
-    if (read) {
+    const { context, pixels } = read
+    void computeSidesOffThread(pixels.data, pixels.width, pixels.height, SIDE_ALPHA_CUTOFF * 255).then(({ walls, filled }) => {
+      // A different image was picked meanwhile.
+      if (this.sidesFor !== source) return
+      this.setWalls(walls)
+      pixels.data.set(filled)
+      context.putImageData(pixels, 0, 0)
+      this.setCaps(source, context.canvas)
+    })
+  }
+
+  private setCaps = (source: THREE.Texture, canvas: HTMLCanvasElement | null): void => {
+    const texture = canvas ? new THREE.CanvasTexture(canvas) : source.clone()
+    if (canvas) {
       texture.colorSpace = source.colorSpace
       texture.flipY = source.flipY
     }
@@ -379,7 +390,11 @@ export class LogoLayer implements Layer {
     const image: unknown = this.texture?.image
     if (!this.texture || !hasSize(image)) return // still loading
     this.bicubic.uMapSize.value.set(image.width, image.height)
-    if (!this.capTexture) this.createSides(this.texture)
+    // Hidden until the sides are traced (see startSides).
+    if (!this.capTexture) {
+      this.startSides(this.texture)
+      return
+    }
     const camera = this.cameraManager.getCamera()
     const viewHeight = 2 * LOGO_DISTANCE * Math.tan((camera.fov / 2) * (Math.PI / 180))
     // The beat only swells the logo while the Effects Wob Wob switch is on, like the particles' recoil.

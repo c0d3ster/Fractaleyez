@@ -118,6 +118,8 @@ const capture = async (dir) => {
     await page.waitForFunction(() => typeof window.getPerfData === 'function', null, { timeout: 60000 })
     // Long enough for the sprites and config the app fetches on start to settle: a late one rebuilds the orbit with different random offsets mid-run.
     await sleep(5000)
+    // The config UI mounts once the look is complete, which needs frames, so here it comes at its 4 s cap plus its chunk's load.
+    await page.waitForFunction(() => typeof window.updateConfigItem === 'function', null, { timeout: 30000 })
     const scenario = typeof SCENARIOS[name] === 'string' ? { setup: SCENARIOS[name] } : SCENARIOS[name]
     await page.evaluate(`window.setQuality('quality'); ${scenario.setup}`)
     await page.evaluate((count) => window.__step(count), 5)
