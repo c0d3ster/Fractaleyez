@@ -153,7 +153,22 @@ export class VideoLayer implements Layer {
     this.disposeVideo()
   }
 
-  compile = (): Promise<void> => compileScene(this.renderer, this.scene, this.camera)
+  /** The programs depend on the materials having a map, not on the clip having a frame, so the compile can start once a clip exists. */
+  canCompile = (): boolean => this.current !== null || this.isReady()
+
+  /**
+   * The incoming quad has no map until a crossfade starts, so for the compile it borrows the current clip's texture, and its textured
+   * program is ready for the first crossfade (three walks the scene before compileAsync returns, so it is put back at once).
+   */
+  compile = (): Promise<void> => {
+    const borrowed = this.incomingMaterial.map === null ? this.currentMaterial.map : null
+    if (borrowed) this.incomingMaterial.map = borrowed
+    try {
+      return compileScene(this.renderer, this.scene, this.camera)
+    } finally {
+      if (borrowed) this.incomingMaterial.map = null
+    }
+  }
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number): void => {
     this.updateCrossfade(deltaTime)
