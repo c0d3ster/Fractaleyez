@@ -18,7 +18,7 @@ import { Layer } from './layer'
 import { LogoSolid } from './logo-solid'
 import { shiftProjection } from './logo-projection'
 import { copyMatrix, followTwist, rigidTurn, twistForSpin } from './logo-spiral'
-import { computeSidesOffThread, prepareSidesWorker } from './logo-sides'
+import { computeSides, computeSidesOffThread, type LogoSides } from './logo-sides'
 import { type WallMesh } from './logo-walls'
 
 // Local distance in front of the camera. The logo fills `logoConfig.baseHeightFraction` of the viewport height at Size 1.
@@ -193,8 +193,8 @@ export class LogoLayer implements Layer {
   private readonly outlineMatrix = new THREE.Matrix4()
   private readonly outlineCorner = new THREE.Vector3()
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
-    prepareSidesWorker()
+  /** `traceInline` says whether a new image's sides may be traced on the main thread (true while no layer is on screen yet). */
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly traceInline: () => boolean = () => false) {
     this.solids.flatMap((solid) => solid.faces).forEach((material) => enableBicubicMap(material, this.bicubic))
     this.cameraManager.init()
     const camera = this.cameraManager.getCamera()
@@ -219,7 +219,10 @@ export class LogoLayer implements Layer {
     return this.capTexture !== null
   }
 
-  // Called once the layer is ready, so the caps have their copy of the image and compile with the program they draw with.
+  // As soon as the image's texture exists, before it has loaded or been traced: the caps meanwhile hold the image itself (applyMaps), so they
+  // compile with the program their own copy draws with.
+  canCompile = (): boolean => this.spriteUrl === '' || this.texture !== null
+
   compile = (): Promise<void> => compileScene(this.renderer, this.scene, this.cameraManager.getCamera())
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot): void => {
@@ -314,8 +317,10 @@ export class LogoLayer implements Layer {
     this.logo.visible = false
   }
 
+  // Until the caps have their own copy (startSides) they hold the image, so their program is the textured one from the start; nothing
+  // shows it, since the logo stays hidden until the copy is in.
   private applyMaps = (): void => {
-    this.solids.forEach((solid) => solid.setMaps(this.texture, this.capTexture))
+    this.solids.forEach((solid) => solid.setMaps(this.texture, this.capTexture ?? this.texture))
   }
 
   /** Swaps in the walls of a newly traced image, or none. */
@@ -362,14 +367,19 @@ export class LogoLayer implements Layer {
       return
     }
     const { context, pixels } = read
-    void computeSidesOffThread(pixels.data, pixels.width, pixels.height, SIDE_ALPHA_CUTOFF * 255).then(({ walls, filled }) => {
+    const apply = ({ walls, filled }: LogoSides): void => {
       // A different image was picked meanwhile.
       if (this.sidesFor !== source) return
       this.setWalls(walls)
       pixels.data.set(filled)
       context.putImageData(pixels, 0, 0)
       this.setCaps(source, context.canvas)
-    })
+    }
+    const cutoff = SIDE_ALPHA_CUTOFF * 255
+    // While nothing is on screen yet the frame it takes shows nothing, and the worker, competing with the rest of startup for the CPU,
+    // took two to three times as long; later (a newly picked logo) it must not freeze the visuals.
+    if (this.traceInline()) apply(computeSides(pixels.data, pixels.width, pixels.height, cutoff))
+    else void computeSidesOffThread(pixels.data, pixels.width, pixels.height, cutoff).then(apply)
   }
 
   private setCaps = (source: THREE.Texture, canvas: HTMLCanvasElement | null): void => {

@@ -15,6 +15,11 @@ export type Layer = {
    * when the promise resolves, so its first frame does not stall on a shader compile. Omitted means nothing to compile ahead.
    */
   compile?: () => Promise<void>
+  /**
+   * When the programs can compile, if earlier than isReady (they depend on the materials, not on what has loaded into them): the compile
+   * starts then, so it is not queued behind the other layers' in the GPU process when the layer is ready. Omitted means once it is ready.
+   */
+  canCompile?: () => boolean
   /** When it returns false the layer is skipped this frame, same as a disabled one. Omitted means always active. */
   isActive?: () => boolean
   /** When it returns true the layer fades out even though it is enabled (e.g. video with every clip unselected). */
