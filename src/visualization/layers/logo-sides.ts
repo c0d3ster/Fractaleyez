@@ -69,6 +69,11 @@ const getWorker = (): Worker | null => {
   return worker
 }
 
+/** Starts the worker now, so its script downloads while the logo image does instead of after it. */
+export const prepareSidesWorker = (): void => {
+  getWorker()
+}
+
 /**
  * computeSides in a worker, so tracing a new logo image (about 100 ms) never holds up a frame. Falls back to the main thread where
  * workers are not available. `data` is copied, so the caller keeps its pixels.

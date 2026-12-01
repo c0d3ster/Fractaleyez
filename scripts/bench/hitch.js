@@ -216,7 +216,8 @@ const runScenario = async (ctx, name, def) => {
   await sleep(Math.max(0, (def.measureMs || 4000) - (Date.now() - startedAt)))
   const result = await page.evaluate(() => { window.__hitch.on = false; return { gaps: window.__hitch.gaps, probe: window.perfProbe.summary(), tier: window.getQuality().tier } })
   await page.close()
-  for (const other of ctx.pages()) if (other !== page && !other.isClosed()) await other.close().catch(() => undefined)
+  // The blank tab the context opened with stays: with no tab left, a newer Chromium closes its window and the next scenario cannot open one.
+  for (const other of ctx.pages()) if (other !== page && !other.isClosed() && other.url() !== 'about:blank') await other.close().catch(() => undefined)
   return summarize(name, result)
 }
 
