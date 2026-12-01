@@ -58,6 +58,9 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // upload queued there (65 ms on the logo's first frame). The development build keeps the checks, so a shader error still shows.
   renderer.debug.checkShaderErrors = process.env.NODE_ENV === 'development'
   keepBrowserColorConversion(renderer.getContext())
+  // three asks for this extension the first time it sets up a mipmapped texture, which is inside a frame; the first ask of a context is a
+  // round trip to the GPU process that waits behind every compile queued there (81 ms in one startup). Asked here, the queue is empty.
+  renderer.capabilities.getMaxAnisotropy()
   renderer.setClearColor(0x000000, 1)
   renderer.setSize(window.innerWidth, window.innerHeight)
   renderer.domElement.style.position = 'fixed'
@@ -77,7 +80,9 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // clip has its first frame; one per frame, each fading in.
   const layers: Record<LayerKey, Layer> = { orbit, fractal, video, logo }
   // A layer joins once what it shows has loaded and its programs have compiled, off the main thread (Layer.compile), so its first frame
-  // never stalls on a compile. The composite and the effect pass compile first: until then nothing joins and the frame is cleared black.
+  // never stalls on a compile. The composite compiles first: until then nothing joins and the frame is cleared black. The effect pass
+  // (a much bigger program, with the bloom's) does not hold the layers back: until it has compiled the composite is drawn straight to
+  // the screen (PostEffects), which looks the same while there is no beat, fold or wave yet.
   let baseCompiled = false
   const compiled = new Map<LayerKey, boolean>()
   const isLoaded = (key: LayerKey): boolean => layers[key].isReady?.() !== false
@@ -86,7 +91,10 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // in the GPU process's queue.
   const startCompiles = (): void => {
     JOIN_ORDER.forEach((key) => {
-      if (compiled.has(key) || !window.config.layers.meta[key].enabled.value || !canCompile(key)) return
+      if (compiled.has(key) || !window.config.layers.meta[key].enabled.value) return
+      // Asking starts a layer's own loading work (the logo's tracing), here rather than in a later frame.
+      isLoaded(key)
+      if (!canCompile(key)) return
       const compile = layers[key].compile
       if (!compile) {
         compiled.set(key, true)
@@ -107,11 +115,12 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   const getVisualCenter = (): { x: number; y: number } =>
     window.config.layers.meta.fractal.enabled.value ? fractal.getSteerPosition() : orbit.getCameraTrailPosition()
   const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter)
-  Promise.all([compileScene(renderer, compositor.getScene(), compositor.getCamera()), effects.compile(window.config.effects.glow.value)])
+  compileScene(renderer, compositor.getScene(), compositor.getCamera())
     .catch(() => undefined)
     .then(() => {
       baseCompiled = true
     })
+  void effects.compile(window.config.effects.glow.value)
   window.triggerShockwave = effects.triggerShockwave
   window.setGlowLevel = effects.setGlowLevel
   // What is not on screen yet (the effect pass for the other Glow setting, then the other fractal Types) compiles one piece at a time

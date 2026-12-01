@@ -12,7 +12,7 @@ import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerKey } from './config/configDefaults'
-import { createLayerPipeline, LayerPipeline, prefetchClip } from './visualization/layers'
+import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
 import { shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
 import { loadTracker } from './visualization/load-tracker'
 import { logStartupReport, perfProbe, STARTUP_WATCH_MS, startupTimeline } from './visualization/perf'
@@ -34,6 +34,8 @@ startupTimeline.mark('main')
 const isPresetLink = hasPresetLink(window.location.search)
 const [bootClip] = configDefaults.video.clips
 if (!isPresetLink && bootClip !== undefined && configDefaults.layers.meta.video.enabled.value) prefetchClip(bootClip)
+const [bootLogo] = configDefaults.logo.sprite.value
+if (!isPresetLink && bootLogo !== undefined && configDefaults.layers.meta.logo.enabled.value) prefetchLogo(bootLogo)
 
 // How long a shared link's preset may hold back the first frame: the preset and pack lists, then the preset unless it is cached. Past
 // this the visuals start on the default look and ConfigProvider loads the preset once the UI is up, as it does for one that needs sign-in.
@@ -248,6 +250,7 @@ const startVisuals = (): void => {
   startupFramesLeft = STARTUP_FRAMES
   endStartupLoad = loadTracker.begin('startup')
   pipeline = startupTimeline.span('pipeline', () => createLayerPipeline(qualityController))
+  releasePrefetchedLogo()
   // Frames around a resize or a tab coming back say nothing about load; Auto waits them out.
   window.addEventListener('resize', qualityController.disturb)
   document.addEventListener('visibilitychange', qualityController.disturb)
