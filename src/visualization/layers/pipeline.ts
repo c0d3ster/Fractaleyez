@@ -71,7 +71,8 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   const orbit = new OrbitLayer(renderer)
   const fractal = new FractalLayer(renderer)
   const video = new VideoLayer(renderer)
-  const logo = new LogoLayer(renderer)
+  let firstLayerShown = false
+  const logo = new LogoLayer(renderer, () => !firstLayerShown)
   // The logo comes first (it is ready soonest and is what the visitor recognizes), then the fractal and the orbit, and the video once its
   // clip has its first frame; one per frame, each fading in.
   const layers: Record<LayerKey, Layer> = { orbit, fractal, video, logo }
@@ -80,10 +81,12 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   let baseCompiled = false
   const compiled = new Map<LayerKey, boolean>()
   const isLoaded = (key: LayerKey): boolean => layers[key].isReady?.() !== false
-  // Every enabled layer that has loaded starts its compile at once, not in join order, so the compiles run side by side.
+  const canCompile = (key: LayerKey): boolean => layers[key].canCompile?.() ?? isLoaded(key)
+  // Every enabled layer that can compile (canCompile, else once it has loaded) starts at once, in join order, so the first to join is first
+  // in the GPU process's queue.
   const startCompiles = (): void => {
     JOIN_ORDER.forEach((key) => {
-      if (compiled.has(key) || !window.config.layers.meta[key].enabled.value || !isLoaded(key)) return
+      if (compiled.has(key) || !window.config.layers.meta[key].enabled.value || !canCompile(key)) return
       const compile = layers[key].compile
       if (!compile) {
         compiled.set(key, true)
@@ -95,10 +98,10 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   }
   const join = new LayerJoin(JOIN_ORDER, (key) => {
     if (!window.config.layers.meta[key].enabled.value) return 'off'
-    return baseCompiled && isLoaded(key) && compiled.get(key) === true ? 'ready' : 'waiting'
+    // isLoaded first: asking is what starts a layer's own loading work (the logo's tracing), which must not wait for the base compile.
+    return isLoaded(key) && baseCompiled && compiled.get(key) === true ? 'ready' : 'waiting'
   })
   const compositor = new LayerCompositor(renderer, layers, { isJoined: join.has })
-  let firstLayerShown = false
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
   const getVisualCenter = (): { x: number; y: number } =>
