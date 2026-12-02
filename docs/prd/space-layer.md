@@ -94,7 +94,6 @@ export type SpaceConfigSection = {
   density: SliderItem
   warp: SliderItem
   bodyRate: SliderItem // shown as "Bodies"
-  dust: SliderItem
   volatility: SliderItem
   travel: SliderItem
 }
@@ -111,8 +110,8 @@ export type SpaceConfigSection = {
 The layer body under the shared layer header, one sidebar accordion and one 205px popup column:
 
 - **Scene**: a dropdown with a small thumbnail per scene.
-- **Body chips**: a wrapping row of pills; rare types (Asteroids, Nebulae, Comets) collapse behind `+3` in the sidebar and show in full in the popup. A real scene hides chips that do not apply.
-- **Knobs**: Density, Warp, Bodies, Dust, Volatility, Travel. A knob with nothing to act on (Dust with Dust off, Volatility with Supernovas off) is dimmed with `config-inactive`, not hidden.
+- **Body chips**: every type as a pill, wrapping onto a second or third line. A real scene hides chips that do not apply.
+- **Knobs**: Density, Warp, Bodies, Volatility, Travel. The same five in every scene, with the same meaning, so switching scenes never changes the controls; a scene only changes which chips show. A knob with nothing to act on (Volatility with Supernovas off) is dimmed with `config-inactive`, not hidden. Dust has no knob of its own: its chip turns it on and Density sets how thick it is.
 - **Tour**: a collapsed nested accordion with Start, Location (use my location, or type a place), Loop, and the attribution note.
 - **Mobile**: the same blocks stacked on the layer's page in the menu sheet.
 
@@ -131,7 +130,7 @@ Open decision: none
 ### M2: Dust, suns and knobs
 
 Status: todo
-Dust and Suns body types, the body contract, all six knobs and the default chips. The first version worth showing.
+Dust and Suns body types, the body contract, all five knobs and the default chips. The first version worth showing.
 Acceptance: each knob visibly changes the scene across its range; suns pass and respawn at the Bodies rate; bass pulses the corona and peaks throw flares; frame time with all layers on stays within the Balanced tier's budget on the dev laptop.
 Depends on: M1
 Open decision: none
@@ -140,7 +139,7 @@ Open decision: none
 
 Status: todo
 Scene dropdown (Deep Space only), body chips, knobs and dimming in the sidebar, the popup column and the mobile menu sheet.
-Acceptance: toggling a chip adds or removes that type within a frame; Dust and Volatility dim when their type is off; the popup column fits 205px; the mobile page wraps chips without scrolling sideways.
+Acceptance: toggling a chip adds or removes that type within a frame; Volatility dims when Supernovas is off; switching scenes never changes the knob rows; the popup column fits 205px; the mobile page wraps chips without scrolling sideways.
 Depends on: M2
 Open decision: none
 
