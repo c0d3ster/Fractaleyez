@@ -584,6 +584,15 @@ export class HopalongVisualizer {
       this.kickSign = -this.kickSign
       this.kickScale = kickStrength(finalSpeed)
     }
+    // A type or scale change crossfades through updateOrbit; a kick left over from the old shape must not bend (or reshape in place) the new one.
+    if (
+      window.config.orbit.kind.value !== this.lastOrbitParams.kind
+      || window.config.user.scaleFactor.value !== this.lastOrbitParams.scaleFactor
+    ) {
+      this.kick = 0
+      this.updateOrbit()
+      return
+    }
     const wasKicking = this.kick > 0
     this.kick = this.kick * Math.exp(-deltaTime / KICK_EASE_MS)
     if (this.kick < KICK_REST) this.kick = 0
