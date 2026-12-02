@@ -4,6 +4,7 @@ import { orbitConfig } from '../../config/orbit.config'
 import {
   knobsAfterSwitch,
   armCount,
+  armPlace,
   armsValue,
   FIBONACCI,
   GOLDEN_ANGLE,
@@ -138,6 +139,20 @@ describe('Golden', () => {
     expect(seedAngle(-0.5)).toBeLessThan(GOLDEN_ANGLE)
     // Easing out: the first step off golden moves the angle far less than the same step near the top.
     expect(seedAngle(0.01) - seedAngle(0)).toBeLessThan((seedAngle(1) - seedAngle(0.99)) / 10)
+  })
+
+  it('puts no two particles on one spot when the count is not a multiple of the arms', () => {
+    // 1000 over 55 arms: the first 10 arms hold 19, the rest 18.
+    const places = Array.from({ length: 1000 }, (_, i) => armPlace(i, 1000, 55))
+    expect(new Set(places.map(({ arm, depth }) => `${arm}:${depth}`)).size).toBe(1000)
+    // Every arm still runs from the rim to the opening.
+    for (let arm = 0; arm < 55; arm++) {
+      const depths = places.filter((place) => place.arm === arm).map(({ depth }) => depth)
+      expect(Math.min(...depths)).toBe(0)
+      expect(Math.max(...depths)).toBe(1)
+    }
+    const points = collect(goldenType, { ...SHARP, b: armsValue(13), d: 0 }, 1, 1000)
+    expect(new Set(points.map(({ x, y }) => `${x.toFixed(9)}:${y.toFixed(9)}`)).size).toBe(1000)
   })
 
   it('steps Arms through the Fibonacci numbers', () => {
