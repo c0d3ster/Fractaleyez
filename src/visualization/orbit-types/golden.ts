@@ -53,11 +53,15 @@ export const seedShrink = (arms: number): number => Math.abs(wrapTurn(arms * GOL
 /** How far Seeds (`d`) pulls a particle to its seed: eased out, so 0.5 gathers them most of the way (dots) and 1 stacks them exactly. */
 export const seedPull = (d: number): number => 1 - (1 - Math.min(1, Math.max(0, d))) ** 3
 
-/** Where particle `index` of a layer sits: which arm, and how far in from the rim along it (0 at the rim, 1 at the opening). */
+/**
+ * Where particle `index` of a layer sits: which arm, and how far in from the rim along it (0 at the rim, 1 at the opening). The particles
+ * go round the arms in turn, so when the count is not a multiple of the arms the first few arms hold one more; each arm spaces its own
+ * particles from rim to opening, so none lands on another.
+ */
 export const armPlace = (index: number, particlesPerLayer: number, arms: number): { arm: number; depth: number } => {
-  const perArm = Math.max(1, Math.floor(particlesPerLayer / arms))
-  const step = Math.min(perArm - 1, Math.floor(index / arms))
-  return { arm: index % arms, depth: perArm > 1 ? step / (perArm - 1) : 0 }
+  const arm = index % arms
+  const onArm = Math.floor(particlesPerLayer / arms) + (arm < particlesPerLayer % arms ? 1 : 0)
+  return { arm, depth: onArm > 1 ? Math.floor(index / arms) / (onArm - 1) : 0 }
 }
 
 /**
