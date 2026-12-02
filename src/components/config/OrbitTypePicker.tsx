@@ -16,24 +16,34 @@ const THUMB_POINTS = 1500
 /** The knobs' default names, for telling which knobs two types share (a type that keeps a name keeps the knob's meaning). */
 const DEFAULT_KNOB_NAMES = Object.fromEntries(ORBIT_KNOBS.map((knob) => [knob, configDefaults.orbit[knob].name])) as Record<OrbitKnob, string>
 
-/** A dot picture of one layer of the type at its own defaults, fitted inside the thumbnail. */
+/**
+ * A dot picture of one layer of the type at its own defaults, fitted inside the thumbnail. A centered type stays on the origin; the others
+ * are centered on their bounds (Hopalong's mirror line runs through their middle, not through the origin). Both axes take one scale, so the
+ * shape keeps its symmetry instead of being stretched to the thumbnail's width.
+ */
 const drawThumbnail = (canvas: HTMLCanvasElement, type: OrbitType): void => {
   const context = canvas.getContext('2d')
   if (!context) return
   const xs = new Float32Array(THUMB_POINTS)
   const ys = new Float32Array(THUMB_POINTS)
+  let xMin = Infinity; let xMax = -Infinity; let yMin = Infinity; let yMax = -Infinity
   type.generate(type.defaults, 1, THUMB_POINTS, (_layer, index, x, y) => {
     xs[index] = x
     ys[index] = y
+    xMin = Math.min(xMin, x)
+    xMax = Math.max(xMax, x)
+    yMin = Math.min(yMin, y)
+    yMax = Math.max(yMax, y)
   })
-  let reach = 0
-  for (let i = 0; i < THUMB_POINTS; i++) reach = Math.max(reach, Math.abs(xs[i]!), Math.abs(ys[i]!))
+  const centerX = type.centered ? 0 : (xMin + xMax) / 2
+  const centerY = type.centered ? 0 : (yMin + yMax) / 2
+  const reach = Math.max(xMax - centerX, centerX - xMin, yMax - centerY, centerY - yMin)
   const scale = reach > 0 ? (THUMB_H * 0.46) / reach : 1
   context.fillStyle = '#000'
   context.fillRect(0, 0, THUMB_W, THUMB_H)
   context.fillStyle = '#f0c860'
   for (let i = 0; i < THUMB_POINTS; i++) {
-    context.fillRect(THUMB_W / 2 + xs[i]! * scale, THUMB_H / 2 - ys[i]! * scale, 1, 1)
+    context.fillRect(THUMB_W / 2 + (xs[i]! - centerX) * scale, THUMB_H / 2 - (ys[i]! - centerY) * scale, 1, 1)
   }
 }
 
