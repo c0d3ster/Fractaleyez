@@ -26,8 +26,11 @@ const drawThumbnail = (canvas: HTMLCanvasElement, type: OrbitType): void => {
   if (!context) return
   const xs = new Float32Array(THUMB_POINTS)
   const ys = new Float32Array(THUMB_POINTS)
+  // Only the particles the orbit draws (see OrbitType.drawn), so the thumbnail matches it.
+  const drawn = type.drawn?.(type.defaults, THUMB_POINTS) ?? THUMB_POINTS
   let xMin = Infinity; let xMax = -Infinity; let yMin = Infinity; let yMax = -Infinity
   type.generate(type.defaults, 1, THUMB_POINTS, (_layer, index, x, y) => {
+    if (index >= drawn) return
     xs[index] = x
     ys[index] = y
     xMin = Math.min(xMin, x)
@@ -42,7 +45,7 @@ const drawThumbnail = (canvas: HTMLCanvasElement, type: OrbitType): void => {
   context.fillStyle = '#000'
   context.fillRect(0, 0, THUMB_W, THUMB_H)
   context.fillStyle = '#f0c860'
-  for (let i = 0; i < THUMB_POINTS; i++) {
+  for (let i = 0; i < drawn; i++) {
     context.fillRect(THUMB_W / 2 + (xs[i]! - centerX) * scale, THUMB_H / 2 - (ys[i]! - centerY) * scale, 1, 1)
   }
 }
