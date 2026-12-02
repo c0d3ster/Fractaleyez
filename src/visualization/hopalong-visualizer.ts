@@ -200,6 +200,17 @@ export class HopalongVisualizer {
     // time on a slower CPU, and the shape just holds until the next beat anyway.
     if (audioData.beat.fresh && window.config.effects.colorShift.value) this.rerollColors()
 
+    // A type or scale change crossfades on the frame it happens, before anything reshapes: the objects on screen hold the old orbit and
+    // fade out with it, and a beat reshape or a kick left over from the old type would otherwise write the new shape into them first.
+    if (
+      !this.frozen
+      && (window.config.orbit.kind.value !== this.lastOrbitParams.kind
+        || window.config.user.scaleFactor.value !== this.lastOrbitParams.scaleFactor)
+    ) {
+      this.kick = 0
+      this.updateOrbit()
+    }
+
     const switcherooBeat = audioData.beat.fresh && window.config.effects.switcheroo.value && !this.frozen
     // A smooth type takes Switcheroo as a kick that bends its shape and eases back; the others reshape on the beat.
     const smooth = activeOrbitType(window.config.orbit.kind.value).smooth === true
@@ -583,15 +594,6 @@ export class HopalongVisualizer {
       this.kick = 1
       this.kickSign = -this.kickSign
       this.kickScale = kickStrength(finalSpeed)
-    }
-    // A type or scale change crossfades through updateOrbit; a kick left over from the old shape must not bend (or reshape in place) the new one.
-    if (
-      window.config.orbit.kind.value !== this.lastOrbitParams.kind
-      || window.config.user.scaleFactor.value !== this.lastOrbitParams.scaleFactor
-    ) {
-      this.kick = 0
-      this.updateOrbit()
-      return
     }
     const wasKicking = this.kick > 0
     this.kick = this.kick * Math.exp(-deltaTime / KICK_EASE_MS)
