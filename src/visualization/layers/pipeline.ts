@@ -9,7 +9,7 @@ import { perfProbe, startupTimeline } from '../perf'
 import { ProfileRamp, RampedValues } from '../profile-ramp'
 import { QualityController } from '../quality-controller'
 import { warmInBackground } from './background-warm'
-import { compileScene } from './compile-scene'
+import { compileScene, compileWithin } from './compile-scene'
 import { LayerCompositor } from './compositor'
 import type { Layer } from './layer'
 import { LayerJoin } from './layer-join'
@@ -101,7 +101,15 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
         return
       }
       compiled.set(key, false)
-      compile().catch(() => undefined).then(() => compiled.set(key, true))
+      // A compile that throws, rejects or never settles must not keep the layer out: it joins and compiles on its first draw.
+      const done = (): void => {
+        compiled.set(key, true)
+      }
+      try {
+        compileWithin(compile()).then(done, done)
+      } catch {
+        done()
+      }
     })
   }
   const join = new LayerJoin(JOIN_ORDER, (key) => {
@@ -115,12 +123,12 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   const getVisualCenter = (): { x: number; y: number } =>
     window.config.layers.meta.fractal.enabled.value ? fractal.getSteerPosition() : orbit.getCameraTrailPosition()
   const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter)
-  compileScene(renderer, compositor.getScene(), compositor.getCamera())
+  compileWithin(compileScene(renderer, compositor.getScene(), compositor.getCamera()))
     .catch(() => undefined)
     .then(() => {
       baseCompiled = true
     })
-  void effects.compile(window.config.effects.glow.value)
+  effects.compile(window.config.effects.glow.value).catch(() => undefined)
   window.triggerShockwave = effects.triggerShockwave
   window.setGlowLevel = effects.setGlowLevel
   // What is not on screen yet (the effect pass for the other Glow setting, then the other fractal Types) compiles one piece at a time
