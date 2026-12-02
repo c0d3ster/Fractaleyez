@@ -21,3 +21,22 @@ export const compileScene = (renderer: THREE.WebGLRenderer, scene: THREE.Object3
     })
   }
 }
+
+/** How long a compile may take before the layer or pass goes ahead anyway; its first draw then compiles synchronously. */
+export const COMPILE_TIMEOUT_MS = 3000
+
+/** Resolves when `compile` settles or after `ms`, whichever is first (a compile that never settles must not hold a layer back); a rejection passes through. */
+export const compileWithin = (compile: Promise<void>, ms = COMPILE_TIMEOUT_MS): Promise<void> =>
+  new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(resolve, ms)
+    compile.then(
+      () => {
+        window.clearTimeout(timer)
+        resolve()
+      },
+      (error: unknown) => {
+        window.clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })

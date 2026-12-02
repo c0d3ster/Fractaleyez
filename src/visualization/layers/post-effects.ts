@@ -4,6 +4,7 @@ import { BloomEffect, EffectComposer, EffectPass, KernelSize, Pass, RenderPass, 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT } from '../../config/visualizer.config'
 import { perfProbe, startupTimeline } from '../perf'
+import { compileWithin } from './compile-scene'
 import { KaleidoscopeEffect } from './kaleidoscope-effect'
 import { autoMode } from '../../automode'
 import { audioAnalysis } from '../../audio'
@@ -162,7 +163,7 @@ export class PostEffects {
   /** The Glow setting to draw with: `glow` once its pass has compiled, else the other if that one has, else null (starting the compile either way). */
   private compiledPass = (glow: boolean): boolean | null => {
     if (this.compiledGlow.has(glow)) return glow
-    void this.compile(glow)
+    this.compile(glow).catch(() => undefined)
     return this.compiledGlow.has(!glow) ? !glow : null
   }
 
@@ -192,9 +193,14 @@ export class PostEffects {
     const scene = new THREE.Scene()
     materials.forEach((material) => scene.add(new THREE.Mesh(this.compileQuad, material)))
     const compiling = startupTimeline
-      .span(`effects-glow:${glow ? 'on' : 'off'}`, () => this.renderer.compileAsync(scene, this.camera))
+      .span(`effects-glow:${glow ? 'on' : 'off'}`, () => compileWithin(this.renderer.compileAsync(scene, this.camera).then(() => undefined)))
       .then(() => {
         this.compiledGlow.add(glow)
+      })
+      .catch((error: unknown) => {
+        // Not cached, so a later call tries again.
+        this.compilingGlow.delete(glow)
+        throw error
       })
     this.compilingGlow.set(glow, compiling)
     return compiling
@@ -205,7 +211,11 @@ export class PostEffects {
     const glow = window.config.effects.glow.value
     const next = [glow, !glow].find((withGlow) => !this.compiledGlow.has(withGlow))
     if (next === undefined) return false
-    await this.compile(next)
+    try {
+      await this.compile(next)
+    } catch {
+      return false
+    }
     return this.compiledGlow.size < 2
   }
 
