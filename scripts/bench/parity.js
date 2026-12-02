@@ -128,10 +128,11 @@ const capture = async (dir) => {
     const result = await page.evaluate(({ count, late, lateFrames }) => {
       if (!late) window.__step(count)
       else {
-        window.__step(count - lateFrames)
+        const after = Math.min(count, lateFrames)
+        window.__step(count - after)
         // eslint-disable-next-line no-eval
         eval(late)
-        window.__step(lateFrames)
+        window.__step(after)
       }
       return window.__pixels()
     }, { count: frames, late: scenario.late, lateFrames: LATE_FRAMES })

@@ -122,6 +122,9 @@ const toGeometry = ({ positions, colors, indices }: WallMesh): THREE.BufferGeome
   return geometry
 }
 
+/** An empty wall geometry with the traced one's attributes: three keys a program on which attributes exist, so an early compile matches the draw. */
+const emptyWalls = (): THREE.BufferGeometry => toGeometry({ positions: new Float32Array(0), colors: new Float32Array(0), indices: new Uint32Array(0) })
+
 const hasSize = (image: unknown): image is { width: number; height: number } =>
   typeof image === 'object' && image !== null && 'width' in image && 'height' in image
   && typeof image.width === 'number' && typeof image.height === 'number' && image.width > 0 && image.height > 0
@@ -138,7 +141,7 @@ export class LogoLayer implements Layer {
   // so the back shows the image mirrored. The group's scale sets the logo size and, on z, the thickness.
   private readonly geometry = new THREE.PlaneGeometry(1, 1)
   // The traced walls, one geometry every solid shares.
-  private wallGeometry = new THREE.BufferGeometry()
+  private wallGeometry = emptyWalls()
   private hasWalls = false
   // The lean toward the camera position turns this pivot, and the spin turns `logo` inside it, so the two compose
   // (the spin stays about the logo's own axis, whichever way it leans).
@@ -326,7 +329,7 @@ export class LogoLayer implements Layer {
   /** Swaps in the walls of a newly traced image, or none. */
   private setWalls = (walls: WallMesh | null): void => {
     this.wallGeometry.dispose()
-    this.wallGeometry = walls ? toGeometry(walls) : new THREE.BufferGeometry()
+    this.wallGeometry = walls ? toGeometry(walls) : emptyWalls()
     this.solids.forEach((solid) => solid.setWalls(this.wallGeometry))
     this.hasWalls = walls !== null && walls.indices.length > 0
   }

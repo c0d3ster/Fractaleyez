@@ -468,7 +468,7 @@ export class JuliaVisualizer {
       other.visible = other === mesh
     })
     // The span is what the main thread pays to start the compile; the compile itself runs in the browser's own threads.
-    const compiling = startupTimeline.span(`fractal-type:${family.key}`, () => renderer.compileAsync(scene, camera))
+    const compiling = startupTimeline.span(`fractal-type:${family.key}`, () => renderer.compileAsync(mesh, camera, scene))
     shown.forEach((visible, other) => {
       other.visible = visible
     })
