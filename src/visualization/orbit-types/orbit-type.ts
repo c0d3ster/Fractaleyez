@@ -41,5 +41,10 @@ export type OrbitType = {
    * ±KICK_DEPTH, scaled down at lower travel speeds (see the visualizer's kickStrength).
    */
   kick?: (params: OrbitParams, amount: number) => OrbitParams
+  /**
+   * How many of each layer's particles are drawn, the first ones: the rest are still placed but left out of the draw. For a type whose
+   * shape needs the count to divide evenly (Golden: the same number on every arm). Omitted means all of them.
+   */
+  drawn?: (params: OrbitParams, particlesPerLayer: number) => number
   generate: (params: OrbitParams, layers: number, particlesPerLayer: number, write: WritePoint) => void
 }

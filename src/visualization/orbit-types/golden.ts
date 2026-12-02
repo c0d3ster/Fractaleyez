@@ -54,14 +54,20 @@ export const seedShrink = (arms: number): number => Math.abs(wrapTurn(arms * GOL
 export const seedPull = (d: number): number => 1 - (1 - Math.min(1, Math.max(0, d))) ** 3
 
 /**
- * Where particle `index` of a layer sits: which arm, and how far in from the rim along it (0 at the rim, 1 at the opening). The particles
- * go round the arms in turn, so when the count is not a multiple of the arms the first few arms hold one more; each arm spaces its own
- * particles from rim to opening, so none lands on another.
+ * How many of a layer's particles Golden draws: a whole number on every arm, so the arms stay identical. The particles go round the arms in
+ * turn, so the ones left over are the last few, and those are left out (at most one fewer than the arms).
+ */
+export const goldenDrawn = (particlesPerLayer: number, arms: number): number =>
+  particlesPerLayer < arms ? particlesPerLayer : arms * Math.floor(particlesPerLayer / arms)
+
+/**
+ * Where particle `index` of a layer sits: which arm, and how far in from the rim along it (0 at the rim, 1 at the opening). Every arm
+ * holds the same number; a particle past goldenDrawn is not drawn and only repeats its arm's opening.
  */
 export const armPlace = (index: number, particlesPerLayer: number, arms: number): { arm: number; depth: number } => {
-  const arm = index % arms
-  const onArm = Math.floor(particlesPerLayer / arms) + (arm < particlesPerLayer % arms ? 1 : 0)
-  return { arm, depth: onArm > 1 ? Math.floor(index / arms) / (onArm - 1) : 0 }
+  const perArm = Math.max(1, Math.floor(particlesPerLayer / arms))
+  const step = Math.min(perArm - 1, Math.floor(index / arms))
+  return { arm: index % arms, depth: perArm > 1 ? step / (perArm - 1) : 0 }
 }
 
 /**
@@ -95,6 +101,7 @@ export const goldenType: OrbitType = {
     const detune = Math.sign(params.e) * params.e * params.e + amount
     return { ...params, e: Math.sign(detune) * Math.sqrt(Math.abs(detune)) }
   },
+  drawn: ({ b }, particlesPerLayer) => goldenDrawn(particlesPerLayer, armCount(b)),
   generate: ({ a, b, c, d, e }, layers, particlesPerLayer, write) => {
     const arms = armCount(b)
     const angle = seedAngle(e)

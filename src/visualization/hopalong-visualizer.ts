@@ -82,7 +82,8 @@ export class HopalongVisualizer {
   audioPeak: boolean
   peakCountdown: number
   lastOrbitParams: { a: number; b: number; c: number; d: number; e: number; kind: number; scaleFactor: number }
-  orbit: { subsets: SubsetPoint[][]; xMin: number; xMax: number; yMin: number; yMax: number; scaleX: number; scaleY: number }
+  /** `drawn`: how many of each layer's particles are drawn (see OrbitType.drawn); the rest stay out of the draw range. */
+  orbit: { subsets: SubsetPoint[][]; xMin: number; xMax: number; yMin: number; yMax: number; scaleX: number; scaleY: number; drawn: number }
   private updateInterval: ReturnType<typeof setInterval> | undefined
   /** Set once this visualizer becomes the outgoing half of a crossfade, so it stops reshaping
    * its orbit from window.config (already overwritten with the incoming preset's values by the
@@ -130,7 +131,7 @@ export class HopalongVisualizer {
       kind: window.config.orbit.kind.value,
       scaleFactor: window.config.user.scaleFactor.value
     }
-    this.orbit = { subsets: [], xMin: 0, xMax: 0, yMin: 0, yMax: 0, scaleX: 0, scaleY: 0 }
+    this.orbit = { subsets: [], xMin: 0, xMax: 0, yMin: 0, yMax: 0, scaleX: 0, scaleY: 0, drawn: 0 }
     this.updateInterval = undefined
     this.frozen = false
     this.orbitFades = []
@@ -270,6 +271,7 @@ export class HopalongVisualizer {
             posArray[i * 3 + 1] = currentSubset[i]!.vertex.y
           }
           obj.geometry.attributes.position!.needsUpdate = true
+          obj.geometry.setDrawRange(0, this.orbit.drawn)
         }
       }
 
@@ -395,6 +397,7 @@ export class HopalongVisualizer {
     const geometry = new THREE.BufferGeometry().setFromPoints(this.orbit.subsets[subset]!.map((point) => point.vertex))
     // Per-particle colors, multiplied by the material's: white (no change) until Cycles above 1 bands the layer (see colorize).
     geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.particlesPerLayer * 3).fill(1), 3))
+    geometry.setDrawRange(0, this.orbit.drawn)
     geometries.set(group, geometry)
     return geometry
   }
@@ -547,6 +550,7 @@ export class HopalongVisualizer {
     const type = activeOrbitType(window.config.orbit.kind.value)
     const knobs = { a, b, c, d, e }
     const params = kick !== 0 && type.kick ? type.kick(knobs, kick) : knobs
+    this.orbit.drawn = type.drawn?.(params, this.particlesPerLayer) ?? this.particlesPerLayer
 
     let xMin = 0; let xMax = 0; let yMin = 0; let yMax = 0
 
@@ -627,6 +631,7 @@ export class HopalongVisualizer {
         posArray[i * 3 + 1] = currentSubset[i]!.vertex.y
       }
       obj.geometry.attributes.position!.needsUpdate = true
+      obj.geometry.setDrawRange(0, this.orbit.drawn)
     })
   }
 
