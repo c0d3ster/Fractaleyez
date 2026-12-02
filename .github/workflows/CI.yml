@@ -1,0 +1,47 @@
+# Runs the quality gates on every pull request and on main: lint, typecheck and tests, for the app and every
+# workspace package. The Vercel build compiles with Babel, which strips types without checking them, so this is
+# the only place a type error or a failing test shows before a merge.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same pull request replaces the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The lint scripts pass --fix, so a fixable problem would pass silently: fail if they changed any file.
+      - name: Lint
+        run: |
+          pnpm lint
+          pnpm -r --filter "./packages/**" lint
+          git diff --exit-code
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
