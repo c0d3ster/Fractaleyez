@@ -53,7 +53,7 @@ Every layer type has a permanent row, column and dock button, and the global cap
 Each `LAYER_REGISTRY` entry gains:
 
 - `category`: `shapes` (Fractal, Orbit), `atmosphere` (Space, Elements), `sound` (Frequency), `media` (Video, Logo).
-- `icon`: one stroke icon, used white or grey in rows and headers, and in its color in the add list, the dock and the expanded view's add tray. Fractal is a spiral, Orbit a dotted Hopalong cross receding to its center (a tunnel, not a planet in orbit), Space a ringed planet, Elements the four alchemical triangles for fire, water, air and earth, Frequency bars, Video a play frame, Logo a diamond.
+- `icon`: one stroke icon, used white or grey in rows and headers, and in its color in the add list, the dock and the expanded view's add tray. Fractal is a filled mini Mandelbrot set (cardioid, bulb and antenna), Orbit a dotted Hopalong cross receding to its center (a tunnel, not a planet in orbit), Space a ringed planet, Elements four small glyphs for fire, water, air and earth (flame, drop, wind, mountain; a lightning bolt if that reads too busy at dock size), Frequency bars, Video a play frame, Logo a diamond.
 - `description`: the one line shown in the add list.
 - `isNew` (optional): the add list's "New" tag.
 
