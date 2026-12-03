@@ -102,7 +102,7 @@ Preconfigured effects that change how the visuals respond to a beat. They can af
 | Shockwave | Triggers a radial shockwave post-processing effect from the center of the scene whenever the audio peak exceeds a high threshold. |
 | Kaleidoscope | Mirrors the whole picture: radial wedges around the center, or a horizontal or vertical mirror, with the wedge count and the slice it mirrors set from its dial. |
 
-**Auto** hands the kaleidoscope to the song: mirrors build up through a buildup, land big on a drop and go away in a groove or a break, switching on the beat. Changing the kaleidoscope yourself turns Auto off.
+**Auto** hands the kaleidoscope to the song: mirrors build up through a buildup, land big on a drop (with one shockwave as they land) and go away in a groove or a break, switching on the beat. Changing the kaleidoscope yourself turns Auto off.
 
 #### Video
 
