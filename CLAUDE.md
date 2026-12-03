@@ -10,7 +10,8 @@ pnpm client-dev      # webpack-dev-server only
 pnpm server-dev       # express API only (tsx watch: restarts on save, no build step)
 pnpm build            # production webpack build -> public/app.js
 pnpm lint             # eslint src --fix
-pnpm typecheck        # tsc --noEmit (src/** only, see tsconfig.json)
+pnpm typecheck        # tsc --noEmit (src/** only, see tsconfig.json), then each package's
+pnpm test             # vitest run (vitest.config.ts), then each package's tests
 pnpm seed             # seed `default` (generated from configDefaults) into MongoDB; `pnpm seed --file presets.json` adds presets from a file
 pnpm export-presets   # write the global presets from MongoDB to scripts/presets.local.json (git-ignored), for seeding another database
 pnpm seed-packs       # seed pack documents, @user presets and pack membership into MongoDB; needs SEED_OWNER_ID (the Clerk user id of that database's admin, different for dev and prod)
@@ -18,7 +19,7 @@ pnpm seed-packs       # seed pack documents, @user presets and pack membership i
 
 Scripts that touch the database (`seed`, `seed-packs`, `export-presets`, and the others in `scripts/`) read `.env` (dev). Append `:prod` (`pnpm seed:prod`, `pnpm seed-packs:prod`, `pnpm export-presets:prod`), or pass `--env=production` to a script directly, to layer `.env.production` on top of `.env` instead of swapping values. `.env.production` is git-ignored and only needs what differs (`MONGO_URI` for the `/prod` database, `SEED_OWNER_ID` as the prod admin's Clerk id). `scripts/loadEnv.js` fails if the file is missing or if the database name does not match the mode, so a prod URI in `.env` cannot be seeded by accident.
 
-There is no `test` script yet — vitest, supertest, and mongodb-memory-server are present as devDependencies but no test files or vitest config exist in the repo currently.
+Tests are vitest (`vitest.config.ts`, node environment), colocated with the code as `*.test.ts` under `src/`, `server/` and `api/`; server tests use supertest for routes and mongodb-memory-server for repositories. `pnpm test` runs them, then every workspace package's own tests. Run one file with `npx vitest run <path>`.
 
 `pnpm dev` requires `MONGO_URI` and `CLERK_SECRET_KEY` (server) and `CLERK_PUBLISHABLE_KEY` (client, injected via webpack `EnvironmentPlugin`) in `.env`. Vercel previews need the Clerk development instance's keys on the Preview environment (`docs/preview-environment.md`).
 
@@ -103,7 +104,12 @@ The config UI must not re-render as a whole when one slider moves (it shares the
 
 ### Config system
 
-Config is organized into five categories mirrored across `src/config/*.config.ts` (defaults/schema), `src/components/config/*` (UI: sliders, checkboxes, accordion), and the visualization/audio modules that consume them: User, Audio, Effects, Orbit, Particle (see README for what each controls).
+`configDefaults` (`src/config/configDefaults.ts`) holds every section, each with defaults from its `src/config/*.config.ts`, drawn by `src/components/config/*` and read by the visualization and audio modules (see README for what each controls).
+
+- Global sections cut across layers: User, Color, Effects (including the kaleidoscope) and Audio (`GLOBAL_ENTRIES` in `src/config/layers.ts`). `auto` holds the Auto switches (only `auto.effects` so far).
+- Layer sections belong to one layer: Video, Fractal, Orbit (with Particle in the same column) and Logo. `LAYER_REGISTRY` (`src/config/layers.ts`) lists the layers with their label, hotkey and the sections in their column; `DISPLAY_ORDER` is the fixed column order of the sidebar and the pop-out, independent of the stack.
+- `layers` is the stack: `layers.order` (back to front, the compositor's draw order) and `layers.meta` per layer (enabled, opacity, blend mode). `LAYER_CAP` (`layers.config.ts`) caps how many can be enabled. The compositor (`src/visualization/layers/compositor.ts`, `composite.glsl.ts`) blends each layer's render target in that order.
+- Hotkeys: `main.ts` toggles a layer whose `LAYER_REGISTRY` hotkey matches (V, F, O, L), S toggles Shockwave and C switches the video to the live camera; `Presets.tsx` loads presets 1 to 9 of the open pack. The pop-out forwards its keys to the main window.
 
 ## Code style
 
