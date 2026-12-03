@@ -1,6 +1,6 @@
 # PRD: On-screen feedback
 
-Status: draft, 2026-12-03. Owner: Dakota.
+Status: active, 2026-12-03. Owner: Dakota.
 Inputs: `src/config/mobileControls.config.ts` (the controls modes), `src/input/touchController.ts` and `touchGestures.ts` (the gestures), `src/input/longPressMenu.ts`, `src/input/logoDrag.ts`, `src/components/mobile/gestureReadoutStore.ts`, `src/components/config/ConfigWindow.tsx` (second-screen placement), #408 (logo drag on touch laptops)
 
 ## Summary
