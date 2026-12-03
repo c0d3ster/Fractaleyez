@@ -1,11 +1,11 @@
 # PRD: Layer Picker
 
-Status: draft, 2026-12-02. Owner: Dakota.
+Status: active, 2026-12-02. Owner: Dakota.
 Inputs: the "Fractaleyez Layer Picker" design canvas (https://claude.ai/artifact/WWaP6MT5hL5ZCbqiRK3vKn), `docs/implementation-plans/visualizer-layers.md` (the layer model this changes), `docs/prd/space-layer.md`, `docs/prd/monetization.md` (quotas and locked presets), `docs/mobile-design/` (dock, menu sheet)
 
 ## Summary
 
-Layers stop being a fixed list of four that is always on screen. The sidebar, the expanded view and the mobile menu show only the layers in the stack, and an Add layer list brings in the rest by category. Each layer gets an icon that is also its on/off switch, and how many layers a user can add depends on their plan.
+Layers stop being a fixed list of four that is always on screen. The sidebar, the expanded view and the mobile menu show only the layers in the stack, and an Add layer list brings in any type by category, including a second copy of a type already in the stack. Each layer gets an icon that is also its on/off switch, rows reorder by dragging, and how many layers a user can add depends on their plan.
 
 ## Problem
 
@@ -23,7 +23,7 @@ Every layer type has a permanent row, column and dock button, and the global cap
 
 - The new layer types themselves. Space has `docs/prd/space-layer.md`; Elements (rain, lightning, fire, ice, quake) and Frequency (bars, waveform, ring and other band-based visuals) get their own PRDs.
 - New blend modes or blend-picker changes.
-- Sub-types inside a layer (Frequency's Bars/Wave/Ring, Elements' effects). Those live in each layer's own Type row, like Fractal and Orbit types.
+- Sub-types inside a layer. Those live in each layer's own Type row, like Fractal and Orbit types: Frequency's Bars, Wave and Ring, and Elements' single element per layer (Rain, Lightning, Fire, Ice, Quake). Two elements at once are two Elements layers.
 
 ## Users
 
@@ -39,6 +39,15 @@ Every layer type has a permanent row, column and dock button, and the global cap
 - Adding puts the layer at the front with its section defaults (or its last values this session), on, and opens its body.
 - The hard-coded `LAYER_CAP` and the "turn another layer off first" path go away; the plan limit replaces them.
 
+## Multiple layers of one type
+
+- A stack can hold several layers of the same type (two Orbit layers with different types and sprites, Rain over Lightning). Each is an instance with its own sections, opacity, blend mode and place in the stack.
+- Layers are keyed by instance id. The first instance of a type keeps today's key (`orbit`, `fractal`), so old presets and shared links load unchanged; a later one gets `<type>-2`, `<type>-3`, with its own copy of the type's sections, starting from the type's defaults.
+- Names show the number from the second one on: Orbit, Orbit 2. The dock and the expanded view's headers show a small number on the icon.
+- In the add list a type already in the stack shows "Add another" in place of "In stack".
+- A layer hotkey toggles every instance of its type together.
+- Each instance counts toward the plan limit.
+
 ## Registry
 
 Each `LAYER_REGISTRY` entry gains:
@@ -50,15 +59,15 @@ Each `LAYER_REGISTRY` entry gains:
 
 ## UI
 
-- **Layer row and header** (sidebar, expanded view, mobile layer page): the icon replaces the power button as the toggle; the opacity drag, blend picker and z-number stay. Remove is a button in the layer's body, not on the row, so it is never one stray tap away mid-show.
-- **Sidebar**: a Layers section listing the stack front first, with an Add layer button. Add folds the list into the add list in place, grouped by category (icon, name, description, and "In stack" or +); Done folds it back.
+- **Layer row and header** (sidebar, expanded view, mobile layer page): the icon replaces the power button as the toggle; the opacity drag and blend picker stay. The z-number stepper goes: rows reorder by dragging (it kept rows in familiar fixed places, which no longer holds once the list is the stack), with arrow keys on a focused row's handle for keyboard users. Remove is a button in the layer's body, not on the row, so it is never one stray tap away mid-show.
+- **Sidebar**: a Layers section listing the stack front first, with an Add layer button. Add folds the list into the add list in place, grouped by category (icon, name, description, and + or "Add another"); Done folds it back.
 - **Expanded view**: the global columns (User, Color, Effects, Audio), then one column per layer in the stack, front first. Add layer is a tab on the info strip; it grows the strip into one row of layer tiles over the four columns it already covers, then shrinks back to hover text. No column moves when the strip opens.
 - **Mobile**: the Layers tab lists the stack with an Add layer row; Add swaps the sheet to a 4-across grid of tiles. The dock's layer row shows the stack front first as icons plus a + button; it scrolls sideways past six.
-- **At the limit**: in the add list every type not in the stack is shown with the rainbow premium outline and opens the upgrade prompt, with the limit named in the info strip or under the list.
+- **At the limit**: every type in the add list is shown with the rainbow premium outline and opens the upgrade prompt, with the limit named in the info strip or under the list.
 
 ## Plan limits
 
-- Each plan gets a `layers` limit in `server/services/entitlements.ts`, returned in `/api/me` like the other quotas: Dream and Guest a small number, Lucid more, Third Eye and admins none (`null`).
+- Each plan gets a `layers` limit in `server/services/entitlements.ts`, returned in `/api/me` like the other quotas: Guest and Dream 3, Lucid 5, Third Eye and admins none (`null`). The default look has four layers, so a free user meets the limit only by adding.
 - The limit only blocks adding. A preset with more layers than the plan allows (most often a built-in one, many of which lock controls for free users anyway) loads and plays as made; layers can be toggled and removed, and Add is locked until the stack is under the limit.
 - `PresetService.savePreset` refuses a save whose stack is over the user's limit (403, `quota_exceeded`), so a modified client cannot save more.
 
@@ -69,8 +78,8 @@ Stacks: `stack: M1 -> M2 -> M3 -> M4 -> M5`, `limits: M6`
 ### M1: Stack model
 
 Status: todo
-`layers.order` holds only layers in the stack; add and remove actions in `ConfigProvider`; registry `category`, `icon`, `description`; preset load and save keep today's layers; `LAYER_CAP` removed.
-Acceptance: every bundled preset and a shared link load with the same layers on screen as on main; removing a layer and adding it again restores its values; a saved preset stores only the stack; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
+`layers.order` holds only layers in the stack, keyed by instance id; add (including another of a type) and remove actions in `ConfigProvider`; registry `category`, `icon`, `description`; preset load and save keep today's layers; `LAYER_CAP` removed.
+Acceptance: every bundled preset and a shared link load with the same layers on screen as on main; removing a layer and adding it again restores its values; two Orbit layers with different types draw independently and save and reload as two; a layer hotkey toggles both; a saved preset stores only the stack; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 Depends on: none
 Open decision: none
 
@@ -85,10 +94,10 @@ Open decision: none
 ### M3: Sidebar list and add list
 
 Status: todo
-The Layers section shows only the stack; Add folds it into the grouped add list; Remove in each layer's body.
-Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; types in the stack show "In stack".
+The Layers section shows only the stack; Add folds it into the grouped add list; drag to reorder replaces the z-number stepper; Remove in each layer's body.
+Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; a type in the stack shows "Add another"; dragging a row changes the stack order on screen, and arrow keys on a focused handle do the same; the stepper is gone from every surface.
 Depends on: M2
-Open decision: whether to replace the z-number stepper with drag-to-reorder rows, or keep the stepper and add drag later.
+Open decision: none
 
 ### M4: Expanded view columns and info strip tray
 
@@ -102,7 +111,7 @@ Open decision: none
 
 Status: todo
 The Layers tab's Add row and grid; the dock showing the stack as icons plus +.
-Acceptance: on a 375-wide phone the dock fits one row with up to six layers and scrolls sideways past that; adding a layer from the grid opens its layer page.
+Acceptance: on a 375-wide phone the dock fits one row with up to six layers and scrolls sideways past that; a second Orbit shows a 2 on its icon; adding a layer from the grid opens its layer page; rows on the Layers tab reorder by dragging.
 Depends on: M4
 Open decision: none
 
@@ -110,11 +119,10 @@ Open decision: none
 
 Status: todo
 `layers` limit per plan in the entitlements table and `/api/me`; Add locked at the limit with the premium outline and upgrade prompt; server refusal on save.
-Acceptance: as Dream at the limit, the add list is locked and opens the upgrade prompt; a built-in preset over the limit plays, its layers can be toggled and removed, and Add unlocks once under the limit; a Dream save over the limit returns 403 `quota_exceeded`; Third Eye has no limit.
+Acceptance: as Dream with three layers, the add list is locked and opens the upgrade prompt; a built-in preset over the limit plays, its layers can be toggled and removed, and Add unlocks once under the limit; a Dream save over the limit returns 403 `quota_exceeded`; Third Eye has no limit.
 Depends on: M1
-Open decision: the limit per plan. Dream 2 or 3, Lucid 4 or 5; recommended Dream 3, Lucid 5 (so the default look, four layers, is a Lucid-sized stack and a free user meets the limit only by adding).
+Open decision: none
 
 ## Open questions
 
-1. Whether a stack can hold two layers of the same type (two Orbit layers, or Rain and Lightning as separate Elements layers). The model and UI allow either: the add list would show "Add another" in place of "In stack". Decided before M1 is built, since it sets how layers are keyed in config.
-2. Whether Elements is one layer with several effects on at once, or one effect per layer. Decided in the Elements PRD; it depends on question 1.
+None.
