@@ -23,6 +23,7 @@ Touch gestures, the long-press menu and the gesture readout only run in the mobi
 ## Non-goals
 
 - Changing the mobile shell's layout, its bottom bar or its sheet.
+- A feedback line for the phone bar's layer and effect buttons: the button already shows its state.
 - Feedback for mouse steering: the mouse steers all the time it moves, so a readout would never go away.
 - The expanded config's info strip. It is hover help ("what does this control do") and no mode changes it.
 - New gestures. The existing set (tap to steer, double-tap reset, pinch, two-finger rotate and drag) carries over as is.
@@ -108,5 +109,4 @@ Acceptance: each row of the table above behaves as written in each mode, on desk
 
 ## Open questions
 
-- Should a tap on a layer button in the phone's bottom bar also show the hotkey line? The button already shows its state, so the current answer is no.
 - Does a desktop keyboard user who has never touched the screen start in Full, or in Limited to keep a large screen quiet? Current answer: Full everywhere, None is one setting away.
