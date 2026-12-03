@@ -31,7 +31,7 @@ Hotkeys also work while the pop-out config window has focus. On a phone, touch g
 
 ## Layers
 
-What you see is a stack of four layers, composited back to front. Each layer has an on/off switch (with a fade in and out), an opacity slider and a blend mode. The first-load default has Video, Fractal and Orbit on and Logo off.
+What you see is a stack of four layers, composited back to front. Each layer has an on/off switch (with a fade in and out), an opacity slider and a blend mode. All four are on by default.
 
 | Layer | Hotkey | What it is |
 |-------|--------|------------|
