@@ -53,7 +53,7 @@ Every layer type has a permanent row, column and dock button, and the global cap
 Each `LAYER_REGISTRY` entry gains:
 
 - `category`: `shapes` (Fractal, Orbit), `atmosphere` (Space, Elements), `sound` (Frequency), `media` (Video, Logo).
-- `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is eight thin nested circles shrinking into one edge (the endless zoom), Orbit a dotted Hopalong cross receding toward an empty center (a tunnel), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
+- `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is a thin Mandelbrot outline with a short antenna and nested circles shrinking into the cusp of its body, Orbit a dotted Hopalong cross receding toward an empty center (a tunnel), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
 - `description`: the one line shown in the add list.
 - `isNew` (optional): the add list's "New" tag.
 - `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere dark amber, Sound cyan, Media white, with no exceptions (Elements' four glyphs are all dark amber). An off layer's icon is grey.
@@ -64,7 +64,7 @@ Each `LAYER_REGISTRY` entry gains:
 
 - **Layer row and header** (sidebar, expanded view, mobile layer page): the icon replaces the power button as the toggle; the opacity drag and blend picker stay. The z-number stepper goes: rows reorder by dragging (it kept rows in familiar fixed places, which no longer holds once the list is the stack), with arrow keys on a focused row's handle for keyboard users. An × on the header removes the layer on every surface, with an Undo toast for a few seconds, so a stray click mid-show costs nothing.
 - **Sidebar**: a Layers section listing the stack front first, with an Add layer button. Add folds the list into the add list in place, grouped by category (icon, name, description, "(N in stack)" when the type is already there, and the same + on every type); Done folds it back. The section title shows the total against the plan limit (Layers 4 / 5).
-- **Expanded view**: the global columns (User, Color, Effects, Audio), then one column per layer in the stack, front first. Add layer is a tab on the info strip; it grows the strip into one row of layer tiles over the four columns it already covers, then shrinks back to hover text. No column moves when the strip opens.
+- **Expanded view**: the global columns (User, Color, Effects, Audio) on the left half, one column per layer in the stack, front first, on the right half. A section bar sits in the existing gap between the presets and the columns: "Global" over the left half, "Layers 4 / 5" and an Add layer button over the right half. Add layer opens a dropdown of the grouped add list over the layer columns; nothing moves, the info strip stays the info strip, and the bar takes no height the window did not already spend. Each layer column's top row reads percent, blend, reset, then × at the far right.
 - **Mobile**: the Layers tab lists the stack with an Add layer row; Add swaps the sheet to a 4-across grid of tiles. The dock's layer row shows the stack front first as icons plus a + button; it scrolls sideways past six.
 - **Total**: every surface shows the stack's size against the plan limit at the top of its layer list or add list (4 / 5; Third Eye shows the count alone).
 - **At the limit**: the + on every type, and the Add layer button, turn into the premium lock and open the upgrade prompt, with the limit named in the info strip or under the list.
@@ -103,11 +103,11 @@ Acceptance: adding Space from the sidebar puts it at the front and opens its bod
 Depends on: M2
 Open decision: none
 
-### M4: Expanded view columns and info strip tray
+### M4: Expanded view columns and section bar
 
 Status: todo
-Layer columns from the stack, each header with its ×; the info strip's Add layer tab (with the 4 / 5 total) and tile tray at the bottom, so the layer columns never sit lower than the global ones.
-Acceptance: with the strip open, no column moves and the layer columns start level with User, Color, Effects and Audio; adding a layer appends its column at the front of the layer columns; the popup's hotkey forwarding still works with the tray open.
+Layer columns from the stack, each with × beside its reset; the section bar with the 4 / 5 total and the Add layer dropdown.
+Acceptance: opening the dropdown moves no column and leaves the info strip as it was; the layer columns start level with User, Color, Effects and Audio; the window does not grow taller than today; adding a layer appends its column at the front of the layer columns; the popup's hotkey forwarding still works with the tray open.
 Depends on: M3
 Open decision: none
 
