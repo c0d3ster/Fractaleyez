@@ -11,6 +11,9 @@
 //   gestures' own), the drag takes over: it cancels the gestures' pending tap (cancelPendingTap, so the release does not steer)
 //   and stops that finger's moves from then on (its release still reaches the gestures, which end the press). A second finger
 //   before that is a two-finger gesture and disarms the drag; one while the logo is held is stopped, so nothing starts under it.
+// - Off the mobile shell (a laptop's touchscreen) nothing sets touch-action: none on the canvas, so the browser would take the
+//   finger as a pan or pinch and cancel its pointer before it moved past the slop. A touch that lands on the logo (armed or held)
+//   has its touchstart cancelled instead, which keeps the browser out of it; touches anywhere else keep their default.
 // Anything else that reacts to presses or moves on the canvas should ask isLogoDragActive() or listen after these.
 
 import { previewLock } from '../components/presets/previewLock'
@@ -173,6 +176,11 @@ const onPointerEnd = (event: PointerEvent): void => {
   endDrag(event)
 }
 
+// touchstart comes after pointerdown, so a finger on the logo is already armed (or the logo already held) by the time it arrives.
+const onTouchStart = (event: TouchEvent): void => {
+  if ((armed || drag) && event.cancelable) event.preventDefault()
+}
+
 const onLockChange = (): void => {
   if (previewLock.isLocked()) {
     endDrag(null)
@@ -188,6 +196,8 @@ export const startLogoDrag = (next: LogoDragSource): (() => void) => {
   window.addEventListener('pointermove', onPointerMove, options)
   window.addEventListener('pointerup', onPointerEnd, options)
   window.addEventListener('pointercancel', onPointerEnd, options)
+  // Not passive, or it could not cancel; on the canvas only, so touches elsewhere on the page are not held up.
+  next.canvas.addEventListener('touchstart', onTouchStart, { passive: false })
   const unsubscribeLock = previewLock.subscribe(onLockChange)
   // A long-press that started on the logo (and never moved enough to become a drag) opens the menu on the Logo page.
   setLongPressPage(() => (armed ? 'logo' : undefined))
@@ -198,6 +208,7 @@ export const startLogoDrag = (next: LogoDragSource): (() => void) => {
     window.removeEventListener('pointermove', onPointerMove, options)
     window.removeEventListener('pointerup', onPointerEnd, options)
     window.removeEventListener('pointercancel', onPointerEnd, options)
+    next.canvas.removeEventListener('touchstart', onTouchStart)
     unsubscribeLock()
     hovering = false
     source = null
