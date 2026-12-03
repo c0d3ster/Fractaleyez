@@ -53,7 +53,7 @@ Every layer type has a permanent row, column and dock button, and the global cap
 Each `LAYER_REGISTRY` entry gains:
 
 - `category`: `shapes` (Fractal, Orbit), `atmosphere` (Space, Elements), `sound` (Frequency), `media` (Video, Logo).
-- `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is eight thin nested circles shrinking into one edge (the endless zoom), Orbit a tunnel of dots: large dots on the diagonals, smaller ones inside, no center dot, Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
+- `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is eight thin nested circles shrinking into one edge (the endless zoom), Orbit a dotted Hopalong cross receding toward an empty center (a tunnel), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
 - `description`: the one line shown in the add list.
 - `isNew` (optional): the add list's "New" tag.
 - `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere dark amber, Sound cyan, Media white, with no exceptions (Elements' four glyphs are all dark amber). An off layer's icon is grey.
