@@ -44,7 +44,7 @@ Every layer type has a permanent row, column and dock button, and the global cap
 - A stack can hold several layers of the same type (two Orbit layers with different types and sprites, Rain over Lightning). Each is an instance with its own sections, opacity, blend mode and place in the stack.
 - Layers are keyed by instance id. The first instance of a type keeps today's key (`orbit`, `fractal`), so old presets and shared links load unchanged; a later one gets `<type>-2`, `<type>-3`, with its own copy of the type's sections, starting from the type's defaults.
 - Names show the number from the second one on: Orbit, Orbit 2. The dock and the expanded view's headers show a small number on the icon.
-- In the add list a type already in the stack shows "Add another" in place of "In stack".
+- In the add list a type already in the stack shows how many ("(2 in stack)"); the + is the same for every type.
 - A layer hotkey toggles every instance of its type together.
 - Each instance counts toward the plan limit.
 
@@ -61,11 +61,12 @@ Each `LAYER_REGISTRY` entry gains:
 
 ## UI
 
-- **Layer row and header** (sidebar, expanded view, mobile layer page): the icon replaces the power button as the toggle; the opacity drag and blend picker stay. The z-number stepper goes: rows reorder by dragging (it kept rows in familiar fixed places, which no longer holds once the list is the stack), with arrow keys on a focused row's handle for keyboard users. Remove is a button in the layer's body, not on the row, so it is never one stray tap away mid-show.
-- **Sidebar**: a Layers section listing the stack front first, with an Add layer button. Add folds the list into the add list in place, grouped by category (icon, name, description, and + or "Add another"); Done folds it back.
+- **Layer row and header** (sidebar, expanded view, mobile layer page): the icon replaces the power button as the toggle; the opacity drag and blend picker stay. The z-number stepper goes: rows reorder by dragging (it kept rows in familiar fixed places, which no longer holds once the list is the stack), with arrow keys on a focused row's handle for keyboard users. An × on the header removes the layer on every surface, with an Undo toast for a few seconds, so a stray click mid-show costs nothing.
+- **Sidebar**: a Layers section listing the stack front first, with an Add layer button. Add folds the list into the add list in place, grouped by category (icon, name, description, "(N in stack)" when the type is already there, and the same + on every type); Done folds it back. The section title shows the total against the plan limit (Layers 4 / 5).
 - **Expanded view**: the global columns (User, Color, Effects, Audio), then one column per layer in the stack, front first. Add layer is a tab on the info strip; it grows the strip into one row of layer tiles over the four columns it already covers, then shrinks back to hover text. No column moves when the strip opens.
 - **Mobile**: the Layers tab lists the stack with an Add layer row; Add swaps the sheet to a 4-across grid of tiles. The dock's layer row shows the stack front first as icons plus a + button; it scrolls sideways past six.
-- **At the limit**: every type in the add list is shown with the rainbow premium outline and opens the upgrade prompt, with the limit named in the info strip or under the list.
+- **Total**: every surface shows the stack's size against the plan limit at the top of its layer list or add list (4 / 5; Third Eye shows the count alone).
+- **At the limit**: the + on every type, and the Add layer button, turn into the premium lock and open the upgrade prompt, with the limit named in the info strip or under the list.
 
 ## Plan limits
 
@@ -97,15 +98,15 @@ Open decision: none
 
 Status: todo
 The Layers section shows only the stack; Add folds it into the grouped add list; drag to reorder replaces the z-number stepper; Remove in each layer's body.
-Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; a type in the stack shows "Add another"; dragging a row changes the stack order on screen, and arrow keys on a focused handle do the same; the stepper is gone from every surface.
+Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; a type in the stack shows "(1 in stack)" and the same + as the others; × on a row removes it and Undo brings it back with its values; dragging a row changes the stack order on screen, and arrow keys on a focused handle do the same; the stepper is gone from every surface.
 Depends on: M2
 Open decision: none
 
 ### M4: Expanded view columns and info strip tray
 
 Status: todo
-Layer columns from the stack; the info strip's Add layer tab and tile tray.
-Acceptance: with the strip open, no column moves; adding a layer appends its column at the front of the layer columns; the popup's hotkey forwarding still works with the tray open.
+Layer columns from the stack, each header with its ×; the info strip's Add layer tab (with the 4 / 5 total) and tile tray at the bottom, so the layer columns never sit lower than the global ones.
+Acceptance: with the strip open, no column moves and the layer columns start level with User, Color, Effects and Audio; adding a layer appends its column at the front of the layer columns; the popup's hotkey forwarding still works with the tray open.
 Depends on: M3
 Open decision: none
 
