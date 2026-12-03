@@ -56,8 +56,9 @@ Each `LAYER_REGISTRY` entry gains:
 - `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is a filled mini Mandelbrot set (cardioid, bulb and antenna), Orbit a dotted Hopalong cross receding to its center (a tunnel, not a planet in orbit), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
 - `description`: the one line shown in the add list.
 - `isNew` (optional): the add list's "New" tag.
-- `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere amber, Sound cyan, Media white. Elements keeps its four element colors inside the amber family. An off layer's icon is grey.
-- `hotkey`: one letter from the layer's name, shown bold and underlined in its name wherever the name appears: Fractal F, Orbit O, Space S, Elements E, Frequency Q, Video V, Logo L. Effects move off letters (Shockwave leaves S) to a simple row of their own, decided with the hotkey remap.
+- `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere dark amber, Sound cyan, Media white, with no exceptions (Elements' four glyphs are all dark amber). An off layer's icon is grey.
+- `hotkey`: one letter from the layer's name, shown bold and underlined in its name wherever the name appears: Fractal F, Orbit O, Space S, Elements L (eLements), Frequency C (frequenCy), Video V, Logo G (loGo).
+- Hotkey map after the remap: 1 to 9 stay the preset hotkeys; effects take Q W E R T Y U in chip order (Cyclone, Wob Wob, Switcheroo, Color Shift, Glow, Shockwave, Kaleidoscope), so Shockwave leaves S; the camera toggle moves from C to M; H stays the HUD; arrows stay speed and rotation.
 
 ## UI
 
