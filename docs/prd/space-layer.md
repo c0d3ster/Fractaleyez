@@ -104,6 +104,7 @@ export type SpaceConfigSection = {
 - Default body chips on: Stars, Dust, Planets, Suns.
 - A new layer starts off, so it never appears over existing shows; its default z-position is at the back.
 - The Tour location is a device setting, not config.
+- Hotkey S (shown bold in the name, per `docs/prd/layer-picker.md`); Shockwave moves off S in the effects hotkey remap.
 
 ## UI
 
@@ -212,7 +213,6 @@ Open decision: none
 
 ## Open questions
 
-1. Layer hotkey: `s` is Shockwave; `x` is free. Decided with the layer picker exploration, which may change how layers are toggled.
-2. Which scenes are free and which are paid. Decided in `docs/prd/monetization.md`, alongside the type gating.
-3. Whether Auto mode should drive the Tour from song sections (overhead in the intro, launch on the drop, galaxy at the breakdown). Decided in the Auto mode plan once it steers more areas.
-4. Whether Our Sky tracks real time (the sky right now over the location) or stays a free flight.
+1. Which scenes are free and which are paid. Decided in `docs/prd/monetization.md`, alongside the type gating.
+2. Whether Auto mode should drive the Tour from song sections (overhead in the intro, launch on the drop, galaxy at the breakdown). Decided in the Auto mode plan once it steers more areas.
+3. Whether Our Sky tracks real time (the sky right now over the location) or stays a free flight.
