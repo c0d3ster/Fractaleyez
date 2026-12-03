@@ -1,11 +1,24 @@
 # PRD: Layer Picker
 
-Status: active, 2026-12-02. Owner: Dakota.
-Inputs: the "Fractaleyez Layer Picker" design canvas (https://claude.ai/artifact/WWaP6MT5hL5ZCbqiRK3vKn), `docs/implementation-plans/visualizer-layers.md` (the layer model this changes), `docs/prd/space-layer.md`, `docs/prd/monetization.md` (quotas and locked presets), `docs/mobile-design/` (dock, menu sheet)
+Status: active, 2026-12-03. Owner: Dakota.
+Inputs: the "Fractaleyez Layer Picker" design canvas (https://claude.ai/artifact/WWaP6MT5hL5ZCbqiRK3vKn, exported to `docs/prd/layer-picker/`), `docs/implementation-plans/visualizer-layers.md` (the layer model this changes), `docs/prd/space-layer.md`, `docs/prd/monetization.md` (quotas and locked presets), `docs/mobile-design/` (dock, menu sheet)
 
 ## Summary
 
 Layers stop being a fixed list of four that is always on screen. The sidebar, the expanded view and the mobile menu show only the layers in the stack, and an Add layer list brings in any type by category, including a second copy of a type already in the stack. Each layer gets an icon that is also its on/off switch, rows reorder by dragging, and how many layers a user can add depends on their plan.
+
+## Design
+
+The canvas is the source of truth for layout, sizes and states; the images below are its boards as of this PRD (the canvas link above is private to the owner, the images are in the repo). This document covers what the boards cannot show: behavior, data and limits.
+
+| View | Boards |
+|---|---|
+| Sidebar | [Resting](layer-picker/sidebar-resting.webp) · [Adding](layer-picker/sidebar-adding.webp) · [At the limit](layer-picker/sidebar-limit.webp) |
+| Expanded view | [Resting](layer-picker/expanded-resting.webp) · [Adding](layer-picker/expanded-adding.webp) · [At the limit, more to the right](layer-picker/expanded-limit.webp) · [At the limit, scrolled right](layer-picker/expanded-limit-scrolled.webp) |
+| Mobile | [Layers tab](layer-picker/mobile-layers.webp) · [Layer page](layer-picker/mobile-layer-page.webp) · [Add sheet](layer-picker/mobile-add.webp) · [At the limit](layer-picker/mobile-limit.webp) · [Dock](layer-picker/mobile-dock.webp) |
+| Icons, colors and hotkeys | [Board](layer-picker/icons-and-hotkeys.webp) |
+
+![Expanded view, adding a layer](layer-picker/expanded-adding.webp)
 
 ## Problem
 
@@ -53,7 +66,7 @@ Every layer type has a permanent row, column and dock button, and the global cap
 Each `LAYER_REGISTRY` entry gains:
 
 - `category`: `shapes` (Fractal, Orbit), `atmosphere` (Space, Elements), `sound` (Frequency), `media` (Video, Logo).
-- `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is a thin Mandelbrot outline with a short antenna and nested circles shrinking into the cusp of its body, Orbit a dotted Hopalong cross receding toward an empty center (a tunnel), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
+- `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is a thin Mandelbrot outline with a short antenna and nested circles shrinking into the cusp of its body, Orbit a dotted Hopalong cross receding toward an empty center (a tunnel), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), Frequency bars, Video a play frame, Logo a diamond.
 - `description`: the one line shown in the add list.
 - `isNew` (optional): the add list's "New" tag.
 - `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere dark amber, Sound cyan, Media white, with no exceptions (Elements' four glyphs are all dark amber). An off layer's icon is grey.
@@ -62,12 +75,23 @@ Each `LAYER_REGISTRY` entry gains:
 
 ## UI
 
-- **Layer row and header** (sidebar, expanded view, mobile layer page): the icon replaces the power button as the toggle; the opacity drag and blend picker stay. The z-number stepper goes: rows reorder by dragging (it kept rows in familiar fixed places, which no longer holds once the list is the stack), with arrow keys on a focused row's handle for keyboard users. An × on the header removes the layer on every surface, with an Undo toast for a few seconds, so a stray click mid-show costs nothing.
-- **Sidebar**: a Layers section listing the stack front first, with an Add layer button. Add folds the list into the add list in place, grouped by category (icon, name, description, "(N in stack)" when the type is already there, and the same + on every type); Done folds it back. The section title shows the total against the plan limit (Layers 4 / 5).
-- **Expanded view**: the global columns (User, Color, Effects, Audio) on the left half, one column per layer in the stack, front first, on the right half. A section bar sits in the existing gap between the presets and the columns: "Global" over the left half, "Layers 4 / 5" and an Add layer button over the right half. Add layer opens a dropdown of the grouped add list over the layer columns; nothing moves, the info strip stays the info strip, and the bar takes no height the window did not already spend. Each layer column's top row reads percent, blend, reset, then × at the far right.
-- **Mobile**: the Layers tab lists the stack with an Add layer row; Add swaps the sheet to a 4-across grid of tiles. The dock's layer row shows the stack front first as icons plus a + button; it scrolls sideways past six.
-- **Total**: every surface shows the stack's size against the plan limit at the top of its layer list or add list (4 / 5; Third Eye shows the count alone).
-- **At the limit**: the + on every type, and the Add layer button, turn into the premium lock and open the upgrade prompt, with the limit named in the info strip or under the list.
+What each surface looks like is on its boards (see Design). The behavior behind them:
+
+- **Toggle, opacity, blend.** The icon replaces the power button as the layer's toggle on every surface. A sideways drag on a layer row or header still sets its opacity, and the blend picker stays.
+- **Reorder.** The z-number stepper goes. Rows reorder by dragging the handle (it kept rows in fixed places, which no longer holds once the list is the stack), with arrow keys on a focused handle for keyboard users.
+- **Remove.** The × beside a layer's reset removes it, on the sidebar row, the expanded view's column header and the mobile layer page. On the mobile Layers tab, holding a row slides its right end (the % and the arrow) left and shows a full-height Remove beside it; the handle, icon and name stay put. A sideways swipe is not used because that drag is the opacity. Every removal shows Undo for a few seconds, so a stray click mid-show costs nothing.
+- **Add.** Every surface lists the types grouped by category (Shapes and Atmosphere, then Sound and Media), with a type already in the stack showing its count: "(N in stack)" in the sidebar and the expanded dropdown, "(N)" in the tile's corner on mobile. The + is the same for every type. Adding puts the layer at the front, on, and opens its body (its column on the expanded view, its page on mobile).
+  - Sidebar: Add folds the Layers section into the add list in place; Done folds it back.
+  - Expanded view: a section bar in the existing gap between the presets and the columns reads "Global" over the left half and "Layers 4 / 5" with Add layer over the right half. Add layer opens a two-column dropdown over the layer columns; nothing moves, and the info strip stays the info strip.
+  - Mobile: Add swaps the Layers tab for the grouped tile grid, a small + pill under each name.
+- **Total.** Every surface shows the stack's size against the plan limit at the top of its layer list or add list (4 / 5; Third Eye shows the count alone).
+- **At the limit.** The + on every type and the Add layer button become the premium lock with the rainbow premium outline (`premium-outline`), and open the upgrade prompt, with the limit named next to the button or under the list.
+- **Expanded view, more than four layers.** Layer columns past the fourth scroll sideways. The edge with more columns past it fades (covering the last few pixels of the nearest column and showing a sliver of the hidden one) and carries a plain arrow; an edge with nothing past it has neither. The presets keep their page pager ("← 1 / 3 →") at the end of the second preset row.
+- **Expanded view fits the window.** Nothing in either half may reach below the info strip at the 822px window height. To make room:
+  - Each layer column leads with its picker (Fractal and Orbit types, the logo image), then its sub-tabs, the same tabs as the mobile layer pages (Fractal Type | Shape, Orbit Shape | Particles | Sprites, Logo Motion | Pad). The Orbit "Particles" picker is renamed Sprites. Logo's 3D, Lean and Zoom sit at the top of its Motion tab.
+  - Effects' Auto becomes a small A button beside the section's reset icon.
+  - In the Audio column the Frequency HUD's bars and the Beat HUD's waveform and drum rows get shorter (Frequency `barHeight` about 40, down from 64), so the Section HUD ends above the info strip. These are props the app passes, so the lab page keeps its large HUDs.
+- **Dock (mobile).** The layer row shows the stack front first as icons plus a + button, a step larger than the effects row (54px against 44px, as today), and scrolls sideways past six.
 
 ## Plan limits
 
@@ -87,18 +111,18 @@ Acceptance: every bundled preset and a shared link load with the same layers on 
 Depends on: none
 Open decision: none
 
-### M2: Layer icons as toggles
+### M2: Icons, colors and hotkeys
 
 Status: todo
-The seven icons, and the icon replacing the power button in the shared layer header on every surface.
-Acceptance: each layer's header shows its icon, white when on and grey when off; clicking or tapping it toggles the layer; keyboard and screen reader still reach it as a toggle with the layer's name.
+The seven icons in their category colors replacing the power button in the shared layer header on every surface; the hotkey remap, the Effects order that goes with it, and the key badges on layer names and effect chips.
+Acceptance: each layer's header shows its icon in its category color when on and grey when off; clicking or tapping it toggles the layer; keyboard and screen reader still reach it as a toggle with the layer's name; the keys on the icons and hotkeys board toggle what it says, from the main window and the pop-out; desktop shows the key badges and phones do not.
 Depends on: M1
 Open decision: none
 
 ### M3: Sidebar list and add list
 
 Status: todo
-The Layers section shows only the stack; Add folds it into the grouped add list; drag to reorder replaces the z-number stepper; Remove in each layer's body.
+The Layers section shows only the stack; Add folds it into the grouped add list; drag to reorder replaces the z-number stepper; × beside reset removes a layer, with Undo.
 Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; a type in the stack shows "(1 in stack)" and the same + as the others; × on a row removes it and Undo brings it back with its values; dragging a row changes the stack order on screen, and arrow keys on a focused handle do the same; the stepper is gone from every surface.
 Depends on: M2
 Open decision: none
@@ -106,16 +130,16 @@ Open decision: none
 ### M4: Expanded view columns and section bar
 
 Status: todo
-Layer columns from the stack, each with × beside its reset; the section bar with the 4 / 5 total and the Add layer dropdown.
-Acceptance: opening the dropdown moves no column and leaves the info strip as it was; the layer columns start level with User, Color, Effects and Audio; the window does not grow taller than today; adding a layer appends its column at the front of the layer columns; the popup's hotkey forwarding still works with the tray open.
+Layer columns from the stack, each with × beside its reset and its picker first, then sub-tabs; the section bar with the 4 / 5 total and the two-column Add layer dropdown; sideways scrolling with edge fades and arrows past four layers; Auto as the A button; the shorter Audio HUDs.
+Acceptance: matches the expanded boards; opening the dropdown moves no column and leaves the info strip as it was; the layer columns start level with User, Color, Effects and Audio; at 822px nothing in any column, the Section HUD included, reaches below the info strip, with any Type, sub-tab or Particle config open; with five layers the right edge fades with an arrow, and after scrolling the left edge does instead; adding a layer puts its column at the front of the layer columns; the pop-out's hotkey forwarding still works with the dropdown open.
 Depends on: M3
 Open decision: none
 
 ### M5: Mobile Layers tab and dock
 
 Status: todo
-The Layers tab's Add row and grid; the dock showing the stack as icons plus +.
-Acceptance: on a 375-wide phone the dock fits one row with up to six layers and scrolls sideways past that; a second Orbit shows a 2 on its icon; adding a layer from the grid opens its layer page; rows on the Layers tab reorder by dragging.
+The Layers tab's Add row and grouped grid; hold a row to remove; × on the layer page; the dock showing the stack as icons plus +.
+Acceptance: matches the mobile boards; on a 375-wide phone the dock fits one row with up to six layers and scrolls sideways past that; a second Orbit shows a 2 on its icon; adding a layer from the grid opens its layer page; rows on the Layers tab reorder by dragging, a sideways drag still sets opacity, and holding a row reveals Remove without moving its icon or name.
 Depends on: M4
 Open decision: none
 
@@ -123,7 +147,7 @@ Open decision: none
 
 Status: todo
 `layers` limit per plan in the entitlements table and `/api/me`; Add locked at the limit with the premium outline and upgrade prompt; server refusal on save.
-Acceptance: as Dream with three layers, the add list is locked and opens the upgrade prompt; a built-in preset over the limit plays, its layers can be toggled and removed, and Add unlocks once under the limit; a Dream save over the limit returns 403 `quota_exceeded`; Third Eye has no limit.
+Acceptance: as Dream with three layers, every add list is locked with the premium outline and opens the upgrade prompt; a built-in preset over the limit plays, its layers can be toggled and removed, and Add unlocks once under the limit; a Dream save over the limit returns 403 `quota_exceeded`; Third Eye has no limit.
 Depends on: M1
 Open decision: none
 
