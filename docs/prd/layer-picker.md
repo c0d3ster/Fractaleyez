@@ -53,9 +53,11 @@ Every layer type has a permanent row, column and dock button, and the global cap
 Each `LAYER_REGISTRY` entry gains:
 
 - `category`: `shapes` (Fractal, Orbit), `atmosphere` (Space, Elements), `sound` (Frequency), `media` (Video, Logo).
-- `icon`: one stroke icon, used white or grey in rows and headers, and in its color in the add list, the dock and the expanded view's add tray. Fractal is a filled mini Mandelbrot set (cardioid, bulb and antenna), Orbit a dotted Hopalong cross receding to its center (a tunnel, not a planet in orbit), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
+- `icon`: one stroke icon, in its category color when on and grey when off, the same on every surface. Fractal is a filled mini Mandelbrot set (cardioid, bulb and antenna), Orbit a dotted Hopalong cross receding to its center (a tunnel, not a planet in orbit), Space a ringed planet, Elements four small glyphs in a + (flame on top, drop right, mountain below, wind left), each in its own color (orange, blue, pale grey, green) whether the layer is on or off, Frequency bars, Video a play frame, Logo a diamond.
 - `description`: the one line shown in the add list.
 - `isNew` (optional): the add list's "New" tag.
+- `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere amber, Sound cyan, Media white. Elements keeps its four element colors inside the amber family. An off layer's icon is grey.
+- `hotkey`: one letter from the layer's name, shown bold and underlined in its name wherever the name appears: Fractal F, Orbit O, Space S, Elements E, Frequency Q, Video V, Logo L. Effects move off letters (Shockwave leaves S) to a simple row of their own, decided with the hotkey remap.
 
 ## UI
 
