@@ -109,4 +109,4 @@ Acceptance: each row of the table above behaves as written in each mode, on desk
 
 ## Open questions
 
-- Does a desktop keyboard user who has never touched the screen start in Full, or in Limited to keep a large screen quiet? Current answer: Full everywhere, None is one setting away.
+None.
