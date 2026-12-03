@@ -104,7 +104,7 @@ export type SpaceConfigSection = {
 - Default body chips on: Stars, Dust, Planets, Suns.
 - A new layer starts off, so it never appears over existing shows; its default z-position is at the back.
 - The Tour location is a device setting, not config.
-- Hotkey S (shown bold in the name, per `docs/prd/layer-picker.md`); Shockwave moves off S in the effects hotkey remap.
+- Hotkey S (shown bold in the name, per `docs/prd/layer-picker.md`); Shockwave moves to Y in the effects hotkey remap.
 
 ## UI
 
