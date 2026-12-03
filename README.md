@@ -4,6 +4,19 @@ Fractaleyez is a new way to visualize your music. It stacks mathematical fractal
 
 The visualizer runs without any music, but it gets much better when your microphone picks up background audio. Audio analysis happens live, so the visuals respond to the beat of whatever is playing around you.
 
+## How it differs from other visualizers
+
+Most live visuals come from one of two places. VJ tools like Resolume are built around clips: you load video files and mix and trigger them to the music. Preset visualizers like MilkDrop and projectM run small scripts of per-frame equations and shaders, mostly waveforms warped through feedback.
+
+Fractaleyez generates its picture from math instead:
+
+- **Fractals and attractors at the core.** The Fractal layer renders Julia sets live in a shader and zooms into them endlessly. The Orbit layer flies you through particles placed by strange attractors (Barry Martin's Hopalong) and other orbit shapes. Nothing is pre-rendered.
+- **A real 3D space you fly through.** The particles sit at depth in a three.js scene and stream past the camera as you travel, steered with the mouse and arrow keys, and the logo has real thickness. Clip mixers stack flat layers, and MilkDrop warps a flat image, so neither has a camera moving through the visuals.
+- **Video is a layer, not the show.** Clips and the live camera sit in the same stack as everything else, with their own opacity and blend mode. Video can be the whole picture, a backdrop, or a mask the fractal shows through.
+- **It listens for structure, not just volume.** Beyond the spectrum, the audio analysis tracks beats, tempo, the bar grid, song sections, drum hits and risers ([beatsense](packages/beatsense)), and Auto mode uses them to change the visuals with the song.
+- **Every control is live.** Each slider reshapes the visuals as you move it, and any look can be saved as a preset and shared in packs.
+- **It runs in the browser.** No install, no media library, just a microphone.
+
 ## Controls
 
 - **Arrow keys** control your speed and rotation.
