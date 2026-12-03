@@ -57,8 +57,8 @@ Each `LAYER_REGISTRY` entry gains:
 - `description`: the one line shown in the add list.
 - `isNew` (optional): the add list's "New" tag.
 - `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere dark amber, Sound cyan, Media white, with no exceptions (Elements' four glyphs are all dark amber). An off layer's icon is grey.
-- `hotkey`: one letter from the layer's name, shown bold and underlined in its name wherever the name appears: Fractal F, Orbit O, Space S, Elements L (eLements), Frequency C (frequenCy), Video V, Logo G (loGo).
-- Hotkey map after the remap: 1 to 9 stay the preset hotkeys; effects take Q W E R T Y U in the Effects section's order, which changes to match (Kaleidoscope first as today, then Wob Wob, Switcheroo, Color Shift, Glow, Cyclone, Shockwave), so Shockwave leaves S; the camera toggle moves from C to M; H stays the HUD; arrows stay speed and rotation.
+- `hotkey`: one key per layer, in a key column per category on the left hand, shown as a small keycap badge beside the layer's name wherever the name appears: Shapes A Fractal and Z Orbit, Atmosphere S Space and X Elements, Sound F Frequency, Media G Logo and V Video (C, the camera, sits beside Video).
+- Hotkey map after the remap: 1 to 9 stay the preset hotkeys; effects take Q W E R T Y U in the Effects section's order, which changes to match (Kaleidoscope first as today, then Wob Wob, Switcheroo, Color Shift, Glow, Cyclone, Shockwave), so Shockwave leaves S; the camera toggle stays on C, beside Video; F, O and L change meaning (F becomes Frequency, O and L are freed), so the release notes call it out; H stays the HUD; arrows stay speed and rotation.
 
 ## UI
 
