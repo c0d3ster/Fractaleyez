@@ -80,7 +80,7 @@ export const bubblesFragmentShader = /* glsl */ `
     if (sizePx < ${glslFloat(LACE_LOG_PX)}) return vec4(0.0);
 
     vec2 w = vec2(mod(zeta.x, boxRe), mod(zeta.y, boxIm));
-    float circle = 1.0 / cos(clamp(size, 0.0, 1.0) * maxTheta);
+    float circle = 1.0 / cos(sqrt(clamp(size, 0.0, 1.0)) * maxTheta);
     float circle2 = circle * circle;
     for (int i = 0; i < ${MAX_INVERSIONS}; i++) {
       w = foldTriangle(w, wedge);

@@ -60,8 +60,11 @@ export const ringScale = (cell: BubbleCell): number => (cell.around * cell.boxIm
 /** The zoom per loop period: zeta shifts by periodShift, which is log(zoom) * s. */
 export const zoomPerPeriod = (cell: BubbleCell): number => Math.exp(cell.periodShift / ringScale(cell))
 
-/** The circle's radius for bubble size `size` (0 to 1, the shape's real part). */
-export const circleRadius = (cell: BubbleCell, size: number): number => 1 / Math.cos(Math.max(0, Math.min(1, size)) * cell.maxTheta)
+/**
+ * The circle's radius for bubble size `size` (0 to 1, the shape's real part). The angle goes with the square root of the size: the
+ * lattice's width grows with the angle squared, so this spreads the change evenly over the slider instead of piling it at the top.
+ */
+export const circleRadius = (cell: BubbleCell, size: number): number => 1 / Math.cos(Math.sqrt(Math.max(0, Math.min(1, size))) * cell.maxTheta)
 
 /** Folds a point into the kaleidoscope's triangle (the wedge [0, wedge] with x at most 1). */
 export const foldTriangle = (point: [number, number], wedge: number): void => {
