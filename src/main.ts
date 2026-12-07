@@ -25,6 +25,7 @@ import { startLongPressMenu } from './input/longPressMenu'
 import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
 import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
+import { startWheelZoom } from './input/wheelZoom'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
@@ -260,6 +261,8 @@ const startVisuals = (): void => {
   window.subscribeOpenAccount = subscribeOpenAccount
   // Dragging the logo on the visual moves it, on desktop and the mobile shell alike; it runs before the touch gestures (see logoDrag.ts).
   startLogoDrag({ canvas: pipeline.canvas, getOutline: pipeline.getLogoOutline })
+  // The mouse wheel over the visual zooms it (the Scale setting, like a pinch).
+  startWheelZoom(pipeline.canvas)
   window.getLogoOutline = pipeline.getLogoOutline
   // Owned here (not by a visualizer) so the frequency HUD keeps working in every layer combination.
   window.getBeatTimeline = beatMonitor.getTimeline
