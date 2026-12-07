@@ -38,6 +38,40 @@ const chainBranch = (perturb: string | undefined): string => (perturb === undefi
     } else`)
 
 
+// The start of every fractal shader's main(): the frame point p (steered, bent by the shockwave), its distance r from the center, and
+// `rotated`, p turned by the view's orientation, spin, the user's Rotation and the Cyclone twist. Uses uCenterOffset, uAspect,
+// uShockStrength, uShockRadius, uOrient, uSpin, uRotation and uCyclone.
+export const FRAME_POINT = /* glsl */ `    // The fixed point sits at screen center until the sway offset moves it. Shifting in normalized
+    // frame space keeps the zoom loop self-similar.
+    vec2 p = (vUv - (vec2(0.5, 0.5) + uCenterOffset)) * vec2(uAspect, 1.0) * 2.0;
+    float r = length(p);
+
+    // Shockwave: a ring of lens distortion expanding from the fixed point, so it stays centered on the visual as the
+    // steering moves it. It only bends the frame coordinates, so it can't disturb the zoom loop's self-similarity.
+    if (uShockStrength > 0.0 && r > 0.0001) {
+      float ring = uShockStrength * exp(-pow((r - uShockRadius) / 0.3, 2.0));
+      p -= (p / r) * ring * 0.35;
+    }
+
+    // Cyclone: a bounded counter-rotating twist that varies with distance from the center.
+    // uOrient turns each shape so the direction from the zoom point toward the origin (into the black
+    // region) faces down; uSpin is the zoom's own spiral turn, uRotation is the user's Rotation.
+    // Turning the sampling coordinates by +angle turns the picture by -angle, so a positive Rotation (slider to
+    // the right) spins the picture clockwise, matching Hopalong.
+    float angle = uOrient + uSpin + uRotation + uCyclone * 0.7 * sin(uRotation) * cos(r * 2.5);
+    float ca = cos(angle);
+    float sa = sin(angle);
+    vec2 rotated = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+`
+
+// The end of every fractal shader's main(): Saturation, then the output with the Type fade's opacity.
+export const FRAME_FINISH = /* glsl */ `    // Saturation blends between the color's luma (grayscale) and the full palette color.
+    color = mix(vec3(dot(color, vec3(0.299, 0.587, 0.114))), color, uSaturation);
+
+    color = min(color, vec3(1.0));
+    gl_FragColor = vec4(color, uOpacity);
+`
+
 export const juliaVertexShader = /* glsl */ `
   varying vec2 vUv;
 
@@ -47,10 +81,11 @@ export const juliaVertexShader = /* glsl */ `
   }
 `
 
-// The fragment shader for one fractal family: the family's map, escape test and smooth count are spliced in (see FamilyGlsl).
+// The fragment shader for one fractal family: its own when it has one (Bubbles), otherwise the escape-time shader with the family's map,
+// escape test and smooth count spliced in (see FamilyGlsl).
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value))
 
-export const buildJuliaFragmentShader = ({ glsl, wholeSetCenter, slowEscapeFade }: FractalFamily): string => /* glsl */ `
+const buildEscapeTimeShader = ({ glsl, wholeSetCenter, slowEscapeFade }: FractalFamily): string => /* glsl */ `
   precision highp float;
 
   uniform vec2 uC;
@@ -134,28 +169,7 @@ ${chainDeclarations(glsl.perturb)}
   }
 
   void main() {
-    // The fixed point sits at screen center until the sway offset moves it. Shifting in normalized
-    // frame space keeps the zoom loop self-similar.
-    vec2 p = (vUv - (vec2(0.5, 0.5) + uCenterOffset)) * vec2(uAspect, 1.0) * 2.0;
-    float r = length(p);
-
-    // Shockwave: a ring of lens distortion expanding from the fixed point, so it stays centered on the visual as the
-    // steering moves it. It only bends the frame coordinates, so it can't disturb the zoom loop's self-similarity.
-    if (uShockStrength > 0.0 && r > 0.0001) {
-      float ring = uShockStrength * exp(-pow((r - uShockRadius) / 0.3, 2.0));
-      p -= (p / r) * ring * 0.35;
-    }
-
-    // Cyclone: a bounded counter-rotating twist that varies with distance from the center.
-    // uOrient turns each shape so the direction from the zoom point toward the origin (into the black
-    // region) faces down; uSpin is the zoom's own spiral turn, uRotation is the user's Rotation.
-    // Turning the sampling coordinates by +angle turns the picture by -angle, so a positive Rotation (slider to
-    // the right) spins the picture clockwise, matching Hopalong.
-    float angle = uOrient + uSpin + uRotation + uCyclone * 0.7 * sin(uRotation) * cos(r * 2.5);
-    float ca = cos(angle);
-    float sa = sin(angle);
-    vec2 rotated = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
-
+${FRAME_POINT}
     float radius = uWStart * exp(uLogZoom);
     // Inverse Koenigs coordinate to third order, so wider views stay self-similar at the loop wrap.
     // The series only holds up to about WIDE_START; past that the view eases into plain complex-plane
@@ -182,10 +196,7 @@ ${slowEscapeFade ? `
     float edge = nu < 0.0 ? 0.0 : exp(-nu * 0.1);
     color += color * uGlow * (0.3 + 1.0 * edge);
 
-    // Saturation blends between the color's luma (grayscale) and the full palette color.
-    color = mix(vec3(dot(color, vec3(0.299, 0.587, 0.114))), color, uSaturation);
-
-    color = min(color, vec3(1.0));
-    gl_FragColor = vec4(color, uOpacity);
-  }
+${FRAME_FINISH}  }
 `
+
+export const buildJuliaFragmentShader = (family: FractalFamily): string => family.fragmentShader ?? buildEscapeTimeShader(family)

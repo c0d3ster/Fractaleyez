@@ -48,7 +48,10 @@ describe('fractal families', () => {
   })
 
   describe.each(FRACTAL_FAMILIES.map((family) => [family.key, family] as const))('%s', (_key, family) => {
-    it('zooms on a repelling fixed point of its map at every tour stop', () => {
+    // A Type with its own shader (Bubbles) zooms by its own construction, tested with its math (bubbles-math.test.ts).
+    const escapeTime = family.fragmentShader === undefined
+
+    it.runIf(escapeTime)('zooms on a repelling fixed point of its map at every tour stop', () => {
       family.tour.forEach(([re, im]) => {
         const c = complex(re, im)
         const fixed = family.fixedPoint(c, null)
@@ -60,7 +63,7 @@ describe('fractal families', () => {
       })
     })
 
-    it('loops seamlessly: the zoom coordinate turns the map into multiplication', () => {
+    it.runIf(escapeTime)('loops seamlessly: the zoom coordinate turns the map into multiplication', () => {
       family.tour.forEach(([re, im]) => {
         expect(conjugacyError(family, complex(re, im), 0.006)).toBeLessThan(1e-3)
       })

@@ -24,8 +24,13 @@ const thumbnailCounts = (family: FractalFamily): Float32Array => {
   const [cRe, cIm] = family.tour[Math.floor(family.tour.length / 2)] ?? [0, 0]
   const radius = family.wholeSetRadius
   const orbit: [number, number] = [0, 0]
+  const { thumbnailPixel } = family
   for (let y = 0; y < THUMB_H; y++) {
     for (let x = 0; x < THUMB_W; x++) {
+      if (thumbnailPixel) {
+        counts[y * THUMB_W + x] = thumbnailPixel(((x / (THUMB_W - 1)) * 2 - 1) * (THUMB_W / THUMB_H), 1 - (y / (THUMB_H - 1)) * 2, { re: cRe, im: cIm })
+        continue
+      }
       orbit[0] = family.wholeSetCenter.re + ((x / (THUMB_W - 1)) * 2 - 1) * radius * (THUMB_W / THUMB_H)
       orbit[1] = family.wholeSetCenter.im + (1 - (y / (THUMB_H - 1)) * 2) * radius
       let escapedAt = -1

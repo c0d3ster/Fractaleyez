@@ -117,4 +117,19 @@ export type FractalFamily = {
   explosion?: { shape: Complex; window: number; slider?: { sliderEnd: number; sliderShare: number } }
   /** Fades slow-escaping points toward black, so colors grow in as escapes speed up past an explosionShape instead of all at once. */
   slowEscapeFade?: boolean
+  /**
+   * A whole fragment shader of the family's own, for a Type that is not an escape-time Julia set (Bubbles). It reads the same uniforms
+   * as the escape-time shader; `glsl`, `step` and `escaped` are then unused by the drawing.
+   */
+  fragmentShader?: string
+  /**
+   * For a Type whose zoom loops at every Scale (Bubbles): the dive still slows to a stop as Scale goes from the seam zone down to the
+   * settled zone (0.7x to 0.3x), so the widest views are still pictures like every other Type's.
+   */
+  diveSettlesWide?: boolean
+  /**
+   * The Type thumbnail's pixel for such a family, in place of iterating `step`: -1 for black, otherwise a count the thumbnail paints
+   * like an escape count. `x`, `y` run over -1 to 1 (y up), at the shape `c`.
+   */
+  thumbnailPixel?: (x: number, y: number, c: Complex) => number
 }

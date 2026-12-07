@@ -6,7 +6,7 @@ The fractal layer started as one Julia set, z² + c, with an endless zoom. PR #3
 
 ## Status
 
-Six types are in (`src/visualization/fractal-families/`, PR #355):
+Seven types are in (`src/visualization/fractal-families/`; the first six in PR #355, Bubbles after):
 
 | Type | Map | Look |
 | --- | --- | --- |
@@ -16,8 +16,25 @@ Six types are in (`src/visualization/fractal-families/`, PR #355):
 | Rings | z³ + c/z³ (McMullen) | rings and carpets of round holes |
 | Bouquet | c·eᶻ | plumes, feathers and hairs (a Cantor bouquet) |
 | Ribbon | c·sin z | a band of ferns and spiral flowers repeating forever |
+| Bubbles | a reflection group (mirrors and a circle) | rings of bubbles streaming out of a black hole; triangle, square and hex cells |
 
-Switching types crossfades over the Crossfade Duration. Every type loops its zoom seamlessly, has named shapes that sit exactly on Tour stops, and is checked by `fractal-families.test.ts` (a repelling fixed point at every stop, the zoom coordinate matching the map, shapes on the pad).
+Switching types crossfades over the Crossfade Duration. Every type loops its zoom seamlessly, has named shapes that sit exactly on Tour stops, and is checked by `fractal-families.test.ts` (a repelling fixed point at every stop, the zoom coordinate matching the map, shapes on the pad). Bubbles is not an escape-time set, so it has its own shader and its own tests (below).
+
+## Bubbles
+
+Bubbles is the first type that is not a Julia set. It draws a **reflection group**: a kaleidoscope of mirrors that tiles the plane with cells (triangle, square or hex) plus a circle around each cell's center. Folding a point into the kaleidoscope's triangle and inverting it out of the circle, over and over, either lands it outside the circle (a bubble) or keeps it inverting forever (the black lacework between bubbles). The math is in `fractal-families/bubbles-math.ts` (CPU copy, used by the Type thumbnail and the tests) and `shaders/bubbles-fragment.glsl.ts` (the same steps per pixel).
+
+**The zoom.** The flat tiling is wrapped into rings around the center of the screen, `zeta = s log z`, with `around` cells to a ring (3 triangle, 4 square, 6 hex). Shifting zeta by a translation of the lattice is the same picture, so sliding it along zooms into the center endlessly and every whole loop period is exactly the starting picture: the loop is seamless at every Scale, so Bubbles never needs the breathing zoom (`seamSafeRadius` is infinite). A second term, `hole / z^12`, opens a black hole that stays put on screen while the rings stream out of its rim. The steep power keeps its pull to a thin rim, so everything past it is a true zoom (a gentler power made the area around the hole morph instead of zoom); 12 is a multiple of every cell's symmetry, so the hole keeps the picture symmetric. Each cell's hole strength is set so the hole is the same size on screen for all three (about 37% of the half height at the default Scale).
+
+**The shape.** The shape's real part is the bubble size, 0 to 1: where the circle meets the mirror x = 1, from tangent (bubbles touching at points) up to the cell's largest angle (π/4 triangle, π/5 square, π/7 hex), past which the circle swallows the cell's corner. Any size in between works and still loops; the exact angles π/n are only where the pictures are most regular. The imaginary part is the cell shape by row: 0 triangle, 1 square, 2 hex. Between rows the shader draws both cells and mixes them, so a tour glide from one shape to the next blends instead of cutting. The tour runs triangle (fat to touching), square (touching to fat, with π/8 at the middle stop, the Tour's default) and hex (fat to touching); the named shapes are Triangle, Square and Hex. The audio and slow drift only nudge the bubble size, never the row.
+
+**Scale.** The Scale slider's radius is taken to a power (`bubbleView`) so the default 1.5 shows the hole at about 37% of the half height, 2.0 a large hole with a thin rim of bubbles, and the zoomed-out end (0.1 to 0.3) the whole tunnel with only a small center. The dive slows to a stop between 0.7 and 0.3 like the other types' wide views (`diveSettlesWide`), so the widest Scales are still pictures; the picture itself is one continuous zoom from end to end, with no blend between modes.
+
+**Color.** A pixel's palette position follows its bubble as it zooms (half a palette cycle per loop period), so new colors are born at the hole and ride outward. Cycles, phase drift and Color Shift work as on the other types. Glow brightens the lacework edge.
+
+**Tests.** `bubbles-math.test.ts`: the fold always lands in the triangle, one loop period later every pixel is the same (its color half a cycle on), each cell is symmetric around the center, and the hole is the same size for every cell at the default Scale.
+
+**Open.** Lock Layout does nothing for Bubbles (it has no black side to follow). Options worth trying later: a Ride slider (colors pinned to the screen instead of riding), the around count as a setting, and the earlier cross-shaped dive (the hole-centered Apollonian picture) as a second mode.
 
 ## Next types
 

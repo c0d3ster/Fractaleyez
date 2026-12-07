@@ -110,6 +110,8 @@ const SCALE_MIN = JULIA_SCALE.min
 const EYEBALL_RADIUS_FACTOR = 2
 // Motion (dive, spin, orient turn) finishes settling at this Scale, so 0.3x down is a still picture.
 const SCALE_SETTLED = JULIA_SCALE.settled
+// Where the dive is fully under way again for a Type whose dive settles wide (FractalFamily.diveSettlesWide).
+const SCALE_SEAM = JULIA_SCALE.seam
 const DEEP_SCALE_SPAN = 0.5
 const DEEP_SCALE_FACTOR = 3
 // Measured wrap mismatch of the 3rd-order Koenigs loop grows with the cube of the starting radius: for z^2 + c it is
@@ -636,6 +638,16 @@ export class JuliaVisualizer {
 
   // How much faster or slower than the base pace the loop runs, so families with much bigger or smaller multipliers than z^2 + c keep its
   // zoom speed (see FractalFamily.referenceMultiplier). Uses last frame's multiplier: this frame's depends on the shape it is about to step.
+  // 1, or for a Type whose dive settles in the wide views (diveSettlesWide), easing from 1 at the seam zone's Scale to 0 at the settled one.
+  private wideDiveFactor(): number {
+    if (!this.family.diveSettlesWide || !this.hasViewRadius) return 1
+    const { wholeSetRadius } = this.family
+    const still = Math.log(scaleToRadius(SCALE_SETTLED, wholeSetRadius))
+    const diving = Math.log(scaleToRadius(SCALE_SEAM, wholeSetRadius))
+    const k = Math.max(0, Math.min(1, (Math.log(this.viewRadius) - still) / (diving - still)))
+    return k * k * (3 - 2 * k)
+  }
+
   private zoomRateFactor(): number {
     const { referenceMultiplier } = this.family
     if (referenceMultiplier === undefined || this.lastLambdaMag <= 1) return 1
@@ -878,7 +890,7 @@ export class JuliaVisualizer {
 
     // Wob Wob: like Hopalong's backward jerk on a beat, the zoom recoils (briefly reverses) while the peak decays.
     const wobWobFactor = effects.wobWob.value ? 1 - WOBWOB_RECOIL * peakValue : 1
-    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (LOOP_PERIODS / this.loopPeriods) * dt
+    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (LOOP_PERIODS / this.loopPeriods) * this.wideDiveFactor() * dt
     this.loopProgress += progressDelta
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
     const turn = this.headingFollower.takeTurn(this.rotation)
@@ -1066,7 +1078,10 @@ export class JuliaVisualizer {
     // The dive and the orient turn both settle to nothing as the view widens from the seam-safe radius to the
     // whole set, so the widest Scale is a fixed full-frame picture of the Julia set.
     const { seamSafeRadius } = this.family
-    const wideFraction = Math.max(0, Math.min(1, Math.log(this.viewRadius / seamSafeRadius) / Math.log(scaleToRadius(SCALE_SETTLED, this.family.wholeSetRadius) / seamSafeRadius)))
+    // A Type that loops at every Scale (seamSafeRadius infinite) never widens into the breathing zoom.
+    const wideFraction = Number.isFinite(seamSafeRadius)
+      ? Math.max(0, Math.min(1, Math.log(this.viewRadius / seamSafeRadius) / Math.log(scaleToRadius(SCALE_SETTLED, this.family.wholeSetRadius) / seamSafeRadius)))
+      : 0
     const settle = 1 - wideFraction * wideFraction * (3 - 2 * wideFraction)
     const breathDepth = settle * Math.min(logZoomPerLoop, Math.max(0, Math.log(this.viewRadius / Math.max(seamSafeRadius * WIDE_DIVE_FLOOR_FACTOR, SERIES_BLEND_START_RADIUS))))
     const breathZoom = -breathDepth * 0.5 * (1 - Math.cos(Math.PI * 2 * this.loopT))
