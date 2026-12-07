@@ -156,8 +156,9 @@ const ExternalWindowBridge = ({ context, upgrade }: ExternalWindowBridgeProps): 
                         </ConfigCategory>
                       ) : null}
                       {entry === 'fractal' ? (
-                        <ConfigCategory name='fractal' onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup>
+                        <ConfigCategory name='fractal' onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup bare>
                           <FractalTypePicker expanded />
+                          <ConfigSectionItems name='fractal' onChange={updateConfigItem} />
                           <ShapePad />
                         </ConfigCategory>
                       ) : null}
