@@ -129,7 +129,8 @@ export type FractalFamily = {
   diveSettlesWide?: boolean
   /**
    * The Type thumbnail's pixel for such a family, in place of iterating `step`: -1 for black, otherwise a count the thumbnail paints
-   * like an escape count. `x`, `y` run over -1 to 1 (y up), at the shape `c`.
+   * like an escape count. `x`, `y` run over -1 to 1 vertically (y up, wider across), `pixel` is one thumbnail pixel in those units,
+   * at the shape `c`.
    */
-  thumbnailPixel?: (x: number, y: number, c: Complex) => number
+  thumbnailPixel?: (x: number, y: number, pixel: number, c: Complex) => number
 }

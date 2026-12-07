@@ -28,6 +28,10 @@ const STOP_COUNT = STOPS_PER_SHAPE * (ROWS + 1) + 1
 const TOUR = Array.from({ length: STOP_COUNT }, (_, k) => bubblesTourShape(k / (STOP_COUNT - 1)))
 const MIDDLE = (row: number): number => Math.round(((row + 0.5) / (ROWS + 1)) * (STOP_COUNT - 1))
 
+const THUMB_VIEW = 1.7
+const THUMB_SIZE = 0.5
+const THUMB_SHADE = 4
+
 // The audio and the slow drift only nudge the bubble size, never the row: a row change is a whole other picture.
 const SIZE_OFFSET_SCALE = 0.5
 
@@ -35,8 +39,8 @@ const SIZE_OFFSET_SCALE = 0.5
 export const bubblesFamily: FractalFamily = {
   key: 'bubbles',
   label: 'Bubbles',
-  mathName: 'Reflection group',
-  formula: 'mirrors and a circle',
+  mathName: 'Apollonian packing (Kleinian group)',
+  formula: 'inversions in mirrors and a circle',
   description: 'Rings of bubbles streaming out of a black hole, with triangle, square and hex cells.',
   tour: TOUR,
   famousShapes: ['Triangle', 'Square', 'Hex'].map((name, row) => {
@@ -67,8 +71,22 @@ export const bubblesFamily: FractalFamily = {
   mapIterations: (c) => 2 + 10 * Math.max(0, Math.min(1, c.re)) + 6 * Math.round(Math.max(0, Math.min(ROWS, c.im))),
   glsl: { step: 'return z;', escaped: 'return true;', smooth: 'return n;' },
   fragmentShader: bubblesFragmentShader,
-  thumbnailPixel: (x, y, c) => {
-    const t = bubblePixel(cellAt(c.im), c.re, x * 1.4, y * 1.4, 1.4 / 30, 0)
-    return t < 0 ? -1 : (t - Math.floor(t)) * 16
+  // The thumbnail: the cell zoomed out to the whole cross with a small hole and a light lattice, like the picture Bubbles started from,
+  // shaded from the center out. Each thumbnail pixel takes the majority of 3x3 samples, so the fine lacework does not turn it black.
+  thumbnailPixel: (x, y, pixel, c) => {
+    const cell = cellAt(c.im)
+    const samples = 3
+    let lit = 0
+    let distance = 0
+    for (let j = 0; j < samples; j++) {
+      for (let i = 0; i < samples; i++) {
+        const sx = (x + ((i + 0.5) / samples - 0.5) * pixel) * THUMB_VIEW
+        const sy = (y + ((j + 0.5) / samples - 0.5) * pixel) * THUMB_VIEW
+        if (bubblePixel(cell, THUMB_SIZE, sx, sy, (pixel * THUMB_VIEW) / samples, 0) === null) continue
+        lit++
+        distance += Math.hypot(sx, sy) / THUMB_VIEW
+      }
+    }
+    return lit * 3 < samples * samples ? -1 : (THUMB_SHADE * distance) / lit
   },
 }

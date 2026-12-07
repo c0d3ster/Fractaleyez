@@ -9,7 +9,7 @@ const holeEdge = (cellIndex: number, view: number): number => {
   const angles = Array.from({ length: 16 }, (_, k) => (k / 16) * Math.PI * 2 + 0.1)
   const edges = angles.map((angle) => {
     for (let r = 0.01; r < 1; r += 0.002) {
-      if (bubblePixel(cell, 0.6, r * view * Math.cos(angle), r * view * Math.sin(angle), PIXEL * view, 0) >= 0) return r
+      if (bubblePixel(cell, 0.6, r * view * Math.cos(angle), r * view * Math.sin(angle), PIXEL * view, 0) !== null) return r
     }
     return 1
   })
@@ -39,7 +39,7 @@ describe('bubbles math', () => {
           const y = Math.cos(i * 5.3) * 0.9
           const now = bubblePixel(cell, size, x, y, PIXEL, 0.25)
           const later = bubblePixel(cell, size, x, y, PIXEL, 1.25)
-          if ((now < 0) !== (later < 0) || (now >= 0 && Math.abs(later - now - 0.5) > 1e-6)) mismatched++
+          if ((now === null) !== (later === null) || (now !== null && later !== null && Math.abs(later - now - 0.5) > 1e-6)) mismatched++
         }
         // Points exactly on a mirror can fold either way after the shift's rounding; a handful at most.
         expect(mismatched).toBeLessThan(4)
@@ -56,7 +56,7 @@ describe('bubbles math', () => {
         const turn = (2 * Math.PI) / cell.around
         const a = bubblePixel(cell, 0.6, r * Math.cos(angle), r * Math.sin(angle), PIXEL, 0)
         const b = bubblePixel(cell, 0.6, r * Math.cos(angle + turn), r * Math.sin(angle + turn), PIXEL, 0)
-        if ((a < 0) !== (b < 0) || Math.abs(a - b) > 1e-6) mismatched++
+        if ((a === null) !== (b === null) || (a !== null && b !== null && Math.abs(a - b) > 1e-6)) mismatched++
       }
       expect(mismatched).toBeLessThan(4)
     })

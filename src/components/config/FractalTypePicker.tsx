@@ -28,7 +28,7 @@ const thumbnailCounts = (family: FractalFamily): Float32Array => {
   for (let y = 0; y < THUMB_H; y++) {
     for (let x = 0; x < THUMB_W; x++) {
       if (thumbnailPixel) {
-        counts[y * THUMB_W + x] = thumbnailPixel(((x / (THUMB_W - 1)) * 2 - 1) * (THUMB_W / THUMB_H), 1 - (y / (THUMB_H - 1)) * 2, { re: cRe, im: cIm })
+        counts[y * THUMB_W + x] = thumbnailPixel(((x / (THUMB_W - 1)) * 2 - 1) * (THUMB_W / THUMB_H), 1 - (y / (THUMB_H - 1)) * 2, 2 / (THUMB_H - 1), { re: cRe, im: cIm })
         continue
       }
       orbit[0] = family.wholeSetCenter.re + ((x / (THUMB_W - 1)) * 2 - 1) * radius * (THUMB_W / THUMB_H)

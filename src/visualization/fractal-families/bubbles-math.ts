@@ -83,13 +83,13 @@ export const foldTriangle = (point: [number, number], wedge: number): void => {
 const mod = (value: number, by: number): number => value - Math.floor(value / by) * by
 
 /**
- * One pixel of the picture: -1 in the black (the hole or the lacework), otherwise the palette position (one palette cycle per two loop
+ * One pixel of the picture: null in the black (the hole or the lacework), otherwise the palette position (one palette cycle per two loop
  * periods, so it can follow the bubbles as they zoom). `x`, `y` are screen coordinates in view units (the center is 0), `pixel` one
  * pixel's size in the same units, `phase` the loop's progress in periods.
  */
-export const bubblePixel = (cell: BubbleCell, size: number, x: number, y: number, pixel: number, phase: number): number => {
+export const bubblePixel = (cell: BubbleCell, size: number, x: number, y: number, pixel: number, phase: number): number | null => {
   const r2 = x * x + y * y
-  if (r2 === 0) return -1
+  if (r2 === 0) return null
   const s = ringScale(cell)
   // zeta = s log z - periodShift * phase + hole / z^12
   const logR = 0.5 * Math.log(r2)
@@ -102,7 +102,7 @@ export const bubblePixel = (cell: BubbleCell, size: number, x: number, y: number
   const dRe = (s / r) * Math.cos(-theta) - (HOLE_POWER * holeMag / r) * Math.cos(-(HOLE_POWER + 1) * theta)
   const dIm = (s / r) * Math.sin(-theta) - (HOLE_POWER * holeMag / r) * Math.sin(-(HOLE_POWER + 1) * theta)
   const sizePx0 = -Math.log(pixel * Math.hypot(dRe, dIm))
-  if (sizePx0 < LACE_LOG_PX) return -1
+  if (sizePx0 < LACE_LOG_PX) return null
   const point: [number, number] = [mod(zetaRe, cell.boxRe), mod(zetaIm, cell.boxIm)]
   const radius = circleRadius(cell, size)
   const R2 = radius * radius
@@ -111,14 +111,14 @@ export const bubblePixel = (cell: BubbleCell, size: number, x: number, y: number
     foldTriangle(point, cell.wedge)
     const d2 = point[0] * point[0] + point[1] * point[1]
     if (d2 >= R2) {
-      return sizePx0 - grow < LACE_LOG_PX ? -1 : 0.5 * (phase - (s * logR) / cell.periodShift)
+      return sizePx0 - grow < LACE_LOG_PX ? null : 0.5 * (phase - (s * logR) / cell.periodShift)
     }
     grow += Math.log(R2 / d2)
     point[0] *= R2 / d2
     point[1] *= R2 / d2
-    if (sizePx0 - grow < LACE_LOG_PX) return -1
+    if (sizePx0 - grow < LACE_LOG_PX) return null
   }
-  return -1
+  return null
 }
 
 /**
