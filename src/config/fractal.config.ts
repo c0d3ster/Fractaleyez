@@ -8,7 +8,7 @@ export const fractalConfig = {
   // The max is the last family's index; fractal-families.test.ts keeps it in step with the list.
   family_DEFAULT: 0,
   family_MIN: 0,
-  family_MAX: 5,
+  family_MAX: 6,
   family_STEP_SIZE: 1,
 
   // Lock Layout: on, the dive turns with the fractal's spiral so the black area keeps its place; off, it zooms straight in and the layout turns.
