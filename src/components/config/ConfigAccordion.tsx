@@ -37,7 +37,14 @@ const Entry = ({ entry, onChange, isOpen, toggleOpen }: EntryProps): React.React
   case 'video':
     return <ConfigCategory {...shared} bare><ConfigVideoBody /></ConfigCategory>
   case 'fractal':
-    return <ConfigCategory {...shared}><FractalTypePicker /><ShapePad /></ConfigCategory>
+    // The Type picker comes before the sliders (Tour first among them), then the shape pad.
+    return (
+      <ConfigCategory {...shared} bare>
+        <FractalTypePicker />
+        <ConfigSectionItems name='fractal' onChange={onChange} />
+        <ShapePad />
+      </ConfigCategory>
+    )
   case 'effects':
     return <ConfigCategory {...shared}><AutoSwitch /></ConfigCategory>
   case 'orbit':
