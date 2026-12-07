@@ -21,7 +21,7 @@ Every layer today is abstract (fractal, attractor particles, video, logo). There
 
 ## Non-goals
 
-- How layers are added, removed and listed. That is its own exploration (the layer picker, with Elements and Frequency); Space registers like any layer and appears wherever that UI puts it.
+- How layers are added, removed and listed. That is the Layer Picker (`docs/prd/layer-picker.md`): Space registers there like any layer, in the Atmosphere category with S as its hotkey.
 - Scientific accuracy beyond recognizability (orbits to scale, real-time ephemerides).
 - Photo billboards of real objects. They read as flat the moment you fly past them.
 
