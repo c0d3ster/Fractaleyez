@@ -4,6 +4,7 @@ import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { DEFAULT_ENABLED_BANDS } from 'beatsense'
 import { isMobileShell } from '../../utils/useMobileShell'
 import { isLogoDragActive } from '../../input/logoDrag'
+import { TAP_SLOP_PX } from '../../input/touchGestures'
 import { getParticleCrossfadeDurationMs, MAX_CROSSFADE_GENERATIONS } from '../../config/visualizer.config'
 import { CameraManager, cameraFollowSign } from '../camera-manager'
 import { compileScene } from './compile-scene'
@@ -28,6 +29,8 @@ export class OrbitLayer implements Layer {
   /** Current (newest) visualizer's own fade-in progress. */
   private incomingElapsedMs = getParticleCrossfadeDurationMs()
   private mouseTracking = false
+  // The left-button press on the visual in progress, and whether it has moved far enough to be a drag.
+  private mousePress: { x: number; y: number; dragging: boolean } | null = null
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     this.cameraManager.init()
@@ -89,15 +92,18 @@ export class OrbitLayer implements Layer {
   }
 
   /**
-   * Whether the pointer steers the camera. Off while the expanded config window is open: the mouse steering is a
-   * first-look toy, and with the config up the cursor is a crosshair on the stream, so it should not move the view
-   * (the camera pad still can). Removes the listener, so it costs nothing while off.
+   * Whether the mouse steers the camera. Off while the expanded config window is open: with the config up the cursor is a
+   * crosshair on the stream, so it should not move the view (the camera pad still can). Removes the listeners, so they cost
+   * nothing while off.
    */
   private setMouseTracking = (enabled: boolean): void => {
     if (enabled === this.mouseTracking) return
     this.mouseTracking = enabled
-    if (enabled) document.addEventListener('mousemove', this.onDocumentMouseMove)
-    else document.removeEventListener('mousemove', this.onDocumentMouseMove)
+    const toggle = enabled ? document.addEventListener.bind(document) : document.removeEventListener.bind(document)
+    toggle('mousedown', this.onDocumentMouseDown)
+    toggle('mousemove', this.onDocumentMouseMove)
+    toggle('mouseup', this.onDocumentMouseUp)
+    if (!enabled) this.mousePress = null
   }
 
   private particleConfigChanged = (): boolean => {
@@ -179,14 +185,40 @@ export class OrbitLayer implements Layer {
     })
   }
 
-  private onDocumentMouseMove = (event: MouseEvent): void => {
-    // On the mobile shell touches steer through the touch controller, which commits a tap on release; the mouse events a
-    // browser makes up from a touch would otherwise steer on press, so a long-press would move the camera.
-    if (isMobileShell()) return
-    // A drag on the logo moves the logo, not the view; mousemove cannot be cancelled from the pointer events, so it asks.
+  // The mouse steers like a finger on the mobile shell: a click sends the camera to that spot and a drag steers while the button
+  // is held. Only a press that starts on the visual counts, so the sidebar, sliders and menus never move the view, and the
+  // pointer just moving over the visual leaves it alone.
+  private onDocumentMouseDown = (event: MouseEvent): void => {
+    if (event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return
+    // A press that grabbed the logo is the logo's (its pointerdown came first); its release must not steer either.
     if (isLogoDragActive()) return
+    this.mousePress = { x: event.clientX, y: event.clientY, dragging: false }
+  }
+
+  private onDocumentMouseMove = (event: MouseEvent): void => {
+    const press = this.mousePress
+    if (!press || !this.mayMouseSteer()) return
+    // The left button is the lowest bit of `buttons`: released outside the window, so the press is over.
+    if (event.buttons % 2 === 0) {
+      this.mousePress = null
+      return
+    }
+    if (!press.dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_SLOP_PX) return
+    press.dragging = true
     this.cameraManager.updateMousePosition(event)
   }
+
+  private onDocumentMouseUp = (event: MouseEvent): void => {
+    const press = this.mousePress
+    this.mousePress = null
+    if (!press || event.button !== 0 || !this.mayMouseSteer()) return
+    this.cameraManager.updateMousePosition(event)
+  }
+
+  private mayMouseSteer = (): boolean =>
+    // On the mobile shell touches steer through the touch controller; the mouse events a browser makes up from a touch would
+    // steer twice. A drag on the logo moves the logo, not the view (mouse events cannot be cancelled from the pointer events).
+    !isMobileShell() && !isLogoDragActive()
 
   private onKeyDown = (event: KeyboardEvent): void => {
     if (event.keyCode === 38 && window.config.user.speed.value < window.config.user.speed.max)

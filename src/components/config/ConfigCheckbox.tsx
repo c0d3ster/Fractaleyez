@@ -13,13 +13,18 @@ type ConfigCheckboxProps = {
   ghostKey?: string
   checked: boolean
   onChange: React.ChangeEventHandler<HTMLInputElement>
+  /** Why the switch does nothing right now: it shows grayed out (still clickable, so a preset can set it) and the info strip says why. */
+  inactive?: string
 }
 
-export const ConfigCheckbox = React.memo(({ name, label, description, ghostKey, checked, onChange }: ConfigCheckboxProps) => {
+export const ConfigCheckbox = React.memo(({ name, label, description, ghostKey, checked, onChange, inactive }: ConfigCheckboxProps) => {
   const info = useInfo()
   const ghost = switchGhost(useGhost(ghostKey), checked)
   return (
-    <div className={`config-checkbox-container${ghost ? ` config-checkbox-container--ghost-${ghost}` : ''}`} {...info(description)}>
+    <div
+      className={`config-checkbox-container${ghost ? ` config-checkbox-container--ghost-${ghost}` : ''}${inactive ? ' config-checkbox-container--inactive' : ''}`}
+      {...info(inactive && description ? `${description} ${inactive}` : description)}
+    >
       <input type='checkbox'
         id={name}
         name={name}

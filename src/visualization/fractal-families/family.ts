@@ -127,6 +127,8 @@ export type FractalFamily = {
    * settled zone (0.7x to 0.3x), so the widest views are still pictures like every other Type's.
    */
   diveSettlesWide?: boolean
+  /** Lock Layout has nothing to follow on this Type (it lines up the set's black side), so its switch shows grayed out. */
+  lockLayoutUnused?: boolean
   /**
    * The Type thumbnail's pixel for such a family, in place of iterating `step`: -1 for black, otherwise a count the thumbnail paints
    * like an escape count. `x`, `y` run over -1 to 1 vertically (y up, wider across), `pixel` is one thumbnail pixel in those units,

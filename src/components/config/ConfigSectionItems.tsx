@@ -29,6 +29,17 @@ import {
 } from '../../config/particleLoad.config'
 import { userConfig } from '../../config/user.config'
 import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
+import { FRACTAL_FAMILIES } from '../../visualization/fractal-families'
+
+// Why a switch does nothing in the section's current setup, if it does not: it then shows grayed out.
+const inactiveReason = (name: string, item: string, section: Record<string, ConfigItem>): string | undefined => {
+  if (name === 'fractal' && item === 'lockLayout') {
+    const family = FRACTAL_FAMILIES[Number(section.family?.value)]
+    return family?.lockLayoutUnused ? `It does nothing on ${family.label}.` : undefined
+  }
+  if (name === 'logo' && item === 'threeD') return section.zoom?.value ? 'It does nothing while Zoom is on: the zoom faces the screen.' : undefined
+  return undefined
+}
 
 // Per-field overrides for how a slider's raw numeric value is displayed; the raw value
 // itself (min/max/step/onChange) is untouched, only the text shown next to the slider.
@@ -247,6 +258,7 @@ const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSign
               key={configItem}
               checked={value as boolean}
               onChange={handleChange}
+              inactive={inactiveReason(name, configItem, categoryConfig)}
             />
           )
         }

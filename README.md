@@ -20,7 +20,7 @@ Fractaleyez generates its picture from math instead:
 ## Controls
 
 - **Arrow keys** control your speed and rotation.
-- **Mouse** steers your path of travel.
+- **Click or drag** on the visual to steer your path of travel, and **scroll** to zoom (Scale).
 - **1 to 9** load the first nine presets of the open pack.
 - **V / F / O / L** toggle the Video, Fractal, Orbit and Logo layers.
 - **S** turns the Shockwave effect on and off.
