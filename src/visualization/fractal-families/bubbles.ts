@@ -60,6 +60,7 @@ export const bubblesFamily: FractalFamily = {
   seamSafeRadius: Number.POSITIVE_INFINITY,
   referenceMultiplier: 4,
   diveSettlesWide: true,
+  lockLayoutUnused: true,
   // There is no fixed point to dive into: the zoom is the shader's own, around the center. The multiplier is the cell's zoom per period,
   // which sets the loop's pace (referenceMultiplier) like any other Type's.
   fixedPoint: (c: Complex) => fixedPointResult(complex(0), complex(zoomPerPeriod(cellAt(c.im))), complex(0), complex(0)),

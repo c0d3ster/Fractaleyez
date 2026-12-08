@@ -133,3 +133,9 @@
   color: #555;
   font-size: 14px;
 }
+
+/* A switch that does nothing in the current setup (ConfigCheckbox's inactive): grayed out, still clickable. */
+.config-checkbox-container--inactive {
+  filter: grayscale(1);
+  opacity: .4;
+}
