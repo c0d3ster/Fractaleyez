@@ -27,6 +27,8 @@ const withStoredValue = (item: ConfigItem, stored: unknown): ConfigItem | null =
     return typeof value === 'boolean' ? { ...item, value } : null
   case 'multiselect':
     return isStringArray(value) ? { ...item, value } : null
+  case 'select':
+    return typeof value === 'string' && item.options.includes(value) ? { ...item, value } : null
   }
 }
 
@@ -77,6 +79,18 @@ const colorSectionFrom = (cfg: Record<string, unknown>): Record<string, unknown>
   return { saturation: legacySaturation, ...color }
 }
 
+/**
+ * The logo's Type replaced a Zoom switch: a preset saved before it (bare or as the older full item) stores `zoom` and no `type`, and
+ * reads as Zoom when the switch was on and Single when it was off.
+ */
+export const logoSectionFrom = (cfg: Record<string, unknown>): Record<string, unknown> | undefined => {
+  const logo = isRecord(cfg.logo) ? cfg.logo : undefined
+  if (!logo || logo.type !== undefined) return logo
+  const zoom = unwrapStoredValue(logo.zoom)
+  if (typeof zoom !== 'boolean') return logo
+  return { ...logo, type: zoom ? 'zoom' : 'single' }
+}
+
 /** Presets from disk/API may omit multiselect metadata or use older shapes — merge with defaults so UI + viz stay valid. */
 export const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig => {
   const particle = mergeConfigSection('particle', cfg.particle as Record<string, unknown> | undefined) as ParticleConfigSection
@@ -97,7 +111,7 @@ export const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig =
     orbit: mergeConfigSection('orbit', cfg.orbit as Record<string, unknown> | undefined),
     video,
     layers: mergeLayers(cfg.layers, presentLayers(cfg, video.clips.length)),
-    logo: mergeConfigSection('logo', cfg.logo as Record<string, unknown> | undefined),
+    logo: mergeConfigSection('logo', logoSectionFrom(cfg)),
     // A preset that stores no `auto` (every one saved before it existed) gets every area on.
     auto: mergeConfigSection('auto', cfg.auto as Record<string, unknown> | undefined),
   }

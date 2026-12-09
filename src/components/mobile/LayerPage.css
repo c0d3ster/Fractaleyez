@@ -391,3 +391,11 @@
   justify-content: space-between;
   padding: 10px 16px;
 }
+
+/* The logo's Shape tab with Single or Zoom picked: it has no knobs, so a line says where they come from. */
+.layer-page__note {
+  margin: 1rem;
+  color: #aaa;
+  font-size: 13px;
+  line-height: 1.4;
+}

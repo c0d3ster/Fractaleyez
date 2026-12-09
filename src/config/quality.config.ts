@@ -34,6 +34,8 @@ export type QualityProfile = {
   uiTickHz: number
   /** Logo copies that are enlarged (the endless zoom) are sampled with a bicubic filter instead of the GPU's bilinear one. */
   logoBicubic: boolean
+  /** The most copies the logo's Bloom draws, the logo itself included; generations that would pass it are left out whole. */
+  logoBloomCopies: number
 }
 
 /** The fractal shader's loop bound. A tier's iteration count is a uniform that breaks out of the loop early. */
@@ -43,13 +45,13 @@ export const FRACTAL_MAX_ITERATIONS = 192
 export const SUPERSAMPLE_MAX_SIDE_PX = 4096
 
 export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
-  saver: { frameCapFps: 30, fractalScale: 0.5, fractalIterations: 64, bloomScale: 0.25, videoUploadFps: 30, uiTickHz: 10, logoBicubic: false },
-  balanced: { frameCapFps: 60, fractalScale: 0.75, fractalIterations: 96, bloomScale: 0.4, videoUploadFps: 30, uiTickHz: 15, logoBicubic: false },
+  saver: { frameCapFps: 30, fractalScale: 0.5, fractalIterations: 64, bloomScale: 0.25, videoUploadFps: 30, uiTickHz: 10, logoBicubic: false, logoBloomCopies: 300 },
+  balanced: { frameCapFps: 60, fractalScale: 0.75, fractalIterations: 96, bloomScale: 0.4, videoUploadFps: 30, uiTickHz: 15, logoBicubic: false, logoBloomCopies: 1600 },
   // What the app drew before there were tiers, except it stops at 120fps: faster than that only pins an integrated GPU and starves the video.
-  quality: { frameCapFps: 120, fractalScale: 1, fractalIterations: 128, bloomScale: 0.5, videoUploadFps: null, uiTickHz: 20, logoBicubic: false },
+  quality: { frameCapFps: 120, fractalScale: 1, fractalIterations: 128, bloomScale: 0.5, videoUploadFps: null, uiTickHz: 20, logoBicubic: false, logoBloomCopies: 2400 },
   // Ultra supersamples the fractal 1.25x. Against a 16-sample reference, 1.25 closes about two thirds of the gap between no supersampling and 2x, and 1.5 only a little
   // more for 44% more pixels (1.56x against 2.25x); 1.75 is no better than 1.5, because only a whole-number scale gives the GPU's bilinear lookup an even average (see the fractal scale probe in scripts/bench/README.md).
-  ultra: { frameCapFps: null, fractalScale: 1.25, fractalIterations: 192, bloomScale: 0.75, videoUploadFps: null, uiTickHz: 20, logoBicubic: true },
+  ultra: { frameCapFps: null, fractalScale: 1.25, fractalIterations: 192, bloomScale: 0.75, videoUploadFps: null, uiTickHz: 20, logoBicubic: true, logoBloomCopies: 4800 },
 }
 
 export const QUALITY_LABELS: Record<QualitySetting, string> = {

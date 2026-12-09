@@ -162,6 +162,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     applyRamped(ramp.setTarget(profile))
     fractal.setMaxIterations(profile.fractalIterations)
     video.setUploadFps(profile.videoUploadFps)
+    logo.setBloomCap(profile.logoBloomCopies)
   }
   const unsubscribeQuality = quality.subscribe(applyProfile)
   quality.setVideoDropProvider(video.getDropRate)

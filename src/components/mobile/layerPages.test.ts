@@ -7,7 +7,7 @@ describe('layer page sub-tabs', () => {
   it('gives each layer its sub-tabs in the designs\' order', () => {
     expect(layerSubTabs('fractal', true)).toEqual(['type', 'shape'])
     expect(layerSubTabs('orbit', true)).toEqual(['shape', 'particles', 'sprites'])
-    expect(layerSubTabs('logo', true)).toEqual(['look', 'motion', 'pad'])
+    expect(layerSubTabs('logo', true)).toEqual(['image', 'motion', 'shape'])
     expect(layerSubTabs('video', true)).toEqual([])
   })
 

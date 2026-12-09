@@ -1,0 +1,52 @@
+/* The logo's Type picker uses the fractal Type picker's tiles (FractalTypePicker.css); past two rows it pages, like the presets. */
+.logo-types__pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #666;
+}
+
+.logo-types__pager button {
+  min-width: 22px;
+  padding: 0 4px;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.logo-types__pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The phone's logo page: all six types in one short row, so the Image, Motion or Shape tab under it is on screen. */
+.logo-types--compact .fractal-types__row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.logo-types--compact .fractal-type {
+  min-width: 0;
+  padding: 2px;
+}
+
+.logo-types--compact .logo-type__thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+}
+
+.logo-types--compact .fractal-type__label {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

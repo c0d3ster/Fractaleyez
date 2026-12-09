@@ -14,6 +14,9 @@ import { OrbitTypePicker } from '../config/OrbitTypePicker'
 import { LayerHeader } from '../config/LayerHeader'
 import { LogoPad } from '../config/LogoPad'
 import { LogoSpritePicker } from '../config/LogoSpritePicker'
+import { LogoTypePicker } from '../config/LogoTypePicker'
+import { LogoMotionChips } from '../config/LogoConfigBody'
+import { getBloomShape } from '../../visualization/layers/logo-bloom'
 import { ShapePad } from '../config/ShapePad'
 import { ParticleSpriteHud } from '../huds'
 import { cameraGaveUp, cameraLine, type LayerSubTab, layerSubTabs, ONE_SLIDER_SETS, resolveSubTab, showsSubTabs, SUB_TAB_LABELS } from './layerPages'
@@ -103,17 +106,19 @@ const FractalShape = (): React.ReactElement => {
   )
 }
 
-/** The logo picker, then 3D, Lean and Zoom as the desktop's pills (LogoLook.html). */
-const LogoLook = (): React.ReactElement => {
-  const { updateConfigItem } = useConfigContext()
-  return (
-    <>
-      <LogoSpritePicker />
-      <div className='config-checkbox-row'>
-        <ConfigSectionItems name='logo' only={['threeD', 'lean', 'zoom']} onChange={updateConfigItem} />
-      </div>
-    </>
-  )
+/** Motion: 3D, Lean and Cycle as the desktop's pills, then Size, Spin and Shake. */
+const LogoMotion = (): React.ReactElement => (
+  <>
+    <LogoMotionChips />
+    <OneSliderSection {...ONE_SLIDER_SETS.logoMotion} />
+  </>
+)
+
+/** Shape: the Bloom shape's four knobs; Single and Zoom have none, so it says where they come from. */
+const LogoShape = (): React.ReactElement => {
+  const bloom = useConfigSelector((config) => getBloomShape(config.logo.type.value) !== undefined)
+  if (!bloom) return <p className='layer-page__note'>Pick Ring, Edge, Tree or Spiral above to shape a bloom.</p>
+  return <OneSliderSection {...ONE_SLIDER_SETS.logoBloom} />
 }
 
 const FACINGS: readonly { id: CameraFacing; label: string }[] = [
@@ -188,9 +193,20 @@ const PageBody = ({ layer, subTab }: { layer: LayerKey; subTab: LayerSubTab | nu
       </>
     )
   case 'logo':
-    if (subTab === 'motion') return <OneSliderSection {...ONE_SLIDER_SETS.logoMotion} />
-    if (subTab === 'pad') return <div className='layer-page__pad'><LogoPad /></div>
-    return <LogoLook />
+    // The Type picker stays on top whichever tab is open.
+    return (
+      <>
+        <LogoTypePicker compact />
+        {subTab === 'motion' && <LogoMotion />}
+        {subTab === 'shape' && <LogoShape />}
+        {subTab !== 'motion' && subTab !== 'shape' && (
+          <>
+            <LogoSpritePicker />
+            <div className='layer-page__pad'><LogoPad /></div>
+          </>
+        )}
+      </>
+    )
   case 'video':
     return <VideoPage />
   default:

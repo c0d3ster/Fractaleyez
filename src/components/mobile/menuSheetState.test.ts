@@ -76,8 +76,8 @@ describe('menu sheet reducer', () => {
   it('remembers a sub-tab per page', () => {
     let state = menuSheetReducer(opened('orbit'), { type: 'subTab', subTab: 'particles' })
     state = menuSheetReducer(state, { type: 'layerPage', layer: 'logo' })
-    state = menuSheetReducer(state, { type: 'subTab', subTab: 'pad' })
-    expect(state.subTabs).toEqual({ orbit: 'particles', logo: 'pad' })
+    state = menuSheetReducer(state, { type: 'subTab', subTab: 'shape' })
+    expect(state.subTabs).toEqual({ orbit: 'particles', logo: 'shape' })
   })
 
   it('ignores a sub-tab with no layer page open', () => {
