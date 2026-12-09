@@ -6,6 +6,7 @@ import { particleConfig } from './particle.config'
 import { colorConfig } from './color.config'
 import { videoConfig } from './video.config'
 import { fractalConfig } from './fractal.config'
+import { BLOOM_SHAPES } from '../visualization/layers/logo-bloom'
 import { logoConfig } from './logo.config'
 import { layerConfig } from './layers.config'
 
@@ -39,7 +40,20 @@ export type MultiselectItem = {
   max: number
 }
 
-export type ConfigItem = SliderItem | CheckboxItem | MultiselectItem
+/** One of a fixed list of named options, drawn by its own picker (the logo Type: LogoTypePicker). `labels` name the options, in `options` order. */
+export type SelectItem<T extends string = string> = {
+  name: string
+  description?: string
+  type: 'select'
+  defaultValue: T
+  value: T
+  options: readonly T[]
+  labels: readonly string[]
+  /** Per option, what it does, shown in the info strip while it is hovered. */
+  optionDescriptions?: readonly string[]
+}
+
+export type ConfigItem = SliderItem | CheckboxItem | MultiselectItem | SelectItem
 
 export type UserConfigSection = {
   speed: SliderItem
@@ -127,11 +141,18 @@ export type LayersConfigSection = {
   meta: Record<LayerKey, LayerMeta>
 }
 
+export type LogoType = typeof logoConfig.type_OPTIONS[number]
+
 export type LogoConfigSection = {
   sprite: MultiselectItem // single-select via min:1,max:1
   threeD: CheckboxItem // off is flat: one plane that spins in the screen plane
   lean: CheckboxItem // leans toward the camera position
-  zoom: CheckboxItem // endless zoom into the image, the user Speed sets its rate
+  type: SelectItem<LogoType> // Single, Zoom (the endless zoom, at the user Speed) or a Bloom shape (the logo as an IFS, logo-bloom.ts)
+  bloomCopies: SliderItem // Bloom: children per copy
+  bloomShrink: SliderItem // Bloom: each generation's size against its parent
+  bloomReach: SliderItem // Bloom: how far out the children sit, in parent sizes
+  bloomTwist: SliderItem // Bloom: extra turn per generation (radians)
+  bloomCycle: CheckboxItem // Bloom: a generation out per beat and back, then the next shape, instead of growing with the loudness
   size: SliderItem // multiplier on the logo's base size
   spinSpeed: SliderItem
   shake: SliderItem
@@ -326,7 +347,25 @@ export const configDefaults: AppConfig = {
     sprite: { name: 'Sprite', type: 'multiselect', defaultValue: [logoConfig.sprite_DEFAULT], value: [logoConfig.sprite_DEFAULT], min: 1, max: 1 },
     threeD: { name: '3D', description: 'On, the logo turns in 3D. Off, it is flat and spins in the screen plane.', type: 'checkbox', defaultValue: logoConfig.threeD_DEFAULT, value: logoConfig.threeD_DEFAULT },
     lean: { name: 'Lean', description: 'Tilts the logo toward the camera position, so it follows the camera pad.', type: 'checkbox', defaultValue: logoConfig.lean_DEFAULT, value: logoConfig.lean_DEFAULT },
-    zoom: { name: 'Zoom', description: 'Keeps zooming into the logo image, at a rate that follows Speed. The dot on the Logo pad sets where it dives in.', type: 'checkbox', defaultValue: logoConfig.zoom_DEFAULT, value: logoConfig.zoom_DEFAULT },
+    type: {
+      name: 'Type',
+      description: 'How the logo is drawn: on its own, as an endless zoom, or as a bloom of smaller copies in one of four shapes.',
+      type: 'select',
+      defaultValue: logoConfig.type_DEFAULT,
+      value: logoConfig.type_DEFAULT,
+      options: logoConfig.type_OPTIONS,
+      labels: ['Single', 'Zoom', 'Ring', 'Edge', 'Tree', 'Spiral'],
+      optionDescriptions: [
+        'The logo on its own.',
+        'Keeps zooming into the logo image, at a rate that follows Speed. The dot on the Logo pad sets where it dives in.',
+        ...BLOOM_SHAPES.map(({ description }) => description),
+      ],
+    },
+    bloomCopies: { name: 'Copies', description: 'How many copies each logo spawns: around it for Ring and Edge (Ring at 3 is a Sierpinski triangle), branches for Tree, arms for Spiral.', type: 'slider', defaultValue: logoConfig.bloomCopies_DEFAULT, value: logoConfig.bloomCopies_DEFAULT, min: logoConfig.bloomCopies_MIN, max: logoConfig.bloomCopies_MAX, step: logoConfig.bloomCopies_STEP_SIZE },
+    bloomShrink: { name: 'Shrink', description: 'How big each copy is next to the one it grew from. Higher keeps the copies big and the bloom deep.', type: 'slider', defaultValue: logoConfig.bloomShrink_DEFAULT, value: logoConfig.bloomShrink_DEFAULT, min: logoConfig.bloomShrink_MIN, max: logoConfig.bloomShrink_MAX, step: logoConfig.bloomShrink_STEP_SIZE },
+    bloomReach: { name: 'Reach', description: 'How far out the copies sit from the one they grew from: from its middle for Ring and Spiral, past its edge for Edge and Tree.', type: 'slider', defaultValue: logoConfig.bloomReach_DEFAULT, value: logoConfig.bloomReach_DEFAULT, min: logoConfig.bloomReach_MIN, max: logoConfig.bloomReach_MAX, step: logoConfig.bloomReach_STEP_SIZE },
+    bloomTwist: { name: 'Twist', description: 'How much further each generation turns than the one it grew from. For Spiral it is how tightly the arms curl.', type: 'slider', defaultValue: logoConfig.bloomTwist_DEFAULT, value: logoConfig.bloomTwist_DEFAULT, min: logoConfig.bloomTwist_MIN, max: logoConfig.bloomTwist_MAX, step: logoConfig.bloomTwist_STEP_SIZE },
+    bloomCycle: { name: 'Cycle', description: 'Off, the bloom swells with the music: a little on ordinary hits, all of it only on the biggest, and the logo alone in silence. On, it grows a generation further out on every beat until it is full, pulls back in a generation a beat, then the next shape grows.', type: 'checkbox', defaultValue: logoConfig.bloomCycle_DEFAULT, value: logoConfig.bloomCycle_DEFAULT },
     size: { name: 'Size', description: 'How big the logo is, as a multiple of its base size.', type: 'slider', defaultValue: logoConfig.size_DEFAULT, value: logoConfig.size_DEFAULT, min: logoConfig.size_MIN, max: logoConfig.size_MAX, step: logoConfig.size_STEP_SIZE },
     spinSpeed: { name: 'Spin Speed', description: 'How fast the logo spins. 0 holds it still and negative spins it the other way. With Zoom on it twists the zoom into a spiral, tighter the faster it spins.', type: 'slider', defaultValue: logoConfig.spinSpeed_DEFAULT, value: logoConfig.spinSpeed_DEFAULT, min: logoConfig.spinSpeed_MIN, max: logoConfig.spinSpeed_MAX, step: logoConfig.spinSpeed_STEP_SIZE },
     shake: { name: 'Shake', description: 'How hard the logo jitters on a beat.', type: 'slider', defaultValue: logoConfig.shake_DEFAULT, value: logoConfig.shake_DEFAULT, min: logoConfig.shake_MIN, max: logoConfig.shake_MAX, step: logoConfig.shake_STEP_SIZE },

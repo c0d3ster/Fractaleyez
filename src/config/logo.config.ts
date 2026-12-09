@@ -24,7 +24,35 @@ export const logoConfig = {
   shake_DEFAULT: 0,
   shake_STEP_SIZE: 0.01,
 
-  zoom_DEFAULT: true, // endless zoom into the image, its rate follows the user Speed
+  // Single is the logo alone, Zoom the endless zoom into the image (its rate follows the user Speed), and the rest are Bloom shapes: the
+  // logo as an IFS, every copy spawning smaller copies by the shape's rule (logo-bloom.ts, BLOOM_SHAPES).
+  type_OPTIONS: ['single', 'zoom', 'ring', 'edge', 'tree', 'spiral'],
+  type_DEFAULT: 'zoom',
+
+  // The four Bloom knobs every shape reads; picking a shape sets them to its own defaults. These are Ring's.
+  bloomCopies_MIN: 1, // children per copy (arms for Spiral, branches for Tree; Ring at 3 is a Sierpinski triangle)
+  bloomCopies_MAX: 8,
+  bloomCopies_DEFAULT: 4,
+  bloomCopies_STEP_SIZE: 1,
+
+  bloomShrink_MIN: 0.2, // each generation's size against its parent
+  bloomShrink_MAX: 0.95,
+  bloomShrink_DEFAULT: 0.5,
+  bloomShrink_STEP_SIZE: 0.01,
+
+  bloomReach_MIN: 0, // how far out the children sit, in parent sizes (past the edge for Edge and Tree)
+  bloomReach_MAX: 2,
+  bloomReach_DEFAULT: 1.05,
+  bloomReach_STEP_SIZE: 0.01,
+
+  bloomTwist_MIN: -1.57, // extra turn per generation, radians
+  bloomTwist_MAX: 1.57,
+  bloomTwist_DEFAULT: 0,
+  bloomTwist_STEP_SIZE: 0.01,
+
+  // A Bloom shape is reactive by default: it grows with the music's loudness, all of it only on the biggest hits and the logo alone in
+  // silence. Cycle instead grows it a generation per beat to fully grown, back in a generation per beat, then on to the next shape.
+  bloomCycle_DEFAULT: false,
 
   // Where the logo sits on the screen, as 0..1 across the view (y down), set by the pad. The range is the limit on the
   // logo's center: 0..1 keeps the center on screen while an edge can hang off; widen it to let the logo leave entirely.

@@ -18,6 +18,28 @@ import { Layer } from './layer'
 import { LogoSolid } from './logo-solid'
 import { shiftProjection } from './logo-projection'
 import { copyMatrix, followTwist, rigidTurn, twistForSpin } from './logo-spiral'
+import { BLOOM_CAPACITY, LogoBloomMesh } from './logo-bloom-mesh'
+import {
+  BLOOM_STRIDE,
+  CYCLE_START,
+  CYCLE_STEP_MS,
+  ROUND_EDGE,
+  bloomGenerations,
+  cycleBeat,
+  follow,
+  followPeak,
+  followReactive,
+  getBloomShape,
+  layoutBloom,
+  nextBloomShape,
+  reactiveTarget,
+  type BloomKnobs,
+  type CycleState,
+  type BloomShape,
+  type Edge,
+} from './logo-bloom'
+import { edgeFromHull, traceHull } from './logo-hull'
+import { QUALITY_PROFILES } from '../../config/quality.config'
 import { computeSides, computeSidesOffThread, type LogoSides } from './logo-sides'
 import { type WallMesh } from './logo-walls'
 
@@ -154,11 +176,38 @@ export class LogoLayer implements Layer {
     new LogoSolid(this.geometry, this.wallGeometry, { capInset: CAP_INSET, alphaCutoff: SIDE_ALPHA_CUTOFF }))
   // In drawing order, each in its own pass: the plain logo, then the chain biggest first, so each copy draws over the one it sits in.
   private readonly solids: LogoSolid[] = [this.plain, ...this.zoomCopies]
+  // The Bloom type: the logo as an IFS, instanced quads on the logo's own texture (logo-bloom.ts).
+  private readonly bloom = new LogoBloomMesh(this.geometry)
+  private readonly bloomLayout = new Float32Array(BLOOM_CAPACITY * BLOOM_STRIDE)
+  // The most copies the Quality tier allows (setBloomCap).
+  private bloomCap = QUALITY_PROFILES.quality.logoBloomCopies
+  // The shape on screen and the knobs it was shown with. Picking another shape pulls this one back into the logo (bloomFill to 0, with the
+  // knobs it had, though the picker has already set the new shape's), then grows the new one out.
+  private bloomShown: BloomShape | null = null
+  private bloomShownKnobs: BloomKnobs | null = null
+  private bloomFill = 0
+  // Reactive's level, 0 (the logo alone) to 1 (the whole bloom), following the music's loudness against its recent peak.
+  private bloomLevel = 0
+  private energyPeak = 0
+  // Cycle: its place, the shape it is on, and the generations shown, easing toward its step. Picking a shape
+  // starts it over from that shape.
+  private cycle: CycleState = CYCLE_START
+  private cycleShape: BloomShape | null = null
+  private cyclePicked: BloomShape | null = null
+  private cycleGrown = 0
+  // The loaded image's outline for the edge shapes (logo-hull.ts).
+  private bloomEdge: Edge = ROUND_EDGE
+  // The bloom's turn in the screen plane, about the logo's middle (radians clockwise). It starts at the plain logo's own turn when the
+  // bloom fades in, so the two line up, and moves at the Spin rate.
+  private bloomRoll = 0
+  private wasBlooming = false
   private zoomPhase = 0
-  // 0 is the plain logo, 1 is the zoom chain; it follows the Zoom switch over the Crossfade Duration so toggling it fades.
+  // How much of the zoom chain and of the bloom shows, each following the Type over the Crossfade Duration so changing it fades. The plain
+  // logo shows the rest.
   private zoomMix = 0
-  // The first frame with an image takes the Zoom switch as it is, so a logo that loads zoomed does not start plain and fade.
-  private zoomMixPlaced = false
+  private bloomMix = 0
+  // The first frame with an image takes the Type as it is, so a logo that loads zoomed does not start plain and fade.
+  private typeMixPlaced = false
   /**
    * How far the logo has turned (radians clockwise): the spin in the screen plane when flat, around the vertical axis in 3D. It always
    * moves at the Spin rate and is what the Spin dial shows, including while zooming, where the chain turns at that rate too.
@@ -175,10 +224,12 @@ export class LogoLayer implements Layer {
   // (the bearing wraps at +-pi, and scaling a wrapped angle would flip the logo).
   private releaseTilt = 0
   private wasZooming = false
-  private wasZoomOn = false
+  // Whether a flat type (Zoom or Bloom) was showing or picked last frame: in 3D the logo eases face-on while one is in.
+  private wasFlat = false
+  private wasFlatOn = false
   private readonly headingFollower = new HeadingFollower(logoHeading)
   // Every material the glow brightens.
-  private readonly glowing: THREE.MeshBasicMaterial[] = this.solids.flatMap((solid) => solid.tinted)
+  private readonly glowing: THREE.MeshBasicMaterial[] = [...this.solids.flatMap((solid) => solid.tinted), this.bloom.material]
   private spriteUrl = ''
   private texture: THREE.Texture | null = null
   // The caps' own copy of the image without mipmaps. Seen nearly edge-on, a mipmapped lookup averages the whole image
@@ -195,6 +246,7 @@ export class LogoLayer implements Layer {
   private drawnAt = -Infinity
   private readonly outlineMatrix = new THREE.Matrix4()
   private readonly outlineCorner = new THREE.Vector3()
+  private readonly bufferSize = new THREE.Vector2()
 
   /** `traceInline` says whether a new image's sides may be traced on the main thread (true while no layer is on screen yet). */
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly traceInline: () => boolean = () => false) {
@@ -205,6 +257,7 @@ export class LogoLayer implements Layer {
       this.logo.add(solid.group)
       solid.group.matrixAutoUpdate = false
     })
+    this.logo.add(this.bloom.mesh)
     this.pivot.add(this.logo)
     camera.add(this.pivot)
     this.pivot.position.z = -LOGO_DISTANCE
@@ -240,11 +293,19 @@ export class LogoLayer implements Layer {
     // One pass per shown solid, with only that solid visible and the depth cleared first, so solids never hide each other.
     const { autoClear } = this.renderer
     this.renderer.autoClear = false
+    const bloomShown = this.bloom.isShown
+    this.bloom.mesh.visible = false
     this.solids.filter((solid) => solid.isShown).forEach((shown) => {
       this.solids.forEach((solid) => { solid.group.visible = solid === shown })
       this.renderer.clearDepth()
       this.renderer.render(this.scene, camera)
     })
+    // The bloom last, over the plain logo or the zoom chain it fades in from.
+    if (bloomShown) {
+      this.solids.forEach((solid) => { solid.group.visible = false })
+      this.bloom.mesh.visible = true
+      this.renderer.render(this.scene, camera)
+    }
     this.renderer.autoClear = autoClear
     this.renderer.setClearColor(0x000000, 1)
     this.renderer.setRenderTarget(null)
@@ -253,6 +314,11 @@ export class LogoLayer implements Layer {
   /** How much the faces and zoom copies are sampled bicubically where they are drawn larger than the image itself: 0 is the GPU's bilinear filter, 1 is fully bicubic, in between mixes the two. */
   setSmoothMagnification = (amount: number): void => {
     this.bicubic.uBicubic.value = amount
+  }
+
+  /** The most copies the Bloom draws, from the Quality tier. */
+  setBloomCap = (copies: number): void => {
+    this.bloomCap = Math.min(BLOOM_CAPACITY, copies)
   }
 
   resize = (): void => {
@@ -264,23 +330,27 @@ export class LogoLayer implements Layer {
    * visible part (through its thickness in 3D), put through the same matrices it was drawn with (size and beat swell, shake, spin,
    * 3D turn, lean, position), as 0..1 fractions of the view (y down). Their convex hull is exactly the box as drawn; the image's
    * see-through parts inside the box count as the logo, as on the pad. With Zoom mostly in, the box is the logo's own size where the
-   * chain passes through it (turned about the focus with the chain), not the bigger copies fading out around it. Null when the logo
+   * chain passes through it (turned about the focus with the chain), not the bigger copies fading out around it. With Bloom mostly in, it
+   * is the root of the bloom (turned with it), not the copies around it. Null when the logo
    * is not drawn (no image yet, or not drawn lately).
    */
   getScreenOutline = (): ScreenPoint[] | null => {
     const image: unknown = this.texture?.image
     if (!this.logo.visible || !hasSize(image) || performance.now() - this.drawnAt > OUTLINE_STALE_MS) return null
     const { logo } = window.config
+    const aspect = image.width / image.height
     const zoomed = this.zoomMix >= 0.5
-    if (zoomed) {
-      const aspect = image.width / image.height
+    const bloomed = this.bloomMix >= 0.5
+    if (bloomed) {
+      this.outlineMatrix.fromArray(copyMatrix(1, this.bloomRoll, aspect, 0, 0))
+    } else if (zoomed) {
       this.outlineMatrix.fromArray(copyMatrix(1, this.zoomRoll, aspect, logo.focusX.value - 0.5, 0.5 - logo.focusY.value))
     } else {
       this.outlineMatrix.copy(this.plain.group.matrix)
     }
     this.outlineMatrix.premultiply(this.logo.matrixWorld)
     const camera = this.cameraManager.getCamera()
-    const depths = logo.threeD.value && !zoomed ? OUTLINE_DEPTHS_3D : OUTLINE_DEPTHS_FLAT
+    const depths = logo.threeD.value && !zoomed && !bloomed ? OUTLINE_DEPTHS_3D : OUTLINE_DEPTHS_FLAT
     return logoBoxCorners(this.visibleBounds, depths).map(([x, y, z]) => {
       this.outlineCorner.set(x, y, z).applyMatrix4(this.outlineMatrix).project(camera)
       return { x: (this.outlineCorner.x + 1) / 2, y: (1 - this.outlineCorner.y) / 2 }
@@ -290,6 +360,7 @@ export class LogoLayer implements Layer {
   dispose = (): void => {
     this.releaseTexture()
     this.solids.forEach((solid) => solid.dispose())
+    this.bloom.dispose()
     this.wallGeometry.dispose()
     this.geometry.dispose()
   }
@@ -324,6 +395,7 @@ export class LogoLayer implements Layer {
   // shows it, since the logo stays hidden until the copy is in.
   private applyMaps = (): void => {
     this.solids.forEach((solid) => solid.setMaps(this.texture, this.capTexture ?? this.texture))
+    this.bloom.setMap(this.texture)
   }
 
   /** Swaps in the walls of a newly traced image, or none. */
@@ -355,6 +427,71 @@ export class LogoLayer implements Layer {
   }
 
   /**
+   * Lays out and places the bloom. By default it shows as many generations as the music's loudness reaches against its recent peak, all
+   * of them only on the biggest hits (reactiveTarget). With Cycle, every beat grows it a generation further out until it is fully grown, then
+   * a generation back in, then the next shape grows (cycleBeat). Picking another shape pulls the one on screen back into the logo, then
+   * grows the new one out.
+   */
+  private updateBloom = (aspect: number, rootPx: number, deltaTime: number, audio: AudioSnapshot): void => {
+    const { logo } = window.config
+    const picked = getBloomShape(logo.type.value) ?? null
+    const live: BloomKnobs = {
+      copies: logo.bloomCopies.value,
+      shrink: logo.bloomShrink.value,
+      reach: logo.bloomReach.value,
+      twist: logo.bloomTwist.value,
+    }
+    const reactive = !logo.bloomCycle.value
+    this.energyPeak = followPeak(this.energyPeak, audio.energy, audio.energyAverage, deltaTime)
+    if (picked !== this.cyclePicked) {
+      this.cyclePicked = picked
+      this.cycleShape = picked
+      this.cycle = CYCLE_START
+    }
+    const target = reactive ? picked : this.cycleShape ?? picked
+    this.bloomLevel = reactive
+      ? followReactive(this.bloomLevel, reactiveTarget(audio.energy, audio.energyAverage, this.energyPeak), deltaTime)
+      : 0
+
+    const crossfadeMs = getParticleCrossfadeDurationMs()
+    const step = crossfadeMs > 0 ? deltaTime / (crossfadeMs / 2) : Infinity
+    if (this.bloomMix <= 0) {
+      // Out of sight: the next bloom starts grown, in whatever shape is picked.
+      this.bloomShown = target
+      this.bloomFill = 1
+    } else if (target && target !== this.bloomShown) {
+      // Cycle is back to the logo alone when it moves on, so the next shape can start at once.
+      this.bloomFill = !reactive && this.cycleGrown < 0.01 ? 0 : moveToward(this.bloomFill, 0, step)
+      if (this.bloomFill <= 0) this.bloomShown = target
+    } else {
+      this.bloomFill = moveToward(this.bloomFill, 1, reactive ? step : Infinity)
+    }
+    if (this.bloomShown === picked) this.bloomShownKnobs = live
+    const shape = this.bloomShown
+    if (this.bloomMix <= 0 || !shape) {
+      this.bloom.update(this.bloomLayout, 0, aspect, 0, 0)
+      return
+    }
+    // The picked shape uses the knobs as set; Cycle shows the others at their own defaults; a shape pulling back keeps the knobs it had.
+    const knobs = shape === picked ? live : !reactive ? shape.defaults : this.bloomShownKnobs ?? live
+    const generations = bloomGenerations(shape, knobs, this.bloomEdge, rootPx, this.bloomCap)
+    let grown: number
+    if (reactive) {
+      grown = generations * this.bloomFill * this.bloomLevel
+    } else {
+      if (audio.beat.fresh && shape === target) {
+        const { state, next } = cycleBeat(this.cycle, generations)
+        this.cycle = state
+        if (next && this.cycleShape) this.cycleShape = nextBloomShape(this.cycleShape)
+      }
+      this.cycleGrown = follow(this.cycleGrown, Math.min(this.cycle.step, generations), deltaTime, CYCLE_STEP_MS, CYCLE_STEP_MS)
+      grown = this.cycleGrown * this.bloomFill
+    }
+    const count = layoutBloom(shape, knobs, this.bloomEdge, generations, grown, rootPx, this.bloomLayout)
+    this.bloom.update(this.bloomLayout, count, aspect, this.bloomRoll, this.bloomMix)
+  }
+
+  /**
    * Once per loaded image: traces the walls from its pixels and gives the caps their copy of it, without mipmaps and with its inside
    * recolored to the nearest edge; the original (shared, mipmapped) stays on the faces. The tracing runs in a worker (computeSidesOffThread),
    * and the logo stays hidden until it is back. When the image cannot be read back (a cross-origin image) there are no walls, and the caps
@@ -366,10 +503,13 @@ export class LogoLayer implements Layer {
     const image: unknown = source.image
     const read = isDrawable(image) && hasSize(image) ? readBack(image, image.width, image.height) : null
     if (!read) {
+      this.bloomEdge = ROUND_EDGE
       this.setCaps(source, null)
       return
     }
     const { context, pixels } = read
+    // The outline the Bloom's edge shapes grow from, before the edge fill recolors the pixels.
+    this.bloomEdge = edgeFromHull(traceHull(pixels.data, pixels.width, pixels.height, SIDE_ALPHA_CUTOFF * 255))
     const apply = ({ walls, filled }: LogoSides): void => {
       // A different image was picked meanwhile.
       if (this.sidesFor !== source) return
@@ -434,42 +574,58 @@ export class LogoLayer implements Layer {
     // Zoom swaps the plain logo for the chain of copies, each as thick as the plain logo at its size (they spin and lean
     // with the rest), crossfading over the Crossfade Duration. The chain starts at the logo's own size, so it takes over
     // from the plain logo without a jump.
+    // Bloom takes over from the plain logo the same way, flat as well.
     const crossfadeMs = getParticleCrossfadeDurationMs()
-    const zoomTarget = logo.zoom.value ? 1 : 0
-    if (!this.zoomMixPlaced) {
+    const type = logo.type.value
+    const zoomOn = type === 'zoom'
+    const bloomOn = getBloomShape(type) !== undefined
+    const flatOn = zoomOn || bloomOn
+    const zoomTarget = zoomOn ? 1 : 0
+    const bloomTarget = bloomOn ? 1 : 0
+    if (!this.typeMixPlaced) {
       this.zoomMix = zoomTarget
-      this.zoomMixPlaced = true
+      this.bloomMix = bloomTarget
+      this.typeMixPlaced = true
     }
     this.zoomMix = crossfadeMs > 0 ? moveToward(this.zoomMix, zoomTarget, deltaTime / crossfadeMs) : zoomTarget
+    this.bloomMix = crossfadeMs > 0 ? moveToward(this.bloomMix, bloomTarget, deltaTime / crossfadeMs) : bloomTarget
+    // How much of a flat type shows: the plain logo shows the rest. Going from Zoom to Bloom, one fades out as the other fades in.
+    const flatMix = Math.min(1, this.zoomMix + this.bloomMix)
     const isZooming = this.zoomMix > 0
+    const isBlooming = this.bloomMix > 0
+    const isFlat = flatMix > 0
     if (!isZooming) this.zoomPhase = 0
     // The user Speed sets the zoom rate, and the music speeds it up like it does Orbit.
     const levelsPerSecond = window.config.user.speed.value * ZOOM_DOUBLINGS_PER_SPEED / Math.log2(ZOOM_RATIO) * getMusicSpeedMultiplier(audio)
     const levelStep = isZooming ? levelsPerSecond * (deltaTime / 1000) : 0
     // With Zoom on, Spin twists the chain into a spiral; the spin the twist does not cover turns the chain rigidly (logo-spiral.ts).
-    this.twist = followTwist(this.twist, logo.zoom.value ? twistForSpin(logo.spinSpeed.value) : 0, deltaTime / 1000)
+    this.twist = followTwist(this.twist, zoomOn ? twistForSpin(logo.spinSpeed.value) : 0, deltaTime / 1000)
     // The chain turns about the focus point, so the dive stays on it: the rigid turn is zoomRoll and the twist adds a turn per level
     // (logo-spiral.ts). The plain logo turns about its middle. Flat, both are set in each solid's own matrix and the group never turns;
     // in 3D the group turns on its vertical axis, easing face-on while the chain is in.
-    const zoomStarted = isZooming && !this.wasZooming
-    if (zoomStarted) {
-      this.zoomRoll = is3D ? 0 : this.bearing
-      this.heldTilt = is3D ? this.bearing : 0
-    }
+    if (isZooming && !this.wasZooming) this.zoomRoll = is3D ? 0 : this.bearing
     this.wasZooming = isZooming
+    // The bloom turns in the screen plane like the zoom chain: from the plain logo's turn when flat, from upright in 3D.
+    if (isBlooming && !this.wasBlooming) this.bloomRoll = is3D ? 0 : this.bearing
+    this.wasBlooming = isBlooming
+    const flatStarted = isFlat && !this.wasFlat
+    if (flatStarted) this.heldTilt = is3D ? this.bearing : 0
+    this.wasFlat = isFlat
     // A drag on the Spin dial turns the logo by the difference at once; the speed carries on from there.
     const dialTurn = this.headingFollower.takeTurn(this.bearing)
     this.bearing = wrapAngle(this.bearing + dialTurn + spin)
     if (isZooming) this.zoomRoll = wrapAngle(this.zoomRoll + dialTurn + rigidTurn(spin, this.twist, levelStep))
-    // Zoom off and still fading: start from the bearing (scaled by the fade, so the logo leaves face-on) and follow the spin without
+    // Spin turns the whole bloom.
+    if (isBlooming) this.bloomRoll = wrapAngle(this.bloomRoll + dialTurn + spin)
+    // Back to Single and still fading: start from the bearing (scaled by the fade, so the logo leaves face-on) and follow the spin without
     // wrapping, so the fade ends exactly on the bearing.
-    if (!logo.zoom.value && this.wasZoomOn) this.releaseTilt = this.bearing - dialTurn - spin
-    // Zoom back on before the fade-out finished: ease face-on again from where the logo is now.
-    if (logo.zoom.value && !this.wasZoomOn && !zoomStarted) this.heldTilt = this.releaseTilt
-    this.wasZoomOn = logo.zoom.value
-    this.releaseTilt = logo.zoom.value ? this.heldTilt : this.releaseTilt + dialTurn + spin
+    if (!flatOn && this.wasFlatOn) this.releaseTilt = this.bearing - dialTurn - spin
+    // A flat type picked again before the fade-out finished: ease face-on again from where the logo is now.
+    if (flatOn && !this.wasFlatOn && !flatStarted) this.heldTilt = this.releaseTilt
+    this.wasFlatOn = flatOn
+    this.releaseTilt = flatOn ? this.heldTilt : this.releaseTilt + dialTurn + spin
     logoHeading.report(this.bearing)
-    this.logo.rotation.y = is3D ? (isZooming ? this.releaseTilt * (1 - this.zoomMix) : this.bearing) : 0
+    this.logo.rotation.y = is3D ? (isFlat ? this.releaseTilt * (1 - flatMix) : this.bearing) : 0
     const aspect = image.width / image.height
     this.plain.group.matrix.fromArray(copyMatrix(1, is3D ? 0 : this.bearing, aspect, 0, 0))
     this.plain.group.matrixWorldNeedsUpdate = true
@@ -493,10 +649,14 @@ export class LogoLayer implements Layer {
     const faceOpacity = is3D
       ? THREE.MathUtils.smoothstep(Math.abs(this.faceNormal.z), FACE_FADE_END, FACE_FADE_START)
       : 1
-    this.plain.update({ is3D, hasWalls: this.hasWalls, opacity: 1 - this.zoomMix, faceOpacity })
+    this.plain.update({ is3D, hasWalls: this.hasWalls, opacity: 1 - flatMix, faceOpacity })
     if (isZooming) this.zoomPhase = wrap01(this.zoomPhase + levelStep)
     // Run at zoomMix 0 too, which hides the chain.
     this.updateZoom({ x: logo.focusX.value, y: logo.focusY.value }, aspect, this.zoomRoll, this.zoomMix, faceOpacity)
+    // The root's size on screen without the beat's swell, so a copy at the pixel cutoff does not flicker with the beat.
+    const bufferHeight = this.renderer.getDrawingBufferSize(this.bufferSize).y
+    const rootPx = bufferHeight * logoConfig.baseHeightFraction * logo.size.value * Math.max(1, aspect)
+    this.updateBloom(aspect, rootPx, deltaTime, audio)
     // The Effects glow switch drives the logo too, with the same formula as the global bloom.
     const glow = window.config.effects.glow.value ? Math.min(1, beat.value * beat.energy) : 0
     this.glowing.forEach((material) => material.color.setScalar(1 + glow))

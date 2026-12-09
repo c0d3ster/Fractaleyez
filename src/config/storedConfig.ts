@@ -54,7 +54,8 @@ export type StoredConfig = {
   particle?: Partial<ItemValues<ParticleConfigSection>> & { saturation?: number }
   orbit?: Partial<ItemValues<OrbitConfigSection>>
   video?: StoredVideoSection
-  logo?: Partial<ItemValues<LogoConfigSection>>
+  // `zoom` is the switch the Type replaced; older presets still carry it and the loader reads it as the Type (logoSectionFrom).
+  logo?: Partial<ItemValues<LogoConfigSection>> & { zoom?: boolean }
   layers?: StoredLayersSection
   // Which areas Auto steers when the preset loads. Older presets have none, and the loader turns every area on (the default).
   auto?: Partial<ItemValues<AutoConfigSection>>

@@ -2,19 +2,18 @@ import type { LayerKey } from '../../config/configDefaults'
 import type { CameraFacing, CameraState } from '../../visualization/camera-source'
 
 // What each layer's page in the menu sheet holds (docs/mobile-design/MenuLayerDetail.html, FractalShape.html, OrbitShape.html,
-// OrbitParticles.html, OrbitSprites.html, LogoLook.html): its sub-tabs, and the settings each one-slider section shows. Pure, so
+// OrbitParticles.html, OrbitSprites.html; the logo's Image, Motion and Shape follow docs/prd/layer-picker.md): its sub-tabs, and the settings each one-slider section shows. Pure, so
 // the flag's effect and the defaults are tested without a DOM.
 
-export type LayerSubTab = 'type' | 'shape' | 'particles' | 'sprites' | 'look' | 'motion' | 'pad'
+export type LayerSubTab = 'type' | 'shape' | 'particles' | 'sprites' | 'image' | 'motion'
 
 export const SUB_TAB_LABELS: Record<LayerSubTab, string> = {
   type: 'Type',
   shape: 'Shape',
   particles: 'Particles',
   sprites: 'Sprites',
-  look: 'Look',
+  image: 'Image',
   motion: 'Motion',
-  pad: 'Pad',
 }
 
 /**
@@ -28,7 +27,8 @@ export const layerSubTabs = (layer: LayerKey, fractalTypes: boolean): readonly L
   case 'orbit':
     return ['shape', 'particles', 'sprites']
   case 'logo':
-    return ['look', 'motion', 'pad']
+    // Under the logo's Type picker: which image and where it sits, how it moves, and the Bloom shape's knobs.
+    return ['image', 'motion', 'shape']
   default:
     return []
   }
@@ -48,6 +48,8 @@ export const ONE_SLIDER_SETS = {
   orbitShape: { section: 'orbit', items: ['a', 'b', 'c', 'd', 'e'], label: 'Orbit shape' },
   orbitParticles: { section: 'particle', items: ['particlesPerLayer', 'particleSize', 'layers', 'levels'], label: 'Particles' },
   logoMotion: { section: 'logo', items: ['size', 'spinSpeed', 'shake'], label: 'Logo motion' },
+  // The Shape tab, while a Bloom shape is picked.
+  logoBloom: { section: 'logo', items: ['bloomCopies', 'bloomShrink', 'bloomReach', 'bloomTwist'], label: 'Bloom' },
   // The Color tab (ColorTab.html), under the palettes and the range bar.
   color: { section: 'color', items: ['paletteCycles', 'palettePhase', 'saturation'], label: 'Color' },
 } as const satisfies Record<string, OneSliderSet>

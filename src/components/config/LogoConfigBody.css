@@ -1,0 +1,45 @@
+/* The Logo config's tabs under its Type picker, in the look of the image picker's Built-in | Yours switch (SpritePicker.css), a size up. */
+.logo-config__tabs {
+  display: flex;
+  margin: 10px 0 4px;
+  border: 1px solid #333;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.logo-config__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 4px;
+  border: 0;
+  background: none;
+  color: #666;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.logo-config__tab + .logo-config__tab {
+  border-left: 1px solid #333;
+}
+
+.logo-config__tab--active {
+  background: #1d1d1d;
+  color: #ddd;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .logo-config__tab:not(.logo-config__tab--active):hover {
+    color: #ccc;
+  }
+}
+
+/* The Shape tab with Single or Zoom picked. */
+.logo-config__note {
+  margin: 1rem;
+  color: #888;
+  font-size: 13px;
+  line-height: 1.4;
+}

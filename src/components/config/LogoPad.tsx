@@ -62,7 +62,7 @@ const LogoPadInner = ({ updateConfigItem, resetConfigItem }: LogoPadProps): Reac
     return () => { current = false }
   }, [sprite])
   const state = stateOf(logo, shape)
-  const zoomOn = logo.zoom.value
+  const zoomOn = logo.type.value === 'zoom'
 
   const setValues = useCallback((values: Record<string, number>): void => {
     Object.entries(values).forEach(([item, value]) => updateConfigItem('logo', item, String(value)))
