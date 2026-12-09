@@ -30,6 +30,7 @@ import {
 import { userConfig } from '../../config/user.config'
 import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
 import { FRACTAL_FAMILIES } from '../../visualization/fractal-families'
+import { getBloomShape } from '../../visualization/layers/logo-bloom'
 
 // Why a switch does nothing in the section's current setup, if it does not: it then shows grayed out.
 const inactiveReason = (name: string, item: string, section: Record<string, ConfigItem>): string | undefined => {
@@ -37,7 +38,12 @@ const inactiveReason = (name: string, item: string, section: Record<string, Conf
     const family = FRACTAL_FAMILIES[Number(section.family?.value)]
     return family?.lockLayoutUnused ? `It does nothing on ${family.label}.` : undefined
   }
-  if (name === 'logo' && item === 'threeD') return section.zoom?.value ? 'It does nothing while Zoom is on: the zoom faces the screen.' : undefined
+  if (name === 'logo' && item === 'threeD') {
+    const type = section.type?.value
+    if (type === 'zoom') return 'It does nothing while the Type is Zoom: the zoom faces the screen.'
+    const shape = typeof type === 'string' ? getBloomShape(type) : undefined
+    return shape ? `It does nothing on ${shape.label}: a bloom faces the screen.` : undefined
+  }
   return undefined
 }
 
