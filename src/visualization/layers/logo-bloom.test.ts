@@ -322,8 +322,18 @@ describe('Cycle', () => {
     expect(steps).toEqual([1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0])
     expect(nexts).toEqual([12])
     expect(cycleSteps(37)).toBe(CYCLE_MAX_STEPS)
-    expect(cycleGenerations(3, 37)).toBeCloseTo(18.5)
     expect(cycleGenerations(6, 37)).toBe(37)
+  })
+
+  it('starts a deep bloom small and grows its steps: a couple of copies per arm first, more as they get smaller', () => {
+    const shown = [1, 2, 3, 4, 5, 6].map((step) => Math.round(cycleGenerations(step, 37)))
+    expect(shown).toEqual([3, 7, 13, 20, 28, 37])
+    const added = shown.map((g, i) => g - (shown[i - 1] ?? 0))
+    expect(added).toEqual([...added].sort((a, b) => a - b))
+  })
+
+  it('steps a shallow bloom a generation a beat', () => {
+    expect([1, 2, 3, 4, 5].map((step) => cycleGenerations(step, 5))).toEqual([1, 2, 3, 4, 5])
   })
 
   it('turns at a bloom that has grown shallower since', () => {
