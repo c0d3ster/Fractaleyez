@@ -32,6 +32,7 @@ import {
   followPeak,
   followReactive,
   getBloomShape,
+  hitStrength,
   layoutBloom,
   reactiveTarget,
   type BloomKnobs,
@@ -187,19 +188,18 @@ export class LogoLayer implements Layer {
   private bloomShown: BloomShape | null = null
   private bloomShownKnobs: BloomKnobs | null = null
   private bloomFill = 0
-  // Reactive's level, 0 (the logo alone) to 1 (the whole bloom), following the music's loudness against its recent peak.
+  // Reactive's level, 0 (the logo alone) to 1 (the whole bloom): the last beat's strength, falling with the beat.
   private bloomLevel = 0
   private energyPeak = 0
+  private hitStrength = 0
   // Cycle: its place, and the generations shown, easing toward its step. Picking a shape starts it over.
   private cycle: CycleState = CYCLE_START
   private cyclePicked: BloomShape | null = null
   private cycleGrown = 0
   // The loaded image's outline for the edge shapes (logo-hull.ts).
   private bloomEdge: Edge = ROUND_EDGE
-  // The bloom's turn in the screen plane, about the logo's middle (radians clockwise). It starts at the plain logo's own turn when the
-  // bloom fades in, so the two line up, and moves at the Spin rate.
+  // The bloom's turn in the screen plane, about the logo's middle (radians clockwise): the logo's heading.
   private bloomRoll = 0
-  private wasBlooming = false
   private zoomPhase = 0
   // How much of the zoom chain and of the bloom shows, each following the Type over the Crossfade Duration so changing it fades. The plain
   // logo shows the rest.
@@ -426,8 +426,8 @@ export class LogoLayer implements Layer {
   }
 
   /**
-   * Lays out and places the bloom. By default it shows as many generations as the music's loudness reaches against its recent peak, all
-   * of them only on the biggest hits (reactiveTarget). With Cycle, it grows out to fully grown and
+   * Lays out and places the bloom. By default it springs out on each detected beat by the hit's strength against the recent peak, all of
+   * it only on the biggest hits, and settles with the beat (hitStrength, reactiveTarget); with no beat it is the logo alone. With Cycle, it grows out to fully grown and
    * back in, a step a beat (cycleBeat). Picking another shape pulls the one on screen back into the logo, then grows the new
    * one out.
    */
@@ -442,9 +442,8 @@ export class LogoLayer implements Layer {
       this.cycle = CYCLE_START
     }
     const target = picked
-    this.bloomLevel = reactive
-      ? followReactive(this.bloomLevel, reactiveTarget(audio.energy, audio.energyAverage, this.energyPeak), deltaTime)
-      : 0
+    if (audio.beat.fresh) this.hitStrength = hitStrength(audio.energy, audio.energyAverage, this.energyPeak)
+    this.bloomLevel = reactive ? followReactive(this.bloomLevel, reactiveTarget(this.hitStrength, audio.beat.value), deltaTime) : 0
 
     const crossfadeMs = getParticleCrossfadeDurationMs()
     const step = crossfadeMs > 0 ? deltaTime / (crossfadeMs / 2) : Infinity
@@ -580,7 +579,6 @@ export class LogoLayer implements Layer {
     // How much of a flat type shows: the plain logo shows the rest. Going from Zoom to Bloom, one fades out as the other fades in.
     const flatMix = Math.min(1, this.zoomMix + this.bloomMix)
     const isZooming = this.zoomMix > 0
-    const isBlooming = this.bloomMix > 0
     const isFlat = flatMix > 0
     if (!isZooming) this.zoomPhase = 0
     // The user Speed sets the zoom rate, and the music speeds it up like it does Orbit.
@@ -593,9 +591,6 @@ export class LogoLayer implements Layer {
     // in 3D the group turns on its vertical axis, easing face-on while the chain is in.
     if (isZooming && !this.wasZooming) this.zoomRoll = is3D ? 0 : this.bearing
     this.wasZooming = isZooming
-    // The bloom turns in the screen plane like the zoom chain: from the plain logo's turn when flat, from upright in 3D.
-    if (isBlooming && !this.wasBlooming) this.bloomRoll = is3D ? 0 : this.bearing
-    this.wasBlooming = isBlooming
     const flatStarted = isFlat && !this.wasFlat
     if (flatStarted) this.heldTilt = is3D ? this.bearing : 0
     this.wasFlat = isFlat
@@ -603,8 +598,9 @@ export class LogoLayer implements Layer {
     const dialTurn = this.headingFollower.takeTurn(this.bearing)
     this.bearing = wrapAngle(this.bearing + dialTurn + spin)
     if (isZooming) this.zoomRoll = wrapAngle(this.zoomRoll + dialTurn + rigidTurn(spin, this.twist, levelStep))
-    // Spin turns the whole bloom.
-    if (isBlooming) this.bloomRoll = wrapAngle(this.bloomRoll + dialTurn + spin)
+    // The bloom is always flat and turns in the screen plane by the logo's own heading, so the Spin dial's true north stands it upright
+    // whatever its turn when it came in, and Spin and the dial turn it like the plain logo.
+    this.bloomRoll = this.bearing
     // Back to Single and still fading: start from the bearing (scaled by the fade, so the logo leaves face-on) and follow the spin without
     // wrapping, so the fade ends exactly on the bearing.
     if (!flatOn && this.wasFlatOn) this.releaseTilt = this.bearing - dialTurn - spin

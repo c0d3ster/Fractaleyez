@@ -7,8 +7,8 @@
  * scaled, turned copy of the rule.
  *
  * Every shape reads the same four knobs (Copies, Shrink, Reach, Twist), each meaning about the same on all of them, and they stay as set
- * when the shape changes. Reach is in parent sizes from the parent's middle; the edge shapes grow off the edge, so their gap past it is
- * Reach - 1. Spiral steps along its arms, and Tree up its trunk, by a gentler shrink taken from Shrink; Spiral curls by SPIRAL_CURL plus
+ * when the shape changes. Reach is in parent sizes from the parent's middle, scaled per shape so the shared default sits where each looks
+ * its best (RING_REACH and the others); the edge shapes grow off the edge, so their gap past it is Reach - 1. Spiral steps along its arms, and Tree up its trunk, by a gentler shrink taken from Shrink; Spiral curls by SPIRAL_CURL plus
  * Twist; Tree keeps its trunk and grows its branches in pairs.
  */
 
@@ -74,13 +74,20 @@ export const childCount = (copies: number): number => Math.max(1, Math.round(cop
 const around = (count: number, k: number): number => (2 * Math.PI * k) / count
 
 /** Copies evenly around the middle at Reach, each turned Twist further than its parent. */
-const aroundTheMiddle = ({ copies, shrink, reach, twist }: BloomKnobs): Sprout[] => {
+const aroundTheMiddle = ({ copies, shrink, reach, twist }: BloomKnobs, reachScale = 1): Sprout[] => {
   const n = childCount(copies)
   return Array.from({ length: n }, (_, k) => {
     const direction = around(n, k)
-    return { x: reach * Math.sin(direction), y: reach * Math.cos(direction), scale: shrink, turn: twist, fromX: 0, fromY: 0 }
+    const distance = reach * reachScale
+    return { x: distance * Math.sin(direction), y: distance * Math.cos(direction), scale: shrink, turn: twist, fromX: 0, fromY: 0 }
   })
 }
+
+// Each shape's Reach against the slider, so the shared default (1.05) lands where each looks its best: Ring and Spiral sit closer (0.75),
+// Tree further out (1.25, a quarter past the edge), Edge as set.
+export const RING_REACH = 0.75 / 1.05
+export const SPIRAL_REACH = 0.75 / 1.05
+export const TREE_REACH = 1.25 / 1.05
 
 /**
  * A child grown out of the parent's edge in `direction`, facing that way (plus `twist`): it sprouts from the edge and lands `gap` past it,
@@ -131,7 +138,7 @@ export const BLOOM_SHAPES: readonly BloomShape[] = [
     key: 'ring',
     label: 'Ring',
     description: 'Copies all around the logo, and copies around each of those. At 3 copies it is a Sierpinski triangle.',
-    children: (knobs) => aroundTheMiddle(knobs),
+    children: (knobs) => aroundTheMiddle(knobs, RING_REACH),
   },
   {
     key: 'edge',
@@ -153,7 +160,7 @@ export const BLOOM_SHAPES: readonly BloomShape[] = [
       return Array.from({ length: n }, (_, k) => {
         const direction = n === 1 ? 0 : -fan + (2 * fan * k) / (n - 1)
         const side = fan > 0 ? Math.abs(direction) / fan : 0
-        return offTheEdge(edge, direction, trunk * (1 - (1 - TREE_BRANCH_RATIO) * side), edgeGap(reach), twist)
+        return offTheEdge(edge, direction, trunk * (1 - (1 - TREE_BRANCH_RATIO) * side), edgeGap(reach * TREE_REACH), twist)
       })
     },
   },
@@ -162,15 +169,16 @@ export const BLOOM_SHAPES: readonly BloomShape[] = [
     label: 'Spiral',
     description: 'Arms leave the logo, and every copy sends the next one on, a little smaller and turned, so the arms curl into spirals.',
     children: ({ copies, shrink, reach, twist }, generation, edge) => {
+      const distance = reach * SPIRAL_REACH
       if (generation === 0) {
         const n = childCount(copies)
         return Array.from({ length: n }, (_, k) => {
           const direction = around(n, k)
-          return { x: reach * Math.sin(direction), y: reach * Math.cos(direction), scale: SPIRAL_FIRST, turn: direction, fromX: 0, fromY: 0 }
+          return { x: distance * Math.sin(direction), y: distance * Math.cos(direction), scale: SPIRAL_FIRST, turn: direction, fromX: 0, fromY: 0 }
         })
       }
       // Each copy faces along its arm, so the next one carries on from its top edge.
-      return [{ x: 0, y: reach, scale: spiralStep(shrink), turn: SPIRAL_CURL + twist, fromX: 0, fromY: edge(0) }]
+      return [{ x: 0, y: distance, scale: spiralStep(shrink), turn: SPIRAL_CURL + twist, fromX: 0, fromY: edge(0) }]
     },
   },
 ]
@@ -260,19 +268,15 @@ export const layoutBloom = (
 }
 
 /**
- * Reactive, the motion a Bloom shape has unless Cycle is on: how much of the bloom shows, 0 (the logo alone) to 1 (every generation), from
- * how far the music right now stands above its recent average, against how far its recent peak did. The average shows the logo alone, an
- * ordinary hit a generation or two, and only a hit as big as the biggest of the last ten seconds or so the whole bloom; the share is raised to the power 2.5, so
- * the bloom spends most of its time small and opens fully only on the big hits. It rises at once, since a hit is loud for only a frame or two, and falls back
- * over a few tenths. Silence is the logo alone however long it lasts, and the level means the same at any volume.
+ * Reactive, the motion a Bloom shape has unless Cycle is on. It moves only on detected beats, so with no music, or only a room's noise,
+ * the logo stays alone whatever the level. Each beat springs the bloom out by the hit's strength: at least REACTIVE_MIN_HIT of it for any
+ * beat, all of it only for a hit as far above the recent average as the biggest of the last ten seconds or so (the share is raised to the
+ * power 2.5, so ordinary hits stay small). The bloom then falls back with the beat, so it opens on the hit and settles between hits. The
+ * level means the same at any volume.
  */
-// Below this energy (mean amplitude, of 128) counts as silence. Music reaching a laptop mic from speakers sits around 1 to 4, a quiet room
-// under 0.4, so the floor sits just over the room.
-export const REACTIVE_FLOOR = 0.5
-// The span from the average to the peak counts as at least this share of the average, so in a steady room the noise's own small swings
-// never read as hits.
-export const REACTIVE_MIN_SPAN = 0.35
-export const REACTIVE_HEADROOM = 1.05 // energy must clear the average by this much to show anything
+export const REACTIVE_MIN_HIT = 0.25 // the least of the bloom a detected beat shows
+export const REACTIVE_HEADROOM = 1.05 // the hit's energy must clear the average by this much to count above the least
+export const REACTIVE_MIN_SPAN = 0.35 // the span from the average to the peak counts as at least this share of the average
 export const REACTIVE_PEAK_FALL_MS = 10_000 // the recent peak eases back toward the average over this long, a phrase or so
 export const REACTIVE_CURVE = 2.5 // the share above the average is raised to this power
 export const REACTIVE_RISE_MS = 8
@@ -284,12 +288,16 @@ export const followPeak = (peak: number, energy: number, energyAverage: number, 
   return energyAverage + (peak - energyAverage) * Math.exp(-Math.max(0, deltaMs) / REACTIVE_PEAK_FALL_MS)
 }
 
-export const reactiveTarget = (energy: number, energyAverage: number, peak: number): number => {
-  if (energy < REACTIVE_FLOOR) return 0
-  const base = Math.max(REACTIVE_FLOOR, energyAverage * REACTIVE_HEADROOM)
-  const span = Math.max(peak - base, base * REACTIVE_MIN_SPAN)
-  return Math.pow(clamp01((energy - base) / span), REACTIVE_CURVE)
+/** How much of the bloom a beat that hit at `energy` shows, REACTIVE_MIN_HIT to 1, against the recent average and peak. */
+export const hitStrength = (energy: number, energyAverage: number, peak: number): number => {
+  const base = energyAverage * REACTIVE_HEADROOM
+  const span = Math.max(peak - base, energyAverage * REACTIVE_MIN_SPAN, 1e-6)
+  const share = Math.pow(clamp01((energy - base) / span), REACTIVE_CURVE)
+  return REACTIVE_MIN_HIT + (1 - REACTIVE_MIN_HIT) * share
 }
+
+/** Reactive's target: the last beat's strength, falling with it (`beatValue` runs from 1 on the hit to 0); 0 with no beat. */
+export const reactiveTarget = (strength: number, beatValue: number): number => clamp01(strength * Math.max(0, beatValue))
 
 /** Eases `level` toward `target` over `deltaMs`: up over riseMs, down over fallMs (each the time to cover about two thirds of the way). */
 export const follow = (level: number, target: number, deltaMs: number, riseMs: number, fallMs: number): number => {
