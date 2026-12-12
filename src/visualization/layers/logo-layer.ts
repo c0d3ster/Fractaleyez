@@ -26,12 +26,12 @@ import {
   ROUND_EDGE,
   bloomGenerations,
   cycleBeat,
+  cycleGenerations,
   follow,
   followPeak,
   followReactive,
   getBloomShape,
   layoutBloom,
-  nextBloomShape,
   reactiveTarget,
   type BloomKnobs,
   type CycleState,
@@ -189,10 +189,8 @@ export class LogoLayer implements Layer {
   // Reactive's level, 0 (the logo alone) to 1 (the whole bloom), following the music's loudness against its recent peak.
   private bloomLevel = 0
   private energyPeak = 0
-  // Cycle: its place, the shape it is on, and the generations shown, easing toward its step. Picking a shape
-  // starts it over from that shape.
+  // Cycle: its place, and the generations shown, easing toward its step. Picking a shape starts it over.
   private cycle: CycleState = CYCLE_START
-  private cycleShape: BloomShape | null = null
   private cyclePicked: BloomShape | null = null
   private cycleGrown = 0
   // The loaded image's outline for the edge shapes (logo-hull.ts).
@@ -428,9 +426,9 @@ export class LogoLayer implements Layer {
 
   /**
    * Lays out and places the bloom. By default it shows as many generations as the music's loudness reaches against its recent peak, all
-   * of them only on the biggest hits (reactiveTarget). With Cycle, every beat grows it a generation further out until it is fully grown, then
-   * a generation back in, then the next shape grows (cycleBeat). Picking another shape pulls the one on screen back into the logo, then
-   * grows the new one out.
+   * of them only on the biggest hits (reactiveTarget). With Cycle, it grows out to fully grown and
+   * back in, a step a beat (cycleBeat). Picking another shape pulls the one on screen back into the logo, then grows the new
+   * one out.
    */
   private updateBloom = (aspect: number, rootPx: number, deltaTime: number, audio: AudioSnapshot): void => {
     const { logo } = window.config
@@ -445,10 +443,9 @@ export class LogoLayer implements Layer {
     this.energyPeak = followPeak(this.energyPeak, audio.energy, audio.energyAverage, deltaTime)
     if (picked !== this.cyclePicked) {
       this.cyclePicked = picked
-      this.cycleShape = picked
       this.cycle = CYCLE_START
     }
-    const target = reactive ? picked : this.cycleShape ?? picked
+    const target = picked
     this.bloomLevel = reactive
       ? followReactive(this.bloomLevel, reactiveTarget(audio.energy, audio.energyAverage, this.energyPeak), deltaTime)
       : 0
@@ -460,11 +457,10 @@ export class LogoLayer implements Layer {
       this.bloomShown = target
       this.bloomFill = 1
     } else if (target && target !== this.bloomShown) {
-      // Cycle is back to the logo alone when it moves on, so the next shape can start at once.
-      this.bloomFill = !reactive && this.cycleGrown < 0.01 ? 0 : moveToward(this.bloomFill, 0, step)
+      this.bloomFill = moveToward(this.bloomFill, 0, step)
       if (this.bloomFill <= 0) this.bloomShown = target
     } else {
-      this.bloomFill = moveToward(this.bloomFill, 1, reactive ? step : Infinity)
+      this.bloomFill = moveToward(this.bloomFill, 1, step)
     }
     if (this.bloomShown === picked) this.bloomShownKnobs = live
     const shape = this.bloomShown
@@ -472,19 +468,15 @@ export class LogoLayer implements Layer {
       this.bloom.update(this.bloomLayout, 0, aspect, 0, 0)
       return
     }
-    // The picked shape uses the knobs as set; Cycle shows the others at their own defaults; a shape pulling back keeps the knobs it had.
-    const knobs = shape === picked ? live : !reactive ? shape.defaults : this.bloomShownKnobs ?? live
+    // The picked shape uses the knobs as set; one pulling back after another was picked keeps the knobs it had.
+    const knobs = shape === picked ? live : this.bloomShownKnobs ?? live
     const generations = bloomGenerations(shape, knobs, this.bloomEdge, rootPx, this.bloomCap)
     let grown: number
     if (reactive) {
       grown = generations * this.bloomFill * this.bloomLevel
     } else {
-      if (audio.beat.fresh && shape === target) {
-        const { state, next } = cycleBeat(this.cycle, generations)
-        this.cycle = state
-        if (next && this.cycleShape) this.cycleShape = nextBloomShape(this.cycleShape)
-      }
-      this.cycleGrown = follow(this.cycleGrown, Math.min(this.cycle.step, generations), deltaTime, CYCLE_STEP_MS, CYCLE_STEP_MS)
+      if (audio.beat.fresh && shape === target) this.cycle = cycleBeat(this.cycle, generations)
+      this.cycleGrown = follow(this.cycleGrown, cycleGenerations(this.cycle.step, generations), deltaTime, CYCLE_STEP_MS, CYCLE_STEP_MS)
       grown = this.cycleGrown * this.bloomFill
     }
     const count = layoutBloom(shape, knobs, this.bloomEdge, generations, grown, rootPx, this.bloomLayout)

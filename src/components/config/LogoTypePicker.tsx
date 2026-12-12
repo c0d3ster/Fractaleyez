@@ -31,7 +31,8 @@ const THUMB_ROOT_PX = 40
 const ZOOM_THUMB_SIZES = [1, 0.32, 0.1, 0.032]
 const ZOOM_THUMB_FRAME = 0.32
 
-const KNOB_ITEMS: Record<keyof BloomKnobs, string> = { copies: 'bloomCopies', shrink: 'bloomShrink', reach: 'bloomReach', twist: 'bloomTwist' }
+// How long the knobs must rest before the thumbnails redraw with them, so dragging a slider does not redraw six canvases every frame.
+const KNOB_REDRAW_MS = 150
 
 /** The pages of the picker, in Type order. */
 export const logoTypePages = (types: readonly LogoType[]): LogoType[][] =>
@@ -44,15 +45,15 @@ export const pageOfLogoType = (types: readonly LogoType[], type: LogoType): numb
 
 type Copy = { x: number; y: number; size: number; angle: number }
 
-/** What a Type's thumbnail draws, in the logo's units: the logo alone, Zoom's nested copies, or the shape's whole bloom at its defaults. */
-const thumbnailCopies = (type: LogoType, edge: Edge): Copy[] => {
+/** What a Type's thumbnail draws, in the logo's units: the logo alone, Zoom's nested copies, or the shape's whole bloom with the knobs as set. */
+const thumbnailCopies = (type: LogoType, edge: Edge, knobs: BloomKnobs): Copy[] => {
   if (type === 'single') return [{ x: 0, y: 0, size: 1, angle: 0 }]
   if (type === 'zoom') return ZOOM_THUMB_SIZES.map((size) => ({ x: 0, y: 0, size, angle: 0 }))
   const shape = getBloomShape(type)
   if (!shape) return []
-  const generations = bloomGenerations(shape, shape.defaults, edge, THUMB_ROOT_PX, THUMB_CAP)
+  const generations = bloomGenerations(shape, knobs, edge, THUMB_ROOT_PX, THUMB_CAP)
   const out = new Float32Array(THUMB_CAP * BLOOM_STRIDE)
-  const count = layoutBloom(shape, shape.defaults, edge, generations, generations, THUMB_ROOT_PX, out)
+  const count = layoutBloom(shape, knobs, edge, generations, generations, THUMB_ROOT_PX, out)
   return Array.from({ length: count }, (_, i) => {
     const o = i * BLOOM_STRIDE
     return { x: out[o]!, y: out[o + 1]!, size: out[o + 2]!, angle: out[o + 3]! }
@@ -122,17 +123,18 @@ type TypeButtonProps = {
   selected: boolean
   image: HTMLImageElement | null
   edge: Edge
+  knobs: BloomKnobs
   onPick: (type: LogoType) => void
 }
 
-const TypeButton = ({ type, label, description, selected, image, edge, onPick }: TypeButtonProps): React.ReactElement => {
+const TypeButton = ({ type, label, description, selected, image, edge, knobs, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ready = useAfterStartup()
   useEffect(() => {
     if (!ready || !image || !canvasRef.current) return
-    drawThumbnail(canvasRef.current, image, thumbnailCopies(type, edge), type === 'zoom' ? ZOOM_THUMB_FRAME : Infinity)
-  }, [ready, image, edge, type])
+    drawThumbnail(canvasRef.current, image, thumbnailCopies(type, edge, knobs), type === 'zoom' ? ZOOM_THUMB_FRAME : Infinity)
+  }, [ready, image, edge, type, knobs])
   return (
     <button
       type='button'
@@ -152,10 +154,23 @@ type LogoTypePickerProps = {
   compact?: boolean
 }
 
+/** The four Bloom knobs as set, settled: they update KNOB_REDRAW_MS after the last change. */
+const useSettledKnobs = (): BloomKnobs => {
+  const copies = useConfigSelector((config) => config.logo.bloomCopies.value)
+  const shrink = useConfigSelector((config) => config.logo.bloomShrink.value)
+  const reach = useConfigSelector((config) => config.logo.bloomReach.value)
+  const twist = useConfigSelector((config) => config.logo.bloomTwist.value)
+  const [knobs, setKnobs] = useState<BloomKnobs>({ copies, shrink, reach, twist })
+  useEffect(() => {
+    const timer = window.setTimeout(() => setKnobs({ copies, shrink, reach, twist }), KNOB_REDRAW_MS)
+    return () => window.clearTimeout(timer)
+  }, [copies, shrink, reach, twist])
+  return knobs
+}
+
 /**
- * The logo's Type: Single, Zoom and the Bloom shapes, each with a little picture of it drawn from the logo on screen, two rows of three
- * with arrows to the next page. Picking a Bloom shape also sets the four Bloom knobs to that shape's defaults (like an orbit type);
- * a preset keeps whatever it saved.
+ * The logo's Type: Single, Zoom and the Bloom shapes, each with a little picture of it drawn from the logo on screen with the knobs as set,
+ * two rows of three with arrows to the next page. The knobs stay as they are when the shape changes.
  */
 export const LogoTypePicker = ({ compact = false }: LogoTypePickerProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
@@ -163,23 +178,14 @@ export const LogoTypePicker = ({ compact = false }: LogoTypePickerProps): React.
   const typeItem = useConfigSelector((config) => config.logo.type)
   const sprite = useConfigSelector((config) => config.logo.sprite.value[0])
   const { image, edge } = useLogoImage(sprite)
+  const knobs = useSettledKnobs()
   const types = logoConfig.type_OPTIONS
   const pages = logoTypePages(types)
   const [page, setPage] = useState(() => pageOfLogoType(types, current))
   // Follow a Type picked elsewhere (a preset, Auto) to its page.
   useEffect(() => { setPage(pageOfLogoType(types, current)) }, [types, current])
 
-  const handlePick = useCallback((type: LogoType): void => {
-    const shape = getBloomShape(type)
-    if (shape) {
-      const { logo } = window.config
-      ;(Object.keys(KNOB_ITEMS) as (keyof BloomKnobs)[]).forEach((knob) => {
-        const item = KNOB_ITEMS[knob]
-        if (logo[item as 'bloomCopies'].value !== shape.defaults[knob]) updateConfigItem('logo', item, shape.defaults[knob])
-      })
-    }
-    updateConfigItem('logo', 'type', type)
-  }, [updateConfigItem])
+  const handlePick = useCallback((type: LogoType): void => updateConfigItem('logo', 'type', type), [updateConfigItem])
 
   const shown = pages[Math.min(page, pages.length - 1)] ?? []
   return (
@@ -196,6 +202,7 @@ export const LogoTypePicker = ({ compact = false }: LogoTypePickerProps): React.
               selected={type === current}
               image={image}
               edge={edge}
+              knobs={knobs}
               onPick={handlePick}
             />
           )

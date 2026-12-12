@@ -4,21 +4,28 @@ import { logoConfig } from '../../config/logo.config'
 import {
   BLOOM_SHAPES,
   BLOOM_STRIDE,
+  CYCLE_MAX_STEPS,
   CYCLE_START,
   MIN_COPY_PX,
   REACTIVE_FALL_MS,
   REACTIVE_PEAK_FALL_MS,
   REACTIVE_RISE_MS,
   ROUND_EDGE,
+  SPIRAL_CURL,
   bloomGenerations,
   cycleBeat,
+  cycleGenerations,
+  cycleSteps,
+  edgeGap,
   followPeak,
   followReactive,
   getBloomShape,
   layoutBloom,
-  nextBloomShape,
   reactiveTarget,
+  spiralStep,
+  treeBranches,
   treeFan,
+  treeTrunk,
   type BloomKnobs,
   type BloomShape,
   type Edge,
@@ -43,6 +50,8 @@ const layout = (s: BloomShape, knobs: BloomKnobs, generations: number, grown = g
 
 const RING = shape('ring')
 const RING_KNOBS: BloomKnobs = { copies: 6, shrink: 0.36, reach: 0.95, twist: 0 }
+// The knobs every shape starts from (logo.config.ts).
+const DEFAULT_KNOBS: BloomKnobs = { copies: 4, shrink: 0.5, reach: 1.05, twist: 0 }
 
 describe('BLOOM_SHAPES', () => {
   it('are the logo Types after Single and Zoom, in picker order', () => {
@@ -72,11 +81,15 @@ describe('bloomGenerations', () => {
     expect(bloomGenerations(RING, RING_KNOBS, ROUND_EDGE, 2, 10_000)).toBe(0)
   })
 
-  it('runs a spiral arm deep, one copy per arm per generation', () => {
+  it('runs a spiral arm deep at the shared default Shrink, one copy per arm per generation', () => {
     const spiral = shape('spiral')
-    const generations = bloomGenerations(spiral, spiral.defaults, ROUND_EDGE, 300, 10_000)
+    const generations = bloomGenerations(spiral, DEFAULT_KNOBS, ROUND_EDGE, 300, 10_000)
     expect(generations).toBeGreaterThan(20)
-    expect(layout(spiral, spiral.defaults, generations, generations, 300)).toHaveLength(1 + 4 * generations)
+    expect(layout(spiral, DEFAULT_KNOBS, generations, generations, 300)).toHaveLength(1 + 4 * generations)
+  })
+
+  it('gives every shape a real bloom at the shared default knobs', () => {
+    BLOOM_SHAPES.forEach((s) => expect(bloomGenerations(s, DEFAULT_KNOBS, ROUND_EDGE, 300, 10_000)).toBeGreaterThanOrEqual(3))
   })
 })
 
@@ -137,6 +150,14 @@ describe('layoutBloom', () => {
   })
 })
 
+describe('edgeGap', () => {
+  it('measures Reach from the middle, so the gap past the edge is Reach - 1, tucking in a little below 1', () => {
+    expect(edgeGap(1.05)).toBeCloseTo(0.05)
+    expect(edgeGap(0.9)).toBeCloseTo(-0.1)
+    expect(edgeGap(0)).toBe(-0.3)
+  })
+})
+
 describe('Edge', () => {
   const EDGE = shape('edge')
   // A logo twice as wide as it is tall: its edge is 1 out to the sides and 0.5 up and down.
@@ -146,8 +167,8 @@ describe('Edge', () => {
     return 1 / Math.hypot(s / 1, c / 0.5)
   }
 
-  it('sprouts each copy from the edge in its direction and lands it Reach past the edge, facing out', () => {
-    const knobs = { copies: 4, shrink: 0.5, reach: 0.1, twist: 0 }
+  it('sprouts each copy from the edge in its direction and lands it Reach - 1 past the edge, facing out', () => {
+    const knobs = { copies: 4, shrink: 0.5, reach: 1.1, twist: 0 }
     const [up, right] = layout(EDGE, knobs, 1, 1, 1000, wide)
     // Facing up, its bottom edge (0.5 * 0.5) meets the parent's top edge (0.5) plus the gap.
     expect(up!.y).toBeCloseTo(0.5 + 0.25 + 0.1)
@@ -158,7 +179,7 @@ describe('Edge', () => {
   })
 
   it('starts a sprout on the parent\'s edge, not its middle', () => {
-    const [up] = layout(EDGE, { copies: 4, shrink: 0.5, reach: 0.1, twist: 0 }, 1, 1e-4, 1000, wide)
+    const [up] = layout(EDGE, { copies: 4, shrink: 0.5, reach: 1.1, twist: 0 }, 1, 1e-4, 1000, wide)
     expect(up!.y).toBeCloseTo(0.5, 3)
     expect(up!.size).toBeCloseTo(0, 3)
   })
@@ -168,12 +189,22 @@ describe('Tree', () => {
   const TREE = shape('tree')
 
   it('grows a trunk straight up and branches fanned evenly either side, smaller toward the outside', () => {
-    const children = layout(TREE, { copies: 5, shrink: 0.6, reach: 0.1, twist: 0 }, 1).slice(0, 5)
+    const children = layout(TREE, { copies: 5, shrink: 0.5, reach: 1.1, twist: 0 }, 1).slice(0, 5)
     const fan = treeFan(5)
     expect(children.map(({ angle }) => angle)).toEqual([-fan, -fan / 2, 0, fan / 2, fan].map((a) => expect.closeTo(a)))
-    expect(children[2]!.size).toBeCloseTo(0.6)
-    expect(children[0]!.size).toBeCloseTo(0.6 * 0.57)
+    expect(children[2]!.size).toBeCloseTo(treeTrunk(0.5))
+    expect(children[0]!.size).toBeCloseTo(treeTrunk(0.5) * 0.57)
     expect(children[0]!.x).toBeCloseTo(-children[4]!.x)
+  })
+
+  it('keeps its trunk for any Copies, growing branches in pairs', () => {
+    expect([1, 2, 3, 4, 5, 8].map(treeBranches)).toEqual([1, 3, 3, 5, 5, 9])
+    const four = layout(TREE, { copies: 4, shrink: 0.5, reach: 1.1, twist: 0 }, 1).slice(0, 5)
+    expect(four[2]!.angle).toBeCloseTo(0)
+  })
+
+  it('takes a gentler trunk step from Shrink, the 0.6 it was tuned at for the shared 0.5', () => {
+    expect(treeTrunk(0.5)).toBeCloseTo(0.6, 2)
   })
 
   it('fans the default three at the tuned angle', () => {
@@ -183,18 +214,34 @@ describe('Tree', () => {
 
 describe('Spiral', () => {
   const SPIRAL = shape('spiral')
+  const withCopies = (copies: number): BloomKnobs => ({ ...DEFAULT_KNOBS, copies })
 
   it('sends out one arm per copy, each facing out, then carries each arm on from its top edge', () => {
-    const knobs = { copies: 4, shrink: 0.9, reach: 0.9, twist: 0.45 }
+    const knobs = { copies: 4, shrink: 0.5, reach: 0.9, twist: 0.1 }
     const copies = layout(SPIRAL, knobs, 2)
     const firsts = copies.slice(4, 8)
     expect(firsts.map(({ angle }) => angle)).toEqual([0, Math.PI / 2, Math.PI, 1.5 * Math.PI].map((a) => expect.closeTo(a)))
-    // The second copy of the up arm sits Reach further along it (scaled by its parent), turned Twist.
+    // The second copy of the up arm sits Reach further along it (scaled by its parent), turned the base curl plus Twist, a gentle step
+    // smaller.
     const next = copies[0]!
     expect(next.x).toBeCloseTo(0)
     expect(next.y).toBeCloseTo(0.9 + 0.8 * 0.9)
-    expect(next.angle).toBeCloseTo(0.45)
-    expect(next.size).toBeCloseTo(0.8 * 0.9)
+    expect(next.angle).toBeCloseTo(SPIRAL_CURL + 0.1)
+    expect(next.size).toBeCloseTo(0.8 * spiralStep(0.5))
+  })
+
+  it('takes a gentle step along the arm from Shrink, so the shared 0.5 gives long arms', () => {
+    expect(spiralStep(0.5)).toBeCloseTo(0.9, 2)
+    expect(spiralStep(0.2)).toBeLessThan(spiralStep(0.5))
+    expect(spiralStep(0.95)).toBeLessThan(1)
+  })
+
+  it('takes one arm per copy, for every Copies on the slider', () => {
+    for (let copies = 1; copies <= 8; copies++) {
+      const firsts = layout(SPIRAL, withCopies(copies), 1).slice(0, copies)
+      expect(firsts).toHaveLength(copies)
+      expect(firsts.map(({ angle }) => angle)).toEqual(Array.from({ length: copies }, (_, k) => expect.closeTo((2 * Math.PI * k) / copies)))
+    }
   })
 })
 
@@ -218,7 +265,18 @@ describe('Reactive', () => {
     expect(later).toBeCloseTo(20 + 25 * Math.exp(-1))
   })
 
-  it('rises over a few hundredths of a second and falls back over a few tenths', () => {
+  it('works at the level a laptop mic hears music from speakers', () => {
+    // Around 1.5 on average with hits to about 3.5.
+    expect(reactiveTarget(3.5, 1.5, 3.5)).toBe(1)
+    expect(reactiveTarget(2.4, 1.5, 3.5)).toBeGreaterThan(0.1)
+  })
+
+  it('does not read a steady room\'s small swings as hits', () => {
+    // Room noise just over the floor, swinging 10% around its average.
+    expect(reactiveTarget(0.66, 0.6, 0.66)).toBeLessThan(0.02)
+  })
+
+  it('rises at once and falls back over a few tenths of a second', () => {
     expect(followReactive(0, 1, REACTIVE_RISE_MS)).toBeCloseTo(1 - Math.exp(-1))
     expect(followReactive(1, 0, REACTIVE_FALL_MS)).toBeCloseTo(Math.exp(-1))
   })
@@ -230,34 +288,31 @@ describe('Cycle', () => {
     const steps: number[] = []
     const nexts: number[] = []
     for (let beat = 1; beat <= beats; beat++) {
-      const result = cycleBeat(state, generations)
-      state = result.state
+      state = cycleBeat(state, generations)
       steps.push(state.step)
-      if (result.next) nexts.push(beat)
+      if (state.step === 0) nexts.push(beat)
     }
     return { steps, nexts }
   }
 
-  it('grows a generation a beat all the way out, then pulls back a generation a beat to the logo alone', () => {
-    const { steps, nexts } = run(8, 4)
-    expect(steps).toEqual([1, 2, 3, 4, 3, 2, 1, 0])
+  it('grows a generation a beat all the way out, pulls back a generation a beat to the logo alone, then out again', () => {
+    const { steps, nexts } = run(10, 4)
+    expect(steps).toEqual([1, 2, 3, 4, 3, 2, 1, 0, 1, 2])
     expect(nexts).toEqual([8])
   })
 
-  it('goes as deep as the bloom does, a spiral arm included', () => {
-    const { steps, nexts } = run(74, 37)
-    expect(Math.max(...steps)).toBe(37)
-    expect(nexts).toEqual([74])
+  it('takes at most six beats each way however deep the bloom, a spiral arm moving several generations a beat', () => {
+    const { steps, nexts } = run(12, 37)
+    expect(steps).toEqual([1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0])
+    expect(nexts).toEqual([12])
+    expect(cycleSteps(37)).toBe(CYCLE_MAX_STEPS)
+    expect(cycleGenerations(3, 37)).toBeCloseTo(18.5)
+    expect(cycleGenerations(6, 37)).toBe(37)
   })
 
   it('turns at a bloom that has grown shallower since', () => {
-    const out = cycleBeat({ step: 6, inward: false }, 4)
-    expect(out.state).toEqual({ step: 4, inward: true })
-    expect(cycleBeat({ step: 6, inward: true }, 4).state).toEqual({ step: 3, inward: true })
-  })
-
-  it('moves on to the next shape after the last, wrapping round', () => {
-    expect(nextBloomShape(RING).key).toBe('edge')
-    expect(nextBloomShape(shape('spiral'))).toBe(RING)
+    expect(cycleBeat({ step: 6, inward: false }, 4)).toEqual({ step: 4, inward: true })
+    expect(cycleBeat({ step: 6, inward: true }, 4)).toEqual({ step: 3, inward: true })
+    expect(cycleGenerations(2, 4)).toBe(2)
   })
 })
