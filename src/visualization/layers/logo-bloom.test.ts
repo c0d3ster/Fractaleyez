@@ -8,10 +8,14 @@ import {
   CYCLE_START,
   MIN_COPY_PX,
   REACTIVE_FALL_MS,
+  REACTIVE_MIN_HIT,
   REACTIVE_PEAK_FALL_MS,
   REACTIVE_RISE_MS,
+  RING_REACH,
   ROUND_EDGE,
   SPIRAL_CURL,
+  SPIRAL_REACH,
+  TREE_REACH,
   bloomGenerations,
   bloomKnobs,
   cycleBeat,
@@ -21,6 +25,7 @@ import {
   followPeak,
   followReactive,
   getBloomShape,
+  hitStrength,
   layoutBloom,
   reactiveTarget,
   spiralStep,
@@ -51,6 +56,8 @@ const layout = (s: BloomShape, knobs: BloomKnobs, generations: number, grown = g
 
 const RING = shape('ring')
 const RING_KNOBS: BloomKnobs = { copies: 6, shrink: 0.36, reach: 0.95, twist: 0 }
+// Where RING_KNOBS' children sit: Reach, scaled for Ring.
+const R = 0.95 * RING_REACH
 // The knobs every shape starts from (logo.config.ts).
 const DEFAULT_KNOBS: BloomKnobs = { copies: 4, shrink: 0.5, reach: 1.05, twist: 0 }
 
@@ -61,8 +68,8 @@ describe('BLOOM_SHAPES', () => {
 
   it('Ring is a Sierpinski triangle at 3 copies: three copies at the corners of a triangle', () => {
     const children = layout(RING, { copies: 3, shrink: 0.5, reach: 1, twist: 0 }, 1).slice(0, 3)
-    expect(children.map(({ x, y }) => Math.hypot(x, y))).toEqual([1, 1, 1].map((d) => expect.closeTo(d)))
-    expect(children[0]!.y).toBeCloseTo(1)
+    expect(children.map(({ x, y }) => Math.hypot(x, y))).toEqual([1, 1, 1].map(() => expect.closeTo(RING_REACH)))
+    expect(children[0]!.y).toBeCloseTo(RING_REACH)
   })
 })
 
@@ -106,20 +113,20 @@ describe('layoutBloom', () => {
     expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
   })
 
-  it('rings the first generation around the root at Reach, starting straight up and going clockwise', () => {
+  it('rings the first generation around the root at Reach (scaled for Ring), starting straight up and going clockwise', () => {
     const children = layout(RING, RING_KNOBS, 1).slice(0, 6)
     children.forEach(({ x, y, size }) => {
-      expect(Math.hypot(x, y)).toBeCloseTo(0.95)
+      expect(Math.hypot(x, y)).toBeCloseTo(R)
       expect(size).toBeCloseTo(0.36)
     })
-    expect(children[0]!.y).toBeCloseTo(0.95)
+    expect(children[0]!.y).toBeCloseTo(R)
     expect(children[1]!.x).toBeGreaterThan(0)
   })
 
   it('places a grandchild around its own parent, scaled by Shrink', () => {
     const first = layout(RING, RING_KNOBS, 2)[0]!
     expect(first.size).toBeCloseTo(0.36 * 0.36)
-    expect(first.y).toBeCloseTo(0.95 + 0.95 * 0.36)
+    expect(first.y).toBeCloseTo(R + R * 0.36)
   })
 
   it('turns each generation by Twist, and turns its children with it', () => {
@@ -129,8 +136,8 @@ describe('layoutBloom', () => {
     const grandchild = copies[0]!
     expect(child.angle).toBeCloseTo(twist)
     expect(grandchild.angle).toBeCloseTo(2 * twist)
-    expect(grandchild.x - child.x).toBeCloseTo(0.95 * 0.36 * Math.sin(twist))
-    expect(grandchild.y - child.y).toBeCloseTo(0.95 * 0.36 * Math.cos(twist))
+    expect(grandchild.x - child.x).toBeCloseTo(R * 0.36 * Math.sin(twist))
+    expect(grandchild.y - child.y).toBeCloseTo(R * 0.36 * Math.cos(twist))
   })
 
   it('grows generations one after another, each sprouting from its parent', () => {
@@ -138,7 +145,7 @@ describe('layoutBloom', () => {
     // Generation 1 in place, generation 2 halfway (eased), generation 3 not started.
     expect(half).toHaveLength(1 + 6 + 36)
     expect(half[0]!.size).toBeCloseTo(0.36 * 0.36 * 0.5)
-    expect(half[0]!.y).toBeCloseTo(0.95 + 0.95 * 0.36 * 0.5)
+    expect(half[0]!.y).toBeCloseTo(R + R * 0.36 * 0.5)
     expect(layout(RING, RING_KNOBS, 3, 0)).toHaveLength(1)
   })
 
@@ -215,6 +222,10 @@ describe('Tree', () => {
     expect(treeTrunk(0.5)).toBeCloseTo(0.6, 2)
   })
 
+  it('sits a quarter past the edge at the shared default Reach', () => {
+    expect(edgeGap(1.05 * TREE_REACH)).toBeCloseTo(0.25)
+  })
+
   it('fans the default three at the tuned angle', () => {
     expect(treeFan(3)).toBeCloseTo(0.9)
   })
@@ -233,7 +244,7 @@ describe('Spiral', () => {
     // smaller.
     const next = copies[0]!
     expect(next.x).toBeCloseTo(0)
-    expect(next.y).toBeCloseTo(0.9 + 0.8 * 0.9)
+    expect(next.y).toBeCloseTo(0.9 * SPIRAL_REACH * (1 + 0.8))
     expect(next.angle).toBeCloseTo(SPIRAL_CURL + 0.1)
     expect(next.size).toBeCloseTo(0.8 * spiralStep(0.5))
   })
@@ -254,34 +265,31 @@ describe('Spiral', () => {
 })
 
 describe('Reactive', () => {
-  it('shows the logo alone in silence and at the recent average', () => {
-    expect(reactiveTarget(0, 0, 0)).toBe(0)
-    expect(reactiveTarget(1, 20, 40)).toBe(0)
-    expect(reactiveTarget(20, 20, 40)).toBe(0)
+  it('stays idle with no beat, however loud or noisy the room', () => {
+    expect(reactiveTarget(1, 0)).toBe(0)
+    expect(reactiveTarget(0.8, -0.1)).toBe(0)
   })
 
-  it('opens fully only on a hit as big as the recent peak', () => {
-    expect(reactiveTarget(40, 20, 40)).toBe(1)
-    // Halfway from the average to the peak shows only about a fifth.
-    expect(reactiveTarget(31, 20, 40)).toBeCloseTo(((31 - 21) / (40 - 21)) ** 2.5)
-    expect(reactiveTarget(31, 20, 40)).toBeLessThan(0.3)
+  it('springs out on a beat by the hit\'s strength and falls back with the beat', () => {
+    expect(reactiveTarget(1, 1)).toBe(1)
+    expect(reactiveTarget(0.6, 1)).toBeCloseTo(0.6)
+    expect(reactiveTarget(0.6, 0.5)).toBeCloseTo(0.3)
+  })
+
+  it('shows at least a quarter for any beat, all of it only for a hit as big as the recent peak', () => {
+    expect(hitStrength(1.5, 1.5, 3.5)).toBeCloseTo(REACTIVE_MIN_HIT)
+    expect(hitStrength(3.5, 1.5, 3.5)).toBe(1)
+    // Halfway from the average to the peak stays small.
+    expect(hitStrength(2.5, 1.5, 3.5)).toBeLessThan(0.45)
+  })
+
+  it('means the same at any volume', () => {
+    expect(hitStrength(2.5, 1.5, 3.5)).toBeCloseTo(hitStrength(25, 15, 35))
   })
 
   it('keeps the peak for a few seconds, easing back toward the average', () => {
     expect(followPeak(30, 45, 20, 16)).toBe(45)
-    const later = followPeak(45, 20, 20, REACTIVE_PEAK_FALL_MS)
-    expect(later).toBeCloseTo(20 + 25 * Math.exp(-1))
-  })
-
-  it('works at the level a laptop mic hears music from speakers', () => {
-    // Around 1.5 on average with hits to about 3.5.
-    expect(reactiveTarget(3.5, 1.5, 3.5)).toBe(1)
-    expect(reactiveTarget(2.4, 1.5, 3.5)).toBeGreaterThan(0.1)
-  })
-
-  it('does not read a steady room\'s small swings as hits', () => {
-    // Room noise just over the floor, swinging 10% around its average.
-    expect(reactiveTarget(0.66, 0.6, 0.66)).toBeLessThan(0.02)
+    expect(followPeak(45, 20, 20, REACTIVE_PEAK_FALL_MS)).toBeCloseTo(20 + 25 * Math.exp(-1))
   })
 
   it('rises at once and falls back over a few tenths of a second', () => {

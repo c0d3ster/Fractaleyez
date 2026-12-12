@@ -15,12 +15,12 @@ type ActionsProps = {
   updateConfigItem: ConfigContextValue['updateConfigItem']
 }
 
-/** 3D and Lean, then Cycle while a Bloom shape is picked, on one row of pills. */
+/** Two pills on one row: 3D and Lean for Single and Zoom; Lean and Cycle for a Bloom shape, which is flat, so 3D would do nothing. */
 export const LogoMotionChips = connectConfigActions(({ updateConfigItem }: ActionsProps): React.ReactElement => {
   const bloom = useConfigSelector((config) => getBloomShape(config.logo.type.value) !== undefined)
   return (
     <div className='config-checkbox-row'>
-      <ConfigSectionItems name='logo' only={bloom ? ['threeD', 'lean', 'bloomCycle'] : ['threeD', 'lean']} onChange={updateConfigItem} />
+      <ConfigSectionItems name='logo' only={bloom ? ['lean', 'bloomCycle'] : ['threeD', 'lean']} onChange={updateConfigItem} />
     </div>
   )
 })
@@ -79,7 +79,7 @@ const LogoConfigBodyInner = ({ updateConfigItem }: ActionsProps): React.ReactEle
 }
 
 /**
- * The Logo config: the Type picker on top, then Image (the logo image and the pad), Motion (3D, Lean and Cycle, then Size, Spin
+ * The Logo config: the Type picker on top, then Image (the logo image and the pad), Motion (3D and Lean, or Lean and Cycle for a Bloom shape, then Size, Spin
  * and Shake) and Shape (the Bloom shape's four knobs), the same tabs as the mobile logo page (docs/prd/layer-picker.md).
  */
 export const LogoConfigBody = connectConfigActions(LogoConfigBodyInner)

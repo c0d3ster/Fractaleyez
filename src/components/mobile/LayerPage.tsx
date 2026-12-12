@@ -106,7 +106,7 @@ const FractalShape = (): React.ReactElement => {
   )
 }
 
-/** Motion: 3D, Lean and Cycle as the desktop's pills, then Size, Spin and Shake. */
+/** Motion: the desktop's two pills (3D and Lean, or Lean and Cycle for a Bloom shape), then Size, Spin and Shake. */
 const LogoMotion = (): React.ReactElement => (
   <>
     <LogoMotionChips />
