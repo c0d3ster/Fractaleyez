@@ -8,6 +8,7 @@ import {
   BLOOM_STRIDE,
   ROUND_EDGE,
   bloomGenerations,
+  bloomKnobs,
   getBloomShape,
   layoutBloom,
   type BloomKnobs,
@@ -160,9 +161,9 @@ const useSettledKnobs = (): BloomKnobs => {
   const shrink = useConfigSelector((config) => config.logo.bloomShrink.value)
   const reach = useConfigSelector((config) => config.logo.bloomReach.value)
   const twist = useConfigSelector((config) => config.logo.bloomTwist.value)
-  const [knobs, setKnobs] = useState<BloomKnobs>({ copies, shrink, reach, twist })
+  const [knobs, setKnobs] = useState<BloomKnobs>(() => bloomKnobs(copies, shrink, reach, twist))
   useEffect(() => {
-    const timer = window.setTimeout(() => setKnobs({ copies, shrink, reach, twist }), KNOB_REDRAW_MS)
+    const timer = window.setTimeout(() => setKnobs(bloomKnobs(copies, shrink, reach, twist)), KNOB_REDRAW_MS)
     return () => window.clearTimeout(timer)
   }, [copies, shrink, reach, twist])
   return knobs

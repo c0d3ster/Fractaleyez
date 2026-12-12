@@ -25,8 +25,13 @@ export type BloomKnobs = {
   copies: number
   shrink: number
   reach: number
+  /** Radians. The Twist slider is in degrees; bloomKnobs converts. */
   twist: number
 }
+
+/** The knobs from the logo config's sliders, Twist given in degrees. */
+export const bloomKnobs = (copies: number, shrink: number, reach: number, twistDegrees: number): BloomKnobs =>
+  ({ copies, shrink, reach, twist: (twistDegrees * Math.PI) / 180 })
 
 /**
  * How far the logo's edge is from its middle in a direction (radians clockwise from up), in logo heights. Traced from the image's outer
@@ -114,7 +119,7 @@ export const treeTrunk = (shrink: number): number => Math.pow(Math.max(0.01, Mat
 
 // A spiral arm's first copy, against the logo.
 const SPIRAL_FIRST = 0.8
-// A spiral's curl at Twist 0, so it is a spiral whatever the other shapes' Twist.
+// A spiral's curl at Twist 0 (about 26 degrees a copy), so it is a spiral whatever the other shapes' Twist; Twist -26 unwinds it straight.
 export const SPIRAL_CURL = 0.45
 // Each step along an arm shrinks by Shrink to this power, so Shrink 0.5 (where the other shapes look their best) gives long arms (0.9 a
 // step).

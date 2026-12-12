@@ -46,10 +46,10 @@ describe('logo Type', () => {
   })
 
   it('saves the Type and reads it back', () => {
-    const config = normalizeLoadedPreset({ logo: { type: 'ring', bloomTwist: 0.35 } })
+    const config = normalizeLoadedPreset({ logo: { type: 'ring', bloomTwist: 20 } })
     const stored = toStoredConfig(config)
     expect(stored.logo?.type).toBe('ring')
     expect(stored.logo?.zoom).toBeUndefined()
-    expect(normalizeLoadedPreset(stored as Record<string, unknown>).logo.bloomTwist.value).toBe(0.35)
+    expect(normalizeLoadedPreset(stored as Record<string, unknown>).logo.bloomTwist.value).toBe(20)
   })
 })

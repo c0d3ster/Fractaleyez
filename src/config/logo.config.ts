@@ -45,10 +45,10 @@ export const logoConfig = {
   bloomReach_DEFAULT: 1.05,
   bloomReach_STEP_SIZE: 0.01,
 
-  bloomTwist_MIN: -1.57, // extra turn per generation, radians
-  bloomTwist_MAX: 1.57,
+  bloomTwist_MIN: -90, // extra turn per generation, degrees (Spiral always curls about 26 a copy, so -26 straightens it)
+  bloomTwist_MAX: 90,
   bloomTwist_DEFAULT: 0,
-  bloomTwist_STEP_SIZE: 0.01,
+  bloomTwist_STEP_SIZE: 1,
 
   // A Bloom shape is reactive by default: it grows with the music's loudness, all of it only on the biggest hits and the logo alone in
   // silence. Cycle instead grows it a generation per beat to fully grown, then back in a generation per beat, and out again.
