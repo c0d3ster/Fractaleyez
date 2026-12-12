@@ -6,7 +6,10 @@
  * and y up. Angles are radians clockwise, like the logo's bearing. A child's place turns with its parent, so every branch of the bloom is a
  * scaled, turned copy of the rule.
  *
- * Every shape reads the same four knobs (Copies, Shrink, Reach, Twist); picking a shape sets them to its own defaults.
+ * Every shape reads the same four knobs (Copies, Shrink, Reach, Twist), each meaning about the same on all of them, and they stay as set
+ * when the shape changes. Reach is in parent sizes from the parent's middle; the edge shapes grow off the edge, so their gap past it is
+ * Reach - 1. Spiral steps along its arms, and Tree up its trunk, by a gentler shrink taken from Shrink; Spiral curls by SPIRAL_CURL plus
+ * Twist; Tree keeps its trunk and grows its branches in pairs.
  */
 
 /** Copies smaller than this many pixels across are left out, with everything below them; they fade in over the next MIN_COPY_PX. */
@@ -48,8 +51,6 @@ export type BloomShape = {
   label: string
   /** Shown in the info strip, in plain words. */
   description: string
-  /** The knobs picking this shape sets, so it starts from its best look. Presets keep whatever knobs they saved. */
-  defaults: BloomKnobs
   /** The children of a copy of generation `generation` (the root is 0). */
   children: (knobs: BloomKnobs, generation: number, edge: Edge) => Sprout[]
 }
@@ -96,45 +97,58 @@ const offTheEdge = (edge: Edge, direction: number, scale: number, gap: number, t
   }
 }
 
-/** How far a tree's branches fan out either side of its trunk, by how many copies there are. */
-export const treeFan = (copies: number): number => Math.min(0.9 * (childCount(copies) - 1), 0.75 * Math.PI) / 2
+/** The gap past the parent's edge for the edge shapes: Reach measures from the parent's middle, and the edge is about a logo size out. */
+export const edgeGap = (reach: number): number => Math.max(-0.3, reach - 1)
+
+/** A tree's branches: the trunk and Copies - 1 more, rounded to whole pairs so the tree stays symmetric (4 copies grow 5). */
+export const treeBranches = (copies: number): number => 1 + 2 * Math.round((childCount(copies) - 1) / 2)
+
+/** How far a tree's branches fan out either side of its trunk, by how many branches there are. */
+export const treeFan = (copies: number): number => Math.min(0.9 * (treeBranches(copies) - 1), 0.75 * Math.PI) / 2
 
 // The outermost branches are this share of the trunk's size, the ones between in proportion to their angle.
 const TREE_BRANCH_RATIO = 0.57
+// The trunk shrinks by Shrink to this power, so the shared 0.5 gives the 0.6 trunk the tree looks its best at.
+export const TREE_TRUNK_POWER = 0.74
+export const treeTrunk = (shrink: number): number => Math.pow(Math.max(0.01, Math.abs(shrink)), TREE_TRUNK_POWER)
 
 // A spiral arm's first copy, against the logo.
 const SPIRAL_FIRST = 0.8
+// A spiral's curl at Twist 0, so it is a spiral whatever the other shapes' Twist.
+export const SPIRAL_CURL = 0.45
+// Each step along an arm shrinks by Shrink to this power, so Shrink 0.5 (where the other shapes look their best) gives long arms (0.9 a
+// step).
+export const SPIRAL_STEP_POWER = 0.15
+export const spiralStep = (shrink: number): number => Math.pow(Math.max(0.01, Math.abs(shrink)), SPIRAL_STEP_POWER)
 
 export const BLOOM_SHAPES: readonly BloomShape[] = [
   {
     key: 'ring',
     label: 'Ring',
     description: 'Copies all around the logo, and copies around each of those. At 3 copies it is a Sierpinski triangle.',
-    defaults: { copies: 4, shrink: 0.5, reach: 1.05, twist: 0 },
     children: (knobs) => aroundTheMiddle(knobs),
   },
   {
     key: 'edge',
     label: 'Edge',
     description: 'Copies grow out of the logo\'s edge all around it, facing out, and out of theirs.',
-    defaults: { copies: 5, shrink: 0.45, reach: 0.02, twist: 0 },
     children: ({ copies, shrink, reach, twist }, _generation, edge) => {
       const n = childCount(copies)
-      return Array.from({ length: n }, (_, k) => offTheEdge(edge, around(n, k), shrink, reach, twist))
+      return Array.from({ length: n }, (_, k) => offTheEdge(edge, around(n, k), shrink, edgeGap(reach), twist))
     },
   },
   {
     key: 'tree',
     label: 'Tree',
     description: 'A trunk grows up off the top edge with branches fanned either side, and each of those branches again.',
-    defaults: { copies: 3, shrink: 0.6, reach: 0.12, twist: 0 },
     children: ({ copies, shrink, reach, twist }, _generation, edge) => {
-      const n = childCount(copies)
-      const fan = treeFan(n)
+      const n = treeBranches(copies)
+      const fan = treeFan(copies)
+      const trunk = treeTrunk(shrink)
       return Array.from({ length: n }, (_, k) => {
         const direction = n === 1 ? 0 : -fan + (2 * fan * k) / (n - 1)
         const side = fan > 0 ? Math.abs(direction) / fan : 0
-        return offTheEdge(edge, direction, shrink * (1 - (1 - TREE_BRANCH_RATIO) * side), reach, twist)
+        return offTheEdge(edge, direction, trunk * (1 - (1 - TREE_BRANCH_RATIO) * side), edgeGap(reach), twist)
       })
     },
   },
@@ -142,7 +156,6 @@ export const BLOOM_SHAPES: readonly BloomShape[] = [
     key: 'spiral',
     label: 'Spiral',
     description: 'Arms leave the logo, and every copy sends the next one on, a little smaller and turned, so the arms curl into spirals.',
-    defaults: { copies: 4, shrink: 0.9, reach: 0.9, twist: 0.45 },
     children: ({ copies, shrink, reach, twist }, generation, edge) => {
       if (generation === 0) {
         const n = childCount(copies)
@@ -152,7 +165,7 @@ export const BLOOM_SHAPES: readonly BloomShape[] = [
         })
       }
       // Each copy faces along its arm, so the next one carries on from its top edge.
-      return [{ x: 0, y: reach, scale: shrink, turn: twist, fromX: 0, fromY: edge(0) }]
+      return [{ x: 0, y: reach, scale: spiralStep(shrink), turn: SPIRAL_CURL + twist, fromX: 0, fromY: edge(0) }]
     },
   },
 ]
@@ -248,7 +261,12 @@ export const layoutBloom = (
  * the bloom spends most of its time small and opens fully only on the big hits. It rises at once, since a hit is loud for only a frame or two, and falls back
  * over a few tenths. Silence is the logo alone however long it lasts, and the level means the same at any volume.
  */
-export const REACTIVE_FLOOR = 3 // below this energy (of 128) counts as silence, so a quiet room's hum shows nothing
+// Below this energy (mean amplitude, of 128) counts as silence. Music reaching a laptop mic from speakers sits around 1 to 4, a quiet room
+// under 0.4, so the floor sits just over the room.
+export const REACTIVE_FLOOR = 0.5
+// The span from the average to the peak counts as at least this share of the average, so in a steady room the noise's own small swings
+// never read as hits.
+export const REACTIVE_MIN_SPAN = 0.35
 export const REACTIVE_HEADROOM = 1.05 // energy must clear the average by this much to show anything
 export const REACTIVE_PEAK_FALL_MS = 10_000 // the recent peak eases back toward the average over this long, a phrase or so
 export const REACTIVE_CURVE = 2.5 // the share above the average is raised to this power
@@ -264,8 +282,7 @@ export const followPeak = (peak: number, energy: number, energyAverage: number, 
 export const reactiveTarget = (energy: number, energyAverage: number, peak: number): number => {
   if (energy < REACTIVE_FLOOR) return 0
   const base = Math.max(REACTIVE_FLOOR, energyAverage * REACTIVE_HEADROOM)
-  const span = peak - base
-  if (span <= 0) return 0
+  const span = Math.max(peak - base, base * REACTIVE_MIN_SPAN)
   return Math.pow(clamp01((energy - base) / span), REACTIVE_CURVE)
 }
 
@@ -279,11 +296,21 @@ export const followReactive = (level: number, target: number, deltaMs: number): 
   follow(level, target, deltaMs, REACTIVE_RISE_MS, REACTIVE_FALL_MS)
 
 /**
- * Cycle, the motion a Bloom shape has with Cycle on: every beat grows the bloom one generation further out, until it is fully grown,
- * then every beat pulls one generation back in, until it is the logo alone; then the next shape (BLOOM_SHAPES order, from the one picked)
- * grows out the same way. With no beat it holds where it is.
+ * Cycle, the motion a Bloom shape has with Cycle on: every beat grows the bloom a step further out, until it is fully grown, then every
+ * beat pulls it a step back in, until it is the logo alone, then out again. A shallow bloom steps a generation a beat; a deep one (a spiral)
+ * moves several, so every shape takes at most CYCLE_MAX_STEPS beats each way. With no beat it holds where it is.
  */
 export const CYCLE_STEP_MS = 90 // how quickly each step eases into place
+// The most beats a Cycle takes each way: a deeper bloom (a long spiral arm) moves several generations a beat, so every shape cycles at
+// about the same pace.
+export const CYCLE_MAX_STEPS = 6
+
+/** How many beats a Cycle takes each way for a bloom `generations` deep. */
+export const cycleSteps = (generations: number): number => Math.max(1, Math.min(CYCLE_MAX_STEPS, Math.round(generations)))
+
+/** The generations a Cycle step shows: an even share of the bloom per beat. */
+export const cycleGenerations = (step: number, generations: number): number =>
+  generations * Math.min(1, Math.max(0, step) / cycleSteps(generations))
 
 /** Cycle's place: `step` generations out (0 is the logo alone), and whether it is pulling back in. */
 export type CycleState = { step: number; inward: boolean }
@@ -291,19 +318,12 @@ export type CycleState = { step: number; inward: boolean }
 export const CYCLE_START: CycleState = { step: 0, inward: false }
 
 /**
- * One beat of Cycle for a bloom `generations` deep: a generation further out or back in, turning at full growth and at the logo alone.
- * `next` is true on the beat that brings it back to the logo alone, when the next shape takes over. A bloom that has grown shallower
- * since (a smaller Size) turns at its new depth.
+ * One beat of Cycle for a bloom `generations` deep: a step further out or back in (cycleSteps of them each way), turning at full growth
+ * and at the logo alone. A bloom that has grown shallower since (a smaller Size) turns at its new depth.
  */
-export const cycleBeat = ({ step, inward }: CycleState, generations: number): { state: CycleState; next: boolean } => {
-  const deepest = Math.max(1, generations)
-  if (!inward && step + 1 < deepest) return { state: { step: step + 1, inward: false }, next: false }
-  if (!inward) return { state: { step: deepest, inward: true }, next: false }
+export const cycleBeat = ({ step, inward }: CycleState, generations: number): CycleState => {
+  const deepest = cycleSteps(generations)
+  if (!inward) return step + 1 < deepest ? { step: step + 1, inward: false } : { step: deepest, inward: true }
   const back = Math.min(step, deepest) - 1
-  if (back <= 0) return { state: { step: 0, inward: false }, next: true }
-  return { state: { step: back, inward: true }, next: false }
+  return back <= 0 ? { step: 0, inward: false } : { step: back, inward: true }
 }
-
-/** The shape after `shape` in BLOOM_SHAPES, wrapping round. */
-export const nextBloomShape = (shape: BloomShape): BloomShape =>
-  BLOOM_SHAPES[(BLOOM_SHAPES.indexOf(shape) + 1) % BLOOM_SHAPES.length] ?? shape
