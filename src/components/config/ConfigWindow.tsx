@@ -232,8 +232,6 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
 
       externalWindow = window.open('', '', features)
       if (!externalWindow) return
-      // The pointer is just a cursor on the stream while the config is up, so it stops steering the camera.
-      window.setCameraMouseTracking?.(false)
 
       const container = externalWindow.document.createElement('div')
       container.className = 'config-window-root'
@@ -258,7 +256,6 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
     return () => {
       cancelled = true
       window.clearTimeout(fitTimer)
-      window.setCameraMouseTracking?.(true)
       window.removeEventListener('beforeunload', closeExternalWindow)
       externalWindow?.removeEventListener('beforeunload', onClose)
       externalWindow?.document.removeEventListener('keydown', forwardKey)

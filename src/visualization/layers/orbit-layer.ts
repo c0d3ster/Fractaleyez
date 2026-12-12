@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { DEFAULT_ENABLED_BANDS } from 'beatsense'
 import { isMobileShell } from '../../utils/useMobileShell'
-import { isLogoDragActive } from '../../input/logoDrag'
+import { isLogoDragActive, logoDragsBegun } from '../../input/logoDrag'
 import { TAP_SLOP_PX } from '../../input/touchGestures'
 import { getParticleCrossfadeDurationMs, MAX_CROSSFADE_GENERATIONS } from '../../config/visualizer.config'
 import { CameraManager, cameraFollowSign } from '../camera-manager'
@@ -30,7 +30,7 @@ export class OrbitLayer implements Layer {
   private incomingElapsedMs = getParticleCrossfadeDurationMs()
   private mouseTracking = false
   // The left-button press on the visual in progress, and whether it has moved far enough to be a drag.
-  private mousePress: { x: number; y: number; dragging: boolean } | null = null
+  private mousePress: { x: number; y: number; dragging: boolean; drags: number } | null = null
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     this.cameraManager.init()
@@ -92,9 +92,8 @@ export class OrbitLayer implements Layer {
   }
 
   /**
-   * Whether the mouse steers the camera. Off while the expanded config window is open: with the config up the cursor is a
-   * crosshair on the stream, so it should not move the view (the camera pad still can). Removes the listeners, so they cost
-   * nothing while off.
+   * Whether the mouse steers the camera. Only a click or drag on the visual steers, so it stays on with the expanded config window
+   * open too. Removes the listeners, so they cost nothing while off.
    */
   private setMouseTracking = (enabled: boolean): void => {
     if (enabled === this.mouseTracking) return
@@ -189,14 +188,21 @@ export class OrbitLayer implements Layer {
   // is held. Only a press that starts on the visual counts, so the sidebar, sliders and menus never move the view, and the
   // pointer just moving over the visual leaves it alone.
   private onDocumentMouseDown = (event: MouseEvent): void => {
-    if (event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return
-    // A press that grabbed the logo is the logo's (its pointerdown came first); its release must not steer either.
+    // The visual's own canvas, not any canvas: the config UI draws pictures on canvases of its own (the logo Type thumbnails).
+    if (event.button !== 0 || event.target !== this.renderer.domElement) return
+    // A press while the logo is held is the logo's.
     if (isLogoDragActive()) return
-    this.mousePress = { x: event.clientX, y: event.clientY, dragging: false }
+    // A click on the logo steers too; if the press turns into a drag of the logo (moved or held), the logo has it (logoDragsBegun).
+    this.mousePress = { x: event.clientX, y: event.clientY, dragging: false, drags: logoDragsBegun() }
   }
 
   private onDocumentMouseMove = (event: MouseEvent): void => {
     const press = this.mousePress
+    if (press && press.drags !== logoDragsBegun()) {
+      // The press grabbed the logo (moved or held on it): from here it is the logo's.
+      this.mousePress = null
+      return
+    }
     if (!press || !this.mayMouseSteer()) return
     // The left button is the lowest bit of `buttons`: released outside the window, so the press is over.
     if (event.buttons % 2 === 0) {
@@ -211,7 +217,8 @@ export class OrbitLayer implements Layer {
   private onDocumentMouseUp = (event: MouseEvent): void => {
     const press = this.mousePress
     this.mousePress = null
-    if (!press || event.button !== 0 || !this.mayMouseSteer()) return
+    // A press that became a drag of the logo ended that drag on this release; it does not steer.
+    if (!press || event.button !== 0 || press.drags !== logoDragsBegun() || !this.mayMouseSteer()) return
     this.cameraManager.updateMousePosition(event)
   }
 
