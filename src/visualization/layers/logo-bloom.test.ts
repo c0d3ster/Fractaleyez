@@ -13,6 +13,7 @@ import {
   ROUND_EDGE,
   SPIRAL_CURL,
   bloomGenerations,
+  bloomKnobs,
   cycleBeat,
   cycleGenerations,
   cycleSteps,
@@ -147,6 +148,13 @@ describe('layoutBloom', () => {
     expect(copies).toHaveLength(1 + 6 + 36 + 216)
     expect(copies[0]!.alpha).toBeCloseTo((0.36 ** 3 * 100 - MIN_COPY_PX) / MIN_COPY_PX)
     expect(copies.at(-2)!.alpha).toBe(1)
+  })
+})
+
+describe('bloomKnobs', () => {
+  it('takes Twist in degrees from the slider and lays out in radians', () => {
+    expect(bloomKnobs(4, 0.5, 1.05, 90).twist).toBeCloseTo(Math.PI / 2)
+    expect(bloomKnobs(4, 0.5, 1.05, -26).twist).toBeCloseTo(-SPIRAL_CURL, 1)
   })
 })
 

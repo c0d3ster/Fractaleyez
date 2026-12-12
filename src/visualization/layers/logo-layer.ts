@@ -25,6 +25,7 @@ import {
   CYCLE_STEP_MS,
   ROUND_EDGE,
   bloomGenerations,
+  bloomKnobs,
   cycleBeat,
   cycleGenerations,
   follow,
@@ -433,12 +434,7 @@ export class LogoLayer implements Layer {
   private updateBloom = (aspect: number, rootPx: number, deltaTime: number, audio: AudioSnapshot): void => {
     const { logo } = window.config
     const picked = getBloomShape(logo.type.value) ?? null
-    const live: BloomKnobs = {
-      copies: logo.bloomCopies.value,
-      shrink: logo.bloomShrink.value,
-      reach: logo.bloomReach.value,
-      twist: logo.bloomTwist.value,
-    }
+    const live = bloomKnobs(logo.bloomCopies.value, logo.bloomShrink.value, logo.bloomReach.value, logo.bloomTwist.value)
     const reactive = !logo.bloomCycle.value
     this.energyPeak = followPeak(this.energyPeak, audio.energy, audio.energyAverage, deltaTime)
     if (picked !== this.cyclePicked) {
