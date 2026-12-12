@@ -321,9 +321,19 @@ export const CYCLE_MAX_STEPS = 6
 /** How many beats a Cycle takes each way for a bloom `generations` deep. */
 export const cycleSteps = (generations: number): number => Math.max(1, Math.min(CYCLE_MAX_STEPS, Math.round(generations)))
 
-/** The generations a Cycle step shows: an even share of the bloom per beat. */
-export const cycleGenerations = (step: number, generations: number): number =>
-  generations * Math.min(1, Math.max(0, step) / cycleSteps(generations))
+// A deep bloom's steps grow along this power: the first beats add a copy or two per arm, the later ones (smaller copies) many more.
+export const CYCLE_CURVE = 1.5
+
+/**
+ * The generations a Cycle step shows. A shallow bloom shows a generation per step; a deep one (a spiral, more generations than steps)
+ * starts small and grows, at least a generation a step: 37 generations go about 2.5, 7, 13, 20, 28, 37.
+ */
+export const cycleGenerations = (step: number, generations: number): number => {
+  const steps = cycleSteps(generations)
+  const at = Math.min(steps, Math.max(0, step))
+  if (generations <= steps) return Math.min(generations, at)
+  return Math.min(generations, Math.max(at, generations * Math.pow(at / steps, CYCLE_CURVE)))
+}
 
 /** Cycle's place: `step` generations out (0 is the logo alone), and whether it is pulling back in. */
 export type CycleState = { step: number; inward: boolean }
