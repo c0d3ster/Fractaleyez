@@ -41,12 +41,26 @@ type Armed = Drag & { start: ScreenPoint }
 let source: LogoDragSource | null = null
 let drag: Drag | null = null
 let armed: Armed | null = null
+// A mouse press on the logo grabs it once it moves past a tap's slop or is held this long; a quicker, stiller click steers the view
+// to that spot instead, like a tap.
+export const LOGO_HOLD_MS = 250
+let holdTimer: number | null = null
+// Counts the drags begun, so the mouse steering can tell that a press it saw start became a drag of the logo (logoDragsBegun).
+let dragsBegun = 0
 let hovering = false
 let pending: ScreenPoint | null = null
 let writeFrame: number | null = null
 
 /** Whether the logo is being dragged: anything that steers or gestures from the pointer stands down while it is. */
 export const isLogoDragActive = (): boolean => drag !== null
+
+/** How many logo drags have begun; a press during which this changed was the logo's, so it must not steer. */
+export const logoDragsBegun = (): number => dragsBegun
+
+const clearHold = (): void => {
+  if (holdTimer !== null) window.clearTimeout(holdTimer)
+  holdTimer = null
+}
 
 /** The canvas cursor the logo asks for: grabbing while dragged, grab while the mouse is over it, else null (the canvas's own). */
 export const getLogoCursor = (): LogoCursor | null => {
@@ -99,6 +113,7 @@ const stop = (event: PointerEvent): void => {
 
 const endDrag = (event: PointerEvent | null): void => {
   armed = null
+  clearHold()
   if (!drag) return
   flushNow()
   const { pointerId } = drag
@@ -110,7 +125,9 @@ const endDrag = (event: PointerEvent | null): void => {
 
 const beginDrag = (next: Drag): void => {
   drag = next
+  dragsBegun++
   armed = null
+  clearHold()
   source?.canvas.setPointerCapture?.(next.pointerId)
   hovering = false
   setCursor('grabbing')
@@ -134,21 +151,27 @@ const onPointerDown = (event: PointerEvent): void => {
   if (!isOverLogo(event)) return
   const { positionX, positionY } = window.config.logo
   const grab = grabOffset({ x: positionX.value, y: positionY.value }, fractionOf(event))
-  if (!isMouse) {
-    armed = { pointerId: event.pointerId, grab, start: { x: event.clientX, y: event.clientY } }
-    return
-  }
-  stop(event)
-  beginDrag({ pointerId: event.pointerId, grab })
+  armed = { pointerId: event.pointerId, grab, start: { x: event.clientX, y: event.clientY } }
+  if (!isMouse) return
+  // The mouse press goes on to the steering, which steers on a click; held still, the logo takes it.
+  clearHold()
+  const held = armed
+  holdTimer = window.setTimeout(() => {
+    holdTimer = null
+    if (armed === held) beginDrag(held)
+  }, LOGO_HOLD_MS)
 }
 
-/** A touch press on the logo that moved past a tap's slop takes the finger from the touch gestures. */
+/** A press on the logo that moved past a tap's slop takes the pointer from the touch gestures or the mouse steering. */
 const takeOverArmed = (event: PointerEvent): void => {
   if (!armed || event.pointerId !== armed.pointerId) return
   if (Math.hypot(event.clientX - armed.start.x, event.clientY - armed.start.y) < TAP_SLOP_PX) return
-  cancelPendingTap()
-  // The finger's moves stop here from now on, so the long-press would never see it move and would open the menu mid-drag.
-  cancelLongPressMenu()
+  if (event.pointerType !== 'mouse') {
+    cancelPendingTap()
+    // The finger's moves stop here from now on, so the long-press would never see it move and would open the menu mid-drag.
+    cancelLongPressMenu()
+  }
+  stop(event)
   beginDrag(armed)
 }
 
@@ -169,7 +192,10 @@ const onPointerMove = (event: PointerEvent): void => {
 }
 
 const onPointerEnd = (event: PointerEvent): void => {
-  if (armed && event.pointerId === armed.pointerId) armed = null
+  if (armed && event.pointerId === armed.pointerId) {
+    armed = null
+    clearHold()
+  }
   if (!drag || event.pointerId !== drag.pointerId) return
   // A touch's release goes on to the gestures, which end the press they started (its tap was cancelled, so it does not steer).
   if (event.pointerType === 'mouse') stop(event)
