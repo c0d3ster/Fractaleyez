@@ -5,11 +5,11 @@ Inputs: `docs/prd/layer-picker.md` (registry, stack, instances, plan limits), `d
 
 ## Summary
 
-A new layer that puts weather and forces of nature over the show. Its Type is one element: Rain, Lightning, Fire, Ice or Quake. Each reacts to the drums and the song's sections. Rain, Ice, Fire and Quake also bend the layers behind them, so droplets refract, frost blurs, heat shimmers and the ground shakes.
+A new layer that puts weather and forces of nature over the show. Its Type is one element: Rain, Lightning, Fire, Ice or Quake. It moves with Speed and energy and hits on the beat, like the other layers, and the usual effects run over it. Rain, Ice, Fire and Quake also bend the layers behind them, so droplets refract, frost blurs, heat shimmers and the ground shakes.
 
 ## Problem
 
-Every layer today draws its own picture. None of them acts on the rest of the show, and nothing gives a drop or a kick a physical hit beyond bloom and shockwave. Elements adds moments people can name ("the lightning on the drop") and a way for one layer to change how the others look.
+Every layer today draws its own picture. None of them acts on the rest of the show, and nothing gives a beat a physical hit beyond bloom and shockwave. Elements adds moments people can name ("lightning on the beat") and a way for one layer to change how the others look.
 
 ## Goals
 
@@ -24,7 +24,7 @@ Every layer today draws its own picture. None of them acts on the rest of the sh
 - Adding, removing and listing layers, icons, colors, hotkeys and plan layer limits. That is the Layer Picker. Elements registers there in the Atmosphere category, dark amber, hotkey X, with the four-glyph icon.
 - More than one element in a layer. Add a second Elements layer.
 - Physical simulation (fluid, real fracture). The bar is that it reads right.
-- Auto mode driving Elements. Decided when Auto covers more areas.
+- Auto mode driving Elements, including anything keyed to song sections or single drums. See "Later, in Auto mode".
 
 ## Stack behavior
 
@@ -45,17 +45,23 @@ Each element has parts, shown as chips. All parts are on by default.
 
 | Element | Parts | Drawn as | Distorts | Music |
 | --- | --- | --- | --- | --- |
-| Rain | Falling, Glass, Splashes | instanced streaks in 3 depth bands; droplets on a glass pane that bead, merge and slide; rings where drops land | droplets refract | energy sets density; kicks splash and ripple; hats add fine drops; a drop turns it to downpour; breaks and quiet let dew build up |
-| Lightning | Bolts, Sheet, Arcs | branching polylines with a glow; a soft cloud flash; short arcs from the screen edges | no | kicks strike; snares re-flicker the last bolt; a buildup grows the sheet glow; a drop fires the biggest strike |
-| Fire | Flames, Embers, Haze | layered noise flames rising from the bottom edge; rising sparks; heat shimmer | heat shimmer above the flames | bass sets height; mids set turbulence; hats throw embers; a drop flares |
-| Ice | Frost, Cracks, Snow | crystal growth inward from the edges; fracture lines; falling flakes | frost blurs and cracks offset | frost grows through quiet and buildups; kicks and snares crack it; a drop shatters it clear |
-| Quake | Cracks, Shake, Debris | glowing fissures; a jolt of everything behind; dust and rocks kicked up | shake and fissure offset | bass rumbles; kicks jolt; a drop opens a fissure across the screen |
+| Rain | Falling, Glass, Splashes | instanced streaks in 3 depth bands; droplets on a glass pane that bead, merge and slide; rings where drops land | droplets refract | energy speeds the fall and thickens it; beats splash and ripple |
+| Lightning | Bolts, Sheet, Arcs | branching polylines with a glow; a soft cloud flash; short arcs from the screen edges | no | beats strike; energy sets brightness, branching and the sheet glow |
+| Fire | Flames, Embers, Haze | layered noise flames rising from the bottom edge; rising sparks; heat shimmer | heat shimmer above the flames | energy sets height and turbulence; beats throw embers |
+| Ice | Frost, Cracks, Snow | crystal growth inward from the edges; fracture lines that heal; falling flakes | frost blurs and cracks offset | energy speeds the snow; beats crack the frost |
+| Quake | Cracks, Shake, Debris | glowing fissures; a jolt of everything behind; dust and rocks kicked up | shake and fissure offset | energy sets the rumble; beats jolt and open cracks |
 
-Music comes from what the app already reads: `AudioSnapshot` (energy, bands, beat), `audioAnalysis.drumHits.getLastHits()` for kick, hat, snare and clap, and `sectionTracker.getState()` for section, intensity and buildup progress. Until the section model has loaded, section reactions are skipped. When the drum model reads no kick, the beat stands in.
+Music comes from `AudioSnapshot` only (`energy`, `energyAverage` and `beat`), the same feed Orbit and the logo use. No drum model and no section tracker.
+
+The global effects (Glow, Shockwave, Kaleidoscope) run on the composite, so they apply to Elements with no extra work.
 
 ### Flash safety
 
-Lightning flashes, Ice shatter and Fire flare never produce more than 3 large bright flashes in any second, whatever the knobs or tempo (the WCAG 2.3.1 limit). Extra hits draw dim bolts or are dropped. The limit is shared by all Elements instances.
+Lightning flashes and Fire flares never produce more than 3 large bright flashes in any second, whatever the knobs or tempo (the WCAG 2.3.1 limit). Extra hits draw dim bolts or are dropped. The limit is shared by all Elements instances.
+
+## Later, in Auto mode
+
+Not built here. Ideas for when Auto covers Elements: downpour on the drop, dew building through a break, frost growing through a buildup and shattering on the drop, the biggest strike, flare or fissure on the drop, and separate reactions per drum (kick, snare, hat).
 
 ## Distortion
 
@@ -114,7 +120,7 @@ All sit behind the `elementsLayer` feature flag.
 
 Status: todo
 `ElementsConfigSection`, constants, registry entry, merge with name fallbacks, `elements-layer.ts` with an element module contract (`update`, `onHit`, `draw`, optional `drawOffset`), Rain's Falling and Splashes, and the sidebar, expanded column and mobile body with all five knobs.
-Acceptance: with the flag on, adding Elements shows rain over the stack; each knob visibly changes it across its range; kicks splash; Speed 0 holds the streaks still; black is transparent over fractal and video; presets save and reload the section; old presets load unchanged; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
+Acceptance: with the flag on, adding Elements shows rain over the stack; each knob visibly changes it across its range; beats splash; Speed 0 holds the streaks still; black is transparent over fractal and video; presets save and reload the section; old presets load unchanged; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 Depends on: Layer Picker M1
 Open decision: none
 
@@ -122,15 +128,15 @@ Open decision: none
 
 Status: todo
 The composite offset path and Rain's Glass part with beading, merging, sliding and dew build-up.
-Acceptance: droplets refract the layers below and nothing above; with no distorting layer `scripts/bench/parity.js` is identical; dew builds in a break and clears on the drop; frame time stays in budget.
+Acceptance: droplets refract the layers below and nothing above; with no distorting layer `scripts/bench/parity.js` is identical; dew builds over time and droplets slide faster with energy; frame time stays in budget.
 Depends on: M1
 Open decision: none
 
-### M3: Section reactions and two instances
+### M3: Quality tiers and two instances
 
 Status: todo
-Downpour on the drop, the shared section and drum feed for elements, and the quality tier fields.
-Acceptance: on a replayed session a drop visibly changes the rain; two Rain layers with different knobs draw independently; Saver draws no distortion; `scripts/bench/hitch.js` shows no new hitch from adding the layer.
+The quality tier fields and a second Elements instance.
+Acceptance: two Rain layers with different knobs draw independently; Saver draws no distortion; `scripts/bench/hitch.js` shows no new hitch from adding the layer.
 Depends on: M2
 Open decision: none
 
@@ -138,7 +144,7 @@ Open decision: none
 
 Status: todo
 Bolts, Sheet and Arcs, with the flash limit.
-Acceptance: kicks strike and a drop fires the largest strike; at 180 BPM with Reaction at max no second holds more than 3 large flashes (unit test on the limiter); Rain over Lightning works as two layers.
+Acceptance: beats strike and louder ones strike brighter; at 180 BPM with Reaction at max no second holds more than 3 large flashes (unit test on the limiter); Rain over Lightning works as two layers.
 Depends on: M1
 Open decision: none
 
@@ -146,7 +152,7 @@ Open decision: none
 
 Status: todo
 Flames, Embers and Haze.
-Acceptance: flames rise from the bottom edge and follow the bass; haze bends only the layers below; a drop flares within the flash limit.
+Acceptance: flames rise from the bottom edge and follow the energy; haze bends only the layers below; flares stay within the flash limit.
 Depends on: M2, M4
 Open decision: none
 
@@ -154,7 +160,7 @@ Open decision: none
 
 Status: todo
 Frost, Cracks and Snow.
-Acceptance: frost grows through quiet and buildups and blurs what is behind it; hits crack it; a drop shatters it clear; it never covers more than the edge 40% of the screen at Intensity max.
+Acceptance: frost grows over time and blurs what is behind it; beats crack it and the cracks heal; it never covers more than the edge 40% of the screen at Intensity max.
 Depends on: M5
 Open decision: none
 
@@ -162,7 +168,7 @@ Open decision: none
 
 Status: todo
 Cracks, Shake and Debris.
-Acceptance: kicks jolt the layers below while layers above hold still; no screen edge shows a gap or a smear during a jolt; a drop opens a fissure that closes within 4 bars.
+Acceptance: beats jolt the layers below while layers above hold still; no screen edge shows a gap or a smear during a jolt; fissures close again within a few seconds.
 Depends on: M6
 Open decision: none
 
