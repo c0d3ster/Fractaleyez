@@ -1,11 +1,11 @@
 # PRD: Layer Picker
 
-Status: active, 2026-12-03. Owner: Dakota.
+Status: active, 2026-12-03, revised 2026-12-13 (one layer per type for now). Owner: Dakota.
 Inputs: the "Fractaleyez Layer Picker" design canvas (https://claude.ai/artifact/WWaP6MT5hL5ZCbqiRK3vKn, exported to `docs/prd/layer-picker/`), `docs/implementation-plans/visualizer-layers.md` (the layer model this changes), `docs/prd/space-layer.md`, `docs/prd/monetization.md` (quotas and locked presets), `docs/mobile-design/` (dock, menu sheet)
 
 ## Summary
 
-Layers stop being a fixed list of four that is always on screen. The sidebar, the expanded view and the mobile menu show only the layers in the stack, and an Add layer list brings in any type by category, including a second copy of a type already in the stack. Each layer gets an icon that is also its on/off switch, rows reorder by dragging, and how many layers a user can add depends on their plan.
+Layers stop being a fixed list of four that is always on screen. The sidebar, the expanded view and the mobile menu show only the layers in the stack, and an Add layer list brings in any type not already there, by category. For now a stack holds at most one layer of each type; the stack model and the layer code are built around instance ids so several of one type can follow later without another preset migration (see Later: multiple layers of one type). Each layer gets an icon that is also its on/off switch, rows reorder by dragging, and how many layers a user can add depends on their plan.
 
 ## Design
 
@@ -34,9 +34,10 @@ Every layer type has a permanent row, column and dock button, and the global cap
 
 ## Non-goals
 
+- Several layers of one type, for now (see Later: multiple layers of one type).
 - The new layer types themselves. Space has `docs/prd/space-layer.md`; Elements (rain, lightning, fire, ice, quake) has `docs/prd/elements-layer.md`; Frequency (bars, waveform, ring and other band-based visuals) gets its own PRD.
 - New blend modes or blend-picker changes.
-- Sub-types inside a layer. Those live in each layer's own Type row, like Fractal and Orbit types: Frequency's Bars, Wave and Ring, and Elements' single element per layer (Rain, Lightning, Fire, Ice, Quake). Two elements at once are two Elements layers.
+- Sub-types inside a layer. Those live in each layer's own Type row, like Fractal and Orbit types: Frequency's Bars, Wave and Ring, and Elements' single element per layer (Rain, Lightning, Fire, Ice, Quake). Two elements at once wait for multiple layers of one type.
 
 ## Users
 
@@ -52,14 +53,26 @@ Every layer type has a permanent row, column and dock button, and the global cap
 - Adding puts the layer at the front with its section defaults (or its last values this session), on, and opens its body.
 - The hard-coded `LAYER_CAP` and the "turn another layer off first" path go away; the plan limit replaces them.
 
-## Multiple layers of one type
+## Instance ids (prep for multiple layers of one type)
 
-- A stack can hold several layers of the same type (two Orbit layers with different types and sprites, Rain over Lightning). Each is an instance with its own sections, opacity, blend mode and place in the stack.
-- Layers are keyed by instance id. The first instance of a type keeps today's key (`orbit`, `fractal`), so old presets and shared links load unchanged; a later one gets `<type>-2`, `<type>-3`, with its own copy of the type's sections, starting from the type's defaults.
-- Names show the number from the second one on: Orbit, Orbit 2. The dock and the expanded view's headers show a small number on the icon.
-- In the add list a type already in the stack shows how many ("(2 in stack)"); the + is the same for every type.
-- A layer hotkey toggles every instance of its type together.
-- Each instance counts toward the plan limit.
+A stack holds at most one layer of each type for now. Several of one type are cut for the hotkeys (what V means with two videos) and the GPU cost (two fractals or two clips at once), not because the data can't hold them. Today almost everything assumes a layer's type is its identity: config sections are keyed by type (`config.logo`), the pipeline holds one field per layer class, and the layer classes read their section by name. M1 removes that assumption from the data and the layer code, so lifting the limit later is UI and tuning work only.
+
+- **Id and type.** Each stack entry has an `id` and a `type`. The registry stays keyed by type (`LayerType`, today's `LayerKey`); the stack, `layers.meta` and the compositor are keyed by id (`LayerId`). Code that needs the type asks `layerType(id)` rather than treating the id as one.
+- **Ids now.** A layer's id is its type (`orbit`, `fractal`), the key old presets and shared links already use, so stored presets don't change shape. A later instance would get `<type>-2`, `<type>-3`.
+- **Sections by instance.** A layer's config sections come from `layerSections(id)`, which maps an instance to its sections (today `orbit` to `config.orbit` and `config.particle`). Layer classes get their sections from the pipeline at construction and read them through it, never `window.config.<type>` by name.
+- **Pipeline by id.** The pipeline builds its layers from the stack through a type-to-factory table and keeps them in a map by id, instead of a field per layer class. Adding, removing and reordering go through that map.
+- **Singletons named.** What exists once regardless of instances is marked as such: the steered camera, logo drag and `getLogoOutline`, the C camera hotkey, Auto mode's targets and the HUD getters. Each takes the front-most enabled layer of its type, so with one per type nothing changes.
+- **Hotkeys by type.** A layer hotkey toggles the layers of its type (today one).
+- **Not in M1.** UI components keep reading sections by type name; they are rebuilt per surface in M3 to M5 and take a layer id there.
+
+## Later: multiple layers of one type
+
+Not scheduled. With the instance ids in place, what's left:
+
+- Names show the number from the second one on (Orbit, Orbit 2), with a small number on the icon in the dock and the expanded view's headers; the add list shows a type already in the stack as "(2 in stack)" instead of disabled.
+- Stored config grows instance sections (`orbit-2`, with its own `particle`) next to today's keys, which a loader that knows only today's keys ignores.
+- Decisions to make then: whether a hotkey toggles every instance or the front one, which instance the camera steers and logo drag grabs, and the GPU budget (a per-type cap, or quality tiers that count instances).
+- Each instance counts toward the plan limit, as every layer does now.
 
 ## Registry
 
@@ -80,7 +93,7 @@ What each surface looks like is on its boards (see Design). The behavior behind 
 - **Toggle, opacity, blend.** The icon replaces the power button as the layer's toggle on every surface. A sideways drag on a layer row or header still sets its opacity, and the blend picker stays.
 - **Reorder.** The z-number stepper goes. Rows reorder by dragging the handle (it kept rows in fixed places, which no longer holds once the list is the stack), with arrow keys on a focused handle for keyboard users.
 - **Remove.** The × beside a layer's reset removes it, on the sidebar row, the expanded view's column header and the mobile layer page. On the mobile Layers tab, holding a row slides its right end (the % and the arrow) left and shows a full-height Remove beside it; the handle, icon and name stay put. A sideways swipe is not used because that drag is the opacity. Every removal shows Undo for a few seconds, so a stray click mid-show costs nothing.
-- **Add.** Every surface lists the types grouped by category (Shapes and Atmosphere, then Sound and Media), with a type already in the stack showing its count: "(N in stack)" in the sidebar and the expanded dropdown, "(N)" in the tile's corner on mobile. The + is the same for every type. Adding puts the layer at the front, on, and opens its body (its column on the expanded view, its page on mobile).
+- **Add.** Every surface lists the types grouped by category (Shapes and Atmosphere, then Sound and Media). A type already in the stack shows "In stack" in place of its + (a check in the tile's corner on mobile) and can't be added again. The boards show a count and a + on those types, which belongs to Later: multiple layers of one type. Adding puts the layer at the front, on, and opens its body (its column on the expanded view, its page on mobile).
   - Sidebar: Add folds the Layers section into the add list in place; Done folds it back.
   - Expanded view: a section bar in the existing gap between the presets and the columns reads "Global" over the left half and "Layers 4 / 5" with Add layer over the right half. Add layer opens a two-column dropdown over the layer columns; nothing moves, and the info strip stays the info strip.
   - Mobile: Add swaps the Layers tab for the grouped tile grid, a small + pill under each name.
@@ -103,11 +116,13 @@ What each surface looks like is on its boards (see Design). The behavior behind 
 
 Stacks: `stack: M1 -> M2 -> M3 -> M4 -> M5`, `limits: M6`
 
+The boards still show multiple layers of one type (counts in the add list, a 2 on the dock icon); until that lands, build those spots as described under UI.
+
 ### M1: Stack model
 
 Status: todo
-`layers.order` holds only layers in the stack, keyed by instance id; add (including another of a type) and remove actions in `ConfigProvider`; registry `category`, `icon`, `description`; preset load and save keep today's layers; `LAYER_CAP` removed.
-Acceptance: every bundled preset and a shared link load with the same layers on screen as on main; removing a layer and adding it again restores its values; two Orbit layers with different types draw independently and save and reload as two; a layer hotkey toggles both; a saved preset stores only the stack; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
+`layers.order` holds only layers in the stack, each with an instance id and a type (id equal to type for now); add and remove actions in `ConfigProvider` (add refuses a type already in the stack); registry `category`, `icon`, `description`; the instance-id prep under Instance ids (sections by instance, pipeline layers in a map by id, layer classes reading their sections through the pipeline, singletons taking the front-most layer of their type); preset load and save keep today's layers; `LAYER_CAP` removed.
+Acceptance: every bundled preset and a shared link load with the same layers on screen as on main (`scripts/bench/parity.js` shows identical pictures); removing a layer and adding it again restores its values; a saved preset stores only the stack and has today's shape; no layer class reads `window.config.<type>` by name (a test or lint rule checks it); the pipeline holds no field per layer class; a unit test builds a stack with two instances of one type through the pipeline's map and `layerSections`, and each reads its own sections; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 Depends on: none
 Open decision: none
 
@@ -123,7 +138,7 @@ Open decision: none
 
 Status: todo
 The Layers section shows only the stack; Add folds it into the grouped add list; drag to reorder replaces the z-number stepper; × beside reset removes a layer, with Undo.
-Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; a type in the stack shows "(1 in stack)" and the same + as the others; × on a row removes it and Undo brings it back with its values; dragging a row changes the stack order on screen, and arrow keys on a focused handle do the same; the stepper is gone from every surface.
+Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; a type in the stack shows "In stack" and can't be added again; × on a row removes it and Undo brings it back with its values; dragging a row changes the stack order on screen, and arrow keys on a focused handle do the same; the stepper is gone from every surface.
 Depends on: M2
 Open decision: none
 
@@ -139,7 +154,7 @@ Open decision: none
 
 Status: todo
 The Layers tab's Add row and grouped grid; hold a row to remove; × on the layer page; the dock showing the stack as icons plus +.
-Acceptance: matches the mobile boards; on a 375-wide phone the dock fits one row with up to six layers and scrolls sideways past that; a second Orbit shows a 2 on its icon; adding a layer from the grid opens its layer page; rows on the Layers tab reorder by dragging, a sideways drag still sets opacity, and holding a row reveals Remove without moving its icon or name.
+Acceptance: matches the mobile boards; on a 375-wide phone the dock fits one row with up to six layers and scrolls sideways past that; adding a layer from the grid opens its layer page; rows on the Layers tab reorder by dragging, a sideways drag still sets opacity, and holding a row reveals Remove without moving its icon or name.
 Depends on: M4
 Open decision: none
 
