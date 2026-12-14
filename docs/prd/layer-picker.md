@@ -34,7 +34,7 @@ Every layer type has a permanent row, column and dock button, and the global cap
 
 ## Non-goals
 
-- The new layer types themselves. Space has `docs/prd/space-layer.md`; Elements (rain, lightning, fire, ice, quake) and Frequency (bars, waveform, ring and other band-based visuals) get their own PRDs.
+- The new layer types themselves. Space has `docs/prd/space-layer.md`; Elements (rain, lightning, fire, ice, quake) has `docs/prd/elements-layer.md`; Frequency (bars, waveform, ring and other band-based visuals) gets its own PRD.
 - New blend modes or blend-picker changes.
 - Sub-types inside a layer. Those live in each layer's own Type row, like Fractal and Orbit types: Frequency's Bars, Wave and Ring, and Elements' single element per layer (Rain, Lightning, Fire, Ice, Quake). Two elements at once are two Elements layers.
 
