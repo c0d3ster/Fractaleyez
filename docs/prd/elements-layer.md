@@ -16,19 +16,19 @@ Every layer today draws its own picture. None of them acts on the rest of the sh
 1. Each element is recognizable at a glance and visibly answers the music.
 2. Elements composite over any stack: black is transparent, and distortion applies only to the layers behind.
 3. The five knobs mean the same thing for every element, so switching element never changes the controls.
-4. Two Elements layers (Rain over Lightning) work independently.
+4. The layer reads its sections through `layerSections(id)` like every layer (Layer Picker, Instance ids), so a second Elements layer can follow when the stack allows several of one type.
 5. No textures or clips to download. Everything is procedural.
 
 ## Non-goals
 
 - Adding, removing and listing layers, icons, colors, hotkeys and plan layer limits. That is the Layer Picker. Elements registers there in the Atmosphere category, dark amber, hotkey X, with the four-glyph icon.
-- More than one element in a layer. Add a second Elements layer.
+- More than one element at once, for now. A layer has one element, and a second Elements layer waits for multiple layers of one type (Layer Picker).
 - Physical simulation (fluid, real fracture). The bar is that it reads right.
 - Auto mode driving Elements, including anything keyed to song sections or single drums. See "Later, in Auto mode".
 
 ## Stack behavior
 
-- One `elements` section per instance (`elements`, `elements-2`), per the Layer Picker's instance rules.
+- One `elements` section, keyed by the layer's instance id per the Layer Picker's Instance ids (today the id is `elements`).
 - Default blend `screen`, so the element lights what is under it without knocking it out.
 - Added at the front like any layer. Distortion only reaches layers below it, so moving it back changes what it bends.
 - Motion runs on the global Speed times `getMusicSpeedMultiplier`, like Orbit and Space. At Speed 0 the element holds still, and hits still fire.
@@ -132,11 +132,11 @@ Acceptance: droplets refract the layers below and nothing above; with no distort
 Depends on: M1
 Open decision: none
 
-### M3: Quality tiers and two instances
+### M3: Quality tiers
 
 Status: todo
-The quality tier fields and a second Elements instance.
-Acceptance: two Rain layers with different knobs draw independently; Saver draws no distortion; `scripts/bench/hitch.js` shows no new hitch from adding the layer.
+The quality tier fields.
+Acceptance: Saver draws no distortion; `scripts/bench/hitch.js` shows no new hitch from adding the layer.
 Depends on: M2
 Open decision: none
 
@@ -144,7 +144,7 @@ Open decision: none
 
 Status: todo
 Bolts, Sheet and Arcs, with the flash limit.
-Acceptance: beats strike and louder ones strike brighter; at 180 BPM with Reaction at max no second holds more than 3 large flashes (unit test on the limiter); Rain over Lightning works as two layers.
+Acceptance: beats strike and louder ones strike brighter; at 180 BPM with Reaction at max no second holds more than 3 large flashes (unit test on the limiter).
 Depends on: M1
 Open decision: none
 
