@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import type { warmSpriteCache as WarmSpriteCache, getResolvedSpriteUrl as GetResolvedSpriteUrl } from './spriteCache'
+import type { keepSprite as KeepSprite, warmSpriteCache as WarmSpriteCache, getResolvedSpriteUrl as GetResolvedSpriteUrl } from './spriteCache'
 
 type FakeCache = {
   store: Map<string, Response>
@@ -23,6 +23,7 @@ const makeFakeCache = (): FakeCache => {
 describe('spriteCache', () => {
   const originalFetch = global.fetch
   const originalCaches = (globalThis as { caches?: unknown }).caches
+  let keepSprite: typeof KeepSprite
   let warmSpriteCache: typeof WarmSpriteCache
   let getResolvedSpriteUrl: typeof GetResolvedSpriteUrl
 
@@ -31,6 +32,7 @@ describe('spriteCache', () => {
   beforeEach(async () => {
     vi.resetModules()
     const mod = await import('./spriteCache')
+    keepSprite = mod.keepSprite
     warmSpriteCache = mod.warmSpriteCache
     getResolvedSpriteUrl = mod.getResolvedSpriteUrl
   })
@@ -104,6 +106,25 @@ describe('spriteCache', () => {
     await warmSpriteCache([url])
 
     expect(getResolvedSpriteUrl(url)).toBe(url)
+  })
+
+  it('keeps the kept sprite through eviction until another takes its place', async () => {
+    const fakeCache = makeFakeCache()
+    const logoUrl = 'https://particles.example.com/logo.png'
+    const activeUrl = 'https://particles.example.com/active.png'
+    ;(globalThis as { caches?: unknown }).caches = { open: vi.fn(async () => fakeCache) }
+    global.fetch = vi.fn(async () => new Response(new Blob(['bytes']), { status: 200 })) as unknown as typeof fetch
+
+    keepSprite(logoUrl)
+    await warmSpriteCache([logoUrl, activeUrl])
+    await warmSpriteCache([activeUrl])
+    expect(getResolvedSpriteUrl(logoUrl).startsWith('blob:')).toBe(true)
+    expect(fakeCache.store.has(logoUrl)).toBe(true)
+
+    keepSprite(null)
+    await warmSpriteCache([activeUrl])
+    expect(getResolvedSpriteUrl(logoUrl)).toBe(logoUrl)
+    expect(fakeCache.store.has(logoUrl)).toBe(false)
   })
 
   it('evicts entries no longer in the active sprite list, revoking their object URL and removing them from Cache Storage', async () => {
