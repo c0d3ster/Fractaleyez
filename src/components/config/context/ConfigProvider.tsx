@@ -31,7 +31,7 @@ import {
   UserReferenceState,
 } from '../../../utils/userReference'
 import { setParticleCrossfadeDurationMs } from '../../../config/visualizer.config'
-import { UserSettings, USER_SETTINGS_SAVE_DEBOUNCE_MS } from '../../../config/userSettings.config'
+import { API_REQUEST_TIMEOUT_MS, UserSettings, USER_SETTINGS_SAVE_DEBOUNCE_MS } from '../../../config/userSettings.config'
 import { isValidBandSelection } from 'beatsense'
 import { QUALITY_SETTING_DEFAULT } from '../../../config/quality.config'
 import { CONTROLS_MODE_DEFAULT } from '../../../config/mobileControls.config'
@@ -323,6 +323,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         const token = await getToken()
         const { data } = await axios.get<ApiPreset[]>('/api/presets', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
+          timeout: API_REQUEST_TIMEOUT_MS,
         })
         if (cancelled) return
         startupTimeline.mark('presets')
@@ -346,6 +347,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         const token = await getToken()
         const { data } = await axios.get<ApiPack[]>('/api/packs', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
+          timeout: API_REQUEST_TIMEOUT_MS,
         })
         if (cancelled) return
         setPackList(data)
@@ -380,7 +382,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       try {
         const token = await getToken()
         if (!token) return
-        const { data } = await axios.get<ApiMeResponse>('/api/me', { headers: { Authorization: `Bearer ${token}` } })
+        const { data } = await axios.get<ApiMeResponse>('/api/me', {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: API_REQUEST_TIMEOUT_MS,
+        })
         if (cancelled) return
         setUserSettings(data.settings)
         setDisplayName(data.displayName || null)
@@ -426,7 +431,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       try {
         const token = await getToken()
         if (!token) return
-        const { data } = await axios.get<ApiMeResponse>('/api/me', { headers: { Authorization: `Bearer ${token}` } })
+        const { data } = await axios.get<ApiMeResponse>('/api/me', {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: API_REQUEST_TIMEOUT_MS,
+        })
         if (cancelled) return
         setIsAdmin(data.isAdmin === true)
         setEntitlements(data.entitlements ?? null)
@@ -827,7 +835,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         return
       }
       try {
-        const result = await axios.get<{ config: Record<string, unknown>; updatedAt?: string }>('/api/preset', { params: { id } })
+        const result = await axios.get<{ config: Record<string, unknown>; updatedAt?: string }>('/api/preset', {
+          params: { id },
+          timeout: API_REQUEST_TIMEOUT_MS,
+        })
         cfg = result.data.config
         writeCachedPresetBody(id, { config: cfg, updatedAt: result.data.updatedAt ?? null })
       } catch (err) {

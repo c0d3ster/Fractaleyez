@@ -18,3 +18,9 @@ export type UserSettings = {
 
 /** Debounce window before an in-flight settings edit (slider drag, HUD band toggle) is PATCHed to the server. */
 export const USER_SETTINGS_SAVE_DEBOUNCE_MS = 500
+
+/**
+ * How long ConfigProvider's API reads may take before they reject into their fallback. Reads only: a save that times out here may
+ * still have landed, so retrying it could write twice.
+ */
+export const API_REQUEST_TIMEOUT_MS = 4000
