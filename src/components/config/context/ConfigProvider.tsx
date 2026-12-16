@@ -15,7 +15,14 @@ import { AppConfig, BlendMode, ConfigItem, LayerId, LayerType, LayersConfigSecti
 import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
-import { getResolvedSpriteUrl, warmSpriteCache } from '../../../utils/spriteCache'
+import { getResolvedSpriteUrl, keepSprite, warmSpriteCache } from '../../../utils/spriteCache'
+import {
+  mergeUserSettings,
+  readUserSettingsCache,
+  updateUserSettingsCache,
+  withLiveDefaults,
+  writeUserSettingsCache,
+} from '../../../utils/userSettingsCache'
 import { ApiPack, ApiPreset, readPresetListCache, updatePresetListCache } from '../../../utils/presetListCache'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../../../utils/presetBodyCache'
 import { toLabel } from '../../../utils/presetLabel'
@@ -313,6 +320,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   // it, so such a read still has these laid over it.
   const confirmedSettingsRef = useRef<{ patch: Partial<UserSettings>, at: number }[]>([])
   const settingsSaveTimerRef = useRef<number | null>(null)
+  // Whose settings are applied: null is signed out, undefined is before Clerk has loaded.
+  const settingsViewerRef = useRef<string | null | undefined>(undefined)
 
   useEffect(() => {
     void warmSpriteCache(window.config.particle.sprites.value)
@@ -375,6 +384,39 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     return () => { cancelled = true }
   }, [getToken, isLoaded, viewerId, accountVersion])
 
+  // Applies the viewer's last known settings while /api/me is out, and keeps them if it fails. When the viewer changes, the last one's
+  // settings go first, unsaved and unconfirmed edits included: edits belong to the viewer who made them, so one account's are never
+  // saved to or laid over another's. Declared before the guest settings and the /api/me load below, which build on it.
+  useEffect(() => {
+    if (!isLoaded || settingsViewerRef.current === viewerId) return
+    const viewerChanged = settingsViewerRef.current !== undefined
+    settingsViewerRef.current = viewerId
+    if (viewerChanged) {
+      if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current)
+      settingsSaveTimerRef.current = null
+      pendingSettingsPatchRef.current = {}
+      unconfirmedSettingsRef.current = {}
+      confirmedSettingsRef.current = []
+      setUserSettings(null)
+      setDisplayName(null)
+      applyUserSettingsSideEffects(withLiveDefaults({}))
+    }
+    const cached = viewerId ? readUserSettingsCache(viewerId) : null
+    if (!cached) return
+    setUserSettings(cached)
+    applyUserSettingsSideEffects(withLiveDefaults(cached))
+  }, [isLoaded, viewerId])
+
+  // Keeps the viewer's logo in the sprite cache whether or not the active preset shows it, so the next boot has it offline. The active
+  // sprites are passed along because warming evicts what is not listed.
+  const logoParticle = userSettings?.logoParticle
+  useEffect(() => {
+    keepSprite(logoParticle ?? null)
+    if (!logoParticle) return
+    const { particle, logo } = window.config
+    void warmSpriteCache([...particle.sprites.value, ...logo.sprite.value, logoParticle])
+  }, [logoParticle])
+
   // Signed out, the quality setting a guest picked in this browser applies (see guestQuality). Signed in, the account's setting (or Auto)
   // is applied when /api/me loads below, so it takes precedence.
   // The on-screen controls mode is already applied from this browser's last mode (see storedControlsMode); a guest's settings show it.
@@ -391,7 +433,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   // Lazy-creates/fetches the app-data user doc. Independent of the preset/pack loads above:
   // a timeout or 5xx here must never block preset/pack data or the bundled-preset fallback.
   useEffect(() => {
-    if (!isSignedIn) return
+    if (!viewerId) return
     let cancelled = false
     let readStartedAt = 0
     void readWithRetry(
@@ -418,6 +460,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         )
         const settings = withUnconfirmedSettings(confirmed, unconfirmedSettingsRef.current)
         setUserSettings(settings)
+        // Replaces the cached copy, so the next boot starts from what the server has.
+        writeUserSettingsCache(viewerId, settings)
         setDisplayName(data.displayName || null)
         setIsAdmin(data.isAdmin === true)
         setEntitlements(data.entitlements ?? null)
@@ -425,7 +469,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         // A full load without a saved quality is Auto (and without a saved controls mode, Full), so a new account does not inherit
         // what the last one set.
         applyUserSettingsSideEffects({
-          ...settings,
+          ...withLiveDefaults(settings),
           quality: settings.quality ?? QUALITY_SETTING_DEFAULT,
           onScreenControls: settings.onScreenControls ?? CONTROLS_MODE_DEFAULT,
         })
@@ -443,7 +487,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       () => cancelled,
     )
     return () => { cancelled = true }
-  }, [isSignedIn, getToken, user?.id])
+  }, [viewerId, getToken])
 
   // Signed out there is no plan: drop the last viewer's, so a lock never shows another account's numbers.
   useEffect(() => {
@@ -505,18 +549,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
   }, [])
 
-  // Settings edits belong to the viewer who made them: a different viewer (or signing out) starts with none, so one account's
-  // unsaved edits are never applied to another's load.
-  useEffect(() => {
-    return () => {
-      if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current)
-      settingsSaveTimerRef.current = null
-      pendingSettingsPatchRef.current = {}
-      unconfirmedSettingsRef.current = {}
-      confirmedSettingsRef.current = []
-    }
-  }, [user?.id, isSignedIn])
-
   // Applies a settings patch (crossfade duration slider, logo upload, HUD band toggle) locally
   // and to the systems that poll it live (see applyUserSettingsSideEffects) immediately, then
   // debounces the actual PATCH so a slider drag or rapid HUD clicks collapse into one request.
@@ -524,30 +556,22 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   // but still applies local/side-effect state so the same controls keep working client-only,
   // same as every other config control in this file.
   const updateUserSettings = useCallback((patch: Partial<UserSettings>) => {
-    setUserSettings(prev => ({
-      ...prev,
-      ...patch,
-      hud: patch.hud ? { ...prev?.hud, ...patch.hud } : prev?.hud,
-    }))
+    // A logo upload started by a viewer who has since signed out must not land in the next one's settings.
+    if (viewerId && settingsViewerRef.current !== viewerId) return
+    setUserSettings(prev => mergeUserSettings(prev, patch))
     applyUserSettingsSideEffects(patch)
 
     // Signed out there is no account to save to; the quality setting is remembered in this browser instead (the controls mode
     // always is, by applyUserSettingsSideEffects).
-    if (!isSignedIn) {
+    if (!viewerId) {
       if (patch.quality) writeGuestQuality(patch.quality)
       return
     }
 
-    pendingSettingsPatchRef.current = {
-      ...pendingSettingsPatchRef.current,
-      ...patch,
-      hud: patch.hud ? { ...pendingSettingsPatchRef.current.hud, ...patch.hud } : pendingSettingsPatchRef.current.hud,
-    }
-    unconfirmedSettingsRef.current = {
-      ...unconfirmedSettingsRef.current,
-      ...patch,
-      hud: patch.hud ? { ...unconfirmedSettingsRef.current.hud, ...patch.hud } : unconfirmedSettingsRef.current.hud,
-    }
+    // Written through before the save, so an edit whose save fails is still there on the next load (until /api/me answers).
+    updateUserSettingsCache(viewerId, patch)
+    pendingSettingsPatchRef.current = mergeUserSettings(pendingSettingsPatchRef.current, patch)
+    unconfirmedSettingsRef.current = mergeUserSettings(unconfirmedSettingsRef.current, patch)
 
     if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current)
     settingsSaveTimerRef.current = window.setTimeout(() => {
@@ -569,7 +593,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         }
       })()
     }, USER_SETTINGS_SAVE_DEBOUNCE_MS)
-  }, [isSignedIn, getToken])
+  }, [viewerId, getToken])
 
   // Clerk's own "Manage account > Profile" avatar uploader talks to Clerk directly and never touches our settings, so the
   // saved logoParticle would stay on the old photo. When the Clerk image changes mid-session, run the new one through the

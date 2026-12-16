@@ -8,6 +8,14 @@ const CACHE_NAME = 'fractaleyez-particle-sprites-v1'
 
 const resolvedUrls = new Map<string, string>()
 
+// Outlives eviction: the viewer's logo, which has to be in Cache Storage for the next boot even while no sprite list uses it.
+let keptUrl: string | null = null
+
+/** Keeps one sprite (the viewer's logo) through eviction, in place of the one kept before. Warm it separately. */
+export const keepSprite = (url: string | null): void => {
+  keptUrl = url
+}
+
 const isRemoteUrl = (url: string): boolean => url.startsWith('http://') || url.startsWith('https://')
 
 const cachesAvailable = (): boolean => typeof caches !== 'undefined'
@@ -39,7 +47,7 @@ const resolveOne = async (url: string): Promise<void> => {
  * (a live show) doesn't leak object URLs or grow the cache without bound.
  */
 const evictStale = async (activeUrls: string[]): Promise<void> => {
-  const active = new Set(activeUrls)
+  const active = new Set(keptUrl ? [...activeUrls, keptUrl] : activeUrls)
   const stale = [...resolvedUrls.keys()].filter((url) => !active.has(url))
   if (stale.length === 0) return
 

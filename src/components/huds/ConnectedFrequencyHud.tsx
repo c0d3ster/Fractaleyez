@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { DEFAULT_ENABLED_BANDS, ONSET_BANDS, isValidBandSelection } from 'beatsense'
 import { FrequencyHud } from 'beatsense-ui'
 
@@ -14,26 +14,15 @@ type ConnectedFrequencyHudProps = {
 /** The Frequency HUD with its band toggles wired to the user's saved settings and to window.enabledFreqBands, which the beat detector reads. */
 export const ConnectedFrequencyHud = ({ barHeight }: ConnectedFrequencyHudProps): React.ReactElement => {
   const { userSettings, updateUserSettings } = useConfigContext()
-  // Persisted settings (loaded async from /api/me) take priority once they arrive; until then,
-  // fall back to whatever the live global already holds (e.g. from an earlier session tab).
-  const [enabledBands, setEnabledBands] = useState<boolean[]>(() =>
-    (userSettings?.hud?.enabledFreqBands ?? window.enabledFreqBands ?? DEFAULT_ENABLED_BANDS).slice(0, VISIBLE_BANDS)
+  // The saved setting wins as soon as there is one (cached, then /api/me, then the viewer's own toggles); without one, what the live
+  // global holds. Read from the settings, not copied, so a sign-out or a user switch shows here too.
+  const saved = userSettings?.hud?.enabledFreqBands
+  const enabledBands = useMemo<boolean[]>(
+    () => (isValidBandSelection(saved) ? saved : window.enabledFreqBands ?? DEFAULT_ENABLED_BANDS).slice(0, VISIBLE_BANDS),
+    [saved],
   )
-  const appliedPersistedRef = useRef(false)
-
-  // One-time sync once the persisted setting actually loads (it arrives after this component's
-  // initial mount, since /api/me is fetched async) -- doesn't refire on every settings patch,
-  // otherwise a locally-driven toggle below would get overwritten by its own stale closure.
-  useEffect(() => {
-    if (appliedPersistedRef.current) return
-    const persisted = userSettings?.hud?.enabledFreqBands
-    if (!persisted || !isValidBandSelection(persisted)) return
-    appliedPersistedRef.current = true
-    setEnabledBands(persisted.slice(0, VISIBLE_BANDS))
-  }, [userSettings])
 
   const handleEnabledBandsChange = useCallback((next: boolean[]): void => {
-    setEnabledBands(next)
     // Sync to global: visible bands toggle, hidden high bands stay false
     const live = window.enabledFreqBands
     if (live) next.forEach((on, idx) => { live[idx] = on })
