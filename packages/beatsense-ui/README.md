@@ -16,7 +16,8 @@ Private for now, like beatsense. React 18 or 19 is a peer dependency.
   `getDrumHits`, kept by the HUD itself), kick a red circle, snare a yellow square, clap a pink triangle, hat a teal diamond, each drum in
   a row of its own from kick at the bottom to hat on top (almost any two drums can land on one beat), small next to the waveform
   (10 units, the four rows about half its height), so the waveform stays the focus. The rows add to the HUD's height (120 to 170
-  units); the waveform keeps its own. `DRUM_COLORS`,
+  units); the waveform keeps its own. Optional `waveformHeight` and `drumRowHeight` (units, 120 and 48 by default) make either part
+  shorter for a tight column; a shorter drum row has smaller marks. `DRUM_COLORS`,
   `DRUM_SHAPES` and `drawDrumMark` (filled or outlined) are exported for anything that should mark drums the same way. The Fractaleyez app turns it on; the lab leaves it off for its comparison strip.
 - **`FrequencyHud`**: a bar per onset band (level, trigger level, a flash on the band that set off a beat), a light per drum the hit
   classifier names (in the drum's shape, grey until it flashes in the drum's color, as the Beat HUD's drum row marks it), and a riser
