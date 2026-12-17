@@ -766,7 +766,7 @@ function sheetScenarios() {
         && shows(start.sheet.fades.left, false) && shows(start.sheet.fades.right, true)
         && end.sheet.pillRow.scrollLeft >= end.sheet.pillRow.maxScroll - 1 && shows(end.sheet.fades.left, true) && shows(end.sheet.fades.right, false)
         && back.sheet.pillRow.scrollLeft <= 1 && shows(back.sheet.fades.left, false) && shows(back.sheet.fades.right, true)
-        && mid.underFade !== null && after.sheet?.state === 'open' && after.sheet.tab === 'layers'
+        && mid.underFade !== null && after.sheet?.state === 'open' && after.sheet.tab === 'presets'
     },
   }
   // The icon in a row toggles its layer, like the bar's button.
@@ -1096,7 +1096,7 @@ function layerPageScenarios() {
       return { sprites, again, other: await read(page) }
     },
     expect: (before, after, mid) => mid.sprites.sheet?.layerPage?.subTab === 'sprites' && mid.again.sheet?.layerPage?.subTab === 'sprites'
-      && mid.other.sheet?.layerPage?.layer === 'logo' && mid.other.sheet.layerPage.subTab === 'look',
+      && mid.other.sheet?.layerPage?.layer === 'logo' && mid.other.sheet.layerPage.subTab === 'image',
   }
   // Adjust a setting, tap the visual to look, long-press the visual: the sheet is back on that page, sub-tab and setting, and
   // the menu button lands there too.
