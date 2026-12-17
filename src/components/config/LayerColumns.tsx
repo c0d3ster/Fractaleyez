@@ -1,14 +1,13 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useCallback, useLayoutEffect, useRef } from 'react'
 import './LayerColumns.css'
 
-import type { AppConfig, LayerId } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
 import { useScrollFades } from '../mobile/useScrollFades'
 import { ConfigCategory } from './ConfigCategory'
 import { useConfigContext } from './context/ConfigProvider'
-import { useConfigSelector } from './context/useConfigSelector'
 import { LayerColumnBody } from './LayerColumnBody'
 import { LayerDragHandle } from './LayerDragHandle'
+import { useLayerStack } from './useLayerStack'
 import { useRowReorder } from './useRowReorder'
 
 const ignoreToggle = (): void => undefined
@@ -31,20 +30,12 @@ const ScrollEdge = ({ side, onScroll }: EdgeProps): React.ReactElement => (
   </div>
 )
 
-const selectOrder = (config: AppConfig): LayerId[] => config.layers.order
-
 /** The expanded view's layer half: a column per layer in the stack, front first, scrolling sideways once there are more than fit. */
 export const LayerColumns = (): React.ReactElement => {
-  const { updateConfigItem, removeLayer, moveLayer } = useConfigContext()
-  const order = useConfigSelector(selectOrder)
-  const ids = useMemo(() => [...order].reverse(), [order])
+  const { updateConfigItem, removeLayer } = useConfigContext()
+  const { ids, moveRow } = useLayerStack()
   const count = ids.length
-
-  const move = (from: number, to: number): void => {
-    const id = ids[from]
-    if (id) moveLayer(id, count - 1 - to)
-  }
-  const { listRef, handleProps } = useRowReorder(ids, move, 'horizontal')
+  const { listRef, handleProps } = useRowReorder(ids, moveRow, 'horizontal')
 
   const scrollerRef = useRef<HTMLDivElement>(null)
   const fades = useScrollFades(scrollerRef, ids)
