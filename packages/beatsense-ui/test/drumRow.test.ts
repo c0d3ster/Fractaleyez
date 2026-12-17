@@ -47,6 +47,21 @@ describe('the drum row layout', () => {
     expect(on.drumTop).toBeGreaterThanOrEqual(WAVEFORM_H)
     expect(on.height).toBe(170)
     expect(new WaveformTrack({ drumRow: true }).height).toBe(170)
+    expect(on.drumMarkSize).toBe(10)
+  })
+
+  it('takes a shorter waveform and drum row, each on its own', () => {
+    const short = { waveformHeight: 92, drumRowHeight: 40 }
+    const { height, hitTop, plotTop, plotBottom, drumTop, drumMarkSize } = waveformLayout(true, short)
+    expect(height).toBe(134)
+    expect(hitTop).toBe(84)
+    expect(plotBottom).toBeGreaterThan(plotTop)
+    expect(drumTop).toBe(94)
+    expect(drumMarkSize).toBe(8)
+    expect(new WaveformTrack({ drumRow: true, ...short }).height).toBe(134)
+    expect(waveformLayout(false, short).height).toBe(92)
+    expect(waveformLayout(true, { waveformHeight: 92 }).height).toBe(142)
+    expect(waveformLayout(true, { drumRowHeight: 40 }).height).toBe(162)
   })
 })
 
