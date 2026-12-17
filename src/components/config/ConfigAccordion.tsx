@@ -1,80 +1,53 @@
 import React, { startTransition, useEffect, useState } from 'react'
 
-import { ConfigCategory } from '../config/ConfigCategory'
-import { ConfigSectionItems } from './ConfigSectionItems'
-import { ConfigSubAccordion } from './ConfigSubAccordion'
-import { ConfigVideoBody } from './ConfigVideoBody'
-import { ColorConfigBody } from './ColorConfigBody'
-import { LogoConfigBody } from './LogoConfigBody'
-import { FractalTypePicker } from './FractalTypePicker'
-import { OrbitTypePicker } from './OrbitTypePicker'
-import { ShapePad } from './ShapePad'
 import { AutoSwitch } from './AutoSwitch'
-import { ParticleSpriteHud } from '../huds'
-import { connectConfigActions } from './context/ConfigProvider'
-import { DISPLAY_ORDER, DisplayKey } from '../../config/layers'
+import { ColorConfigBody } from './ColorConfigBody'
+import { ConfigCategory } from './ConfigCategory'
+import { LayerList } from './LayerList'
+import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
+import { useConfigSelector } from './context/useConfigSelector'
+import type { AppConfig } from '../../config/configDefaults'
+import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import type { OpenCategories } from './useOpenCategories'
 import { nextIdle } from '../../utils/afterStartup'
 
 type ConfigAccordionProps = OpenCategories & {
   /** Mount the categories one per idle period (the sidebar mounts its hidden copy this way); otherwise all at once. */
   progressive?: boolean
-  updateConfigItem: (category: string, item: string, value: string | boolean | number) => void
+  updateConfigItem: ConfigContextValue['updateConfigItem']
 }
 
-type EntryProps = {
-  entry: DisplayKey
+type GlobalSectionProps = {
+  section: GlobalKey
   onChange: ConfigAccordionProps['updateConfigItem']
   isOpen: boolean
   toggleOpen: (id: string) => void
 }
 
-const Entry = ({ entry, onChange, isOpen, toggleOpen }: EntryProps): React.ReactElement | null => {
-  const shared = { name: entry, onChange, isOpen, toggleOpen }
-  switch (entry) {
+const GlobalSection = ({ section, ...rest }: GlobalSectionProps): React.ReactElement => {
+  const shared = { name: section, ...rest }
+  switch (section) {
   case 'color':
     return <ConfigCategory {...shared} bare><ColorConfigBody /></ConfigCategory>
-  case 'video':
-    return <ConfigCategory {...shared} bare><ConfigVideoBody /></ConfigCategory>
-  case 'fractal':
-    // The Type picker comes before the sliders (Tour first among them), then the shape pad.
-    return (
-      <ConfigCategory {...shared} bare>
-        <FractalTypePicker />
-        <ConfigSectionItems name='fractal' onChange={onChange} />
-        <ShapePad />
-      </ConfigCategory>
-    )
   case 'effects':
     return <ConfigCategory {...shared}><AutoSwitch /></ConfigCategory>
-  case 'orbit':
-    return (
-      <ConfigCategory {...shared} bare>
-        <OrbitTypePicker />
-        <ConfigSubAccordion title='orbit config'>
-          <ConfigSectionItems name='orbit' onChange={onChange} />
-        </ConfigSubAccordion>
-        <ConfigSubAccordion title='particle config'>
-          <ConfigSectionItems name='particle' onChange={onChange} />
-          <ParticleSpriteHud />
-        </ConfigSubAccordion>
-      </ConfigCategory>
-    )
-  case 'logo':
-    return <ConfigCategory {...shared} bare><LogoConfigBody /></ConfigCategory>
   default:
     return <ConfigCategory {...shared} />
   }
 }
 
-const ConfigAccordionInner = ({ updateConfigItem, openCategories, toggleOpen, progressive = false }: ConfigAccordionProps): React.ReactElement => {
+const selectLayerCount = (config: AppConfig): number => config.layers.order.length
+
+const ConfigAccordionInner = ({ updateConfigItem, openCategories, toggleOpen, openCategory, progressive = false }: ConfigAccordionProps): React.ReactElement => {
   // How many categories are mounted: all of them unless progressive, when one more joins per idle period, each render a transition, so
   // mounting the whole accordion never holds one frame of the visuals. Turning progressive off (the sidebar opened) mounts the rest at once.
-  const [mounted, setMounted] = useState(progressive ? 1 : DISPLAY_ORDER.length)
+  // Once all are, it stays that way, so a layer added later shows at once.
+  const [mounted, setMounted] = useState(progressive ? 1 : Infinity)
+  const total = GLOBAL_ORDER.length + useConfigSelector(selectLayerCount)
   useEffect(() => {
-    if (mounted >= DISPLAY_ORDER.length) return undefined
-    if (!progressive) {
-      setMounted(DISPLAY_ORDER.length)
+    if (mounted === Infinity) return undefined
+    if (!progressive || mounted >= total) {
+      setMounted(Infinity)
       return undefined
     }
     let cancelled = false
@@ -84,17 +57,20 @@ const ConfigAccordionInner = ({ updateConfigItem, openCategories, toggleOpen, pr
     return () => {
       cancelled = true
     }
-  }, [mounted, progressive])
+  }, [mounted, progressive, total])
 
   return (
     <>
-      {DISPLAY_ORDER.slice(0, mounted).map((entry) => (
-        <div key={entry} className='flow-root' data-config-entry={entry}>
+      {GLOBAL_ORDER.slice(0, mounted).map((section) => (
+        <div key={section} className='flow-root' data-config-entry={section}>
           <div>
-            <Entry entry={entry} onChange={updateConfigItem} isOpen={openCategories.includes(entry)} toggleOpen={toggleOpen} />
+            <GlobalSection section={section} onChange={updateConfigItem} isOpen={openCategories.includes(section)} toggleOpen={toggleOpen} />
           </div>
         </div>
       ))}
+      {mounted > GLOBAL_ORDER.length && (
+        <LayerList openCategories={openCategories} toggleOpen={toggleOpen} openCategory={openCategory} mounted={mounted - GLOBAL_ORDER.length} />
+      )}
     </>
   )
 }

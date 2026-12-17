@@ -26,8 +26,7 @@
   opacity: .6;
 }
 
-.layer-header__reset,
-.layer-header__stepper button {
+.layer-header__reset {
   background: transparent;
   border: none;
   color: inherit;
@@ -74,11 +73,6 @@
   }
 }
 
-.layer-header__stepper button:disabled {
-  opacity: .35;
-  cursor: not-allowed;
-}
-
 .layer-header__name {
   flex: 1;
   display: flex;
@@ -96,22 +90,43 @@
   font-size: .9rem;
 }
 
-.layer-header__stepper {
+/* Sidebar: which way the body is folded. */
+.layer-header__caret {
+  flex: none;
+  opacity: .7;
+  pointer-events: none;
+  transition: transform .15s ease;
+}
+
+.layer-header__caret--open {
+  transform: rotate(180deg);
+}
+
+.layer-header__remove {
+  flex: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(12, 18, 32, .75);
+  color: inherit;
+  cursor: pointer;
 }
 
-/* Buttons do not inherit the page font size, so without this the - and + fall back to the small browser default. */
-.layer-header__stepper button {
-  font-size: 1.1rem;
+.layer-header__remove:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -1px;
 }
 
-.layer-header__stepper .layer-header__badge {
-  min-width: 1.8rem;
-  border-radius: 1rem;
-  background: rgba(255, 255, 255, .15);
-  font-size: 1rem;
-  font-weight: bold;
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .layer-header__remove:hover {
+    background: #7f1d1d;
+    color: white;
+  }
 }
 
 /* Pop-out: the opacity sits above the header, centered over the layer's icon (the header's 8px padding plus the
@@ -134,7 +149,7 @@
   opacity: .6;
 }
 
-/* The column is narrow (about 10rem), so the icon, the longest name, its key and the order controls just fit. */
+/* The column is narrow (about 10rem), so the icon, the longest name and its key sit close together. */
 .layer-header--percent-above {
   gap: .3rem;
 }
@@ -148,16 +163,6 @@
   width: 16px;
   height: 16px;
   font-size: .8rem;
-}
-
-.layer-header--percent-above .layer-header__stepper button {
-  padding: 0 .15rem;
-  font-size: 1.4rem;
-}
-
-.layer-header--percent-above .layer-header__stepper .layer-header__badge {
-  min-width: 1.5rem;
-  font-size: 1.1rem;
 }
 
 /* Sidebar: the blend dropdown sits in the bar, left of the opacity readout. */

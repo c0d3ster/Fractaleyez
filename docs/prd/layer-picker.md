@@ -136,7 +136,7 @@ Open decision: none
 
 ### M3: Sidebar list and add list
 
-Status: todo
+Status: done
 The Layers section shows only the stack; Add folds it into the grouped add list; drag to reorder replaces the z-number stepper; × beside reset removes a layer, with Undo.
 Acceptance: adding Space from the sidebar puts it at the front and opens its body in two clicks; Done restores the list; a type in the stack shows "In stack" and can't be added again; × on a row removes it and Undo brings it back with its values; dragging a row changes the stack order on screen, and arrow keys on a focused handle do the same; the stepper is gone from every surface.
 Depends on: M2

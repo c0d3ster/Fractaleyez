@@ -3,6 +3,8 @@ import { useCallback, useState } from 'react'
 export type OpenCategories = {
   openCategories: string[]
   toggleOpen: (id: string) => void
+  /** Opens a category and leaves it open if it already is. */
+  openCategory: (id: string) => void
 }
 
 /**
@@ -25,5 +27,12 @@ export const useOpenCategories = (canOpenMultiple: boolean): OpenCategories => {
     })
   }, [canOpenMultiple])
 
-  return { openCategories, toggleOpen }
+  const openCategory = useCallback((id: string) => {
+    setOpenCategories((prev) => {
+      if (prev.includes(id)) return prev
+      return canOpenMultiple ? [...prev, id] : [id]
+    })
+  }, [canOpenMultiple])
+
+  return { openCategories, toggleOpen, openCategory }
 }

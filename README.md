@@ -32,7 +32,9 @@ On desktop, small key badges show each hotkey on its preset and effect and besid
 
 ## Layers
 
-What you see is a stack of four layers, composited back to front. Each layer has an on/off switch (with a fade in and out), an opacity slider and a blend mode. All four are on by default.
+What you see is a stack of layers, composited back to front. Each layer has an on/off switch (with a fade in and out), an opacity slider and a blend mode. All four are in the stack and on by default.
+
+The sidebar's Layers section lists the stack, front first. **Add layer** lists the layer types by category; adding one puts it at the front and opens its controls. Drag a row by its handle to reorder it (or use the up and down arrows with the handle focused), and press × to remove it. Undo brings it back for a few seconds, and a removed layer keeps its values for the next time you add it.
 
 | Layer | Hotkey | What it is |
 |-------|--------|------------|

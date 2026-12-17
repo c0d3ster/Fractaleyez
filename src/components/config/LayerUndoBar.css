@@ -1,0 +1,35 @@
+.layer-undo {
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  bottom: 1.5rem;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.layer-undo__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .8rem 1rem .8rem 1.4rem;
+  border: 1px solid #555;
+  border-radius: .5rem;
+  background: #222;
+  color: #ddd;
+  pointer-events: auto;
+}
+
+.layer-undo__button {
+  padding: .4rem 1.2rem;
+  border: none;
+  border-radius: .4rem;
+  background: #005500;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.layer-undo__button:focus-visible {
+  outline: 2px solid white;
+}
