@@ -1,0 +1,43 @@
+/* One dark pill, the open tab light. */
+.layer-tabs {
+  display: flex;
+  margin: 8px 0 6px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #2a2a2a;
+}
+
+.layer-tabs__tab {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #ccc;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.layer-tabs__tab--active {
+  background: #ededed;
+  color: #111;
+}
+
+.layer-tabs__tab:focus-visible {
+  outline: 2px solid #93c5fd;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .layer-tabs__tab:hover {
+    background: none;
+    color: white;
+  }
+
+  :where(html:not([data-input='touch'])) .layer-tabs__tab--active:hover {
+    background: #ededed;
+    color: #111;
+  }
+}

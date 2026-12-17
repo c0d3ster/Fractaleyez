@@ -1,8 +1,10 @@
 import React, { useState } from 'react'
 import { ConfigSectionItems } from './ConfigSectionItems'
+import { LayerTabs, useLayerSubTabs } from './LayerTabs'
 import { LogoPad } from './LogoPad'
 import { LogoSpritePicker } from './LogoSpritePicker'
 import { LogoTypePicker } from './LogoTypePicker'
+import type { LayerSubTab } from './subTabs'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
@@ -32,33 +34,13 @@ export const LogoShapeKnobs = connectConfigActions(({ updateConfigItem }: Action
   return <ConfigSectionItems name='logo' only={LOGO_BLOOM_KNOBS} onChange={updateConfigItem} />
 })
 
-export type LogoTab = 'image' | 'motion' | 'shape'
-
-export const LOGO_TABS: { id: LogoTab; label: string }[] = [
-  { id: 'image', label: 'Image' },
-  { id: 'motion', label: 'Motion' },
-  { id: 'shape', label: 'Shape' },
-]
-
 const LogoConfigBodyInner = ({ updateConfigItem }: ActionsProps): React.ReactElement => {
-  const [tab, setTab] = useState<LogoTab>('image')
+  const [picked, setPicked] = useState<LayerSubTab | null>(null)
+  const { tabs, current: tab } = useLayerSubTabs('logo', picked)
   return (
     <>
       <LogoTypePicker />
-      <div className='logo-config__tabs' role='tablist' aria-label='Logo settings'>
-        {LOGO_TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            type='button'
-            role='tab'
-            aria-selected={tab === id}
-            className={`logo-config__tab${tab === id ? ' logo-config__tab--active' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <LayerTabs layer='logo' tabs={tabs} current={tab} onPick={setPicked} />
       <div role='tabpanel'>
         {tab === 'image' && (
           <>
