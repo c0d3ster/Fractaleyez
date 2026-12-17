@@ -1,45 +1,8 @@
-import type { LayerType } from '../../config/configDefaults'
 import type { CameraFacing, CameraState } from '../../visualization/camera-source'
 
-// What each layer's page in the menu sheet holds (docs/mobile-design/MenuLayerDetail.html, FractalShape.html, OrbitShape.html,
-// OrbitParticles.html, OrbitSprites.html; the logo's Image, Motion and Shape follow docs/prd/layer-picker.md): its sub-tabs, and the settings each one-slider section shows. Pure, so
-// the flag's effect and the defaults are tested without a DOM.
-
-export type LayerSubTab = 'type' | 'shape' | 'particles' | 'sprites' | 'image' | 'motion'
-
-export const SUB_TAB_LABELS: Record<LayerSubTab, string> = {
-  type: 'Type',
-  shape: 'Shape',
-  particles: 'Particles',
-  sprites: 'Sprites',
-  image: 'Image',
-  motion: 'Motion',
-}
-
-/**
- * A layer page's sub-tabs, in order; the first is where the page opens. Without the fractal Types (the `fractalTypes` flag) the
- * Fractal page is its Shape alone. Video is one page, so it has none.
- */
-export const layerSubTabs = (layer: LayerType, fractalTypes: boolean): readonly LayerSubTab[] => {
-  switch (layer) {
-  case 'fractal':
-    return fractalTypes ? ['type', 'shape'] : ['shape']
-  case 'orbit':
-    return ['shape', 'particles', 'sprites']
-  case 'logo':
-    // Under the logo's Type picker: which image and where it sits, how it moves, and the Bloom shape's knobs.
-    return ['image', 'motion', 'shape']
-  default:
-    return []
-  }
-}
-
-/** A page shows its sub-tabs only when there is more than one to pick from. */
-export const showsSubTabs = (tabs: readonly LayerSubTab[]): boolean => tabs.length > 1
-
-/** The sub-tab on show: the one picked if this page has it, otherwise the page's first. */
-export const resolveSubTab = (tabs: readonly LayerSubTab[], picked: LayerSubTab | null): LayerSubTab | null =>
-  (picked !== null && tabs.includes(picked) ? picked : tabs[0] ?? null)
+// The settings each one-slider section of a layer's page in the menu sheet shows (docs/mobile-design/OrbitShape.html, OrbitParticles.html;
+// the logo's follow docs/prd/layer-picker.md), and the Video page's camera line. Pure, so the defaults are tested without a DOM. The pages'
+// sub-tabs are the expanded view's too: config/subTabs.ts.
 
 export type OneSliderSet = { section: 'orbit' | 'particle' | 'logo' | 'color'; items: readonly string[]; label: string }
 
