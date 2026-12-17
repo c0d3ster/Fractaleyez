@@ -45,6 +45,10 @@ export type BeatHudProps = {
    * next to the waveform. It adds to the HUD's height; the waveform keeps its own. Off by default.
    */
   drumRow?: boolean
+  /** The waveform's height in the HUD's units (its ruler and hit strip included): 120 by default, less for a tight column. */
+  waveformHeight?: number
+  /** The drum row's height in the HUD's units: 48 by default. A shorter row has smaller marks. */
+  drumRowHeight?: number
   /**
    * Called with the length of time shown (ms, its right edge is now) once on mount and whenever the wheel or a double-click changes it,
    * so something drawn beside the HUD can show the same window.
@@ -52,10 +56,10 @@ export type BeatHudProps = {
   onViewChange?: (viewMs: number) => void
 }
 
-export const BeatHud = ({ drumRow = false, onViewChange }: BeatHudProps = {}): React.ReactElement => {
+export const BeatHud = ({ drumRow = false, waveformHeight, drumRowHeight, onViewChange }: BeatHudProps = {}): React.ReactElement => {
   const { source, ticker, hint } = useHud()
   // Taller with the drum row, which is added below the waveform rather than taken from it.
-  const height = waveformLayout(drumRow).height
+  const height = waveformLayout(drumRow, { waveformHeight, drumRowHeight }).height
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [tempo, setTempo] = useState<TempoShown>({ bpm: null, consistency: null })
   const [rhythm, setRhythm] = useState('')
@@ -110,7 +114,7 @@ export const BeatHud = ({ drumRow = false, onViewChange }: BeatHudProps = {}): R
       setRhythm(source.getRhythmLabel?.()?.text ?? '')
     }
 
-    const track = new WaveformTrack({ drumRow })
+    const track = new WaveformTrack({ drumRow, waveformHeight, drumRowHeight })
     const view: WaveformView = { now: 0, viewMs: DEFAULT_VIEW_MS, enabled: DEFAULT_ENABLED_BANDS, ignoreMs: 0, mirrored: mirroredRef.current }
     // Redraws right away when the canvas is resized, since a resize clears it.
     const resolution = trackCanvasResolution(canvas, WAVEFORM_W, track.height, () => redrawRef.current?.())
@@ -144,7 +148,7 @@ export const BeatHud = ({ drumRow = false, onViewChange }: BeatHudProps = {}): R
       unsubscribe()
       if (clickTimerRef.current !== null) clearTimeout(clickTimerRef.current)
     }
-  }, [source, ticker, drumRow])
+  }, [source, ticker, drumRow, waveformHeight, drumRowHeight])
 
   return (
     <div className='beat-hud-wrapper'>
