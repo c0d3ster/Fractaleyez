@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { configDefaults } from './configDefaults'
-import { DEFAULT_LAYER_ORDER, LAYER_REGISTRY, layerType } from './layers'
+import { DEFAULT_LAYER_ORDER, LAYER_GROUPS, LAYER_REGISTRY, layerType } from './layers'
 import { layerConfig } from './layers.config'
 
 describe('layer registry', () => {
@@ -12,6 +12,16 @@ describe('layer registry', () => {
 
   it('fits one layer of every type in the composite shader', () => {
     expect(layerConfig.COMPOSITE_SLOTS).toBeGreaterThanOrEqual(Object.keys(LAYER_REGISTRY).length)
+  })
+})
+
+describe('layer groups', () => {
+  it('lists every type once, under its category, with no empty category', () => {
+    expect(LAYER_GROUPS.flatMap(({ layers }) => layers.map(({ key }) => key)).sort()).toEqual(Object.keys(LAYER_REGISTRY).sort())
+    LAYER_GROUPS.forEach(({ category, layers }) => {
+      expect(layers.length).toBeGreaterThan(0)
+      layers.forEach((layer) => expect(layer.category).toBe(category))
+    })
   })
 })
 
