@@ -61,3 +61,13 @@ describe('PresetRepository.findConfigsByUserId', () => {
     expect(rows.map((r) => [r.name, r.config])).toEqual([['mine', { particle: { sprites: ['a'] } }]])
   })
 })
+
+describe('PresetRepository.findVisibleTo', () => {
+  it("returns the names of the built-in presets and the user's own, never another user's", async () => {
+    await Preset.create({ name: 'mine', sprite: 's', config: { a: 1 }, userId: 'user_1' })
+    await Preset.create({ name: 'global', sprite: 's', config: { a: 1 } })
+    await Preset.create({ name: 'theirs', sprite: 's', config: { a: 1 }, userId: 'user_2' })
+    const rows = await presetRepository.findVisibleTo('user_1')
+    expect(rows.sort((a, b) => a.name.localeCompare(b.name))).toEqual([{ name: 'global' }, { name: 'mine', userId: 'user_1' }])
+  })
+})

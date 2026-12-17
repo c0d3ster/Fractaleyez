@@ -12,6 +12,9 @@ export type PresetMeta = {
   updatedAt?: Date
 }
 
+/** `userId` is missing on a built-in preset. */
+export type PresetNameRow = Pick<PresetMeta, 'name' | 'userId'>
+
 export type PresetConfigRow = {
   name: string
   config: Record<string, unknown>
@@ -97,6 +100,12 @@ export class PresetRepository {
       { 'config.logo.sprite.value': url },
     ]
     return (await Preset.exists({ $and: [kept, { $or: usesUrl }] })) !== null
+  }
+
+  /** Name and owner of every preset the user can see: the built-in ones and their own, never another user's. */
+  async findVisibleTo(userId: string): Promise<PresetNameRow[]> {
+    await connectDB()
+    return Preset.find({ $or: [...builtInOnly.$or, { userId }] }, '-_id name userId').lean<PresetNameRow[]>()
   }
 
   async existsForUser(name: string, userId: string): Promise<boolean> {

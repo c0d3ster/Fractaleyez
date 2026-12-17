@@ -2,6 +2,8 @@ import type { Request, Response } from 'express'
 import { presetService, toUpdatedAt } from '../services/PresetService.js'
 import { AuthUnauthorizedError, verifyAuth } from '../auth.js'
 import { isPremiumPreviewError, isQuotaExceededError } from '../services/EntitlementService.js'
+import { isNameConflictError } from '../services/NameConflictError.js'
+import { normalizePresetName } from '../../src/utils/presetLabel.js'
 
 export const savePresetHandler = async (req: Request, res: Response): Promise<void> => {
   let userId: string
@@ -18,8 +20,9 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
   }
 
   const body = req.body && typeof req.body === 'object' ? req.body : {}
-  const { name, pack, config, force: forceRaw, sourcePresetId } = body as Record<string, unknown>
-  if (!name || typeof name !== 'string' || !name.trim()) {
+  const { name: rawName, pack, config, force: forceRaw, sourcePresetId } = body as Record<string, unknown>
+  const name = typeof rawName === 'string' ? normalizePresetName(rawName) : ''
+  if (!name) {
     res.status(400).json({ error: 'name is required' })
     return
   }
@@ -28,7 +31,7 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
 
   try {
     const preset = await presetService.savePreset({
-      name: name.trim(),
+      name,
       pack: typeof pack === 'string' ? pack.trim() : '',
       config: (config ?? {}) as Record<string, unknown>,
       userId,
@@ -42,6 +45,8 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
     const e = err as any
     if (isQuotaExceededError(err) || isPremiumPreviewError(err)) {
       res.status(403).json(err.toJSON())
+    } else if (isNameConflictError(err)) {
+      res.status(err.status).json(err.toJSON())
     } else if (e.status === 403) {
       res.status(403).json({ error: e.message })
     } else if (e.status === 409) {

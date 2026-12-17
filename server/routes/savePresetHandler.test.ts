@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AuthUnauthorizedError, verifyAuth } from '../auth.js'
 import { presetService } from '../services/PresetService.js'
 import { PremiumPreviewError, QuotaExceededError } from '../services/EntitlementService.js'
+import { NameConflictError } from '../services/NameConflictError.js'
 import { IPreset } from '../models/Preset.js'
 import { savePresetHandler } from './savePresetHandler.js'
 
@@ -58,6 +59,23 @@ describe('savePresetHandler', () => {
     const res = await post({ name: ' mine ', pack: 'Mine', config: { a: 1 }, sourcePresetId: 'src_1' })
     expect(res.statusCode).toBe(200)
     expect(presetService.savePreset).toHaveBeenCalledWith({ name: 'mine', pack: 'Mine', config: { a: 1 }, userId: 'user_1', force: false, sourcePresetId: 'src_1' })
+  })
+
+  it('normalizes the name and refuses one that is blank or not a string', async () => {
+    await post({ name: ' My   Preset ', pack: 'Two  Words' })
+    expect(presetService.savePreset).toHaveBeenCalledWith(expect.objectContaining({ name: 'My Preset', pack: 'Two  Words' }))
+    for (const name of ['  ', 42, undefined]) expect((await post({ name })).statusCode).toBe(400)
+  })
+
+  it('answers a name conflict with 422 and its own code, unlike the 409 that offers an overwrite', async () => {
+    vi.mocked(presetService.savePreset).mockRejectedValueOnce(new NameConflictError())
+    const conflict = await post({ name: 'myPreset' })
+    expect(conflict.statusCode).toBe(422)
+    expect(conflict.body).toEqual({ error: expect.any(String), code: 'name_conflict' })
+    vi.mocked(presetService.savePreset).mockRejectedValueOnce(Object.assign(new Error('Preset already exists'), { status: 409, presetName: 'mine' }))
+    const duplicate = await post({ name: 'mine' })
+    expect(duplicate.statusCode).toBe(409)
+    expect(duplicate.body).toEqual({ error: 'Preset already exists', name: 'mine' })
   })
 
   it('ignores a missing, empty or non-string source id', async () => {
