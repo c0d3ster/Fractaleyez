@@ -95,8 +95,19 @@ body {
   min-height: 100vh;
 }
 
+/* The info strip sits beside the User column's end, not under it: it is over the four middle columns alone, which end above it. */
+.config-window-grid > .preview-lock {
+  margin-bottom: -45px;
+}
+
+/* The room above is for each column's controls (its reset button, and a layer's opacity and blend mode), which hang over its header. */
 .config-window-root .config-columns {
-  margin-bottom: 10px;
+  --slider-gap: 1.5rem;
+}
+
+.config-window-root .config-columns > .config-column,
+.config-window-root .layer-columns__list {
+  padding-top: 14px;
 }
 
 .config-columns {

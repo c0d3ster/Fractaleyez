@@ -5,12 +5,13 @@ import './ConfigCategory.css'
 
 import { ConfigSectionItems, isResettableSection } from './ConfigSectionItems'
 import { LayerHeader } from './LayerHeader'
+import { RemoveIcon } from './RemoveIcon'
 import { ResetIcon } from './ResetIcon'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { AppConfig, LayerId, LayerType } from '../../config/configDefaults'
 import { layerMeta } from '../../config/layerStack'
-import { LAYER_REGISTRY } from '../../config/layers'
+import { LAYER_REGISTRY, layerType } from '../../config/layers'
 
 
 // Categories that only matter while one layer is enabled; they grey out otherwise.
@@ -39,13 +40,16 @@ type ConfigCategoryProps = {
   bare?: boolean
   /** The layer this section belongs to, where the surface lists the stack. Its header, and its place among the open sections, go by this id. */
   layerId?: LayerId
-  /** Sidebar layers only: see LayerHeader. */
+  /** Where the surface lists the stack: what the layer is dragged by to reorder it. */
   dragHandle?: React.ReactNode
+  /** Where the surface lists the stack: takes the layer out of it, with a × beside the reset button. */
   onRemove?: () => void
+  /** Pop-out only: drawn above the header, left of the reset button. */
+  actions?: React.ReactNode
   children?: React.ReactNode
 }
 
-const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggleOpen, onChange, resetConfigSection, resetVideoClips, popup = false, bare = false, layerId, dragHandle, onRemove, children }: ConfigCategoryProps) => {
+const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggleOpen, onChange, resetConfigSection, resetVideoClips, popup = false, bare = false, layerId, dragHandle, onRemove, actions, children }: ConfigCategoryProps) => {
   const info = useInfo()
   // A layer's primary section resets every section the layer owns (Orbit also restores Particle); a secondary one resets itself.
   const resetSections = useCallback((): void => {
@@ -54,13 +58,7 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
     names.filter(isResettableSection).forEach((section) => { void resetConfigSection(section) })
   }, [name, resetConfigSection])
 
-  const handleSectionReset = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
-    // In the sidebar the button lives inside the header, whose click toggles the section.
-    event.stopPropagation()
-    resetSections()
-  }, [resetSections])
-
-  // Video is not a plain config section: its reset restores the preset's clip list (the sidebar renders it through here).
+  // Video is not a plain config section: its reset restores the preset's clip list.
   const hasLayerReset = isResettableSection(name) || name === 'video'
 
   // The layer header's own reset button (sidebar); it stops the click itself, so there is no event to take here.
@@ -71,6 +69,12 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
     }
     resetSections()
   }, [name, resetSections, resetVideoClips])
+
+  const handleSectionReset = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+    // In the sidebar the button lives inside the header, whose click toggles the section.
+    event.stopPropagation()
+    handleLayerReset()
+  }, [handleLayerReset])
 
   const handleToggle = useCallback(() => {
     toggleOpen(layerId ?? name)
@@ -87,7 +91,7 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
   const dimmed = useConfigSelector(selectDimmed)
 
 
-  const resetButton = isResettableSection(name) && (
+  const resetButton = hasLayerReset && (
     <button
       type='button'
       className={classNames('category-reset', { 'category-reset--in-header': !expanded })}
@@ -112,7 +116,7 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
             onReset={!expanded && hasLayerReset ? handleLayerReset : undefined}
             percentAbove={expanded}
             dragHandle={dragHandle}
-            onRemove={onRemove}
+            onRemove={expanded ? undefined : onRemove}
           />
         )
         : (
@@ -121,7 +125,17 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
             {!expanded && resetButton}
           </h3>
         )}
-      {expanded && resetButton}
+      {expanded && (
+        <div className='category-actions'>
+          {actions}
+          {resetButton}
+          {onRemove && headerLayer && (
+            <button type='button' className='category-remove' {...info('Remove this layer')} aria-label={`Remove ${LAYER_REGISTRY[layerType(headerLayer)].label}`} onClick={onRemove}>
+              <RemoveIcon size={11} />
+            </button>
+          )}
+        </div>
+      )}
       <div className={categoryContentClasses}>
         {!bare && <ConfigSectionItems name={name} onChange={onChange} />}
         {children}

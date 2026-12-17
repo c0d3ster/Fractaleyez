@@ -63,11 +63,30 @@
 
 /* Top-right corner, in the margin above the section header (the header's top margin collapses out of the container,
    so bottom: 100% lands in that gap and nothing is pushed down). */
-.category-reset {
+.category-actions {
   position: absolute;
   bottom: 100%;
   right: 0;
   margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.category-remove {
+  display: flex;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: #ef4444;
+  cursor: pointer;
+}
+
+.category-remove:focus-visible {
+  outline: 2px solid white;
+}
+
+.category-reset {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -82,13 +101,17 @@
   :where(html:not([data-input='touch'])) .category-reset:hover {
     color: white;
   }
+
+  :where(html:not([data-input='touch'])) .category-remove:hover {
+    background: #7f1d1d;
+    color: white;
+  }
 }
 
 /* Sidebar: the icon sits inside the header bar, vertically centered at its right edge. */
 .category-reset--in-header {
+  position: absolute;
   top: 50%;
-  bottom: auto;
   right: 10px;
-  margin-bottom: 0;
   transform: translateY(-50%);
 }

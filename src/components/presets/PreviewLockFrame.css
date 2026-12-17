@@ -15,9 +15,9 @@
   cursor: pointer;
 }
 
-/* In the pop-out, each column's reset and layer controls hang about 11px above the columns, so the outline and its badge (half its height above the line) start clear of them. */
+/* In the pop-out the frame starts at the section bar, close under the presets. */
 .config-window-root .preview-lock--on {
-  --preview-lock-top: -22px;
+  --preview-lock-top: -8px;
   --premium-outline-inset: var(--preview-lock-top) -6px -6px;
 }
 
