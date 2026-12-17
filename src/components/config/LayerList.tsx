@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './LayerList.css'
 
-import type { AppConfig, LayerId, LayerType } from '../../config/configDefaults'
+import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
 import { ParticleSpriteHud } from '../huds'
 import { usePreviewLocked } from '../presets/previewLock'
@@ -11,13 +11,13 @@ import { ConfigSectionItems } from './ConfigSectionItems'
 import { ConfigSubAccordion } from './ConfigSubAccordion'
 import { ConfigVideoBody } from './ConfigVideoBody'
 import { ConfigContextValue, useConfigContext } from './context/ConfigProvider'
-import { useConfigSelector } from './context/useConfigSelector'
 import { FractalTypePicker } from './FractalTypePicker'
 import { LayerDragHandle } from './LayerDragHandle'
 import { LogoConfigBody } from './LogoConfigBody'
 import { OrbitTypePicker } from './OrbitTypePicker'
 import { ShapePad } from './ShapePad'
 import type { OpenCategories } from './useOpenCategories'
+import { useLayerStack } from './useLayerStack'
 import { useRowReorder } from './useRowReorder'
 
 type LayerBodyProps = { type: LayerType; onChange: ConfigContextValue['updateConfigItem'] }
@@ -53,8 +53,6 @@ const LayerBody = ({ type, onChange }: LayerBodyProps): React.ReactElement => {
   }
 }
 
-const selectOrder = (config: AppConfig): LayerId[] => config.layers.order
-
 type LayerListProps = OpenCategories & {
   /** How many of the rows to mount, front first (the sidebar mounts its hidden copy a piece at a time). */
   mounted: number
@@ -62,16 +60,10 @@ type LayerListProps = OpenCategories & {
 
 /** The sidebar's Layers section: the stack, front first, or in its place the list of layers to add. */
 export const LayerList = ({ openCategories, toggleOpen, openCategory, mounted }: LayerListProps): React.ReactElement => {
-  const { updateConfigItem, addLayer, removeLayer, moveLayer } = useConfigContext()
-  const order = useConfigSelector(selectOrder)
-  const ids = useMemo(() => [...order].reverse(), [order])
+  const { updateConfigItem, addLayer, removeLayer } = useConfigContext()
+  const { ids, moveRow } = useLayerStack()
   const count = ids.length
-
-  const move = (from: number, to: number): void => {
-    const id = ids[from]
-    if (id) moveLayer(id, count - 1 - to)
-  }
-  const { listRef, handleProps } = useRowReorder(ids, move)
+  const { listRef, handleProps } = useRowReorder(ids, moveRow)
 
   const [adding, setAdding] = useState(false)
   // A premium preview locks every control, Done included, and the layers should stay there to look through.

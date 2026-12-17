@@ -12,8 +12,8 @@ describe('menu memory', () => {
   })
 
   it('gives back the menu last left, closed', () => {
-    rememberMenu({ open: true, tab: 'layers', layerPage: 'orbit', subTab: 'particles', subTabs: { orbit: 'particles' } })
-    expect(rememberedMenu()).toEqual({ open: false, tab: 'layers', layerPage: 'orbit', subTab: 'particles', subTabs: { orbit: 'particles' } })
+    rememberMenu({ open: true, tab: 'layers', layerPage: 'orbit', adding: false, subTab: 'particles', subTabs: { orbit: 'particles' } })
+    expect(rememberedMenu()).toEqual({ open: false, tab: 'layers', layerPage: 'orbit', adding: false, subTab: 'particles', subTabs: { orbit: 'particles' } })
   })
 
   it('keeps one picked setting per section', () => {

@@ -29,7 +29,7 @@ import './LayerPage.css'
 // and the page's sub-tabs at the top, the layer's header row, then the sub-tab's controls. The controls are the desktop's, laid
 // out for the sheet's fixed height; Logo Motion, Logo Pad and Video have no design yet and follow the same patterns.
 
-const Chevron = (): React.ReactElement => (
+export const BackIcon = (): React.ReactElement => (
   <svg aria-hidden='true' width={18} height={18} viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'>
     <path d='M15 6l-6 6 6 6' />
   </svg>
@@ -49,7 +49,7 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack }: LayerPageHead
   return (
     <div className='sheet-page-head'>
       <button type='button' className='sheet-back' aria-label='Back to Layers' onClick={onBack}>
-        <Chevron />
+        <BackIcon />
       </button>
       {showsSubTabs(tabs)
         ? (
@@ -74,13 +74,13 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack }: LayerPageHead
   )
 }
 
-/** The layer's header (icon, blend, opacity, reset), as in the Layers tab but without the arrow. */
-const LayerPageRow = ({ layer }: { layer: LayerType }): React.ReactElement => {
+/** The layer's header: icon, blend, opacity, reset and the × that takes the layer out of the stack. */
+const LayerPageRow = ({ layer, onRemove }: { layer: LayerType; onRemove: () => void }): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layer].enabled.value)
   const reset = useLayerReset(layer)
   return (
     <div className={`menu-layer-row menu-layer-row--page${enabled ? '' : ' menu-layer-row--off'}`} data-menu-layer-page-row={layer}>
-      <LayerHeader layerId={layer} title={LAYER_REGISTRY[layer].label} onReset={reset} />
+      <LayerHeader layerId={layer} title={LAYER_REGISTRY[layer].label} onReset={reset} onRemove={onRemove} />
     </div>
   )
 }
@@ -206,13 +206,13 @@ const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | n
   }
 }
 
-type LayerPageProps = { layer: LayerType; subTab: LayerSubTab | null }
+type LayerPageProps = { layer: LayerType; subTab: LayerSubTab | null; onRemove: () => void }
 
-export const LayerPage = ({ layer, subTab }: LayerPageProps): React.ReactElement => {
+export const LayerPage = ({ layer, subTab, onRemove }: LayerPageProps): React.ReactElement => {
   const { current } = useLayerSubTabs(layer, subTab)
   return (
     <div className='menu-layer-page' data-layer-page={layer} data-layer-subtab-page={current ?? layer}>
-      <LayerPageRow layer={layer} />
+      <LayerPageRow layer={layer} onRemove={onRemove} />
       {/* Keyed by sub-tab, so each one-slider section opens on its first setting. */}
       <PageBody key={current ?? layer} layer={layer} subTab={current} />
     </div>
