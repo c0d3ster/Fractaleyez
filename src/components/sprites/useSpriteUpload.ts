@@ -2,11 +2,10 @@ import React, { useCallback, useState } from 'react'
 import axios from 'axios'
 import { prepareSprite } from 'sprite-strip'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
-import { Entitlements, Usage, hasRoomFor, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
+import { Entitlements, Usage, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
+import { MAX_DATA_URL_BYTES, SIGN_IN_MESSAGE, UPLOAD_FAILED_MESSAGE, refuseSpriteFile } from './spriteFileCheck'
 
-// Mirrors the server's MAX_UPLOAD_BYTES / MAX_DECODED_DIMENSION_PX in uploadParticleHandler.ts —
-// these client-side checks only save a round trip, the server enforces its own limits independently.
-export const MAX_DATA_URL_BYTES = 2 * 1024 * 1024
+// Mirrors the server's MAX_DECODED_DIMENSION_PX in uploadParticleHandler.ts, which enforces its own limit independently.
 export const SPRITE_MAX_SIDE_PX = 512
 const UPLOAD_ERROR_DISPLAY_MS = 4000
 
@@ -18,8 +17,8 @@ const dataUrlToBlob = async (dataUrl: string): Promise<Blob> => {
 type UseSpriteUploadOptions = {
   isSignedIn: boolean
   getToken: () => Promise<string | null>
-  // True when the picker cannot accept another image (e.g. multi-select at its cap); the file is ignored silently.
-  atCapacity: boolean
+  // Why the picker cannot accept another image (e.g. multi-select at its cap), shown as the error. Undefined when it can.
+  blockedReason?: string
   // Called with the uploaded sprite URL. The caller decides whether to add it to an array or replace a value.
   onUploaded: (url: string) => void
   // The plan's upload quota and usage, from the config context. A user at the limit gets the upgrade prompt instead of an upload.
@@ -30,14 +29,17 @@ type UseSpriteUploadOptions = {
 }
 
 type UseSpriteUpload = {
+  /** For the file input's onChange. */
   onFiles: (e: React.ChangeEvent<HTMLInputElement>) => void
+  /** Uploads one file (a dropped one) with the same checks and errors as the file input. */
+  uploadFile: (file: File) => void
   uploadError: string | null
 }
 
 export const useSpriteUpload = ({
   isSignedIn,
   getToken,
-  atCapacity,
+  blockedReason,
   onUploaded,
   entitlements,
   usage,
@@ -51,32 +53,12 @@ export const useSpriteUpload = ({
     setTimeout(() => setUploadError(null), UPLOAD_ERROR_DISPLAY_MS)
   }, [])
 
-  const onFiles = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>): void => {
-      const files = e.target.files
-      if (!files?.length) return
-      const file = files[0]
-      if (!file || !file.type.startsWith('image/')) return
-      if (!isSignedIn) {
-        showUploadError('Sign in to upload a custom particle.')
-        requestUpgrade('Sign in to upload a custom particle.')
-        e.target.value = ''
-        return
-      }
-      if (entitlements && !hasRoomFor(entitlements, usage, 'particleUploads')) {
-        const message = quotaMessage({ quota: 'particleUploads', limit: entitlements.quotas.particleUploads ?? 0, plan: entitlements.plan })
-        showUploadError(message)
-        requestUpgrade(message)
-        e.target.value = ''
-        return
-      }
-      if (atCapacity) {
-        e.target.value = ''
-        return
-      }
-      if (file.size > MAX_DATA_URL_BYTES) {
-        showUploadError(`Image is too large (max ${MAX_DATA_URL_BYTES / (1024 * 1024)} MB per file).`)
-        e.target.value = ''
+  const uploadFile = useCallback(
+    (file: File): void => {
+      const refusal = refuseSpriteFile({ file, isSignedIn, entitlements, usage, blockedReason })
+      if (refusal) {
+        showUploadError(refusal.message)
+        if (refusal.promptUpgrade) requestUpgrade(refusal.message)
         return
       }
 
@@ -96,7 +78,7 @@ export const useSpriteUpload = ({
             }
             const token = await getToken()
             if (!token) {
-              showUploadError('Sign in to upload a custom particle.')
+              showUploadError(SIGN_IN_MESSAGE)
               return
             }
             const { data } = await axios.post<{ url: string }>('/api/uploadParticle', blob, {
@@ -112,15 +94,24 @@ export const useSpriteUpload = ({
               refreshAccount()
               return
             }
-            showUploadError('Could not upload this image.')
+            showUploadError(UPLOAD_FAILED_MESSAGE)
           }
         })()
       }
       reader.readAsDataURL(file)
-      e.target.value = ''
     },
-    [atCapacity, isSignedIn, getToken, showUploadError, onUploaded, entitlements, usage, refreshAccount, requestUpgrade],
+    [blockedReason, isSignedIn, getToken, showUploadError, onUploaded, entitlements, usage, refreshAccount, requestUpgrade],
   )
 
-  return { onFiles, uploadError }
+  const onFiles = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>): void => {
+      const file = e.target.files?.[0]
+      if (file) uploadFile(file)
+      // Cleared so picking the same file again fires another change.
+      e.target.value = ''
+    },
+    [uploadFile],
+  )
+
+  return { onFiles, uploadFile, uploadError }
 }

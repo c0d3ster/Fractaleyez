@@ -272,6 +272,13 @@
   border-color: #a04040;
 }
 
+/* A file is being dragged over the picker. An outline, so nothing moves. */
+.sprite-picker--dropping .sprite-picker__body {
+  outline: 1px dashed rgba(100, 180, 255, 0.65);
+  outline-offset: 5px;
+  border-radius: 1px;
+}
+
 /* Confirms, refusals and upload errors cover the grid rather than adding a line under it, so the height never changes. */
 .sprite-picker__overlay {
   position: absolute;
