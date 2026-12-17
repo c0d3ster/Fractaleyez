@@ -108,13 +108,12 @@
 }
 
 .mobile-bar__layer {
-  background: rgba(40, 40, 40, 0.85);
+  color: #777;
 }
 
 .mobile-bar__layer--on {
-  background: rgba(59, 130, 246, 0.55);
-  border-color: #93c5fd;
-  color: #fff;
+  /* The icon's category color, set on the button. */
+  border-color: currentColor;
 }
 
 .mobile-bar__menu {
@@ -142,7 +141,7 @@
   max-height: 58%;
 }
 
-/* The layer row (F, O, L, V and the menu) is a step larger than the effects under it. */
+/* The layer row (the layers and the menu) is a step larger than the effects under it. */
 .mobile-bar__row--layers .mobile-bar__button {
   flex-basis: 54px;
   width: 54px;

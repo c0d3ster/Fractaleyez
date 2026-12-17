@@ -3,14 +3,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import { audioAnalysis } from '../../audio'
 import { soundHint } from '../../audioanalysis/sound-hint'
 import type { AppConfig, LayerType } from '../../config/configDefaults'
-import { LAYER_REGISTRY } from '../../config/layers'
+import { ALL_EFFECT_KEYS, EFFECT_KEYS, type EffectKey, type EffectSwitchKey } from '../../config/effects'
+import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY } from '../../config/layers'
 import { shallowEqual } from '../config/context/configStore'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { createPulse, pulsingEffects } from '../config/effectPulse'
-import { EFFECT_KEYS, type EffectKey, type MotionEffects } from '../config/useGalaxyMotion'
+import { LayerIcon } from '../config/LayerIcon'
+import type { MotionEffects } from '../config/useGalaxyMotion'
 import { previewLock } from '../presets/previewLock'
 import { hintText, MuteIcon } from '../SoundHint'
-import { EffectIcon, type EffectIconKey, MenuIcon } from './EffectIcons'
+import { EffectIcon, MenuIcon } from './EffectIcons'
 import { createLongPress } from './longPress'
 import { openMenu } from './menuBus'
 import type { BarState } from './shellChrome'
@@ -73,7 +75,7 @@ type LayerButtonProps = { layerKey: LayerType; onNote: (text: string) => void }
 /** A tap toggles the layer like its hotkey; a long-press opens the menu on the layer's page instead. */
 const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layerKey].enabled.value)
-  const { label, hotkey } = LAYER_REGISTRY[layerKey]
+  const { label, icon, category } = LAYER_REGISTRY[layerKey]
 
   const toggle = useCallback(() => {
     // A premium preview locks the config, the layer hotkeys included.
@@ -90,10 +92,11 @@ const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement
       className={`mobile-bar__button mobile-bar__layer${enabled ? ' mobile-bar__layer--on' : ''}`}
       aria-label={`${label} layer`}
       aria-pressed={enabled}
+      style={enabled ? { color: LAYER_CATEGORY_COLORS[category] } : undefined}
       data-layer={layerKey}
       {...handlers}
     >
-      {hotkey.toUpperCase()}
+      <LayerIcon icon={icon} size={28} />
     </button>
   )
 }
@@ -110,7 +113,7 @@ const selectEffects = (config: AppConfig): BarEffects => ({
   kaleidoscope: config.effects.kaleidoscope.value === true,
 })
 
-const selectEffectNames = (config: AppConfig): Record<EffectIconKey, string> => ({
+const selectEffectNames = (config: AppConfig): Record<EffectSwitchKey, string> => ({
   cyclone: config.effects.cyclone.name,
   wobWob: config.effects.wobWob.name,
   switcheroo: config.effects.switcheroo.name,
@@ -120,11 +123,8 @@ const selectEffectNames = (config: AppConfig): Record<EffectIconKey, string> => 
   kaleidoscope: config.effects.kaleidoscope.name,
 })
 
-/** The kaleidoscope comes first, matching the Effects tab's grid. */
-const BAR_EFFECTS: readonly EffectIconKey[] = ['kaleidoscope', ...EFFECT_KEYS]
-
 /** Toggles the effect and returns its new state, or null when the premium preview locks the config. */
-const toggleEffect = (key: EffectIconKey): boolean | null => {
+const toggleEffect = (key: EffectSwitchKey): boolean | null => {
   if (previewLock.isLocked()) return null
   const next = !window.config.effects[key].value
   // The same path as the desktop chips (EffectChips' onToggle and the kaleidoscope's own switch): one config item each.
@@ -165,7 +165,7 @@ const useBeatPulse = (active: boolean, effects: BarEffects, buttons: React.RefOb
 }
 
 type EffectButtonProps = {
-  effect: EffectIconKey
+  effect: EffectSwitchKey
   on: boolean
   name: string
   onNote: (text: string) => void
@@ -227,7 +227,7 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
         </button>
       </div>
       <div className='mobile-bar__row' role='group' aria-label='Effects'>
-        {BAR_EFFECTS.map((key) => (
+        {ALL_EFFECT_KEYS.map((key) => (
           <EffectButton
             key={key}
             effect={key}

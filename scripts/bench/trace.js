@@ -35,7 +35,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   const early = args.includes('--early')
   if (early) await browser.startTracing(page, { categories: ['devtools.timeline', 'blink.animations', 'disabled-by-default-devtools.timeline', 'cc'], screenshots: false })
   if (noshock) await page.evaluate(() => window.updateConfigItem('effects', 'shockwave', false))
-  if (popup) { const [p] = await Promise.all([ctx.waitForEvent('page'), page.keyboard.press('e')]); await p.waitForLoadState('load'); await sleep(2500) }
+  if (popup) { const [p] = await Promise.all([ctx.waitForEvent('page'), page.keyboard.press('m')]); await p.waitForLoadState('load'); await sleep(2500) }
   // User-timing marks for every video stall (waiting/stalled events) and every frame gap over 60ms, so a hang can be lined up with what each thread was doing.
   await page.evaluate(() => {
     const seen = new WeakSet()

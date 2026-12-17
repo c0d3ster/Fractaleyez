@@ -5,7 +5,8 @@ import type { AppConfig } from '../../config/configDefaults'
 import type { ConfigContextValue } from './context/ConfigProvider'
 import { shallowEqual } from './context/configStore'
 import { useConfigSelector } from './context/useConfigSelector'
-import type { EffectKey, MotionEffects } from './useGalaxyMotion'
+import type { EffectKey } from '../../config/effects'
+import type { MotionEffects } from './useGalaxyMotion'
 
 // The KaleidoscopeDial's wiring to the config: what it shows and what its knob, modes and switches change. Shared by the desktop
 // Effects section (ConfigSectionItems) and the mobile Effects tab, so the two dials behave the same.

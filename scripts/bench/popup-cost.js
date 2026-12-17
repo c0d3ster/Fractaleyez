@@ -29,7 +29,7 @@ const r = (v, d = 0) => Math.round(v * 10 ** d) / 10 ** d
     ;['glow', 'kaleidoscope', 'shockwave'].forEach((k) => window.updateConfigItem('effects', k, false))
     window.setQuality('saver')
   })
-  const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), page.keyboard.press('e')])
+  const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), page.keyboard.press('m')])
   await pop.waitForLoadState('load')
   await sleep(3000)
   if (hide) await pop.addStyleTag({ content: `${hide} { display: none !important }` })

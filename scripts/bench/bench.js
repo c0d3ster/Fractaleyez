@@ -135,7 +135,7 @@ const run = async () => {
   await sleep(1500)
   let pop = null
   if (popup) {
-    const [p] = await Promise.all([ctx.waitForEvent('page', { timeout: 10000 }), page.keyboard.press('e')])
+    const [p] = await Promise.all([ctx.waitForEvent('page', { timeout: 10000 }), page.keyboard.press('m')])
     pop = p
     await pop.waitForLoadState('load')
     await sleep(2500)

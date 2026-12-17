@@ -1,4 +1,5 @@
-import type { EffectKey, MotionEffects } from './useGalaxyMotion'
+import type { EffectKey } from '../../config/effects'
+import type { MotionEffects } from './useGalaxyMotion'
 
 // The flash an effect's switch gives on a beat, shared by the desktop chips (EffectChips) and the mobile bar's effect buttons
 // (BottomBar). The element needs a `::after` overlay (white, opacity 0, inset 0) for the brightening; the scale runs on the

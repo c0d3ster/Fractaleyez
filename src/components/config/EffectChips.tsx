@@ -1,6 +1,8 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { useInfo } from './info/info'
-import { EFFECT_KEYS, EffectKey, MotionEffects } from './useGalaxyMotion'
+import { EFFECT_KEYS, EffectKey, effectHotkey } from '../../config/effects'
+import { HotkeyBadge } from '../common/HotkeyBadge'
+import type { MotionEffects } from './useGalaxyMotion'
 import { ghostKey, switchGhost } from '../../utils/ghostStore'
 import { useGhost } from './context/useGhost'
 import { createPulse, pulsingEffects } from './effectPulse'
@@ -114,7 +116,8 @@ export const EffectChips = React.memo(forwardRef<EffectChipsHandle, EffectChipsP
           aria-pressed={kaleidoscope}
           onClick={() => onToggleKaleidoscope(!kaleidoscope)}
         >
-          {kaleidoscopeLabel} · {kaleidoscopeCount}
+          <HotkeyBadge hotkey={effectHotkey('kaleidoscope')} corner />
+          <span className='effect-chip__label'>{kaleidoscopeLabel} · {kaleidoscopeCount}</span>
         </button>
         {EFFECT_KEYS.map((key) => (
           <button
@@ -127,7 +130,8 @@ export const EffectChips = React.memo(forwardRef<EffectChipsHandle, EffectChipsP
             aria-pressed={effects[key]}
             onClick={() => onToggle(key, !effects[key])}
           >
-            {labels[key]}
+            <HotkeyBadge hotkey={effectHotkey(key)} corner />
+            <span className='effect-chip__label'>{labels[key]}</span>
           </button>
         ))}
       </div>

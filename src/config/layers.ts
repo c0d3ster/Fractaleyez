@@ -7,12 +7,21 @@ export type DisplayKey = GlobalKey | LayerType
 /** What the add list groups layer types by. */
 export type LayerCategory = 'shapes' | 'atmosphere' | 'sound' | 'media'
 
+/** The color of a layer's icon while the layer is on; an off layer's is grey. */
+export const LAYER_CATEGORY_COLORS: Readonly<Record<LayerCategory, string>> = {
+  shapes: '#a78bfa',
+  atmosphere: '#d97706',
+  sound: '#22d3ee',
+  media: '#e5e7eb',
+}
+
 /** Names a layer type's icon; every surface draws the same one. */
-export type LayerIconName = 'fractal' | 'orbit' | 'video' | 'logo'
+export type LayerIconName = 'fractal' | 'orbit' | 'space' | 'elements' | 'frequency' | 'video' | 'logo'
 
 export type LayerDescriptor = {
   key: LayerType
   label: string
+  /** One key per layer, a key column per category. S, X and F are kept for Space, Elements and Frequency. */
   hotkey: string
   hasBody: boolean
   category: LayerCategory
@@ -29,15 +38,15 @@ export const LAYER_REGISTRY: Record<LayerType, LayerDescriptor> = {
     description: 'Clips or live camera, solo or mixed', popupColumn: ['video'],
   },
   fractal: {
-    key: 'fractal', label: 'Fractal', hotkey: 'f', hasBody: true, category: 'shapes', icon: 'fractal',
+    key: 'fractal', label: 'Fractal', hotkey: 'a', hasBody: true, category: 'shapes', icon: 'fractal',
     description: 'Julia sets and endless zoom', popupColumn: ['fractal'],
   },
   orbit: {
-    key: 'orbit', label: 'Orbit', hotkey: 'o', hasBody: true, category: 'shapes', icon: 'orbit',
+    key: 'orbit', label: 'Orbit', hotkey: 'z', hasBody: true, category: 'shapes', icon: 'orbit',
     description: 'Attractor particles in a tunnel', popupColumn: ['orbit', 'particle'],
   },
   logo: {
-    key: 'logo', label: 'Logo', hotkey: 'l', hasBody: true, category: 'media', icon: 'logo',
+    key: 'logo', label: 'Logo', hotkey: 'g', hasBody: true, category: 'media', icon: 'logo',
     description: 'Your mark, beat-reactive', popupColumn: ['logo'],
   },
 }

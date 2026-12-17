@@ -44,7 +44,7 @@
   color: #fff;
 }
 
-.menu-sheet .layer-header__power {
+.menu-sheet .layer-header__toggle {
   flex: none;
   width: 32px;
   height: 32px;
@@ -53,18 +53,20 @@
   color: #777;
 }
 
-.menu-sheet .layer-header__power--on {
+.menu-sheet .layer-header__toggle--on {
   background: rgba(255, 255, 255, 0.18);
-  color: #fff;
 }
 
 .menu-sheet .layer-header__name {
   min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.menu-sheet .layer-header__title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .menu-sheet .layer-header--off .layer-header__name,
@@ -242,11 +244,6 @@
   min-height: 44px;
   box-sizing: border-box;
   margin: 4px 6px 4px 0 !important;
-}
-
-/* Number keys pick a preset on a keyboard; a phone has none. */
-.menu-presets .preset-hotkey-badge {
-  display: none;
 }
 
 .menu-presets__save {

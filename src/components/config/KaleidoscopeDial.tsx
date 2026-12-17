@@ -7,7 +7,8 @@ import { ghostKey } from '../../utils/ghostStore'
 import { useGhost } from './context/useGhost'
 import { StripCanvas } from './StripCanvas'
 import { StripPlacement, StripScene } from './stripPainting'
-import { EffectKey, LAPS_PER_SEC_PER_UNIT, MotionEffects, RING_END_RADIUS, useGalaxyMotion } from './useGalaxyMotion'
+import type { EffectKey } from '../../config/effects'
+import { LAPS_PER_SEC_PER_UNIT, MotionEffects, RING_END_RADIUS, useGalaxyMotion } from './useGalaxyMotion'
 import './KaleidoscopeDial.css'
 
 const HANDLE_RADIUS = 7

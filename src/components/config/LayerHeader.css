@@ -26,7 +26,6 @@
   opacity: .6;
 }
 
-.layer-header__power,
 .layer-header__reset,
 .layer-header__stepper button {
   background: transparent;
@@ -37,17 +36,29 @@
   cursor: pointer;
 }
 
-.layer-header__power {
-  /* Centered in the box with equal padding all round. An inline SVG sits on the text baseline and leaves a gap
-     below it, which made the hover area uneven (less room above the icon than below). */
+/* The layer's icon, which turns it on and off: in its category color (set on the button) while on, grey while off. */
+.layer-header__toggle {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px .3rem;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .08);
+  color: #999;
+  cursor: pointer;
 }
 
-.layer-header__power svg {
-  display: block;
+.layer-header__toggle--on {
+  background: rgba(12, 18, 32, .75);
+}
+
+.layer-header__toggle:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -1px;
 }
 
 .layer-header__reset {
@@ -63,11 +74,6 @@
   }
 }
 
-.layer-header__power--on {
-  color: #93c5fd;
-}
-
-.layer-header__power:disabled,
 .layer-header__stepper button:disabled {
   opacity: .35;
   cursor: not-allowed;
@@ -75,10 +81,13 @@
 
 .layer-header__name {
   flex: 1;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
   font-size: 1.5em; /* em, not rem: the pop-out container is already 1.2rem, so this scales from whichever surface it is in */
 }
 
-.layer-header__name::first-letter {
+.layer-header__title::first-letter {
   text-transform: uppercase;
 }
 
@@ -105,13 +114,13 @@
   font-weight: bold;
 }
 
-/* Pop-out: the opacity sits above the header, centered over the power button (the header's 8px padding plus the
-   button's box), in the gap where the reset button sits at the other end. */
+/* Pop-out: the opacity sits above the header, centered over the layer's icon (the header's 8px padding plus the
+   icon button's width), in the gap where the reset button sits at the other end. */
 .layer-header__percent--above {
   position: absolute;
   bottom: 100%;
   left: 8px;
-  width: calc(16px + .6rem);
+  width: 28px;
   margin-bottom: 4px;
   display: flex;
   justify-content: center;
@@ -125,22 +134,30 @@
   opacity: .6;
 }
 
-/* With the opacity moved out, the name and the order controls have room to be bigger. */
-.layer-header--percent-above .layer-header__name {
-  font-size: 1.75em;
+/* The column is narrow (about 10rem), so the icon, the longest name, its key and the order controls just fit. */
+.layer-header--percent-above {
+  gap: .3rem;
 }
 
-.layer-header--percent-above .layer-header__stepper {
-  gap: .4rem;
+.layer-header--percent-above .layer-header__name {
+  gap: .3rem;
+  min-width: 0;
+}
+
+.layer-header--percent-above .hotkey-badge {
+  width: 16px;
+  height: 16px;
+  font-size: .8rem;
 }
 
 .layer-header--percent-above .layer-header__stepper button {
-  font-size: 1.6rem;
+  padding: 0 .15rem;
+  font-size: 1.4rem;
 }
 
 .layer-header--percent-above .layer-header__stepper .layer-header__badge {
-  min-width: 2.2rem;
-  font-size: 1.3rem;
+  min-width: 1.5rem;
+  font-size: 1.1rem;
 }
 
 /* Sidebar: the blend dropdown sits in the bar, left of the opacity readout. */

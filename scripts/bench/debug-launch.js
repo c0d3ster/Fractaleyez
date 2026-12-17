@@ -24,7 +24,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   for (let i = 0; i < 60 && !(await page.evaluate(() => typeof window.getPerfData === 'function')); i++) await sleep(500)
   if (!(await page.evaluate(() => typeof window.getPerfData === 'function'))) throw new Error('the app did not start')
   await page.evaluate(() => { window.config = { ...window.config, layers: { ...window.config.layers, order: ['fractal', 'video', 'orbit', 'logo'] } } })
-  await page.keyboard.press('e')
+  await page.keyboard.press('m')
   await sleep(3500)
   // The popup opens on the app's monitor (and fills it); this moves it to the laptop display (POPOUT_PLACE=left,top,width,height) and maximizes it there.
   const popout = context.pages().find((p) => p.url() === 'about:blank')

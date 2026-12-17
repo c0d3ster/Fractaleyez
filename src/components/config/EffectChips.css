@@ -86,10 +86,7 @@
      chips fill out a wide sidebar instead of sitting small in it. */
   font-size: clamp(13px, 5cqw, 17px);
   white-space: nowrap;
-  /* A name that still does not fit is cut short; its tooltip has the full name. */
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   padding: .4em .2em;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -97,6 +94,23 @@
   color: #555;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+/* A name that still does not fit is cut short; its tooltip has the full name. The chip itself does not clip, for its hotkey badge. */
+.effect-chip__label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Smaller than a preset's and further out, so it stays clear of a long name in the pop-out's narrow chips. */
+.effect-chip .hotkey-badge {
+  top: -7px;
+  left: -7px;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  font-size: .75rem;
 }
 
 /* The kaleidoscope's chip takes a whole row above the rest, whichever layout they are in. */
