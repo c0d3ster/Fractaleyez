@@ -1,0 +1,145 @@
+.layer-list {
+  margin-top: 1.6rem;
+}
+
+.layer-list__head,
+.layer-list__add-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 1rem;
+}
+
+.layer-list__title {
+  margin: 0;
+  color: #999;
+  font-size: 1.3rem;
+  font-weight: normal;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.layer-list__count {
+  color: white;
+  font-weight: bold;
+}
+
+.layer-list__add {
+  padding: .6rem 1.1rem;
+  border: none;
+  border-radius: .4rem;
+  background: #005500;
+  color: white;
+  font-size: 1.3rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.layer-list__add:focus-visible,
+.layer-list__done:focus-visible {
+  outline: 2px solid white;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .layer-list__add:hover {
+    background: #007700;
+  }
+
+  :where(html:not([data-input='touch'])) .layer-list__done:hover {
+    color: white;
+  }
+}
+
+.layer-list__add-head {
+  padding: 8px;
+  border-radius: .5rem .5rem 0 0;
+  background: rgba(40, 40, 40, .9);
+}
+
+.layer-list__add-title {
+  margin: 0;
+  color: #eee;
+  font-size: 1.4rem;
+  font-weight: bold;
+}
+
+.layer-list__total {
+  color: #aaa;
+  font-weight: normal;
+}
+
+.layer-list__done {
+  padding: 0 .2rem;
+  border: none;
+  background: transparent;
+  color: #aaa;
+  cursor: pointer;
+}
+
+.layer-list .add-layers {
+  margin: 0 1rem;
+}
+
+.layer-list__empty {
+  margin: 1rem;
+  color: #999;
+}
+
+/* The rows sit closer together than the global sections, as one list. */
+.layer-list__row {
+  position: relative;
+}
+
+.layer-list__row .layer-header {
+  margin-top: .8rem;
+  gap: .4rem;
+}
+
+/* The only part that gives way on a narrow sidebar, so the buttons at the end are never cut off. */
+.layer-list__row .layer-header__name {
+  min-width: 0;
+  font-size: 1.15em;
+}
+
+.layer-list__row .layer-header__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Only while a row is held: on drop the new order is already drawn where the rows were moved to. */
+[data-reordering] > .layer-list__row {
+  transition: transform .15s ease;
+}
+
+[data-reordering] > .layer-list__row[data-dragged] {
+  z-index: 1;
+  transition: none;
+}
+
+.layer-list__handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 28px;
+  margin-right: -.2rem;
+  padding: 0;
+  border: none;
+  border-radius: .3rem;
+  background: transparent;
+  color: rgba(255, 255, 255, .55);
+  cursor: grab;
+  touch-action: none;
+}
+
+.layer-list__handle:active {
+  cursor: grabbing;
+}
+
+.layer-list__handle:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -1px;
+}

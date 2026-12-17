@@ -75,7 +75,7 @@ const TabPills = ({ tab, onTab }: TabPillsProps): React.ReactElement => {
 
 type LayerRowProps = { layerKey: LayerType; onOpen: (layer: LayerType) => void }
 
-/** The desktop layer header (icon, name, blend, opacity, order, reset; drag across for opacity) and an arrow to the layer's page. */
+/** The desktop layer header (icon, name, blend, opacity, reset; drag across for opacity) and an arrow to the layer's page. */
 const LayerRow = ({ layerKey, onOpen }: LayerRowProps): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layerKey].enabled.value)
   const { label } = LAYER_REGISTRY[layerKey]
@@ -83,7 +83,7 @@ const LayerRow = ({ layerKey, onOpen }: LayerRowProps): React.ReactElement => {
 
   return (
     <div className={`menu-layer-row${enabled ? '' : ' menu-layer-row--off'}`} data-menu-layer={layerKey}>
-      <LayerHeader layerKey={layerKey} title={label} onReset={reset} />
+      <LayerHeader layerId={layerKey} title={label} onReset={reset} />
       <button type='button' className='menu-layer-row__open' aria-label={`Open ${label}`} onClick={() => onOpen(layerKey)}>
         <Chevron />
       </button>
@@ -91,7 +91,7 @@ const LayerRow = ({ layerKey, onOpen }: LayerRowProps): React.ReactElement => {
   )
 }
 
-/** One row per layer in order of importance; the number in each header is its real place in the stack, the rows never reorder. */
+/** One row per layer type in order of importance, whatever the order of the stack. */
 const LayersTab = ({ onOpen }: { onOpen: (layer: LayerType) => void }): React.ReactElement => (
   <div className='menu-layers'>
     {BAR_LAYERS.map((key) => <LayerRow key={key} layerKey={key} onOpen={onOpen} />)}

@@ -8,7 +8,8 @@ import { LayerHeader } from './LayerHeader'
 import { ResetIcon } from './ResetIcon'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
-import { AppConfig, LayerType } from '../../config/configDefaults'
+import { AppConfig, LayerId, LayerType } from '../../config/configDefaults'
+import { layerMeta } from '../../config/layerStack'
 import { LAYER_REGISTRY } from '../../config/layers'
 
 
@@ -36,10 +37,15 @@ type ConfigCategoryProps = {
   popup?: boolean
   /** Skip the section's own rows; the children supply the whole body. */
   bare?: boolean
+  /** The layer this section belongs to, where the surface lists the stack. Its header, and its place among the open sections, go by this id. */
+  layerId?: LayerId
+  /** Sidebar layers only: see LayerHeader. */
+  dragHandle?: React.ReactNode
+  onRemove?: () => void
   children?: React.ReactNode
 }
 
-const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggleOpen, onChange, resetConfigSection, resetVideoClips, popup = false, bare = false, children }: ConfigCategoryProps) => {
+const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggleOpen, onChange, resetConfigSection, resetVideoClips, popup = false, bare = false, layerId, dragHandle, onRemove, children }: ConfigCategoryProps) => {
   const info = useInfo()
   // A layer's primary section resets every section the layer owns (Orbit also restores Particle); a secondary one resets itself.
   const resetSections = useCallback((): void => {
@@ -67,17 +73,17 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
   }, [name, resetSections, resetVideoClips])
 
   const handleToggle = useCallback(() => {
-    toggleOpen(name)
-  }, [name, toggleOpen])
+    toggleOpen(layerId ?? name)
+  }, [layerId, name, toggleOpen])
 
   const categoryContentClasses = classNames('category-content', {
     'hide-content': !isOpen
   })
 
   // A layer's primary section carries the layer header; secondary sections (particle) keep a plain title.
-  const headerLayer = LAYER_KEYS.find((key) => key === name)
-  const owner = CATEGORY_LAYER[name]
-  const selectDimmed = useCallback((config: AppConfig): boolean => owner !== undefined && !config.layers.meta[owner].enabled.value, [owner])
+  const headerLayer = layerId ?? LAYER_KEYS.find((key) => key === name)
+  const owner = layerId ?? CATEGORY_LAYER[name]
+  const selectDimmed = useCallback((config: AppConfig): boolean => owner !== undefined && !layerMeta(config.layers, owner).enabled.value, [owner])
   const dimmed = useConfigSelector(selectDimmed)
 
 
@@ -98,16 +104,19 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
       {headerLayer
         ? (
           <LayerHeader
-            layerKey={headerLayer}
+            layerId={headerLayer}
             title={name}
             collapsible={!popup}
+            open={isOpen}
             onToggleOpen={handleToggle}
             onReset={!expanded && hasLayerReset ? handleLayerReset : undefined}
             percentAbove={expanded}
+            dragHandle={dragHandle}
+            onRemove={onRemove}
           />
         )
         : (
-          <h3 className='category-title' onClick={handleToggle}>
+          <h3 className={classNames('category-title', { 'category-title--closed': !isOpen })} onClick={handleToggle}>
             {name} config
             {!expanded && resetButton}
           </h3>

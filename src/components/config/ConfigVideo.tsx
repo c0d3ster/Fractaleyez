@@ -21,9 +21,10 @@ const ConfigVideoInner = ({ isOpen, toggleOpen, popup = false, resetVideoClips }
   return (
     <div className='category-container category-container--video'>
       <LayerHeader
-        layerKey='video'
+        layerId='video'
         title='video'
         collapsible={!popup}
+        open={isOpen}
         onToggleOpen={() => toggleOpen('video')}
         onReset={popup ? undefined : resetVideoClips}
         percentAbove={popup}

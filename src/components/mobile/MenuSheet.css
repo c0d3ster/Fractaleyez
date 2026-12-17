@@ -102,29 +102,6 @@
   font-size: 13px;
 }
 
-.menu-sheet .layer-header__stepper {
-  flex: none;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-.menu-sheet .layer-header__stepper button {
-  width: 24px;
-  height: 30px;
-  padding: 0;
-  color: #DDD;
-  font: 600 14px Inter, sans-serif;
-}
-
-.menu-sheet .layer-header__stepper .layer-header__badge {
-  width: 22px;
-  min-width: 0;
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
-  font: 600 13px Inter, sans-serif;
-}
-
 .menu-sheet .layer-header__reset {
   flex: none;
   width: 28px;
