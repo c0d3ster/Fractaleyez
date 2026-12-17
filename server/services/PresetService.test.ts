@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Types } from 'mongoose'
-import { PresetMeta } from '../repositories/PresetRepository.js'
+import { PresetMeta, PresetNameRow } from '../repositories/PresetRepository.js'
 import { presetRepository } from '../repositories/PresetRepository.js'
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
 import { IPreset } from '../models/Preset.js'
@@ -13,7 +13,7 @@ import { IUser, PlanId } from '../models/User.js'
 vi.mock('../repositories/PresetRepository.js', () => ({
   presetRepository: {
     create: vi.fn(), upsert: vi.fn(), findAll: vi.fn(), findById: vi.fn(), countByUserId: vi.fn(), existsForUser: vi.fn(),
-    existsBuiltIn: vi.fn(), createBuiltIn: vi.fn(), upsertBuiltIn: vi.fn(),
+    existsBuiltIn: vi.fn(), createBuiltIn: vi.fn(), upsertBuiltIn: vi.fn(), findVisibleTo: vi.fn(),
   },
 }))
 vi.mock('../repositories/PackRepository.js', () => ({
@@ -25,6 +25,10 @@ vi.mock('../repositories/UploadRepository.js', () => ({
 vi.mock('../repositories/UserRepository.js', () => ({
   userRepository: { findByClerkId: vi.fn() },
 }))
+
+beforeEach(() => {
+  vi.mocked(presetRepository.findVisibleTo).mockReset().mockResolvedValue([])
+})
 
 const asUser = (plan: PlanId, isAdmin = false): void => {
   vi.mocked(userRepository.findByClerkId).mockResolvedValue({ clerkId: 'user_1', plan, isAdmin } as unknown as IUser)
@@ -433,5 +437,82 @@ describe('PresetService#savePreset built-in presets (admin)', () => {
     expect(presetRepository.existsBuiltIn).not.toHaveBeenCalled()
     expect(presetRepository.upsertBuiltIn).not.toHaveBeenCalled()
     expect(presetRepository.createBuiltIn).not.toHaveBeenCalled()
+  })
+})
+
+describe('PresetService#savePreset name normalization and conflicts', () => {
+  const service = new PresetService()
+  const saved = { _id: new Types.ObjectId(), name: 'x' } as unknown as IPreset
+  const conflict = { status: 422, code: 'name_conflict' }
+  const save = (name: string, { force = false, pack = '' } = {}): Promise<IPreset> =>
+    service.savePreset({ name, pack, config: { particle: { sprites: ['a.png'] } }, userId: 'user_1', force })
+  const visible = (...rows: PresetNameRow[]): void => {
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue(rows)
+  }
+  const expectNothingWritten = (): void => {
+    for (const write of [presetRepository.create, presetRepository.upsert, presetRepository.createBuiltIn, presetRepository.upsertBuiltIn, packRepository.create, packRepository.addPreset]) {
+      expect(write).not.toHaveBeenCalled()
+    }
+  }
+
+  beforeEach(() => {
+    vi.mocked(presetRepository.create).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.upsert).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.createBuiltIn).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.upsertBuiltIn).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.existsForUser).mockReset().mockResolvedValue(false)
+    vi.mocked(presetRepository.existsBuiltIn).mockReset().mockResolvedValue(false)
+    vi.mocked(presetRepository.countByUserId).mockReset().mockResolvedValue(0)
+    vi.mocked(packRepository.countByUserId).mockReset().mockResolvedValue(0)
+    vi.mocked(packRepository.findBySlug).mockReset().mockResolvedValue(null)
+    vi.mocked(packRepository.create).mockReset()
+    vi.mocked(packRepository.addPreset).mockReset()
+    asUser('free')
+  })
+
+  it('saves the normalized name, and looks up an existing one by it', async () => {
+    await save(' My   Preset ')
+    expect(presetRepository.existsForUser).toHaveBeenCalledWith('My Preset', 'user_1')
+    expect(presetRepository.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'My Preset' }))
+  })
+
+  it('refuses a name that reads the same as a built-in or own one, with or without force, and writes nothing', async () => {
+    for (const userId of [undefined, 'user_1']) {
+      visible({ name: 'My Preset', userId })
+      await expect(save('myPreset', { pack: 'New Pack' })).rejects.toMatchObject(conflict)
+      await expect(save('myPreset', { pack: 'New Pack', force: true })).rejects.toMatchObject(conflict)
+    }
+    expect(presetRepository.findVisibleTo).toHaveBeenCalledWith('user_1')
+    expectNothingWritten()
+  })
+
+  it('refuses the literal name of a built-in preset, even when the user already has one of that name', async () => {
+    visible({ name: 'fractalDive' }, { name: 'fractalDive', userId: 'user_1' })
+    await expect(save('fractalDive')).rejects.toMatchObject(conflict)
+    await expect(save('fractalDive', { force: true })).rejects.toMatchObject(conflict)
+    expectNothingWritten()
+  })
+
+  it('still asks before overwriting an own preset of the same name, then overwrites it', async () => {
+    visible({ name: 'My Preset', userId: 'user_1' })
+    vi.mocked(presetRepository.create).mockRejectedValue(Object.assign(new Error('dup'), { code: 11000 }))
+    await expect(save('My  Preset')).rejects.toMatchObject({ status: 409, presetName: 'My Preset' })
+    await expect(save('My Preset', { force: true })).resolves.toBe(saved)
+  })
+
+  it('lets an admin overwrite a built-in preset by its name, but not make another that reads the same', async () => {
+    asUser('free', true)
+    visible({ name: 'fractalDive' })
+    vi.mocked(presetRepository.existsBuiltIn).mockImplementation(async (name) => name === 'fractalDive')
+    await expect(save('Fractal Dive', { force: true })).rejects.toMatchObject(conflict)
+    expectNothingWritten()
+    await expect(save('fractalDive', { force: true })).resolves.toBe(saved)
+    expect(presetRepository.upsertBuiltIn).toHaveBeenCalled()
+  })
+
+  it('does not say which preset the name clashed with', async () => {
+    visible({ name: 'My Preset', userId: 'user_1' })
+    const err = await save('myPreset').catch((e: unknown) => e)
+    expect(JSON.stringify(err)).not.toContain('My Preset')
   })
 })

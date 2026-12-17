@@ -1,9 +1,11 @@
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
-import { presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
+import { presetRepository, PresetMeta, PresetNameRow, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
 import { IPreset } from '../models/Preset.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
+import { NameConflictError } from './NameConflictError.js'
 import { packService, toSlug } from './PackService.js'
+import { normalizePresetName, toLabel } from '../../src/utils/presetLabel.js'
 
 // Mirrors USER_REFERENCE in src/utils/userReference.ts.
 const USER_REFERENCE = '@user'
@@ -120,7 +122,8 @@ export class PresetService {
     return packs.length > 0 && packs.every((p) => !canUsePack(p, userId, viewer.entitlements))
   }
 
-  async savePreset({ name, pack, config, userId, force, sourcePresetId }: SavePresetParams): Promise<IPreset> {
+  async savePreset({ name: rawName, pack, config, userId, force, sourcePresetId }: SavePresetParams): Promise<IPreset> {
+    const name = normalizePresetName(rawName)
     const viewer = await entitlementService.forUser(userId)
     if (usesUserReference(config) && !viewer.isAdmin) {
       throw serviceError('Only admins can create presets that use @user', 403)
@@ -137,7 +140,9 @@ export class PresetService {
     if (slug && !existingPack) await entitlementService.assertRoomFor(userId, 'privatePacks', viewer)
 
     const fields = { name, pack, sprite: firstSprite(config), config }
-    const saved = await this.isBuiltInSave(name, slug, existingPack, viewer)
+    const builtIn = await this.isBuiltInSave(name, slug, existingPack, viewer)
+    await this.assertNameFree(name, userId, builtIn)
+    const saved = builtIn
       ? await this.writeBuiltIn(fields, force)
       : await this.writePreset({ ...fields, userId }, force)
 
@@ -146,6 +151,18 @@ export class PresetService {
     // Only the pack's owner (or an admin) adds to it; naming someone else's pack keeps just the legacy `pack` string.
     if (target.userId === userId || viewer.isAdmin) await packRepository.addPreset(target._id, saved._id)
     return saved
+  }
+
+  /**
+   * Refuses a name whose label matches another preset the user can see, with or without `force`. The same literal name on the user's
+   * own preset is an overwrite, not a conflict, and so is a built-in preset's when the save writes a built-in one. Labels are compared
+   * raw, before any @user templating the client may draw.
+   */
+  private async assertNameFree(name: string, userId: string, builtIn: boolean): Promise<void> {
+    const label = toLabel(name)
+    const visible = await presetRepository.findVisibleTo(userId)
+    const isOverwrite = (row: PresetNameRow): boolean => row.name === name && (builtIn || !!row.userId)
+    if (visible.some((row) => toLabel(row.name) === label && !isOverwrite(row))) throw new NameConflictError()
   }
 
   /**
