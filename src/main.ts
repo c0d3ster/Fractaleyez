@@ -8,10 +8,11 @@ import { exportSectionLog } from './audioanalysis/section-export'
 import { DEFAULT_DETECTOR_MS, detectorCalibration, estimateLag, LagEstimate, median } from './audioanalysis/lag-estimate'
 import { LagProbe } from './audioanalysis/lag-probe'
 import { LAYER_REGISTRY } from './config/layers'
+import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { applyPresetStart } from './config/presetStart'
-import { configDefaults, LayerKey } from './config/configDefaults'
+import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
 import { shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
 import { loadTracker } from './visualization/load-tracker'
@@ -67,17 +68,15 @@ const lagProbe = new LagProbe({
   onMeasured: ({ detectorMs }) => detectorCalibration.save(detectorSetup(), detectorMs),
 })
 
-// The layer pipeline (created in init) draws every enabled layer; which layers show is layers.meta[key].enabled.
+// The layer pipeline (created in init) draws the stack (layers.order); which of its layers show is layers.meta[id].enabled.
 let pipeline: LayerPipeline | null = null
 
 // Where the camera pad's trailing dot sits (see LayerPipeline.getCameraSteer).
 window.getCameraSteer = () => pipeline?.getCameraSteer() ?? null
 
-// Layers toggled by a hotkey. The cap is enforced by setLayerEnabled, which refuses an enable past it.
-const LAYER_HOTKEYS: LayerKey[] = ['video', 'fractal', 'orbit', 'logo']
-
-const toggleLayer = (key: LayerKey): void => {
-  window.setLayerEnabled?.(key, !window.config.layers.meta[key].enabled.value)
+// A layer hotkey toggles its type's layer, bringing it into the stack when it is not there.
+const toggleLayer = (type: LayerType): void => {
+  window.setLayerEnabled?.(type, !isLayerOn(window.config.layers, type))
 }
 
 document.addEventListener('keydown', (event: KeyboardEvent) => {
@@ -89,8 +88,8 @@ document.addEventListener('keydown', (event: KeyboardEvent) => {
   // A premium preview locks the config, hotkeys included.
   if (previewLock.isLocked()) return
   const key = event.key.toLowerCase()
-  const hotkeyLayer = LAYER_HOTKEYS.find((layerKey) => LAYER_REGISTRY[layerKey].hotkey === key)
-  if (hotkeyLayer) toggleLayer(hotkeyLayer)
+  const hotkeyLayer = Object.values(LAYER_REGISTRY).find(({ hotkey }) => hotkey === key)
+  if (hotkeyLayer) toggleLayer(hotkeyLayer.key)
   // S turns the shockwave effect on and off (the Effects Shockwave checkbox follows).
   if (key === 's') window.updateConfigItem?.('effects', 'shockwave', !window.config.effects.shockwave.value)
   // C switches the video layer between the live camera and the clips.
@@ -137,7 +136,7 @@ let loggedStartup = false
 // The first frame with everything the look shows: every enabled layer drawn and, when the video layer is on, its clip's first frame.
 const noteMeaningfulFrame = (layersReady: boolean): void => {
   if (startupTimeline.at('meaningful') !== null || !layersReady) return
-  const videoShown = !window.config.layers.meta.video.enabled.value || startupTimeline.at('video-ready') !== null
+  const videoShown = !isTypeOn(window.config.layers, 'video') || startupTimeline.at('video-ready') !== null
   if (videoShown) startupTimeline.mark('meaningful')
 }
 

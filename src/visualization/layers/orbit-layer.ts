@@ -1,12 +1,8 @@
 import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
-import { DEFAULT_ENABLED_BANDS } from 'beatsense'
-import { isMobileShell } from '../../utils/useMobileShell'
-import { isLogoDragActive, logoDragsBegun } from '../../input/logoDrag'
-import { TAP_SLOP_PX } from '../../input/touchGestures'
+import type { LayerSections } from '../../config/layerSections'
 import { getParticleCrossfadeDurationMs, MAX_CROSSFADE_GENERATIONS } from '../../config/visualizer.config'
-import { CameraManager, cameraFollowSign } from '../camera-manager'
 import { compileScene } from './compile-scene'
 import { HopalongVisualizer } from '../hopalong-visualizer'
 import { Layer } from './layer'
@@ -18,35 +14,26 @@ type ParticleCrossfade = {
 }
 
 /**
- * Orbit (Hopalong particles) as a layer. Owns the orbit camera and the particle crossfades between generations. Bloom
+ * Orbit (Hopalong particles) as a layer, seen through the steered camera. Owns the particle crossfades between generations. Bloom
  * and shockwave run once on the final composite.
  */
 export class OrbitLayer implements Layer {
-  private readonly cameraManager = new CameraManager()
-  private visualizer = new HopalongVisualizer()
+  private visualizer: HopalongVisualizer
   /** Older generations still fading out, oldest first. */
   private crossfades: ParticleCrossfade[] = []
   /** Current (newest) visualizer's own fade-in progress. */
   private incomingElapsedMs = getParticleCrossfadeDurationMs()
-  private mouseTracking = false
-  // The left-button press on the visual in progress, and whether it has moved far enough to be a drag.
-  private mousePress: { x: number; y: number; dragging: boolean; drags: number } | null = null
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
-    this.cameraManager.init()
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly sections: LayerSections<'orbit' | 'particle'>,
+    private readonly camera: THREE.Camera,
+  ) {
+    this.visualizer = new HopalongVisualizer(sections)
     this.visualizer.init()
-    window.setVirtualCameraPosition = (x: number, y: number) => this.cameraManager.setVirtualMousePosition(x, y)
-    window.getVirtualCameraPosition = () => ({ x: this.cameraManager.mouseX, y: this.cameraManager.mouseY })
-    // The mobile shell's touch steering (input/touchController.ts) goes through the same path as the mouse.
-    window.steerCameraTo = (point: { clientX: number; clientY: number }) => this.cameraManager.updateMousePosition(point)
-    // Which bands can set off a beat; the Frequency HUD changes it (and a saved selection replaces it).
-    window.enabledFreqBands = [...DEFAULT_ENABLED_BANDS]
-    window.setCameraMouseTracking = this.setMouseTracking
-    this.setMouseTracking(true)
-    document.addEventListener('keydown', this.onKeyDown)
   }
 
-  compile = (): Promise<void> => compileScene(this.renderer, this.visualizer.getScene(), this.cameraManager.getCamera())
+  compile = (): Promise<void> => compileScene(this.renderer, this.visualizer.getScene(), this.camera)
 
   render = (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot): void => {
     if (this.particleConfigChanged()) this.startCrossfade()
@@ -56,57 +43,21 @@ export class OrbitLayer implements Layer {
     this.renderer.setRenderTarget(target)
     this.renderer.setClearColor(0x000000, 1)
     this.renderer.clear()
-    this.renderer.render(this.visualizer.getScene(), this.cameraManager.getCamera())
+    this.renderer.render(this.visualizer.getScene(), this.camera)
     this.renderer.setRenderTarget(null)
   }
 
-  /**
-   * Moves the camera toward the pointer. The pipeline calls this every frame, not only while Orbit draws: the camera
-   * position also steers the Logo's lean and the Julia dive, so it has to keep following the pointer with Orbit off.
-   */
-  stepCamera = (deltaTime: number): void => {
-    this.cameraManager.manageCameraPosition(deltaTime)
-  }
-
-  resize = (): void => {
-    this.cameraManager.onResize()
-  }
+  // The camera is the pipeline's (SteeredCamera), which resizes it.
+  resize = (): void => {}
 
   dispose = (): void => {
-    this.setMouseTracking(false)
-    document.removeEventListener('keydown', this.onKeyDown)
-    delete window.setCameraMouseTracking
-    delete window.setVirtualCameraPosition
-    delete window.getVirtualCameraPosition
-    delete window.steerCameraTo
     this.crossfades.forEach(this.finalizeOutgoing)
     this.crossfades = []
     this.visualizer.destroyVisualization()
   }
 
-  /** Where the camera has actually got to, in the camera pad's units (the camera's y is the pad's y inverted, and both axes flip when it moves away from the pad). */
-  getCameraTrailPosition = (): { x: number; y: number } => {
-    const { position } = this.cameraManager.getCamera()
-    const follow = cameraFollowSign()
-    return { x: follow * position.x, y: -follow * position.y }
-  }
-
-  /**
-   * Whether the mouse steers the camera. Only a click or drag on the visual steers, so it stays on with the expanded config window
-   * open too. Removes the listeners, so they cost nothing while off.
-   */
-  private setMouseTracking = (enabled: boolean): void => {
-    if (enabled === this.mouseTracking) return
-    this.mouseTracking = enabled
-    const toggle = enabled ? document.addEventListener.bind(document) : document.removeEventListener.bind(document)
-    toggle('mousedown', this.onDocumentMouseDown)
-    toggle('mousemove', this.onDocumentMouseMove)
-    toggle('mouseup', this.onDocumentMouseUp)
-    if (!enabled) this.mousePress = null
-  }
-
   private particleConfigChanged = (): boolean => {
-    const particleSection: Record<string, { value: unknown }> = window.config.particle
+    const particleSection: Record<string, { value: unknown }> = this.sections.particle
     const visualizer = this.visualizer as unknown as Record<string, unknown>
     return Object.keys(particleSection).some((setting) => visualizer[setting] !== particleSection[setting]?.value)
   }
@@ -132,12 +83,12 @@ export class OrbitLayer implements Layer {
     // outgoing generation, so its own fade-out starts from fully visible instead of jumping
     // from wherever its fade-in had gotten to.
     this.setParticleOpacity(outgoing, 1)
-    // window.config already reflects the incoming preset by the time this runs, and outgoing
+    // The config already reflects the incoming preset by the time this runs, and outgoing
     // still polls it (updateOrbit()'s interval, switcheroo's regenerate) -- freeze it so it
     // fades out its own last shape instead of reshaping itself around the new preset's orbit
     // params mid-fade.
     outgoing.freezeConfig()
-    const incoming = new HopalongVisualizer()
+    const incoming = new HopalongVisualizer(this.sections)
     incoming.init()
 
     // THREE.Object3D#add() reparents automatically. Every particle object currently alive --
@@ -182,59 +133,5 @@ export class OrbitLayer implements Layer {
     visualizer.objects.forEach((obj) => {
       obj.myMaterial.opacity = opacity
     })
-  }
-
-  // The mouse steers like a finger on the mobile shell: a click sends the camera to that spot and a drag steers while the button
-  // is held. Only a press that starts on the visual counts, so the sidebar, sliders and menus never move the view, and the
-  // pointer just moving over the visual leaves it alone.
-  private onDocumentMouseDown = (event: MouseEvent): void => {
-    // The visual's own canvas, not any canvas: the config UI draws pictures on canvases of its own (the logo Type thumbnails).
-    if (event.button !== 0 || event.target !== this.renderer.domElement) return
-    // A press while the logo is held is the logo's.
-    if (isLogoDragActive()) return
-    // A click on the logo steers too; if the press turns into a drag of the logo (moved or held), the logo has it (logoDragsBegun).
-    this.mousePress = { x: event.clientX, y: event.clientY, dragging: false, drags: logoDragsBegun() }
-  }
-
-  private onDocumentMouseMove = (event: MouseEvent): void => {
-    const press = this.mousePress
-    if (press && press.drags !== logoDragsBegun()) {
-      // The press grabbed the logo (moved or held on it): from here it is the logo's.
-      this.mousePress = null
-      return
-    }
-    if (!press || !this.mayMouseSteer()) return
-    // The left button is the lowest bit of `buttons`: released outside the window, so the press is over.
-    if (event.buttons % 2 === 0) {
-      this.mousePress = null
-      return
-    }
-    if (!press.dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_SLOP_PX) return
-    press.dragging = true
-    this.cameraManager.updateMousePosition(event)
-  }
-
-  private onDocumentMouseUp = (event: MouseEvent): void => {
-    const press = this.mousePress
-    this.mousePress = null
-    // A press that became a drag of the logo ended that drag on this release; it does not steer.
-    if (!press || event.button !== 0 || press.drags !== logoDragsBegun() || !this.mayMouseSteer()) return
-    this.cameraManager.updateMousePosition(event)
-  }
-
-  private mayMouseSteer = (): boolean =>
-    // On the mobile shell touches steer through the touch controller; the mouse events a browser makes up from a touch would
-    // steer twice. A drag on the logo moves the logo, not the view (mouse events cannot be cancelled from the pointer events).
-    !isMobileShell() && !isLogoDragActive()
-
-  private onKeyDown = (event: KeyboardEvent): void => {
-    if (event.keyCode === 38 && window.config.user.speed.value < window.config.user.speed.max)
-      window.config.user.speed.value += 0.5
-    else if (event.keyCode === 40 && window.config.user.speed.value > window.config.user.speed.min)
-      window.config.user.speed.value -= 0.5
-    else if (event.keyCode === 39 && window.config.user.rotationSpeed.value < window.config.user.rotationSpeed.max)
-      window.config.user.rotationSpeed.value += 0.25
-    else if (event.keyCode === 37 && window.config.user.rotationSpeed.value > window.config.user.rotationSpeed.min)
-      window.config.user.rotationSpeed.value -= 0.25
   }
 }

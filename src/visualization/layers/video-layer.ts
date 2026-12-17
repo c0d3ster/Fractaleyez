@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 
+import type { LayerSections } from '../../config/layerSections'
 import { clipUrl, isLiveClip } from '../../config/video.config'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { cameraSource } from '../camera-source'
@@ -63,7 +64,7 @@ type VideoSlot = {
 }
 
 /**
- * Video as a layer: a fullscreen quad textured from the current clip. The clip list comes from `window.config.video`;
+ * Video as a layer: a fullscreen quad textured from the current clip. The clip list comes from its video section;
  * ConfigProvider dispatches `videoClipsRestored` with the effective clips (empty when the layer is disabled). New clips
  * create the <video> element. An empty list does not tear it down at once: the compositor is still fading the layer out,
  * so the video keeps playing until the layer reports it is fully hidden (`onHidden`), then it is freed and a disabled
@@ -110,15 +111,16 @@ export class VideoLayer implements Layer {
   // Ends the load Auto is told about from a new current clip being created until its first frame arrives (null when none is going on).
   private endLoad: (() => void) | null = null
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
+  /** `startsOn` says whether the layer is on as it is built; after that ConfigProvider's events say when its clips start and stop. */
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly sections: LayerSections<'video'>, startsOn: boolean) {
     this.scene.add(new THREE.Mesh(this.geometry, this.currentMaterial))
     this.incomingQuad.visible = false
     this.incomingQuad.renderOrder = 1
     this.scene.add(this.incomingQuad)
     window.addEventListener('videoClipsRestored', this.onClipsRestored)
     window.addEventListener('videoClipsChanged', this.onClipsChanged)
-    const { clips } = window.config.video
-    if (window.config.layers.meta.video.enabled.value && clips.length) this.createVideo(clips)
+    const { clips } = sections.video
+    if (startsOn && clips.length) this.createVideo(clips)
   }
 
   /** Ready once the clip has shown its first frame (or there is no clip). */
@@ -221,13 +223,13 @@ export class VideoLayer implements Layer {
     const currentIndex = clips.indexOf(current.src)
     if (currentIndex !== -1) {
       // Still selected: keep "next" pointing at the right neighbour in the new list.
-      window.config.video.index = currentIndex
+      this.sections.video.index = currentIndex
       return
     }
     if (this.incoming) return
-    const nextIndex = Math.min(window.config.video.index, clips.length - 1)
+    const nextIndex = Math.min(this.sections.video.index, clips.length - 1)
     // startIncoming steps forward from the index, so back up one to land on nextIndex itself.
-    window.config.video.index = (nextIndex - 1 + clips.length) % clips.length
+    this.sections.video.index = (nextIndex - 1 + clips.length) % clips.length
     this.startIncoming()
   }
 
@@ -247,7 +249,7 @@ export class VideoLayer implements Layer {
     this.disposeVideo()
     const [first] = clips
     if (first === undefined) return
-    window.config.video.index = 0
+    this.sections.video.index = 0
     this.current = this.createSlot(first)
     this.endLoad = loadTracker.begin('video')
     this.currentMaterial.map = this.current.texture
@@ -429,9 +431,9 @@ export class VideoLayer implements Layer {
 
   /** The clip that follows the current one in the selection, or null with nothing selected. */
   private nextClip = (): { index: number; src: string } | null => {
-    const { clips } = window.config.video
+    const { clips } = this.sections.video
     if (!clips.length) return null
-    const index = (window.config.video.index + 1) % clips.length
+    const index = (this.sections.video.index + 1) % clips.length
     const src = clips[index]
     return src === undefined ? null : { index, src }
   }
@@ -491,7 +493,7 @@ export class VideoLayer implements Layer {
     this.current = incoming
     this.incoming = null
     this.fade = 0
-    window.config.video.index = this.incomingIndex
+    this.sections.video.index = this.incomingIndex
     this.currentMaterial.map = this.current.texture
     this.currentMaterial.needsUpdate = true
     this.incomingMaterial.map = null
@@ -506,7 +508,7 @@ export class VideoLayer implements Layer {
   private onEnded = (slot: VideoSlot): void => {
     // A live feed "ends" when its camera drops; cameraSource reconnects it into the same element, which holds the last frame meanwhile.
     if (slot !== this.current || slot.releaseLive) return
-    const { clips } = window.config.video
+    const { clips } = this.sections.video
     if (!clips.length) {
       this.disposeVideo()
       return
@@ -525,8 +527,8 @@ export class VideoLayer implements Layer {
       return
     }
     this.discardPrepared()
-    window.config.video.index = (window.config.video.index + 1) % clips.length
-    slot.src = clips[window.config.video.index]!
+    this.sections.video.index = (this.sections.video.index + 1) % clips.length
+    slot.src = clips[this.sections.video.index]!
     slot.video.src = clipUrl(slot.src)
     slot.video.play().catch(() => undefined)
   }
@@ -536,7 +538,7 @@ export class VideoLayer implements Layer {
   // so a browser that keeps pausing it can't turn this into a tight retry loop.
   private onPaused = (slot: VideoSlot): void => {
     const { video } = slot
-    if (video.ended || !window.config.video.clips.length || document.visibilityState !== 'visible') return
+    if (video.ended || !this.sections.video.clips.length || document.visibilityState !== 'visible') return
     if (slot.resumeTimer !== undefined || slot.resumeAttempts >= VIDEO_RESUME_MAX_ATTEMPTS) return
     slot.resumeAttempts++
     slot.resumeTimer = setTimeout(() => {

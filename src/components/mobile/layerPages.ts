@@ -1,4 +1,4 @@
-import type { LayerKey } from '../../config/configDefaults'
+import type { LayerType } from '../../config/configDefaults'
 import type { CameraFacing, CameraState } from '../../visualization/camera-source'
 
 // What each layer's page in the menu sheet holds (docs/mobile-design/MenuLayerDetail.html, FractalShape.html, OrbitShape.html,
@@ -20,7 +20,7 @@ export const SUB_TAB_LABELS: Record<LayerSubTab, string> = {
  * A layer page's sub-tabs, in order; the first is where the page opens. Without the fractal Types (the `fractalTypes` flag) the
  * Fractal page is its Shape alone. Video is one page, so it has none.
  */
-export const layerSubTabs = (layer: LayerKey, fractalTypes: boolean): readonly LayerSubTab[] => {
+export const layerSubTabs = (layer: LayerType, fractalTypes: boolean): readonly LayerSubTab[] => {
   switch (layer) {
   case 'fractal':
     return fractalTypes ? ['type', 'shape'] : ['shape']

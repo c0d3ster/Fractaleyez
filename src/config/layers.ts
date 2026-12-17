@@ -1,25 +1,45 @@
-import { AppConfig, LayerKey } from './configDefaults'
+import { AppConfig, LayerId, LayerType } from './configDefaults'
 import { layerConfig } from './layers.config'
 
-export const LAYER_CAP = layerConfig.CAP
-
 export type GlobalKey = 'user' | 'color' | 'effects' | 'audio'
-export type DisplayKey = GlobalKey | LayerKey
+export type DisplayKey = GlobalKey | LayerType
+
+/** What the add list groups layer types by. */
+export type LayerCategory = 'shapes' | 'atmosphere' | 'sound' | 'media'
+
+/** Names a layer type's icon; every surface draws the same one. */
+export type LayerIconName = 'fractal' | 'orbit' | 'video' | 'logo'
 
 export type LayerDescriptor = {
-  key: LayerKey
+  key: LayerType
   label: string
   hotkey: string
   hasBody: boolean
+  category: LayerCategory
+  icon: LayerIconName
+  /** The one line the add list shows. */
+  description: string
   /** Config sections rendered in this layer's popup column. */
   popupColumn: (keyof AppConfig)[]
 }
 
-export const LAYER_REGISTRY: Record<LayerKey, LayerDescriptor> = {
-  video: { key: 'video', label: 'Video', hotkey: 'v', hasBody: true, popupColumn: ['video'] },
-  fractal: { key: 'fractal', label: 'Fractal', hotkey: 'f', hasBody: true, popupColumn: ['fractal'] },
-  orbit: { key: 'orbit', label: 'Orbit', hotkey: 'o', hasBody: true, popupColumn: ['orbit', 'particle'] },
-  logo: { key: 'logo', label: 'Logo', hotkey: 'l', hasBody: true, popupColumn: ['logo'] },
+export const LAYER_REGISTRY: Record<LayerType, LayerDescriptor> = {
+  video: {
+    key: 'video', label: 'Video', hotkey: 'v', hasBody: true, category: 'media', icon: 'video',
+    description: 'Clips or live camera, solo or mixed', popupColumn: ['video'],
+  },
+  fractal: {
+    key: 'fractal', label: 'Fractal', hotkey: 'f', hasBody: true, category: 'shapes', icon: 'fractal',
+    description: 'Julia sets and endless zoom', popupColumn: ['fractal'],
+  },
+  orbit: {
+    key: 'orbit', label: 'Orbit', hotkey: 'o', hasBody: true, category: 'shapes', icon: 'orbit',
+    description: 'Attractor particles in a tunnel', popupColumn: ['orbit', 'particle'],
+  },
+  logo: {
+    key: 'logo', label: 'Logo', hotkey: 'l', hasBody: true, category: 'media', icon: 'logo',
+    description: 'Your mark, beat-reactive', popupColumn: ['logo'],
+  },
 }
 
 /** Global (non-layer) entries. */
@@ -33,10 +53,19 @@ export const GLOBAL_ENTRIES: Record<GlobalKey, { key: GlobalKey; label: string; 
 /** Fixed display order shared by the sidebar and popup. Independent of `layers.order` (the z-stack). */
 export const DISPLAY_ORDER: DisplayKey[] = ['user', 'color', 'effects', 'audio', 'video', 'fractal', 'orbit', 'logo']
 
-export const isLayerKey = (key: DisplayKey): key is LayerKey => key in LAYER_REGISTRY
+export const isLayerType = (key: string): key is LayerType => Object.prototype.hasOwnProperty.call(LAYER_REGISTRY, key)
 
 /** Config sections for a display entry, in render order. */
 export const getEntrySections = (key: DisplayKey): (keyof AppConfig)[] =>
-  isLayerKey(key) ? LAYER_REGISTRY[key].popupColumn : GLOBAL_ENTRIES[key].sections
+  isLayerType(key) ? LAYER_REGISTRY[key].popupColumn : GLOBAL_ENTRIES[key].sections
 
-export const DEFAULT_LAYER_ORDER: LayerKey[] = [...layerConfig.ORDER_DEFAULT]
+/** Every layer type, in the order a stack holds them unless it says otherwise (back to front). */
+export const DEFAULT_LAYER_ORDER: LayerType[] = [...layerConfig.ORDER_DEFAULT]
+
+/** The type of a layer instance: `orbit` for both `orbit` and `orbit-2`. */
+export const layerType = (id: LayerId): LayerType => {
+  if (isLayerType(id)) return id
+  const type = id.slice(0, id.lastIndexOf('-'))
+  if (!isLayerType(type)) throw new Error(`Unknown layer "${id}"`)
+  return type
+}

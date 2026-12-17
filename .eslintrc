@@ -62,5 +62,18 @@
         "spaced-comment": "error",
         "use-isnan": "error",
         "valid-typeof": "off"
-    }
+    },
+    "overrides": [
+        {
+            "files": ["src/visualization/**/*.ts"],
+            "rules": {
+                "no-restricted-syntax": [
+                    "error",
+                    { "selector": "MemberExpression[object.object.name='window'][object.property.name='config'][property.name=/^(video|fractal|orbit|particle|logo)$/]", "message": "A layer reads its own sections, handed to it by the pipeline (layerSections), never window.config.<type> by name." },
+                    { "selector": "VariableDeclarator[init.object.name='window'][init.property.name='config'] > ObjectPattern > Property[key.name=/^(video|fractal|orbit|particle|logo)$/]", "message": "A layer reads its own sections, handed to it by the pipeline (layerSections), never window.config.<type> by name." },
+                    { "selector": "VariableDeclarator[id.type='Identifier'][init.object.name='window'][init.property.name='config']", "message": "A layer reads its own sections, handed to it by the pipeline (layerSections), never window.config.<type> by name." }
+                ]
+            }
+        }
+    ]
 }

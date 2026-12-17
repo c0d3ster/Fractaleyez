@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../audioanalysis/audio-snapshot'
+import type { LayerSections } from '../config/layerSections'
 import { getResolvedSpriteUrl } from '../utils/spriteCache'
 import { acquireSpriteTexture, releaseSpriteTexture } from '../utils/textureCache'
 import { getParticleCrossfadeDurationMs, MAX_CROSSFADE_GENERATIONS } from '../config/visualizer.config'
@@ -100,21 +101,22 @@ export class HopalongVisualizer {
   private bearing = userHeading.angle
   private readonly headingFollower = new HeadingFollower(userHeading)
 
-  constructor() {
-    this.particlesPerLayer = window.config.particle.particlesPerLayer.value
-    this.layers = window.config.particle.layers.value
-    this.levels = window.config.particle.levels.value
+  /** `sections` are the Orbit layer's own (layerSections), read live. */
+  constructor(private readonly sections: LayerSections<'orbit' | 'particle'>) {
+    this.particlesPerLayer = this.sections.particle.particlesPerLayer.value
+    this.layers = this.sections.particle.layers.value
+    this.levels = this.sections.particle.levels.value
     this.colorState = getDisplayedColor()
     this.colorKey = this.colorState.key
     this.levelDepth = 500
-    this.particleSize = window.config.particle.particleSize.value
+    this.particleSize = this.sections.particle.particleSize.value
     this.needsParticleReset = false
     this.lights = []
     this.objects = []
     this.hueValues = []
     this.scene = new THREE.Scene()
     this.scene.fog = new THREE.FogExp2(0x000000, 0.0013)
-    this.sprites = window.config.particle.sprites.value
+    this.sprites = this.sections.particle.sprites.value
     this.startTimer = null
     this.deltaTime = 0
     this.elapsedTime = 0
@@ -123,12 +125,12 @@ export class HopalongVisualizer {
     // Seeded from the live config (not null) so the first updateOrbit() poll after
     // construction doesn't see a spurious "changed" diff and kick off a needless orbit fade.
     this.lastOrbitParams = {
-      a: window.config.orbit.a.value,
-      b: window.config.orbit.b.value,
-      c: window.config.orbit.c.value,
-      d: window.config.orbit.d.value,
-      e: window.config.orbit.e.value,
-      kind: window.config.orbit.kind.value,
+      a: this.sections.orbit.a.value,
+      b: this.sections.orbit.b.value,
+      c: this.sections.orbit.c.value,
+      d: this.sections.orbit.d.value,
+      e: this.sections.orbit.e.value,
+      kind: this.sections.orbit.kind.value,
       scaleFactor: window.config.user.scaleFactor.value
     }
     this.orbit = { subsets: [], xMin: 0, xMax: 0, yMin: 0, yMax: 0, scaleX: 0, scaleY: 0, drawn: 0 }
@@ -209,7 +211,7 @@ export class HopalongVisualizer {
     // fade out with it, and a beat reshape or a kick left over from the old type would otherwise write the new shape into them first.
     if (
       !this.frozen
-      && (window.config.orbit.kind.value !== this.lastOrbitParams.kind
+      && (this.sections.orbit.kind.value !== this.lastOrbitParams.kind
         || window.config.user.scaleFactor.value !== this.lastOrbitParams.scaleFactor)
     ) {
       this.kick = 0
@@ -218,7 +220,7 @@ export class HopalongVisualizer {
 
     const switcherooBeat = audioData.beat.fresh && window.config.effects.switcheroo.value && !this.frozen
     // A smooth type takes Switcheroo as a kick that bends its shape and eases back; the others reshape on the beat.
-    const smooth = activeOrbitType(window.config.orbit.kind.value).smooth === true
+    const smooth = activeOrbitType(this.sections.orbit.kind.value).smooth === true
     const reshapeOnBeat = switcherooBeat && !smooth
 
     this.deltaTime = deltaTime
@@ -409,12 +411,12 @@ export class HopalongVisualizer {
   updateOrbit(): void {
     if (this.frozen) return
 
-    const newA = window.config.orbit.a.value
-    const newB = window.config.orbit.b.value
-    const newC = window.config.orbit.c.value
-    const newD = window.config.orbit.d.value
-    const newE = window.config.orbit.e.value
-    const newKind = window.config.orbit.kind.value
+    const newA = this.sections.orbit.a.value
+    const newB = this.sections.orbit.b.value
+    const newC = this.sections.orbit.c.value
+    const newD = this.sections.orbit.d.value
+    const newE = this.sections.orbit.e.value
+    const newKind = this.sections.orbit.kind.value
     const newScaleFactor = window.config.user.scaleFactor.value
 
     const paramsChanged = newA !== this.lastOrbitParams.a
@@ -547,7 +549,7 @@ export class HopalongVisualizer {
     this.prepareOrbit()
 
     const scale_factor_l = window.config.user.scaleFactor.value
-    const type = activeOrbitType(window.config.orbit.kind.value)
+    const type = activeOrbitType(this.sections.orbit.kind.value)
     const knobs = { a, b, c, d, e }
     const params = kick !== 0 && type.kick ? type.kick(knobs, kick) : knobs
     this.orbit.drawn = type.drawn?.(params, this.particlesPerLayer) ?? this.particlesPerLayer
@@ -644,11 +646,11 @@ export class HopalongVisualizer {
   }
 
   updateOrbitParams(): void {
-    a = window.config.orbit.a.value
-    b = window.config.orbit.b.value
-    c = window.config.orbit.c.value
-    d = window.config.orbit.d.value
-    e = window.config.orbit.e.value
+    a = this.sections.orbit.a.value
+    b = this.sections.orbit.b.value
+    c = this.sections.orbit.c.value
+    d = this.sections.orbit.d.value
+    e = this.sections.orbit.e.value
   }
 
   setLights(): void {

@@ -1,4 +1,4 @@
-import type { LayerKey } from '../../config/configDefaults'
+import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
 import type { LayerSubTab } from './layerPages'
 
@@ -24,11 +24,11 @@ export type MenuSheetState = {
   open: boolean
   tab: MenuTab
   /** A layer's page, shown in place of the Layers tab's rows; null on every other tab. */
-  layerPage: LayerKey | null
+  layerPage: LayerType | null
   /** The layer page's sub-tab picked by the user; null shows the page's first (`resolveSubTab`). */
   subTab: LayerSubTab | null
   /** The last sub-tab picked on each layer page, restored when that page opens again. */
-  subTabs: Partial<Record<LayerKey, LayerSubTab>>
+  subTabs: Partial<Record<LayerType, LayerSubTab>>
 }
 
 export type MenuSheetAction =
@@ -36,14 +36,14 @@ export type MenuSheetAction =
   | { type: 'open'; page?: string }
   | { type: 'close' }
   | { type: 'tab'; tab: MenuTab }
-  | { type: 'layerPage'; layer: LayerKey }
+  | { type: 'layerPage'; layer: LayerType }
   | { type: 'back' }
   | { type: 'subTab'; subTab: LayerSubTab }
 
 /** A fresh page's menu: closed, and opening on Presets. */
 export const CLOSED_MENU: MenuSheetState = { open: false, tab: 'presets', layerPage: null, subTab: null, subTabs: {} }
 
-export const isLayerPage = (page: string | undefined): page is LayerKey => page !== undefined && Object.prototype.hasOwnProperty.call(LAYER_REGISTRY, page)
+export const isLayerPage = (page: string | undefined): page is LayerType => page !== undefined && Object.prototype.hasOwnProperty.call(LAYER_REGISTRY, page)
 
 export const isMenuTab = (page: string | undefined): page is MenuTab => MENU_TABS.some((tab) => tab === page)
 

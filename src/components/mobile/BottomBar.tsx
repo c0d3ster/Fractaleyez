@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 
 import { audioAnalysis } from '../../audio'
 import { soundHint } from '../../audioanalysis/sound-hint'
-import type { AppConfig, LayerKey } from '../../config/configDefaults'
+import type { AppConfig, LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
 import { shallowEqual } from '../config/context/configStore'
 import { useConfigSelector } from '../config/context/useConfigSelector'
@@ -19,9 +19,8 @@ import type { BarState } from './shellChrome'
 // button per effect on the second. A long-press on a layer button opens that layer's page, on an effect button the Effects tab.
 
 /** In order of importance, not the desktop's hotkey order. */
-export const BAR_LAYERS: readonly LayerKey[] = ['fractal', 'orbit', 'logo', 'video']
+export const BAR_LAYERS: readonly LayerType[] = ['fractal', 'orbit', 'logo', 'video']
 
-const SHAKE_MS = 400
 /** How long the on/off note above the bar stays after a tap. */
 export const TOGGLE_NOTE_MS = 1200
 
@@ -69,30 +68,18 @@ const useLongPressButton = (onTap: () => void, onLongPress: () => void): LongPre
   }
 }
 
-type LayerButtonProps = { layerKey: LayerKey; onNote: (text: string) => void }
+type LayerButtonProps = { layerKey: LayerType; onNote: (text: string) => void }
 
 /** A tap toggles the layer like its hotkey; a long-press opens the menu on the layer's page instead. */
 const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layerKey].enabled.value)
-  const [shaking, setShaking] = useState(false)
   const { label, hotkey } = LAYER_REGISTRY[layerKey]
-
-  useEffect(() => {
-    if (!shaking) return undefined
-    const timer = window.setTimeout(() => setShaking(false), SHAKE_MS)
-    return () => window.clearTimeout(timer)
-  }, [shaking])
 
   const toggle = useCallback(() => {
     // A premium preview locks the config, the layer hotkeys included.
     if (previewLock.isLocked()) return
     const next = !window.config.layers.meta[layerKey].enabled.value
-    // Refused past the layer cap.
-    if (window.setLayerEnabled?.(layerKey, next) === false) {
-      setShaking(true)
-      onNote(`${label}: layer limit reached`)
-      return
-    }
+    window.setLayerEnabled?.(layerKey, next)
     onNote(toggleNote(label, next))
   }, [layerKey, label, onNote])
   const handlers = useLongPressButton(toggle, () => openMenu(layerKey))
@@ -100,7 +87,7 @@ const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement
   return (
     <button
       type='button'
-      className={`mobile-bar__button mobile-bar__layer${enabled ? ' mobile-bar__layer--on' : ''}${shaking ? ' mobile-bar__button--shake' : ''}`}
+      className={`mobile-bar__button mobile-bar__layer${enabled ? ' mobile-bar__layer--on' : ''}`}
       aria-label={`${label} layer`}
       aria-pressed={enabled}
       data-layer={layerKey}

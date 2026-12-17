@@ -15,30 +15,30 @@ describe('planLayers', () => {
     const layers = makeLayers()
     layers.order = ['video', 'fractal', 'orbit', 'logo']
     layers.meta.logo.enabled.value = true
-    expect(planLayers(layers).map(({ key }) => key)).toEqual(['logo', 'orbit', 'fractal', 'video'])
+    expect(planLayers(layers.order, layers.meta).map(({ key }) => key)).toEqual(['logo', 'orbit', 'fractal', 'video'])
   })
 
   it('skips disabled layers', () => {
     const layers = makeLayers()
-    expect(planLayers(layers).map(({ key }) => key)).toEqual(['orbit', 'fractal', 'video'])
+    expect(planLayers(layers.order, layers.meta).map(({ key }) => key)).toEqual(['orbit', 'fractal', 'video'])
   })
 
   it('skips layers at zero opacity', () => {
     const layers = makeLayers()
     layers.meta.fractal.opacity.value = 0
-    expect(planLayers(layers).map(({ key }) => key)).toEqual(['orbit', 'video'])
+    expect(planLayers(layers.order, layers.meta).map(({ key }) => key)).toEqual(['orbit', 'video'])
   })
 
   it('carries each layer opacity', () => {
     const layers = makeLayers()
     layers.meta.orbit.opacity.value = 0.4
-    expect(planLayers(layers)[0]).toEqual({ key: 'orbit', opacity: 0.4, blendMode: 'screen' })
+    expect(planLayers(layers.order, layers.meta)[0]).toEqual({ key: 'orbit', opacity: 0.4, blendMode: 'screen' })
   })
 
   it('carries each layer blend mode: logo overs, orbit screens, fractal and video mask', () => {
     const layers = makeLayers()
     layers.meta.logo.enabled.value = true
-    const blends = Object.fromEntries(planLayers(layers).map(({ key, blendMode }) => [key, blendMode]))
+    const blends = Object.fromEntries(planLayers(layers.order, layers.meta).map(({ key, blendMode }) => [key, blendMode]))
     expect(blends).toEqual({ logo: 'over', orbit: 'screen', fractal: 'mask', video: 'mask' })
   })
 })
@@ -47,10 +47,10 @@ describe('planLayers with effective opacity', () => {
   it('uses the in-flight value instead of the target', () => {
     const layers = makeLayers()
     layers.meta.orbit.enabled.value = false
-    expect(planLayers(layers, { orbit: 0.5 })[0]).toEqual({ key: 'orbit', opacity: 0.5, blendMode: 'screen' })
+    expect(planLayers(layers.order, layers.meta, { orbit: 0.5 })[0]).toEqual({ key: 'orbit', opacity: 0.5, blendMode: 'screen' })
   })
 
   it('drops a layer once its effective opacity reaches 0', () => {
-    expect(planLayers(makeLayers(), { orbit: 0 }).map(({ key }) => key)).toEqual(['fractal', 'video'])
+    expect(planLayers(makeLayers().order, makeLayers().meta, { orbit: 0 }).map(({ key }) => key)).toEqual(['fractal', 'video'])
   })
 })

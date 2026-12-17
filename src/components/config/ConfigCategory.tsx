@@ -8,12 +8,12 @@ import { LayerHeader } from './LayerHeader'
 import { ResetIcon } from './ResetIcon'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
-import { AppConfig, LayerKey } from '../../config/configDefaults'
+import { AppConfig, LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
 
 
 // Categories that only matter while one layer is enabled; they grey out otherwise.
-const CATEGORY_LAYER: Partial<Record<string, LayerKey>> = {
+const CATEGORY_LAYER: Partial<Record<string, LayerType>> = {
   video: 'video',
   fractal: 'fractal',
   particle: 'orbit',

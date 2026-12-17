@@ -120,7 +120,7 @@ The boards still show multiple layers of one type (counts in the add list, a 2 o
 
 ### M1: Stack model
 
-Status: todo
+Status: done
 `layers.order` holds only layers in the stack, each with an instance id and a type (id equal to type for now); add and remove actions in `ConfigProvider` (add refuses a type already in the stack); registry `category`, `icon`, `description`; the instance-id prep under Instance ids (sections by instance, pipeline layers in a map by id, layer classes reading their sections through the pipeline, singletons taking the front-most layer of their type); preset load and save keep today's layers; `LAYER_CAP` removed.
 Acceptance: every bundled preset and a shared link load with the same layers on screen as on main (`scripts/bench/parity.js` shows identical pictures); removing a layer and adding it again restores its values; a saved preset stores only the stack and has today's shape; no layer class reads `window.config.<type>` by name (a test or lint rule checks it); the pipeline holds no field per layer class; a unit test builds a stack with two instances of one type through the pipeline's map and `layerSections`, and each reads its own sections; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass.
 Depends on: none

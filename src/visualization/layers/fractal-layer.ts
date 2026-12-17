@@ -1,14 +1,16 @@
 import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
-import { JuliaVisualizer } from '../julia-visualizer'
+import type { LayerSections } from '../../config/layerSections'
+import { JuliaShape, JuliaVisualizer } from '../julia-visualizer'
 import { Layer } from './layer'
 
 /** Fractal (Julia set) as a layer, drawn with the compositor's shared renderer. */
 export class FractalLayer implements Layer {
-  private readonly visualizer = new JuliaVisualizer()
+  private readonly visualizer: JuliaVisualizer
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, sections: LayerSections<'fractal'>) {
+    this.visualizer = new JuliaVisualizer(sections)
     this.visualizer.init()
   }
 
@@ -28,6 +30,13 @@ export class FractalLayer implements Layer {
   }
 
   getSteerPosition = (): { x: number; y: number } => this.visualizer.getSteerPosition()
+
+  /** The shape pad's side of the fractal (see JuliaVisualizer); the pipeline gives it to the front-most one. */
+  setShape = (re: number, im: number): void => this.visualizer.setShape(re, im)
+
+  getShape = (): JuliaShape => this.visualizer.getShape()
+
+  clearShape = (): void => this.visualizer.clearShape()
 
   // A hidden layer is not updated, so a Switcheroo hop's Tour ghost would stay on the dimmed slider.
   onHidden = (): void => {

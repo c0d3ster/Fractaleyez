@@ -73,7 +73,7 @@ A layer draws into its own render target and cannot read what is under it. Refra
 - At most 2 distorting layers bend at once, the front two. A third draws its color only.
 - With no distorting layer in the stack, the composite must be pixel-identical to today (`scripts/bench/parity.js`).
 
-The composite shader unrolls one sampler per slot up to `LAYER_CAP` (`composite.glsl.ts`). The Layer Picker removes that cap, so its M1 has to decide how many layers the compositor can draw (or composite in two passes). The Picker PRD does not cover this yet.
+The composite shader unrolls one sampler per slot up to `COMPOSITE_SLOTS` (`layers.config.ts`), a shader size and not a limit on the stack. It has to hold one layer of every type (`layers.test.ts` fails otherwise), so raise it when a new type needs the room. WebGL2 guarantees 16 samplers, which leaves room for the planned seven types and two offset maps in one pass.
 
 ## Config
 

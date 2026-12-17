@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT, getParticleCrossfadeDurationMs } from '../config/visualizer.config'
 import type { AudioSnapshot } from '../audioanalysis/audio-snapshot'
+import type { SliderItem } from '../config/configDefaults'
+import type { LayerSections } from '../config/layerSections'
 import { buildJuliaFragmentShader, juliaVertexShader } from './shaders/julia-fragment.glsl'
 import { activeFractalFamily, FRACTAL_FAMILIES, fractalTypesEnabled, koenigsPoint, quadraticFamily, type Complex, type FamilyCopies, type FixedPointResult, type FractalFamily } from './fractal-families'
 import { userConfig } from '../config/user.config'
@@ -251,8 +253,7 @@ const massDirection = (family: FractalFamily, c: Complex, fixed: FixedPointResul
 }
 
 // The one place the shape position is read: the Fractal config's Tour slider, as 0 to 1 along the tour.
-const getShapePosition = (): number => {
-  const { value, min, max } = window.config.fractal.tour
+const getShapePosition = ({ value, min, max }: SliderItem): number => {
   return Math.max(0, Math.min(1, (value - min) / (max - min)))
 }
 
@@ -265,6 +266,19 @@ export const loopPeriodsFor = (fixedX: number, fixedY: number, lambdaMag: number
   const spacing = Math.pow(2, Math.floor(Math.log2(largest))) * FLOAT32_EPSILON
   const deepestPixel = startRadius * Math.pow(lambdaMag, -LOOP_PERIODS) / REFERENCE_HALF_HEIGHT_PX
   return spacing / deepestPixel > MAX_FLOAT_SPACING_PER_PIXEL ? 1 : LOOP_PERIODS
+}
+
+/** What the config UI's shape pad draws (window.getJuliaShape). */
+export type JuliaShape = {
+  re: number
+  im: number
+  manual: boolean
+  hue: number
+  saturation: number
+  targetRe: number
+  targetIm: number
+  homeRe: number
+  homeIm: number
 }
 
 export class JuliaVisualizer {
@@ -372,9 +386,12 @@ export class JuliaVisualizer {
   private lastLambdaMag = 0
   private shockRadius = 0
 
+  /** `sections` are the Fractal layer's own (layerSections), read live. */
+  constructor(private readonly sections: LayerSections<'fractal'>) {}
+
   // Draws into a render target with the layer compositor's shared renderer through renderTo().
   init(): void {
-    this.family = activeFractalFamily(window.config.fractal.family.value)
+    this.family = activeFractalFamily(this.sections.fractal.family.value)
     this.scene = new THREE.Scene()
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     this.paletteTexture.wrapS = THREE.RepeatWrapping
@@ -391,11 +408,6 @@ export class JuliaVisualizer {
     this.material = this.mesh?.material ?? null
 
     window.addEventListener('resize', this.onResize)
-
-    // Bridge for the config panel's shape pad, which can live in a popup window (like the camera pad).
-    window.setJuliaShape = (re: number, im: number) => this.setShape(re, im)
-    window.getJuliaShape = () => this.getShape()
-    window.clearJuliaShape = () => this.clearShape()
   }
 
   private createMaterial(family: FractalFamily): THREE.ShaderMaterial {
@@ -656,7 +668,7 @@ export class JuliaVisualizer {
   }
 
   private syncFamily(): void {
-    const family = activeFractalFamily(window.config.fractal.family.value)
+    const family = activeFractalFamily(this.sections.fractal.family.value)
     if (family !== this.family) this.setFamily(family)
   }
 
@@ -740,7 +752,7 @@ export class JuliaVisualizer {
 
   // The shape's current c (before the small drift and audio offsets), whether it is manual, and the
   // current palette hue and saturation so the shape pad can match the visualizer's colors.
-  getShape(): { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number; homeRe: number; homeIm: number } {
+  getShape(): JuliaShape {
     const hue = this.huePhase
     const saturation = getDisplayedColor().saturation
     if (this.hasShape) {
@@ -750,10 +762,10 @@ export class JuliaVisualizer {
       const targetRe = this.manual ? this.manualHomeRe + this.manualHopRe : tourTarget.re
       const targetIm = this.manual ? this.manualHomeIm + this.manualHopIm : tourTarget.im
       // Home is the value a preset stores: the point you picked in manual mode, the Tour slider's own spot on the tour (no hop).
-      const home = this.manual ? { re: this.manualHomeRe, im: this.manualHomeIm } : tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition()))
+      const home = this.manual ? { re: this.manualHomeRe, im: this.manualHomeIm } : tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition(this.sections.fractal.tour)))
       return { re: this.shapeRe, im: this.shapeIm, manual: this.manual, hue, saturation, targetRe, targetIm, homeRe: home.re, homeIm: home.im }
     }
-    const start = tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition()))
+    const start = tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition(this.sections.fractal.tour)))
     return { re: start.re, im: start.im, manual: false, hue, saturation, targetRe: start.re, targetIm: start.im, homeRe: start.re, homeIm: start.im }
   }
 
@@ -761,7 +773,7 @@ export class JuliaVisualizer {
   // and where the shape actually is while it glides there (slowly near Bouquet's 1/e), to the slider's step. Only on the tour; in manual
   // mode the slider is not what steers the shape.
   private publishTourGhost(): void {
-    const { tour } = window.config.fractal
+    const { tour } = this.sections.fractal
     const hopped = !this.manual && this.switcherooHop !== 0
     const along = pathToSlider(this.family, this.currentTourTarget())
     ghostStore.set(TOUR_GHOST, hopped ? tour.min + along * (tour.max - tour.min) : null)
@@ -778,7 +790,7 @@ export class JuliaVisualizer {
 
   private currentTourTarget(): number {
     const last = this.family.tour.length - 1
-    return Math.max(0, Math.min(last, sliderToPath(this.family, getShapePosition()) + this.switcherooHop))
+    return Math.max(0, Math.min(last, sliderToPath(this.family, getShapePosition(this.sections.fractal.tour)) + this.switcherooHop))
   }
 
   private hopManualShape(speed: number): void {
@@ -925,7 +937,7 @@ export class JuliaVisualizer {
     const freshBeat = audioData.beat.fresh
 
     // Moving the Tour slider hands the shape back to the tour.
-    const tourValue = window.config.fractal.tour.value
+    const tourValue = this.sections.fractal.tour.value
     if (this.lastTourValue !== null && tourValue !== this.lastTourValue) this.clearShape()
     this.lastTourValue = tourValue
 
@@ -1022,7 +1034,7 @@ export class JuliaVisualizer {
     // Where the dive barely zooms (|lambda| near 1, Bouquet's last stretch), locking would turn the view a full spiral turn per
     // loop to hold a black side the frame does not have, so the lock fades out there and the view dives straight.
     const lockReach = Math.max(0, Math.min(1, (lambdaMag - LOCK_MIN_LAMBDA) / (LOCK_FULL_LAMBDA - LOCK_MIN_LAMBDA)))
-    const lockTarget = window.config.fractal.lockLayout.value ? lockReach : 0
+    const lockTarget = this.sections.fractal.lockLayout.value ? lockReach : 0
     this.lockAmount += (lockTarget - this.lockAmount) * (1 - Math.pow(0.5, dt / LOCK_HALF_LIFE_SECONDS))
     // The dive's part fades out as the view widens; the zoomed-out views' turn is set below, from the breathing zoom.
     const diveWeight = 1 - this.wideBlend
@@ -1216,9 +1228,6 @@ export class JuliaVisualizer {
 
   dispose(): void {
     window.removeEventListener('resize', this.onResize)
-    delete window.setJuliaShape
-    delete window.getJuliaShape
-    delete window.clearJuliaShape
     this.clearTourGhost()
     this.familyMeshes.forEach(({ material }) => material.dispose())
     this.familyMeshes.clear()

@@ -1,7 +1,7 @@
 import { BlendMode } from '../../config/configDefaults'
 import { layerConfig } from '../../config/layers.config'
 
-export const MAX_COMPOSITE_LAYERS = layerConfig.CAP
+export const MAX_COMPOSITE_LAYERS = layerConfig.COMPOSITE_SLOTS
 
 /** The value each layer's `uBlend` slot carries for its blend mode; the shader branches on these. */
 export const BLEND_CODES: Record<BlendMode, number> = { mask: 0, screen: 1, over: 2, difference: 3 }
