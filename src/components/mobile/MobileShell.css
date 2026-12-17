@@ -148,6 +148,50 @@
   font-size: 18px;
 }
 
+/* The layers and the +, on one row that scrolls under its faded edges; the menu button stays outside it. The bar is see-through, so
+   the fades are a mask rather than a color over it. */
+.mobile-bar__layers {
+  --fade-left: 0px;
+  --fade-right: 0px;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
+
+.mobile-bar__layers::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-bar__layers[data-fade-left='on'] {
+  --fade-left: 24px;
+}
+
+.mobile-bar__layers[data-fade-right='on'] {
+  --fade-right: 24px;
+}
+
+/* A little narrower at most, so the default four layers and the + fit a 360px-wide phone; past that the row scrolls. */
+.mobile-bar__layers .mobile-bar__button {
+  min-width: 50px;
+}
+
+.mobile-bar__row--layers .mobile-bar__menu {
+  flex: none;
+}
+
+.mobile-bar__add {
+  border-style: dashed;
+  border-color: #777;
+  color: #EDEDED;
+}
+
 /* The on/off note a tap leaves just above the bar. */
 .mobile-bar__note {
   position: absolute;

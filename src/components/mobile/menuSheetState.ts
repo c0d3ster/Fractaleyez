@@ -25,6 +25,8 @@ export type MenuSheetState = {
   tab: MenuTab
   /** A layer's page, shown in place of the Layers tab's rows; null on every other tab. */
   layerPage: LayerType | null
+  /** The add grid, shown in place of the Layers tab's rows. Never together with a layer page. */
+  adding: boolean
   /** The layer page's sub-tab picked by the user; null shows the page's first (`resolveSubTab`). */
   subTab: LayerSubTab | null
   /** The last sub-tab picked on each layer page, restored when that page opens again. */
@@ -32,16 +34,20 @@ export type MenuSheetState = {
 }
 
 export type MenuSheetAction =
-  /** `page` from `openMenu`: a layer key opens that layer's page, a tab id that tab, anything else where the menu last was. */
+  /** `page` from `openMenu`: a layer key opens that layer's page, `ADD_LAYER_PAGE` the add grid, a tab id that tab, anything else where the menu last was. */
   | { type: 'open'; page?: string }
   | { type: 'close' }
   | { type: 'tab'; tab: MenuTab }
   | { type: 'layerPage'; layer: LayerType }
+  | { type: 'add' }
   | { type: 'back' }
   | { type: 'subTab'; subTab: LayerSubTab }
 
 /** A fresh page's menu: closed, and opening on Presets. */
-export const CLOSED_MENU: MenuSheetState = { open: false, tab: 'presets', layerPage: null, subTab: null, subTabs: {} }
+export const CLOSED_MENU: MenuSheetState = { open: false, tab: 'presets', layerPage: null, adding: false, subTab: null, subTabs: {} }
+
+/** The page name that opens the add grid through `openMenu` (the dock's +). */
+export const ADD_LAYER_PAGE = 'add'
 
 export const isLayerPage = (page: string | undefined): page is LayerType => page !== undefined && Object.prototype.hasOwnProperty.call(LAYER_REGISTRY, page)
 
@@ -51,18 +57,23 @@ export const menuSheetReducer = (state: MenuSheetState, action: MenuSheetAction)
   switch (action.type) {
   case 'open':
     // A named layer or tab opens there; anything else reopens where the menu was left.
-    if (isLayerPage(action.page)) return { ...state, open: true, tab: 'layers', layerPage: action.page, subTab: state.subTabs[action.page] ?? null }
-    if (isMenuTab(action.page)) return { ...state, open: true, tab: action.page, layerPage: null, subTab: null }
+    if (isLayerPage(action.page)) return { ...state, open: true, tab: 'layers', layerPage: action.page, adding: false, subTab: state.subTabs[action.page] ?? null }
+    if (action.page === ADD_LAYER_PAGE) return { ...state, open: true, tab: 'layers', layerPage: null, adding: true, subTab: null }
+    if (isMenuTab(action.page)) return { ...state, open: true, tab: action.page, layerPage: null, adding: false, subTab: null }
     return state.open ? state : { ...state, open: true }
   case 'close':
     return state.open ? { ...state, open: false } : state
   case 'tab':
-    return state.tab === action.tab && state.layerPage === null ? state : { ...state, tab: action.tab, layerPage: null, subTab: null }
+    return state.tab === action.tab && state.layerPage === null && !state.adding
+      ? state
+      : { ...state, tab: action.tab, layerPage: null, adding: false, subTab: null }
   case 'layerPage':
     // A page opens on the sub-tab it was left on, its first the first time.
-    return { ...state, tab: 'layers', layerPage: action.layer, subTab: state.subTabs[action.layer] ?? null }
+    return { ...state, tab: 'layers', layerPage: action.layer, adding: false, subTab: state.subTabs[action.layer] ?? null }
+  case 'add':
+    return { ...state, tab: 'layers', layerPage: null, adding: true, subTab: null }
   case 'back':
-    return state.layerPage === null ? state : { ...state, layerPage: null, subTab: null }
+    return state.layerPage === null && !state.adding ? state : { ...state, layerPage: null, adding: false, subTab: null }
   case 'subTab':
     return state.layerPage === null || state.subTab === action.subTab
       ? state

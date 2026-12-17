@@ -1,0 +1,73 @@
+/* The add grid (docs/prd/layer-picker/mobile-add.webp): the categories two across, each with its tiles two across. */
+.add-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.add-grid__category {
+  margin: 0 0 4px 2px;
+  color: #9A9A9A;
+  font: 400 11px Inter, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.add-grid__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.add-grid__tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 90px;
+  padding: 9px 2px 0;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #1A1A1A;
+  color: #EDEDED;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.add-grid__icon {
+  display: flex;
+}
+
+.add-grid__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px Inter, sans-serif;
+  line-height: 18px;
+}
+
+.add-grid__plus {
+  width: 36px;
+  height: 16px;
+  border-radius: 8px;
+  background: #005500;
+  color: #fff;
+  font: 700 14px Inter, sans-serif;
+  line-height: 16px;
+  text-align: center;
+}
+
+.add-grid__tile:disabled .add-grid__icon,
+.add-grid__tile:disabled .add-grid__name {
+  opacity: 0.6;
+}
+
+.add-grid__check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: #3ddc84;
+}
