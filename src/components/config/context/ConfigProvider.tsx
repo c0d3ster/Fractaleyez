@@ -18,6 +18,7 @@ import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { getResolvedSpriteUrl, warmSpriteCache } from '../../../utils/spriteCache'
 import { ApiPack, ApiPreset, readPresetListCache, updatePresetListCache } from '../../../utils/presetListCache'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../../../utils/presetBodyCache'
+import { toLabel } from '../../../utils/presetLabel'
 import { PRESET_LINK_PARAM, resolvePresetLink } from '../../../utils/presetLink'
 import { FocusPoint, loadZoomFocus } from '../../../utils/zoomFocus'
 import { persistClerkPhotoAsLogo } from '../../../utils/clerkPhotoLogo'
@@ -93,14 +94,6 @@ const applyUserSettingsSideEffects = (settings: Partial<UserSettings>): void => 
   if (settings.hud?.enabledFreqBands && isValidBandSelection(settings.hud.enabledFreqBands)) {
     window.enabledFreqBands = [...settings.hud.enabledFreqBands]
   }
-}
-
-/** Human-readable label: camelCase → words; does not add spaces before capitals that already follow a space. */
-const toLabel = (name: string): string => {
-  const collapsed = name.trim().replace(/\s+/g, ' ')
-  if (!collapsed) return collapsed
-  const spaced = collapsed.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim()
-  return spaced.replace(/^./, c => c.toUpperCase())
 }
 
 const toPresetMeta = (p: ApiPreset): PresetMeta => ({ ...p, label: toLabel(p.name) })
