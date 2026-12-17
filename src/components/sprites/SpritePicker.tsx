@@ -115,6 +115,7 @@ export const SpritePicker = ({
   const [deleting, setDeleting] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [uploadErrorDismissed, setUploadErrorDismissed] = useState(false)
+  const [draggingFile, setDraggingFile] = useState(false)
   const gridRef = useRef<HTMLDivElement>(null)
   // Bigger tiles in the mobile shell only; touch laptops keep the desktop grid.
   const columns = useGridColumns(gridRef, useMobileShell() ? TOUCH_TILE_TARGET_PX : TILE_TARGET_PX)
@@ -157,10 +158,10 @@ export const SpritePicker = ({
     void uploadLibrary.load(currentUserId, getToken, true)
   }, [onUploaded, currentUserId, getToken])
 
-  const { onFiles, uploadError } = useSpriteUpload({
+  const { onFiles, uploadFile, uploadError } = useSpriteUpload({
     isSignedIn,
     getToken,
-    atCapacity: addBlockedReason !== undefined,
+    blockedReason: addBlockedReason,
     onUploaded: handleUploaded,
     entitlements,
     usage,
@@ -168,6 +169,29 @@ export const SpritePicker = ({
   })
   // A new error shows again even after the last one was clicked away.
   useEffect(() => setUploadErrorDismissed(false), [uploadError])
+
+  // The whole picker takes a dropped file, not just the small + tile: a near miss would make the browser open the image over the visual.
+  const onDragOver = useCallback((e: React.DragEvent<HTMLDivElement>): void => {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    setDraggingFile(true)
+  }, [])
+
+  // Also fires between child elements; the dragover that follows at once sets it again.
+  const onDragLeave = useCallback((): void => setDraggingFile(false), [])
+
+  const onDrop = useCallback((e: React.DragEvent<HTMLDivElement>): void => {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    setDraggingFile(false)
+    const file = e.dataTransfer.files[0]
+    if (!file) return
+    // Uploads land in Yours; this also clears a delete confirm or notice that would cover the upload's error.
+    changeSource('yours')
+    setUploadErrorDismissed(false)
+    uploadFile(file)
+  }, [changeSource, uploadFile])
 
   const askDelete = useCallback((uploadId: string, src: string): void => {
     // The config at call time, not a closed-over copy (see CLAUDE.md, Config UI rendering).
@@ -223,7 +247,7 @@ export const SpritePicker = ({
       <label
         className={`sprite-picker__tile sprite-picker__tile--add${disabledReason ? ' sprite-picker__tile--disabled' : ''}`}
         aria-label='Upload an image'
-        {...info(disabledReason ?? `Upload an image as a ${noun}${countLabel ? ` (${countLabel} uploads used)` : ''}`)}
+        {...info(disabledReason ?? `Upload or drop an image as a ${noun}${countLabel ? ` (${countLabel} uploads used)` : ''}`)}
       >
         <span className='sprite-picker__add-plus'>+</span>
         {countText}
@@ -266,7 +290,8 @@ export const SpritePicker = ({
           disabled={disabled}
           aria-pressed={selected}
         >
-          <img src={presetSpriteSrc(src)} alt={isLogo ? 'Your logo' : ''} />
+          {/* Not draggable: browsers offer a dragged page image as a file, so dropping a tile here would upload a copy of it. */}
+          <img src={presetSpriteSrc(src)} alt={isLogo ? 'Your logo' : ''} draggable={false} />
         </button>
         {deletable ? (
           <button
@@ -335,7 +360,12 @@ export const SpritePicker = ({
 
 
   return (
-    <div className='sprite-picker'>
+    <div
+      className={`sprite-picker${draggingFile ? ' sprite-picker--dropping' : ''}`}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <div className='sprite-picker__switch' role='tablist' aria-label='Image source'>
         {SPRITE_SOURCES.map(({ id, label }) => (
           <button

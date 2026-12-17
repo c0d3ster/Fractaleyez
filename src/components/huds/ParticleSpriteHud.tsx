@@ -113,7 +113,7 @@ const ParticleSpriteHudInner = ({ pickerOnly = false, updateParticleSprites, app
                 {src === userReferenceStandIn.particle ? (
                   <span className='particle-sprite-hud__chip-text'>{USER_REFERENCE}</span>
                 ) : (
-                  <img src={presetSpriteSrc(src)} alt='' />
+                  <img src={presetSpriteSrc(src)} alt='' draggable={false} />
                 )}
                 {sprites.length > minN ? (
                   <button
