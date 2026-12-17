@@ -7,7 +7,10 @@ import { ConfigContextValue, connectConfigActions } from './context/ConfigProvid
 import { useConfigSelector } from './context/useConfigSelector'
 import { ResetIcon } from './ResetIcon'
 import { LayerBlendPicker } from './LayerBlendPicker'
+import { LayerIcon } from './LayerIcon'
+import { HotkeyBadge } from '../common/HotkeyBadge'
 import { AppConfig, BlendMode, LayerType } from '../../config/configDefaults'
+import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY } from '../../config/layers'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { stepOpacity } from '../../visualization/layers/fade'
 
@@ -26,7 +29,7 @@ type LayerHeaderProps = {
   /** Sidebar only: makes a plain click toggle the body. */
   collapsible?: boolean
   onToggleOpen?: () => void
-  /** Pop-out only: the opacity reads above the header, over the power button, which leaves the header room for a bigger name and order controls. */
+  /** Pop-out only: the opacity reads above the header, over the layer's icon, which leaves the header room for a bigger name and order controls. */
   percentAbove?: boolean
 }
 
@@ -55,6 +58,7 @@ const LayerHeaderInner = ({
   percentAbove = false,
 }: LayerHeaderProps): React.ReactElement => {
   const info = useInfo()
+  const { label, icon, category, hotkey } = LAYER_REGISTRY[layerKey]
   const fillRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const frameRef = useRef<number | null>(null)
@@ -68,7 +72,7 @@ const LayerHeaderInner = ({
   const stacked = index !== -1
 
   // What the layer is actually showing: its opacity while on, nothing while off. The fill follows this, so toggling the
-  // power button sweeps it right to left (or back) instead of jumping, at the same rate the compositor fades the layer.
+  // layer's icon sweeps it right to left (or back) instead of jumping, at the same rate the compositor fades the layer.
   const effective = enabled ? opacity : 0
   const displayedRef = useRef(effective)
   const initialFill = useRef(effective).current
@@ -80,7 +84,7 @@ const LayerHeaderInner = ({
   }, [])
 
   useEffect((): (() => void) | undefined => {
-    // A drag or arrow key paints the fill itself; only a change it did not paint (the power button) animates.
+    // A drag or arrow key paints the fill itself; only a change it did not paint (the layer's icon) animates.
     if (dragRef.current?.active || displayedRef.current === effective) return undefined
     let frame = 0
     let last = performance.now()
@@ -176,8 +180,9 @@ const LayerHeaderInner = ({
         <div className='layer-header__fill' ref={fillRef} style={{ transform: `scaleX(${initialFill})` }} />
         <button
           type='button'
-          className={classNames('layer-header__power', { 'layer-header__power--on': enabled })}
-          aria-label={`${enabled ? 'Disable' : 'Enable'} ${title}`}
+          className={classNames('layer-header__toggle', { 'layer-header__toggle--on': enabled })}
+          style={enabled ? { color: LAYER_CATEGORY_COLORS[category] } : undefined}
+          aria-label={label}
           aria-pressed={enabled}
           onPointerDown={stop}
           onPointerUp={stop}
@@ -186,12 +191,12 @@ const LayerHeaderInner = ({
             setLayerEnabled(layerKey, !enabled)
           }}
         >
-          <svg viewBox='0 -0.5 16 16' width='16' height='16' aria-hidden='true' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round'>
-            <path d='M8 1.5v6' />
-            <path d='M4.4 3.8a5.5 5.5 0 1 0 7.2 0' />
-          </svg>
+          <LayerIcon icon={icon} size={20} />
         </button>
-        <span className='layer-header__name'>{title}</span>
+        <span className='layer-header__name'>
+          <span className='layer-header__title'>{title}</span>
+          <HotkeyBadge hotkey={hotkey} />
+        </span>
         {!percentAbove && (
           // The header is a drag slider and its click toggles the body, so the dropdown keeps its pointer events to itself.
           <span className='layer-header__blend' onPointerDown={stop} onPointerUp={stop}>

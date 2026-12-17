@@ -117,7 +117,7 @@ const SCENARIOS = {
   'tier-ultra': { act: action(() => window.setQuality('ultra')) },
   'tier-saver-to-quality': { setup: action(() => window.setQuality('saver')), act: action(() => window.setQuality('quality')) },
   resize: { node: async (page) => { await page.setViewportSize({ width: 1100, height: 700 }); await sleep(800); await page.setViewportSize({ width: 1400, height: 850 }) } },
-  'popup-open': { popupAfter: true, node: async (page) => { await page.keyboard.press('e'); await sleep(1500) }, measureMs: 3000 },
+  'popup-open': { popupAfter: true, node: async (page) => { await page.keyboard.press('m'); await sleep(1500) }, measureMs: 3000 },
   'popup-idle': { needsPopup: true, measureMs: 8000 },
   'popup-drag-speed': { needsPopup: true, node: (page, pop) => dragPopupSlider(pop, 'speed'), measureMs: 4000 },
   // The orbit sliders sit in the pop-out's collapsed orbit accordion (particle config opens by default), so open it before measuring or the drag lands on an empty div.
@@ -164,7 +164,7 @@ const launch = async () => {
 }
 
 const openPopup = async (ctx, page) => {
-  const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), page.keyboard.press('e')])
+  const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), page.keyboard.press('m')])
   await pop.waitForLoadState('load')
   if (popupPos) {
     const [left, top] = popupPos.split(',').map(Number)

@@ -84,7 +84,7 @@ Each `LAYER_REGISTRY` entry gains:
 - `isNew` (optional): the add list's "New" tag.
 - `color`: one color per category, the same in every view (rows, headers, add list, dock): Shapes violet, Atmosphere dark amber, Sound cyan, Media white, with no exceptions (Elements' four glyphs are all dark amber). An off layer's icon is grey.
 - `hotkey`: one key per layer, in a key column per category on the left hand, shown as a small keycap badge beside the layer's name wherever the name appears on desktop (the same badge the presets have, and each effect chip gets one for its Q to U key; phones have no hotkeys, so no badges there): Shapes A Fractal and Z Orbit, Atmosphere S Space and X Elements, Sound F Frequency, Media G Logo and V Video (C, the camera, sits beside Video).
-- Hotkey map after the remap: 1 to 9 stay the preset hotkeys; effects take Q W E R T Y U in the Effects section's order, which changes to match (Kaleidoscope first as today, then Wob Wob, Switcheroo, Color Shift, Glow, Cyclone, Shockwave), so Shockwave leaves S; the camera toggle stays on C, beside Video; F, O and L change meaning (F becomes Frequency, O and L are freed), so the release notes call it out; H stays the HUD; arrows stay speed and rotation.
+- Hotkey map after the remap: 1 to 9 stay the preset hotkeys; effects take Q W E R T Y U in the Effects section's order, which changes to match (Kaleidoscope first as today, then Wob Wob, Switcheroo, Color Shift, Glow, Cyclone, Shockwave), so Shockwave leaves S; the camera toggle stays on C, beside Video; F, O and L change meaning (F becomes Frequency, O and L are freed), so the release notes call it out; M opens the expanded config (was E) and N the sidebar (was M); H stays the HUD; arrows stay speed and rotation.
 
 ## UI
 
@@ -128,7 +128,7 @@ Open decision: none
 
 ### M2: Icons, colors and hotkeys
 
-Status: todo
+Status: done
 The seven icons in their category colors replacing the power button in the shared layer header on every surface; the hotkey remap, the Effects order that goes with it, and the key badges on layer names and effect chips.
 Acceptance: each layer's header shows its icon in its category color when on and grey when off; clicking or tapping it toggles the layer; keyboard and screen reader still reach it as a toggle with the layer's name; the keys on the icons and hotkeys board toggle what it says, from the main window and the pop-out; desktop shows the key badges and phones do not.
 Depends on: M1

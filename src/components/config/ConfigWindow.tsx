@@ -208,8 +208,8 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
 
     const closeExternalWindow = (): void => externalWindow?.close()
 
-    // Keys pressed while the popup has focus go to the popup's document, so the main page's hotkeys (F, O, S,
-    // E, M, H, arrows, preset numbers) never see them. Replay them on the main document, unless the user is
+    // Keys pressed while the popup has focus go to the popup's document, so the main page's hotkeys (layers A, Z,
+    // G, V; effects Q to U; C, M, N, H, arrows) never see them. Replay them on the main document, unless the user is
     // typing in a field or holding a browser-shortcut modifier.
     const forwardKey = (event: KeyboardEvent): void => {
       if (event.ctrlKey || event.metaKey || event.altKey) return

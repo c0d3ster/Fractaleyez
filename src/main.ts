@@ -7,7 +7,7 @@ import { VisualTap } from './audioanalysis/visual-tap'
 import { exportSectionLog } from './audioanalysis/section-export'
 import { DEFAULT_DETECTOR_MS, detectorCalibration, estimateLag, LagEstimate, median } from './audioanalysis/lag-estimate'
 import { LagProbe } from './audioanalysis/lag-probe'
-import { LAYER_REGISTRY } from './config/layers'
+import { readHotkey } from './config/hotkeys'
 import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
@@ -80,20 +80,14 @@ const toggleLayer = (type: LayerType): void => {
 }
 
 document.addEventListener('keydown', (event: KeyboardEvent) => {
-  if (event.repeat) return
-  // Ctrl+C, Ctrl+V and the like are the browser's, not hotkeys (the pop-out skips them the same way before forwarding).
-  if (event.ctrlKey || event.metaKey || event.altKey) return
-  const focused = document.activeElement?.tagName
-  if (focused === 'INPUT' || focused === 'TEXTAREA' || focused === 'SELECT') return
   // A premium preview locks the config, hotkeys included.
   if (previewLock.isLocked()) return
-  const key = event.key.toLowerCase()
-  const hotkeyLayer = Object.values(LAYER_REGISTRY).find(({ hotkey }) => hotkey === key)
-  if (hotkeyLayer) toggleLayer(hotkeyLayer.key)
-  // S turns the shockwave effect on and off (the Effects Shockwave checkbox follows).
-  if (key === 's') window.updateConfigItem?.('effects', 'shockwave', !window.config.effects.shockwave.value)
-  // C switches the video layer between the live camera and the clips.
-  if (key === 'c') window.toggleLiveVideo?.()
+  const action = readHotkey(event, document.activeElement?.tagName)
+  if (action?.type === 'layer') toggleLayer(action.layer)
+  // The same path as the effect's chip.
+  else if (action?.type === 'effect') window.updateConfigItem?.('effects', action.effect, !window.config.effects[action.effect].value)
+  // Switches the video layer between the live camera and the clips.
+  else if (action?.type === 'camera') window.toggleLiveVideo?.()
 })
 
 // The quality tier (Auto or fixed) as the perf readout and the pop-out config window see it.

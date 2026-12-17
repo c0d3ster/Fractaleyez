@@ -6,6 +6,7 @@ import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 import { Presets, PresetSelection } from '../presets/Presets'
 import { SavePreset } from '../presets/SavePreset'
 import { useOpenCategories } from '../config/useOpenCategories'
+import { readHotkey } from '../../config/hotkeys'
 import { afterStartup, useAfterStartup } from '../../utils/afterStartup'
 import { SLIDE_OUT_MS, shouldRenderConfigBody, canParkConfigBody } from './configBodyParking'
 
@@ -69,16 +70,18 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
 
   useEffect(() => {
     hideTabDelayed(5000)
+  }, [hideTabDelayed])
 
-    const handleKeyUp = (e: KeyboardEvent): void => {
-      if (document.activeElement?.tagName === 'INPUT') return
-      if (e.key === 'e') handleSetConfigWindow()
-      else if (e.key === 'm') toggleSidebar()
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      const action = readHotkey(event, document.activeElement?.tagName)
+      if (action?.type === 'configWindow') handleSetConfigWindow()
+      else if (action?.type === 'sidebar') toggleSidebar()
     }
 
-    document.addEventListener('keyup', handleKeyUp)
-    return () => document.removeEventListener('keyup', handleKeyUp)
-  }, [])
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [handleSetConfigWindow, toggleSidebar])
 
   const parkable = canParkConfigBody(configWindowVisible, sidebarVisible)
   useEffect(() => {

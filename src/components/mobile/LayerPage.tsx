@@ -82,7 +82,7 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack }: LayerPageHead
   )
 }
 
-/** The layer's header (power, blend, opacity, order, reset), as in the Layers tab but without the arrow. */
+/** The layer's header (icon, blend, opacity, order, reset), as in the Layers tab but without the arrow. */
 const LayerPageRow = ({ layer }: { layer: LayerType }): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layer].enabled.value)
   const reset = useLayerReset(layer)

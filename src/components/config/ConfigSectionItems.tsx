@@ -8,7 +8,7 @@ import { ConfigStepperToggle } from './ConfigStepperToggle'
 import { SpinDial } from './SpinDial'
 import { KaleidoscopeDial } from './KaleidoscopeDial'
 import { Heading, logoHeading, userHeading } from '../../config/heading'
-import { EFFECT_KEYS } from './useGalaxyMotion'
+import { ALL_EFFECT_KEYS } from '../../config/effects'
 import { useKaleidoscopeDial } from './useKaleidoscopeDial'
 import { connectConfigActions, ConfigContextValue, ConfigSectionKey } from './context/ConfigProvider'
 import { shallowEqual } from './context/configStore'
@@ -228,7 +228,7 @@ const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSign
         if (STEPPER_AMOUNT_ITEMS.includes(configItem)) return null
         if (PAD_ITEMS[name]?.includes(configItem)) return null
         // The effect switches, the kaleidoscope's included, live under the dial as chips, so they get no row of their own.
-        if (name === 'effects' && !only && (configItem === 'kaleidoscope' || EFFECT_KEYS.some((key) => key === configItem))) return null
+        if (name === 'effects' && !only && ALL_EFFECT_KEYS.some((key) => key === configItem)) return null
         const stored = categoryConfig[configItem]!
         const item = orbitType ? { ...stored, ...orbitKnobText(orbitType, configItem, stored) } : stored
         const { type, name: label, value } = item

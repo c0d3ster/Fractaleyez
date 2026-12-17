@@ -75,7 +75,7 @@ const TabPills = ({ tab, onTab }: TabPillsProps): React.ReactElement => {
 
 type LayerRowProps = { layerKey: LayerType; onOpen: (layer: LayerType) => void }
 
-/** The desktop layer header (power, name, blend, opacity, order, reset; drag across for opacity) and an arrow to the layer's page. */
+/** The desktop layer header (icon, name, blend, opacity, order, reset; drag across for opacity) and an arrow to the layer's page. */
 const LayerRow = ({ layerKey, onOpen }: LayerRowProps): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layerKey].enabled.value)
   const { label } = LAYER_REGISTRY[layerKey]

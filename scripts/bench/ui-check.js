@@ -65,7 +65,7 @@ const capture = async (dir) => {
     console.log('captured', name, ui ? `${ui.controls.length} controls` : 'no ui')
   }
 
-  ;[pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 20000 }), page.keyboard.press('e')])
+  ;[pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 20000 }), page.keyboard.press('m')])
   await pop.waitForLoadState('load'); await sleep(3500)
   await snap('popup-open')
   await drag(pop, 'speed', 0.1, 0.7); await snap('drag-speed')
@@ -74,11 +74,11 @@ const capture = async (dir) => {
   await pop.locator('.effect-chips button', { hasText: /cyclone/i }).first().click(); await snap('click-cyclone')
   await pop.locator('.effect-chips button', { hasText: /glow/i }).first().click(); await snap('click-glow')
   await pop.locator('input[type=range][name="speed"]').first().dblclick(); await snap('dblclick-reset-speed')
-  await page.bringToFront(); await page.keyboard.press('o'); await snap('hotkey-orbit-off')
-  await page.keyboard.press('o'); await snap('hotkey-orbit-on')
+  await page.bringToFront(); await page.keyboard.press('z'); await snap('hotkey-orbit-off')
+  await page.keyboard.press('z'); await snap('hotkey-orbit-on')
   await page.evaluate(() => window.setLayerEnabled('logo', false)); await snap('logo-off')
   await page.evaluate(() => window.updateConfigItem('effects', 'shockwave', false)); await snap('shockwave-off')
-  await page.keyboard.press('s'); await snap('hotkey-shockwave-on')
+  await page.keyboard.press('u'); await snap('hotkey-shockwave-on')
   await drag(pop, 'particlesPerLayer', 0.1, 0.4); await snap('drag-particles')
   // Whole-section restores, which replace sections of the config the way a preset load does (there is no API here to list presets).
   await pop.locator('[aria-label="Reset user config"]').first().click(); await snap('reset-user-section')
@@ -87,7 +87,7 @@ const capture = async (dir) => {
 
   // The sidebar: close the config window, open the sidebar and look at it the same way.
   await pop.close({ runBeforeUnload: true }); await sleep(800)
-  await page.bringToFront(); await page.keyboard.press('m'); await sleep(1000)
+  await page.bringToFront(); await page.keyboard.press('n'); await sleep(1000)
   pop = null
   await snap('sidebar-open')
   await page.evaluate(() => window.updateConfigItem('user', 'speed', 4)); await snap('sidebar-after-change')

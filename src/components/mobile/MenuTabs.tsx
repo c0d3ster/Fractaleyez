@@ -5,6 +5,7 @@ import { AutoSwitch } from '../config/AutoSwitch'
 import { CameraTouchpad } from '../config/CameraTouchpad'
 import { ConfigSectionItems } from '../config/ConfigSectionItems'
 import { useConfigContext } from '../config/context/ConfigProvider'
+import { ALL_EFFECT_KEYS, EFFECT_KEYS, type EffectKey, type EffectSwitchKey } from '../../config/effects'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { useGhost } from '../config/context/useGhost'
 import { KaleidoscopeModes } from '../config/EffectChips'
@@ -12,12 +13,12 @@ import { createPulse, pulsingEffects } from '../config/effectPulse'
 import { KaleidoscopeDial } from '../config/KaleidoscopeDial'
 import { PalettePicker } from '../config/PalettePicker'
 import { PaletteRange } from '../config/PaletteRange'
-import { EFFECT_KEYS, type EffectKey, type MotionEffects } from '../config/useGalaxyMotion'
+import type { MotionEffects } from '../config/useGalaxyMotion'
 import { useKaleidoscopeDial } from '../config/useKaleidoscopeDial'
 import { SWAY_OFF_OPACITY, swayIsOff } from '../config/UserConfigBody'
 import { EffectIcon } from './EffectIcons'
 import { ONE_SLIDER_SETS } from './layerPages'
-import { CAMERA_TAB_SLIDERS, COLOR_TAB_PILLS, EFFECTS_DIAL_PX, EFFECTS_TAB_EFFECTS, effectButtonLook } from './menuTabContents'
+import { CAMERA_TAB_SLIDERS, COLOR_TAB_PILLS, EFFECTS_DIAL_PX, effectButtonLook } from './menuTabContents'
 import { OneSliderSection } from './OneSliderSection'
 import './MenuTabs.css'
 
@@ -25,7 +26,7 @@ import './MenuTabs.css'
 // desktop's controls laid out for the sheet: the same dial, palette, range bar, sliders, pills and camera pad, wired the same way.
 
 type EffectButtonProps = {
-  effect: (typeof EFFECTS_TAB_EFFECTS)[number]
+  effect: EffectSwitchKey
   label: string
   on: boolean
   onToggle: () => void
@@ -94,7 +95,7 @@ const EffectsTab = (): React.ReactElement | null => {
         </div>
       </div>
       <div className='mobile-effects__grid' role='group' aria-label='Effects'>
-        {EFFECTS_TAB_EFFECTS.map((key) => (key === 'kaleidoscope'
+        {ALL_EFFECT_KEYS.map((key) => (key === 'kaleidoscope'
           ? <EffectButton key={key} effect={key} label={kaleidoscopeLabel} on={kaleidoscope} onToggle={() => onToggleKaleidoscope(!kaleidoscope)} />
           : (
             <EffectButton

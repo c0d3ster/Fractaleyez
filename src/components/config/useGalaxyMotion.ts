@@ -1,5 +1,6 @@
 import { RefObject, useEffect, useRef, useState } from 'react'
 
+import type { EffectKey } from '../../config/effects'
 import { userConfig } from '../../config/user.config'
 import { RADIUS } from './kaleidoscopeGalaxy'
 
@@ -50,19 +51,7 @@ const spinEasing = (signedLaps: number): string => {
 const steppedKick = (value: (remaining: number) => Keyframe): Keyframe[] =>
   KICK_STEP_OFFSETS.map((offset) => ({ ...value(Math.exp(-(offset * KICK_SECONDS) / KICK_DECAY_SECONDS)), offset, easing: 'step-end' }))
 
-export type MotionEffects = {
-  cyclone: boolean
-  wobWob: boolean
-  switcheroo: boolean
-  colorShift: boolean
-  shockwave: boolean
-  glow: boolean
-}
-
-export type EffectKey = keyof MotionEffects
-
-/** The effects in the order the Effects section lists them. */
-export const EFFECT_KEYS: readonly EffectKey[] = ['cyclone', 'wobWob', 'switcheroo', 'colorShift', 'glow', 'shockwave']
+export type MotionEffects = Record<EffectKey, boolean>
 
 type MotionSettings = {
   rotationSpeed: number

@@ -1,12 +1,10 @@
 import React from 'react'
 
-import type { EffectKey } from '../config/useGalaxyMotion'
+import type { EffectSwitchKey } from '../../config/effects'
 
 // The effect icons of the mobile bar (docs/mobile-design/EffectIcons.html): 24px stroke SVGs drawn in currentColor.
 
-export type EffectIconKey = EffectKey | 'kaleidoscope'
-
-const PATHS: Readonly<Record<EffectIconKey, React.ReactElement>> = {
+const PATHS: Readonly<Record<EffectSwitchKey, React.ReactElement>> = {
   // A spiral.
   cyclone: <path d='M12 12m-2 0a2 2 0 1 0 4 0a4 4 0 1 0-8 0a6 6 0 1 0 12 0a8 8 0 1 0-16 0' />,
   // A dot with nested arcs either side.
@@ -49,7 +47,7 @@ const PATHS: Readonly<Record<EffectIconKey, React.ReactElement>> = {
   ),
 }
 
-export const EffectIcon = ({ effect, size = 22 }: { effect: EffectIconKey; size?: number }): React.ReactElement => (
+export const EffectIcon = ({ effect, size = 22 }: { effect: EffectSwitchKey; size?: number }): React.ReactElement => (
   <svg width={size} height={size} viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>
     {PATHS[effect]}
   </svg>

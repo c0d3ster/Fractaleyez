@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import { configDefaults } from '../../config/configDefaults'
-import { EFFECT_KEYS } from '../config/useGalaxyMotion'
-import { CAMERA_TAB_SLIDERS, COLOR_TAB_PILLS, EFFECTS_PER_ROW, EFFECTS_TAB_EFFECTS, effectButtonLook } from './menuTabContents'
+import { ALL_EFFECT_KEYS } from '../../config/effects'
+import { CAMERA_TAB_SLIDERS, COLOR_TAB_PILLS, EFFECTS_PER_ROW, effectButtonLook } from './menuTabContents'
 
 describe('Effects tab', () => {
-  it('leads with the kaleidoscope, then every other effect once in the desktop order', () => {
-    expect(EFFECTS_TAB_EFFECTS[0]).toBe('kaleidoscope')
-    expect(EFFECTS_TAB_EFFECTS.slice(1)).toEqual([...EFFECT_KEYS])
-    expect(new Set(EFFECTS_TAB_EFFECTS).size).toBe(EFFECTS_TAB_EFFECTS.length)
-  })
-
   it('names only effects that are switches in the config', () => {
-    EFFECTS_TAB_EFFECTS.forEach((key) => expect(configDefaults.effects[key].type, key).toBe('checkbox'))
+    ALL_EFFECT_KEYS.forEach((key) => expect(configDefaults.effects[key].type, key).toBe('checkbox'))
   })
 
   it('wraps six to a row, so today the seven effects take two rows', () => {
     expect(EFFECTS_PER_ROW).toBe(6)
-    expect(Math.ceil(EFFECTS_TAB_EFFECTS.length / EFFECTS_PER_ROW)).toBe(2)
+    expect(Math.ceil(ALL_EFFECT_KEYS.length / EFFECTS_PER_ROW)).toBe(2)
   })
 
   it('outlines a button only when Auto wants the other state', () => {

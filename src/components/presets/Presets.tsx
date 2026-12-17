@@ -11,6 +11,7 @@ import { usePremiumTrial } from './usePremiumTrial'
 import { PremiumTrialModal } from './PremiumTrialModal'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { useMoreBelow } from '../../utils/moreBelow'
+import { HotkeyBadge } from '../common/HotkeyBadge'
 
 export type PresetSelection = { name: string; label: string; pack: string; isOwn: boolean }
 
@@ -192,11 +193,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                     onClick={() => handlePresetClick(preset, event)}
                   >
                     {isPremium && <span className='premium-ring' aria-hidden />}
-                    {hotkey !== null && (
-                      <span className='preset-hotkey-badge'>
-                        <span className='preset-hotkey-badge-num'>{hotkey}</span>
-                      </span>
-                    )}
+                    {hotkey !== null && <HotkeyBadge hotkey={String(hotkey)} corner />}
                     <img src={presetSpriteSrc(sprite, userSprite)} alt='' className='preset-sprite' />
                     <span>{resolveUserName(label, userName)}</span>
                     {isTrialing && <span className='preset-trial-countdown'>{secondsLeft}</span>}

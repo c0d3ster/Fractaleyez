@@ -766,13 +766,13 @@ function sheetScenarios() {
         && mid.underFade !== null && after.sheet?.state === 'open' && after.sheet.tab === 'layers'
     },
   }
-  // The power button in a row toggles its layer, like the bar's button.
+  // The icon in a row toggles its layer, like the bar's button.
   scenarios['sheet-layer-toggle'] = {
     changes: [],
     prepare: wake,
     run: async (cdp, page) => {
       await openLayersTab(cdp, page)
-      await tapVisible(cdp, page, '[data-menu-layer="logo"] .layer-header__power')
+      await tapVisible(cdp, page, '[data-menu-layer="logo"] .layer-header__toggle')
       return snap(cdp, page, 'sheet-layer-toggle')
     },
     expect: (before, after, mid) => mid.ui.layers.logo === !before.ui.layers.logo
@@ -1346,11 +1346,11 @@ function shellScenarios() {
     run: async (cdp, page) => { await wake(page); return snap(cdp, page, 'shell-resting') },
     expect: (before, after, mid) => !mid.ui.sidebar && !mid.ui.topbar && mid.ui.bar === 'shown' && mid.ui.badge === 'shown'
       && Object.keys(mid.ui.layerButtons).join() === 'fractal,orbit,logo,video'
-      && Object.keys(mid.ui.effectButtons).join() === 'cyclone,wobWob,switcheroo,colorShift,glow,shockwave,kaleidoscope'
+      && Object.keys(mid.ui.effectButtons).join() === 'kaleidoscope,wobWob,switcheroo,colorShift,glow,cyclone,shockwave'
       && Object.entries(mid.ui.layerButtons).every(([key, on]) => on === mid.ui.layers[key])
       && Object.entries(mid.ui.effectButtons).every(([key, on]) => on === mid.ui.effects[key]),
   }
-  // A tap on a layer button toggles the layer like its hotkey, and the button follows (blue on, grey off).
+  // A tap on a layer button toggles the layer like its hotkey, and the button follows (its category color on, grey off).
   for (const layer of ['fractal', 'orbit', 'logo', 'video']) {
     scenarios[`bar-layer-${layer}`] = {
       changes: [],

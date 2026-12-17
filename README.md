@@ -22,12 +22,13 @@ Fractaleyez generates its picture from math instead:
 - **Arrow keys** control your speed and rotation.
 - **Click or drag** on the visual to steer your path of travel, and **scroll** to zoom (Scale).
 - **1 to 9** load the first nine presets of the open pack.
-- **V / F / O / L** toggle the Video, Fractal, Orbit and Logo layers.
-- **S** turns the Shockwave effect on and off.
+- **A / Z / G / V** toggle the Fractal, Orbit, Logo and Video layers.
+- **Q W E R T Y U** toggle the effects, in the order the Effects section lists them: Kaleidoscope, Wob Wob, Switcheroo, Color Shift, Glow, Cyclone and Shockwave.
 - **C** switches the Video layer between the live camera and the clips (and turns the layer on if it was off).
+- **M** opens and closes the expanded config window, and **N** opens and closes the sidebar.
 - **Drag the logo** to move it around the screen.
 
-Hotkeys also work while the pop-out config window has focus. On a phone, touch gestures steer and a long press opens the menu.
+On desktop, small key badges show each hotkey on its preset and effect and beside its layer's name. Hotkeys also work while the pop-out config window has focus. On a phone, touch gestures steer and a long press opens the menu.
 
 ## Layers
 
@@ -36,9 +37,9 @@ What you see is a stack of four layers, composited back to front. Each layer has
 | Layer | Hotkey | What it is |
 |-------|--------|------------|
 | Video | V | Looping video clips (galaxy, earth) or a live camera feed (realtime). Pick clips in the Video section. Clips crossfade as you change them. |
-| Fractal | F | A Julia set rendered in a fragment shader, zooming endlessly toward its center. See [The Fractal Layer](#the-fractal-layer). |
-| Orbit | O | Layers of particles placed by Barry Martin's Hopalong attractor, which you fly through, with beat-reactive effects. |
-| Logo | L | An image that sits on screen, spins on its vertical axis, swells with the beat and can shake. Drag it, or use the Logo pad, to place it. In 3D it has thickness: walls traced from the image's outline join the front and back, each in the color of the edge it stands on. |
+| Fractal | A | A Julia set rendered in a fragment shader, zooming endlessly toward its center. See [The Fractal Layer](#the-fractal-layer). |
+| Orbit | Z | Layers of particles placed by Barry Martin's Hopalong attractor, which you fly through, with beat-reactive effects. |
+| Logo | G | An image that sits on screen, spins on its vertical axis, swells with the beat and can shake. Drag it, or use the Logo pad, to place it. In 3D it has thickness: walls traced from the image's outline join the front and back, each in the color of the edge it stands on. |
 
 Blend modes decide how a layer combines with what is behind it. Pick one per layer from the dropdown in the layer's header (in the pop-out it sits above the header, between the opacity and the reset button). A preset stores a layer's blend mode when it differs from that layer's default.
 
@@ -66,7 +67,7 @@ The Fractal layer shows a Julia set that you fall into forever. The shape of the
 
 ## Menu Options
 
-A sidebar menu is hidden by default. Hover the left side of the screen and click the "menu" tab to open it. It can also pop out into its own window, which gives you an expanded 8-column view for tweaking in real time without covering the visuals.
+A sidebar menu is hidden by default. Hover the left side of the screen and click the "menu" tab to open it, or press N. It can also pop out into its own window (M), which gives you an expanded 8-column view for tweaking in real time without covering the visuals.
 
 The menu has two sections: Configuration and Presets.
 
@@ -74,7 +75,7 @@ The menu has two sections: Configuration and Presets.
 
 Configuration is split into global sections that cut across layers and one section per layer. Most options change live. The exception is the Particle config (see below).
 
-Each layer's header has its power button, opacity and a reset button. Double-click any slider to reset it, or use a section's reset button to restore the whole section to where it was when you loaded or last saved the preset. A Log Config button prints (and copies) your current settings in the slim preset format.
+Each layer's header has its icon (in the layer's color while it is on, grey while it is off; click it to toggle the layer), opacity and a reset button. Double-click any slider to reset it, or use a section's reset button to restore the whole section to where it was when you loaded or last saved the preset. A Log Config button prints (and copies) your current settings in the slim preset format.
 
 #### User
 
@@ -94,13 +95,13 @@ Preconfigured effects that change how the visuals respond to a beat. They can af
 
 | Effect | Description |
 |--------|-------------|
-| Cyclone | Splits particle layers into groups that rotate in alternating directions, creating a cyclone-like spin rather than uniform rotation. |
+| Kaleidoscope | Mirrors the whole picture: radial wedges around the center, or a horizontal or vertical mirror, with the wedge count and the slice it mirrors set from its dial. |
 | Wob Wob | On each beat, pushes particles backward along the z-axis opposite to the direction of travel, producing a surging pulse toward and away from the camera. |
 | Switcheroo | On each beat, regenerates the fractal orbit geometry for every other particle layer, causing sudden shape-shifts that alternate across layers. With the Golden orbit type it kicks the spiral arms to alternate sides instead, and they ease back. |
 | Color Shift | On each beat, re-applies each layer's randomly assigned hue, flashing colors in sync with audio peaks. Colors are re-randomized whenever orbit parameters change. |
 | Glow | Scales the bloom post-processing effect proportionally to audio peak energy, making the entire scene glow brighter on louder sounds. It also makes the Logo glow. |
+| Cyclone | Splits particle layers into groups that rotate in alternating directions, creating a cyclone-like spin rather than uniform rotation. |
 | Shockwave | Triggers a radial shockwave post-processing effect from the center of the scene whenever the audio peak exceeds a high threshold. |
-| Kaleidoscope | Mirrors the whole picture: radial wedges around the center, or a horizontal or vertical mirror, with the wedge count and the slice it mirrors set from its dial. |
 
 **Auto** hands the kaleidoscope to the song: mirrors build up through a buildup, land big on a drop (with one shockwave as they land) and go away in a groove or a break, switching on the beat. Changing the kaleidoscope yourself turns Auto off.
 

@@ -30,10 +30,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
     if (i === 0) { await page.bringToFront(); await page.mouse.click(400, 300) }
     await sleep(500)
   }
-  // POPOUT=1 opens the config popout with the e hotkey when no popout page exists yet (a real key press, so the browser allows the window).
+  // POPOUT=1 opens the config popout with the m hotkey when no popout page exists yet (a real key press, so the browser allows the window).
   if (process.env.POPOUT === '1' && !browser.contexts().flatMap((c) => c.pages()).some((p) => p.url() === 'about:blank')) {
     await page.bringToFront()
-    await page.keyboard.press('e')
+    await page.keyboard.press('m')
     await sleep(3000)
     const popout = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url() === 'about:blank')
     console.log('popout', popout ? JSON.stringify(await popout.evaluate(() => [window.screenX, window.screenY, innerWidth, innerHeight])) : 'did not open')
