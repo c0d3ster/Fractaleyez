@@ -251,9 +251,32 @@
   font-size: 1rem;
 }
 
+/* Expanded window: the pager sits at the end of the second row of presets. The grid's last item keeps that corner free, and goes to a
+   third row when the second one is full. */
+.presets-container--expanded {
+  position: relative;
+}
+
+.presets-container--expanded .presets-pagination {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 2; /* over the premium overlay, as it was below it */
+  gap: .8rem;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+}
+
+.presets-container--expanded .presets-grid::after {
+  content: '';
+  width: 140px;
+  height: 44px;
+}
+
 /* Expanded window overrides */
 .presets-container--expanded {
-  margin: 1.75rem 2.25rem;
+  margin: 1.75rem 2.25rem .6rem;
 }
 
 .presets-container--expanded .preset-item {

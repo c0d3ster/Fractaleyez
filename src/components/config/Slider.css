@@ -17,11 +17,11 @@
 /* Pulled up into the gap under the track (the input's bottom margin), so zoned sliders don't grow taller. */
 .slider-zone-tag {
   display: block;
-  margin-top: -2rem;
-  height: 1.8rem;
+  margin-top: calc(-1 * var(--slider-gap, 2rem));
+  height: calc(var(--slider-gap, 2rem) - .2rem);
   text-align: center;
   font-size: 1.1rem;
-  line-height: 1.8rem;
+  line-height: calc(var(--slider-gap, 2rem) - .2rem);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #444;
@@ -84,7 +84,7 @@
   background: #555;
   box-shadow: 0 1px 0 rgb(0, 0, 0, .75);
   overflow: hidden;
-  margin: 0 0 2rem 0;
+  margin: 0 0 var(--slider-gap, 2rem) 0;
 }
 
 .slider-input:active::-webkit-slider-thumb {

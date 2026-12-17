@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { configDefaults } from './configDefaults'
-import { DEFAULT_LAYER_ORDER, LAYER_GROUPS, LAYER_REGISTRY, layerType } from './layers'
+import { DEFAULT_LAYER_ORDER, LAYER_GROUP_COLUMNS, LAYER_GROUPS, LAYER_REGISTRY, layerType } from './layers'
 import { layerConfig } from './layers.config'
 
 describe('layer registry', () => {
@@ -22,6 +22,13 @@ describe('layer groups', () => {
       expect(layers.length).toBeGreaterThan(0)
       layers.forEach((layer) => expect(layer.category).toBe(category))
     })
+  })
+})
+
+describe('layer group columns', () => {
+  it('splits the groups into two columns, each group once and in order', () => {
+    expect(LAYER_GROUP_COLUMNS).toHaveLength(2)
+    expect(LAYER_GROUP_COLUMNS.flat()).toEqual(LAYER_GROUPS)
   })
 })
 

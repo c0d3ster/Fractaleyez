@@ -92,7 +92,7 @@ const HEADINGS: Partial<Record<string, Heading>> = {
   'logo.spinSpeed': logoHeading,
 }
 
-// Sections whose items live in the preset and can be reset to its loaded values (video is reset by ConfigVideo, since
+// Sections whose items live in the preset and can be reset to its loaded values (video is reset by ConfigCategory, since
 // its clip list is not a plain section).
 const RESETTABLE_SECTIONS: readonly ConfigSectionKey[] = ['user', 'fractal', 'audio', 'effects', 'color', 'particle', 'orbit', 'logo']
 export const isResettableSection = (name: string): name is ConfigSectionKey => RESETTABLE_SECTIONS.some((section) => section === name)
