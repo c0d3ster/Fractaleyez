@@ -29,6 +29,20 @@
   color: #3ddc84;
 }
 
+/* The expanded view's A, beside the Effects section's reset button. */
+.auto-switch--small {
+  margin: 0;
+}
+
+.auto-switch--small .auto-switch-button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 11px;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
 /* Hover only brightens the outline and lettering; it never fills. */
 @media (hover: hover) {
   :where(html:not([data-input='touch'])) .auto-switch-button:hover {

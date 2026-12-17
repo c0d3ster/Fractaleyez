@@ -123,8 +123,8 @@ const SCENARIOS = {
   'popup-idle': { needsPopup: true, measureMs: 8000 },
   'popup-drag-speed': { needsPopup: true, node: (page, pop) => dragPopupSlider(pop, 'speed'), measureMs: 4000 },
   // The orbit sliders sit in the pop-out's collapsed orbit accordion (particle config opens by default), so open it before measuring or the drag lands on an empty div.
-  'popup-drag-a': { needsPopup: true, popupSetup: (pop) => pop.click('.config-sub-accordion__title >> text=orbit config'), node: (page, pop) => dragPopupSlider(pop, 'a'), measureMs: 4000 },
-  'popup-drag-particles': { needsPopup: true, node: (page, pop) => dragPopupSlider(pop, 'particlesPerLayer'), measureMs: 4000 },
+  'popup-drag-a': { needsPopup: true, node: (page, pop) => dragPopupSlider(pop, 'a'), measureMs: 4000 },
+  'popup-drag-particles': { needsPopup: true, popupSetup: (pop) => pop.click('[data-layer-column=orbit] [role=tab] >> text=Particles'), node: (page, pop) => dragPopupSlider(pop, 'particlesPerLayer'), measureMs: 4000 },
 }
 const DEFAULT_SET = Object.keys(SCENARIOS).filter((name) => !SCENARIOS[name].needsPopup && !SCENARIOS[name].popupAfter)
 const POPUP_SET = ['popup-idle', 'popup-drag-speed', 'popup-drag-a', 'popup-drag-particles']

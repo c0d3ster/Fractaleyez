@@ -5,6 +5,7 @@ import './LayerHeader.css'
 
 import { ConfigContextValue, connectConfigActions } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
+import { RemoveIcon } from './RemoveIcon'
 import { ResetIcon } from './ResetIcon'
 import { LayerBlendPicker } from './LayerBlendPicker'
 import { LayerIcon } from './LayerIcon'
@@ -31,7 +32,7 @@ type LayerHeaderProps = {
   /** Sidebar only: whether the body is open, for the caret. */
   open?: boolean
   onToggleOpen?: () => void
-  /** Takes the layer out of the stack: shows a × beside the reset button. */
+  /** Sidebar only: takes the layer out of the stack, with a × beside the reset button (the pop-out has its own above the header). */
   onRemove?: () => void
   /** What the row is dragged by to reorder it, where the rows follow the stack. It keeps its pointer events from the header's opacity drag. */
   dragHandle?: React.ReactNode
@@ -241,9 +242,7 @@ const LayerHeaderInner = ({
               onRemove()
             }}
           >
-            <svg viewBox='0 0 10 10' width='9' height='9' aria-hidden='true' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round'>
-              <path d='M1.5 1.5l7 7M8.5 1.5l-7 7' />
-            </svg>
+            <RemoveIcon />
           </button>
         )}
       </div>

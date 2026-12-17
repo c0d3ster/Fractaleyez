@@ -144,7 +144,7 @@ Open decision: none
 
 ### M4: Expanded view columns and section bar
 
-Status: todo
+Status: done
 Layer columns from the stack, each with × beside its reset and its picker first, then sub-tabs; the section bar with the 4 / 5 total and the two-column Add layer dropdown; sideways scrolling with edge fades and arrows past four layers; Auto as the A button; the shorter Audio HUDs.
 Acceptance: matches the expanded boards; opening the dropdown moves no column and leaves the info strip as it was; the layer columns start level with User, Color, Effects and Audio; at 822px nothing in any column, the Section HUD included, reaches below the info strip, with any Type, sub-tab or Particle config open; with five layers the right edge fades with an arrow, and after scrolling the left edge does instead; adding a layer puts its column at the front of the layer columns; the pop-out's hotkey forwarding still works with the dropdown open.
 Depends on: M3

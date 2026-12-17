@@ -79,6 +79,7 @@ const capture = async (dir) => {
   await page.evaluate(() => window.setLayerEnabled('logo', false)); await snap('logo-off')
   await page.evaluate(() => window.updateConfigItem('effects', 'shockwave', false)); await snap('shockwave-off')
   await page.keyboard.press('u'); await snap('hotkey-shockwave-on')
+  await pop.locator('[data-layer-column=orbit] [role=tab]', { hasText: 'Particles' }).click()
   await drag(pop, 'particlesPerLayer', 0.1, 0.4); await snap('drag-particles')
   // Whole-section restores, which replace sections of the config the way a preset load does (there is no API here to list presets).
   await pop.locator('[aria-label="Reset user config"]').first().click(); await snap('reset-user-section')

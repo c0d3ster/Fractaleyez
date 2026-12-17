@@ -1,7 +1,7 @@
 /*
  * Pinned to the bottom of the expanded config (the pop-out's scrolling root), so it stays in view and in the same place: the grid is a
  * full-height column and the auto top margin pushes the strip down, with sticky keeping it in view when the content scrolls. It is
- * as wide as the four middle columns (effects, audio, video and fractal) so it never covers the columns at either end.
+ * as wide as the four middle columns (Effects, Audio and the first two layers) so it never covers the columns at either end.
  */
 .info-strip {
   position: sticky;
