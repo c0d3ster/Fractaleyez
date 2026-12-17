@@ -1,4 +1,4 @@
-import type { AppConfig, LayerKey } from '../config/configDefaults'
+import type { AppConfig, LayerId } from '../config/configDefaults'
 import type { ConfigSectionKey } from '../components/config/context/ConfigProvider'
 import type { ActiveGesture } from '../input/touchController'
 import type { ControlsMode } from '../config/mobileControls.config'
@@ -7,6 +7,7 @@ import type { LagEstimate } from '../audioanalysis/lag-estimate'
 import type { LagMeasurement } from '../audioanalysis/lag-probe'
 import type { QualityStatus } from '../visualization/quality-controller'
 import type { StutterSummary } from '../visualization/stutter-monitor'
+import type { JuliaShape } from '../visualization/julia-visualizer'
 import type { PerfProbeControls } from '../visualization/perf'
 
 // Window Management API — not yet in TypeScript's lib.dom.d.ts.
@@ -36,14 +37,16 @@ declare global {
     /** Points the orbit camera at a screen position, the same path the mouse steers through (the mobile shell's touch steering). */
     steerCameraTo?: (point: { clientX: number; clientY: number }) => void
     setCameraMouseTracking?: (enabled: boolean) => void
+    /** The shape pad's bridge, to the front-most fractal (layers/pipeline.ts); the read is null until the stack has had one. */
     setJuliaShape?: (re: number, im: number) => void
     /** Sets off the post-processing shockwave now, as a beat would (scripts/bench/parity.js uses it, since a scripted page has no beats). */
     triggerShockwave?: () => void
     /** Holds the Glow's bloom at this opacity instead of following the beat (null follows it again); for scripts/bench/parity.js. */
     setGlowLevel?: (level: number | null) => void
-    getJuliaShape?: () => { re: number; im: number; manual: boolean; hue: number; saturation: number; targetRe: number; targetIm: number; homeRe: number; homeIm: number }
+    getJuliaShape?: () => JuliaShape | null
     clearJuliaShape?: () => void
-    setLayerEnabled?: (key: LayerKey, enabled: boolean) => boolean
+    /** Switches a layer on or off in place; switching on one that is not in the stack brings it in (layerStack.ts). */
+    setLayerEnabled?: (id: LayerId, enabled: boolean) => void
     updateConfigItem?: (category: string, item: string, value: string | boolean | number) => void
     /** Restores one item to the active preset's baseline (what double-clicking its slider does). */
     resetConfigItem?: (category: ConfigSectionKey, item: string) => void

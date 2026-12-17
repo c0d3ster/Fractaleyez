@@ -23,7 +23,7 @@ describe('mergeLayers', () => {
   it('derives enabled from presence when the preset stores no layers section', () => {
     const out = mergeLayers(undefined, { ...none, orbit: true, fractal: true })
     expect(enabledOf(out)).toEqual({ video: false, fractal: true, orbit: true, logo: false })
-    expect(out.order).toEqual(['video', 'fractal', 'orbit', 'logo'])
+    expect(out.order).toEqual(['fractal', 'orbit'])
     expect(out.meta.orbit.opacity.value).toBe(1)
     expect(out.meta.orbit.blendMode).toBe('screen')
     expect(out.meta.fractal.blendMode).toBe('mask')
@@ -77,6 +77,28 @@ describe('mergeLayers', () => {
     expect(enabledOf(out)).toEqual({ video: false, fractal: true, orbit: true, logo: true })
     expect(out.meta.video.opacity.value).toBe(0.4)
     expect(out.meta.orbit.opacity.value).toBe(0.5)
+  })
+})
+
+describe('the stack a preset loads', () => {
+  it('holds an included layer that is off, and not one the preset only marks as off', () => {
+    const out = mergeLayers({ meta: { fractal: { enabled: false }, logo: { enabled: false } } }, { ...none, fractal: true, orbit: true })
+    expect(out.order).toEqual(['fractal', 'orbit'])
+    expect(out.meta.fractal.enabled.value).toBe(false)
+  })
+
+  it('holds a layer an older preset marks as on without storing its sections', () => {
+    expect(mergeLayers({ meta: { logo: { enabled: true } } }, { ...none, orbit: true }).order).toEqual(['orbit', 'logo'])
+  })
+
+  it('is orbit alone for a preset with no layer, and empty for one saved with nothing in the stack', () => {
+    expect(mergeLayers(undefined, none).order).toEqual(['orbit'])
+    expect(mergeLayers({ meta: { orbit: { enabled: false } } }, none).order).toEqual([])
+  })
+
+  it('keeps the stored order of the layers it holds', () => {
+    expect(mergeLayers({ order: ['logo', 'orbit'] }, { ...none, fractal: true, orbit: true, logo: true }).order).toEqual(['fractal', 'logo', 'orbit'])
+    expect(mergeLayers({ order: ['logo', 'video', 'orbit', 'fractal'] }, { ...none, fractal: true, logo: true }).order).toEqual(['logo', 'fractal'])
   })
 })
 

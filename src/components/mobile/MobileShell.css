@@ -128,27 +128,11 @@
   color: #fff;
 }
 
-/* A layer the cap refused. */
-.mobile-bar__button--shake {
-  animation: mobile-bar-shake 0.4s ease;
-}
-
-@keyframes mobile-bar-shake {
-  0%, 100% { translate: 0; }
-  20%, 60% { translate: -5px; }
-  40%, 80% { translate: 5px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .mobile-badge,
   .mobile-bar,
   .mobile-bar__button {
     transition: none;
-  }
-
-  .mobile-bar__button--shake {
-    animation: none;
-    outline: 2px solid #f87171;
   }
 }
 

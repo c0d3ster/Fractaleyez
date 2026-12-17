@@ -8,6 +8,8 @@ export type Layer = {
   /** Called with the drawing buffer size in pixels; the layer's own target is sized by the compositor. */
   resize: (width: number, height: number) => void
   dispose: () => void
+  /** True for a layer whose own parts hide each other; its target gets a depth buffer. Omitted means none. */
+  needsDepth?: boolean
   /** False while what the layer shows is still loading (its image, its clip), so at startup it joins once there is something to see. Omitted means ready. */
   isReady?: () => boolean
   /**

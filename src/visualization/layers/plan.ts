@@ -1,16 +1,16 @@
-import { BlendMode, LayerKey, LayersConfigSection } from '../../config/configDefaults'
+import { BlendMode, LayerId, LayersConfigSection } from '../../config/configDefaults'
 
 export type LayerPlanEntry = {
-  key: LayerKey
+  key: LayerId
   opacity: number
   blendMode: BlendMode
 }
 
-/** Opacity a layer is heading toward: its configured opacity if enabled, else 0. */
+/** Opacity a layer is heading toward: its configured opacity if enabled, else 0 (a layer that left the stack is never enabled). */
 export const targetOpacity = (
   meta: LayersConfigSection['meta'],
-  key: LayerKey,
-): number => (meta[key].enabled.value ? meta[key].opacity.value : 0)
+  key: LayerId,
+): number => (meta[key]?.enabled.value ? meta[key].opacity.value : 0)
 
 /**
  * The layers to draw this frame, front to back (the compositor's accumulation order). A layer at zero opacity is
@@ -18,14 +18,15 @@ export const targetOpacity = (
  * for layers mid-fade.
  */
 export const planLayers = (
-  { order, meta }: LayersConfigSection,
-  effective: Partial<Record<LayerKey, number>> = {},
+  order: readonly LayerId[],
+  meta: LayersConfigSection['meta'],
+  effective: Partial<Record<LayerId, number>> = {},
 ): LayerPlanEntry[] =>
   [...order]
     .reverse()
     .map((key) => ({
       key,
       opacity: effective[key] ?? targetOpacity(meta, key),
-      blendMode: meta[key].blendMode,
+      blendMode: meta[key]?.blendMode ?? 'mask',
     }))
     .filter(({ opacity }) => opacity > 0)

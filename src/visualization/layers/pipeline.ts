@@ -1,18 +1,22 @@
 import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
-import type { LayerKey } from '../../config/configDefaults'
+import type { LayerId } from '../../config/configDefaults'
+import { layerSections } from '../../config/layerSections'
+import { isLayerOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
 import { perfProbe, startupTimeline } from '../perf'
 import { ProfileRamp, RampedValues } from '../profile-ramp'
 import { QualityController } from '../quality-controller'
+import { SteeredCamera } from '../steered-camera'
 import { warmInBackground } from './background-warm'
 import { compileScene, compileWithin } from './compile-scene'
 import { LayerCompositor } from './compositor'
 import type { Layer } from './layer'
 import { LayerJoin } from './layer-join'
+import { LayerSet } from './layer-set'
 import { FractalLayer } from './fractal-layer'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
@@ -24,16 +28,15 @@ export type LayerPipeline = {
   render: (deltaTime: number, audio: AudioSnapshot) => void
   /** True once every enabled layer has joined (see LayerJoin), so the look is complete apart from fades. */
   allLayersShown: () => boolean
-  /** Where the camera pad's trailing dot sits: the fractal's steering when it is the only camera-driven layer, else the orbit camera. */
+  /** Where the camera pad's trailing dot sits: the front-most fractal's steering when no Orbit layer is on, else the orbit camera. */
   getCameraSteer: () => { x: number; y: number }
   /** The one canvas everything draws to (the mobile shell's touch gestures listen on it). */
   canvas: HTMLCanvasElement
-  /** The logo's outline on screen as fractions of the canvas (LogoLayer.getScreenOutline), or null while the Logo layer is off, at opacity 0 or not drawn. */
+  /** The front-most logo's outline on screen as fractions of the canvas (LogoLayer.getScreenOutline), or null while no Logo layer is in the stack, it is off, at opacity 0 or not drawn. */
   getLogoOutline: () => ScreenPoint[] | null
   dispose: () => void
 }
 
-const JOIN_ORDER: LayerKey[] = ['logo', 'fractal', 'orbit', 'video']
 const COMPILE_POLL_MS = 50
 
 /**
@@ -47,7 +50,10 @@ const keepBrowserColorConversion = (gl: WebGLRenderingContext | WebGL2RenderingC
     pixelStorei(pname, pname === gl.UNPACK_COLORSPACE_CONVERSION_WEBGL ? gl.BROWSER_DEFAULT_WEBGL : param)
 }
 
-/** One renderer and canvas; Video, Orbit, Fractal and Logo draw to their own targets, composed in `layers.order`, then bloom and shockwave. */
+/**
+ * One renderer and canvas; the layers in the stack (`layers.order`) draw to their own targets, composed in its order, then bloom and
+ * shockwave. The layers are kept by id and follow the stack as it changes (LayerSet).
+ */
 export const createLayerPipeline = (quality: QualityController): LayerPipeline => {
   // Colors as three r125 drew them (the app's look was tuned there): Color setters take values as given, not as sRGB to convert, and
   // nothing is encoded on the way to the screen. Textures keep their default NoColorSpace, so they are sampled as stored.
@@ -71,39 +77,63 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   perfProbe.addGauge('three.textures', () => renderer.info.memory.textures)
   perfProbe.addGauge('three.programs', () => renderer.info.programs?.length ?? 0)
 
-  const orbit = new OrbitLayer(renderer)
-  const fractal = new FractalLayer(renderer)
-  const video = new VideoLayer(renderer)
+  // One camera whatever the stack holds: the pad, the logo's lean and the fractal's dive follow it with no Orbit layer too.
+  const camera = new SteeredCamera(renderer.domElement)
   let firstLayerShown = false
-  const logo = new LogoLayer(renderer, () => !firstLayerShown)
-  // The logo comes first (it is ready soonest and is what the visitor recognizes), then the fractal and the orbit, and the video once its
-  // clip has its first frame; one per frame, each fading in.
-  const layers: Record<LayerKey, Layer> = { orbit, fractal, video, logo }
+  const isOn = (id: LayerId): boolean => isLayerOn(window.config.layers, id)
+  const isVisible = (id: LayerId): boolean => targetOpacity(window.config.layers.meta, id) > 0
+  const isBuilt = (): boolean => true
+  // What the tier sets on one layer; applied to every layer when the tier changes and to a new one as it is built.
+  let profile: QualityProfile | null = null
+  const ramped: Partial<RampedValues> = {}
+  const applyRampedTo = (id: LayerId, layer: Layer, { fractalScale, logoBicubic }: Partial<RampedValues>): void => {
+    if (fractalScale !== undefined && layer instanceof FractalLayer) compositor.setResolutionScale(id, fractalScale)
+    if (logoBicubic !== undefined && layer instanceof LogoLayer) layer.setSmoothMagnification(logoBicubic)
+  }
+  const applyProfileTo = (layer: Layer, { fractalIterations, videoUploadFps, logoBloomCopies }: QualityProfile): void => {
+    if (layer instanceof FractalLayer) layer.setMaxIterations(fractalIterations)
+    if (layer instanceof VideoLayer) layer.setUploadFps(videoUploadFps)
+    if (layer instanceof LogoLayer) layer.setBloomCap(logoBloomCopies)
+  }
+  const stack = new LayerSet({
+    video: (id) => new VideoLayer(renderer, layerSections(id), isOn(id)),
+    fractal: (id) => new FractalLayer(renderer, layerSections(id)),
+    orbit: (id) => new OrbitLayer(renderer, layerSections(id), camera.getCamera()),
+    logo: (id) => new LogoLayer(renderer, layerSections(id), () => !firstLayerShown),
+  }, (id, layer) => {
+    // The other fractal Types compile in the background, one at a time (see warm).
+    if (layer instanceof FractalLayer) warm(layer.warmNext)
+    if (!profile) return
+    applyProfileTo(layer, profile)
+    applyRampedTo(id, layer, ramped)
+  })
+  // What exists once takes the front-most enabled layer of its type.
+  const steeringFractal = (): FractalLayer | null => stack.frontMost(FractalLayer, isOn)
   // A layer joins once what it shows has loaded and its programs have compiled, off the main thread (Layer.compile), so its first frame
   // never stalls on a compile. The composite compiles first: until then nothing joins and the frame is cleared black. The effect pass
   // (a much bigger program, with the bloom's) does not hold the layers back: until it has compiled the composite is drawn straight to
   // the screen (PostEffects), which looks the same while there is no beat, fold or wave yet.
   let baseCompiled = false
-  const compiled = new Map<LayerKey, boolean>()
-  const isLoaded = (key: LayerKey): boolean => layers[key].isReady?.() !== false
-  const canCompile = (key: LayerKey): boolean => layers[key].canCompile?.() ?? isLoaded(key)
+  const compiled = new Map<LayerId, boolean>()
+  const isLoaded = (id: LayerId): boolean => stack.layers.get(id)?.isReady?.() !== false
+  const canCompile = (id: LayerId): boolean => stack.layers.get(id)?.canCompile?.() ?? isLoaded(id)
   // Every enabled layer that can compile (canCompile, else once it has loaded) starts at once, in join order, so the first to join is first
   // in the GPU process's queue.
   const startCompiles = (): void => {
-    JOIN_ORDER.forEach((key) => {
-      if (compiled.has(key) || !window.config.layers.meta[key].enabled.value) return
+    stack.joinOrder.forEach((id) => {
+      if (compiled.has(id) || !isOn(id)) return
       // Asking starts a layer's own loading work (the logo's tracing), here rather than in a later frame.
-      isLoaded(key)
-      if (!canCompile(key)) return
-      const compile = layers[key].compile
+      isLoaded(id)
+      if (!canCompile(id)) return
+      const compile = stack.layers.get(id)?.compile
       if (!compile) {
-        compiled.set(key, true)
+        compiled.set(id, true)
         return
       }
-      compiled.set(key, false)
+      compiled.set(id, false)
       // A compile that throws, rejects or never settles must not keep the layer out: it joins and compiles on its first draw.
       const done = (): void => {
-        compiled.set(key, true)
+        compiled.set(id, true)
       }
       try {
         compileWithin(compile()).then(done, done)
@@ -112,16 +142,15 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       }
     })
   }
-  const join = new LayerJoin(JOIN_ORDER, (key) => {
-    if (!window.config.layers.meta[key].enabled.value) return 'off'
+  const join = new LayerJoin(() => stack.joinOrder, (id) => {
+    if (!isOn(id)) return 'off'
     // isLoaded first: asking is what starts a layer's own loading work (the logo's tracing), which must not wait for the base compile.
-    return isLoaded(key) && baseCompiled && compiled.get(key) === true ? 'ready' : 'waiting'
+    return isLoaded(id) && baseCompiled && compiled.get(id) === true ? 'ready' : 'waiting'
   })
-  const compositor = new LayerCompositor(renderer, layers, { isJoined: join.has })
+  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has })
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
-  const getVisualCenter = (): { x: number; y: number } =>
-    window.config.layers.meta.fractal.enabled.value ? fractal.getSteerPosition() : orbit.getCameraTrailPosition()
+  const getVisualCenter = (): { x: number; y: number } => steeringFractal()?.getSteerPosition() ?? camera.getTrailPosition()
   const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter)
   compileWithin(compileScene(renderer, compositor.getScene(), compositor.getCamera()))
     .catch(() => undefined)
@@ -133,63 +162,82 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   window.setGlowLevel = effects.setGlowLevel
   // What is not on screen yet (the effect pass for the other Glow setting, then the other fractal Types) compiles one piece at a time
   // after startup, off the main thread like the layers.
-  const backgroundSteps: (() => Promise<boolean>)[] = [effects.warmNext, fractal.warmNext]
-  startCompiles()
-  // Between frames too, until every enabled layer has started: a layer whose image or first clip frame arrives starts compiling at once.
-  const compilePoll = window.setInterval(() => {
-    startCompiles()
-    if (JOIN_ORDER.every((key) => compiled.has(key) || !window.config.layers.meta[key].enabled.value)) window.clearInterval(compilePoll)
-  }, COMPILE_POLL_MS)
-  const stopBackgroundWarm = warmInBackground(() => {
+  const backgroundSteps: (() => Promise<boolean>)[] = [effects.warmNext]
+  let stopBackgroundWarm: (() => void) | null = null
+  const runBackgroundSteps = (): (() => void) => warmInBackground(() => {
     const [step] = backgroundSteps
     if (!step) return false
     return step().then((more) => {
       if (!more) backgroundSteps.shift()
-      return backgroundSteps.length > 0
+      if (backgroundSteps.length > 0) return true
+      stopBackgroundWarm = null
+      return false
     })
   })
+  // Starts the steps again when they had all run (a fractal added to a stack that had none).
+  const warm = (step: () => Promise<boolean>): void => {
+    backgroundSteps.push(step)
+    stopBackgroundWarm ??= runBackgroundSteps()
+  }
+  stack.sync(window.config.layers.order)
+  stopBackgroundWarm ??= runBackgroundSteps()
+  startCompiles()
+  // Between frames too, until every enabled layer has started: a layer whose image or first clip frame arrives starts compiling at once.
+  const compilePoll = window.setInterval(() => {
+    startCompiles()
+    if (stack.joinOrder.every((id) => compiled.has(id) || !isOn(id))) window.clearInterval(compilePoll)
+  }, COMPILE_POLL_MS)
+  // The shape pad's bridge (the pad can live in a popup window, like the camera pad): the front-most enabled fractal, or one that is off when
+  // none is on, so a shape can be picked before it is switched on.
+  const padFractal = (): FractalLayer | null => steeringFractal() ?? stack.frontMost(FractalLayer, isBuilt)
+  window.setJuliaShape = (re: number, im: number) => padFractal()?.setShape(re, im)
+  window.getJuliaShape = () => padFractal()?.getShape() ?? null
+  window.clearJuliaShape = () => padFractal()?.clearShape()
 
   // The tier sets how much each layer and effect spends; it is applied now and again whenever Auto or the user changes it. What would show as
   // a jump (the fractal's and the glow's resolution, the logo's filter) moves toward the new tier over a few tenths of a second instead
   // (see profile-ramp.ts, and the fractal's iteration cap eases on its own); the first tier applies at once.
   const ramp = new ProfileRamp()
-  const applyRamped = ({ fractalScale, bloomScale, logoBicubic }: Partial<RampedValues>): void => {
-    if (fractalScale !== undefined) compositor.setResolutionScale('fractal', fractalScale)
-    if (bloomScale !== undefined) effects.setBloomScale(bloomScale)
-    if (logoBicubic !== undefined) logo.setSmoothMagnification(logoBicubic)
+  const applyRamped = (values: Partial<RampedValues>): void => {
+    if (values.fractalScale === undefined && values.bloomScale === undefined && values.logoBicubic === undefined) return
+    Object.assign(ramped, values)
+    if (values.bloomScale !== undefined) effects.setBloomScale(values.bloomScale)
+    stack.layers.forEach((layer, id) => applyRampedTo(id, layer, values))
   }
-  const applyProfile = (_tier: unknown, profile: QualityProfile): void => {
-    applyRamped(ramp.setTarget(profile))
-    fractal.setMaxIterations(profile.fractalIterations)
-    video.setUploadFps(profile.videoUploadFps)
-    logo.setBloomCap(profile.logoBloomCopies)
+  const applyProfile = (_tier: unknown, next: QualityProfile): void => {
+    profile = next
+    applyRamped(ramp.setTarget(next))
+    stack.layers.forEach((layer) => applyProfileTo(layer, next))
   }
   const unsubscribeQuality = quality.subscribe(applyProfile)
-  quality.setVideoDropProvider(video.getDropRate)
+  quality.setVideoDropProvider(() => stack.frontMost(VideoLayer, isOn)?.getDropRate() ?? 0)
 
   const onResize = (): void => {
     renderer.setSize(window.innerWidth, window.innerHeight)
     const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2())
     compositor.resize(x, y)
+    camera.resize()
     effects.resize(window.innerWidth, window.innerHeight)
   }
   window.addEventListener('resize', onResize)
 
   return {
-    allLayersShown: () => JOIN_ORDER.every((key) => !window.config.layers.meta[key].enabled.value || join.has(key)),
+    allLayersShown: () => stack.joinOrder.every((id) => !isOn(id) || join.has(id)),
     render: (deltaTime, audio) => {
+      const { order, meta } = window.config.layers
+      stack.sync(order)
       startCompiles()
       join.beginFrame()
-      if (!firstLayerShown && JOIN_ORDER.some(join.has)) {
+      if (!firstLayerShown && stack.joinOrder.some(join.has)) {
         firstLayerShown = true
         startupTimeline.mark('first-layer')
       }
       // The Color config's palette, saturation, phase and cycles ease over the crossfade time; every layer then draws with the same shown colors.
       stepDisplayedColor(deltaTime)
       applyRamped(ramp.step(deltaTime))
-      if (baseCompiled) compositor.renderLayers(deltaTime, audio, window.config.layers)
+      if (baseCompiled) compositor.renderLayers(deltaTime, audio, stack.drawOrder, meta)
       perfProbe.begin('camera')
-      orbit.stepCamera(deltaTime)
+      camera.step(deltaTime)
       perfProbe.end('camera')
       if (!baseCompiled) {
         // Nothing has joined yet, so the picture is black either way; drawing the composite now would compile it on this frame.
@@ -200,21 +248,22 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       effects.render(audio)
     },
     canvas: renderer.domElement,
-    getLogoOutline: () => (targetOpacity(window.config.layers.meta, 'logo') > 0 ? logo.getScreenOutline() : null),
-    getCameraSteer: () => {
-      const { orbit: orbitMeta, fractal: fractalMeta } = window.config.layers.meta
-      return !orbitMeta.enabled.value && fractalMeta.enabled.value ? fractal.getSteerPosition() : orbit.getCameraTrailPosition()
-    },
+    getLogoOutline: () => stack.frontMost(LogoLayer, isVisible)?.getScreenOutline() ?? null,
+    getCameraSteer: () => (stack.frontMost(OrbitLayer, isOn) ? null : steeringFractal())?.getSteerPosition() ?? camera.getTrailPosition(),
     dispose: () => {
-      stopBackgroundWarm()
+      stopBackgroundWarm?.()
       window.clearInterval(compilePoll)
       delete window.triggerShockwave
       delete window.setGlowLevel
+      delete window.setJuliaShape
+      delete window.getJuliaShape
+      delete window.clearJuliaShape
       window.removeEventListener('resize', onResize)
       unsubscribeQuality()
       quality.setVideoDropProvider(null)
       effects.dispose()
       compositor.dispose()
+      camera.dispose()
       renderer.dispose()
       renderer.domElement.remove()
     },

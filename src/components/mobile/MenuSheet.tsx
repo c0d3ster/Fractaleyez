@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 
-import type { LayerKey } from '../../config/configDefaults'
+import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
 import { useConfigContext } from '../config/context/ConfigProvider'
 import { useConfigSelector } from '../config/context/useConfigSelector'
@@ -73,7 +73,7 @@ const TabPills = ({ tab, onTab }: TabPillsProps): React.ReactElement => {
   )
 }
 
-type LayerRowProps = { layerKey: LayerKey; onOpen: (layer: LayerKey) => void }
+type LayerRowProps = { layerKey: LayerType; onOpen: (layer: LayerType) => void }
 
 /** The desktop layer header (power, name, blend, opacity, order, reset; drag across for opacity) and an arrow to the layer's page. */
 const LayerRow = ({ layerKey, onOpen }: LayerRowProps): React.ReactElement => {
@@ -92,7 +92,7 @@ const LayerRow = ({ layerKey, onOpen }: LayerRowProps): React.ReactElement => {
 }
 
 /** One row per layer in order of importance; the number in each header is its real place in the stack, the rows never reorder. */
-const LayersTab = ({ onOpen }: { onOpen: (layer: LayerKey) => void }): React.ReactElement => (
+const LayersTab = ({ onOpen }: { onOpen: (layer: LayerType) => void }): React.ReactElement => (
   <div className='menu-layers'>
     {BAR_LAYERS.map((key) => <LayerRow key={key} layerKey={key} onOpen={onOpen} />)}
   </div>
@@ -130,7 +130,7 @@ const AudioTab = (): React.ReactElement => {
   )
 }
 
-const TabBody = ({ tab, onOpenLayer }: { tab: MenuTab; onOpenLayer: (layer: LayerKey) => void }): React.ReactElement => {
+const TabBody = ({ tab, onOpenLayer }: { tab: MenuTab; onOpenLayer: (layer: LayerType) => void }): React.ReactElement => {
   switch (tab) {
   case 'layers':
     return <LayersTab onOpen={onOpenLayer} />
@@ -161,7 +161,7 @@ export const MenuSheet = (): React.ReactElement | null => {
 
   const close = useCallback(() => dispatch({ type: 'close' }), [])
   const selectTab = useCallback((next: MenuTab) => dispatch({ type: 'tab', tab: next }), [])
-  const openLayer = useCallback((layer: LayerKey) => dispatch({ type: 'layerPage', layer }), [])
+  const openLayer = useCallback((layer: LayerType) => dispatch({ type: 'layerPage', layer }), [])
   const selectSubTab = useCallback((next: LayerSubTab) => dispatch({ type: 'subTab', subTab: next }), [])
   const back = useCallback(() => dispatch({ type: 'back' }), [])
 

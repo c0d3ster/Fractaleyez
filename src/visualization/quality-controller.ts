@@ -1,4 +1,5 @@
 import { AppConfig } from '../config/configDefaults'
+import { isTypeOn } from '../config/layerStack'
 import {
   AUTO_EVAL_MS,
   AUTO_HINT_HOLD_MS,
@@ -55,13 +56,12 @@ const writeTierHint = (tier: QualityTier): void => {
 
 /** A rough weight of what the live config draws, for Auto to tell a lighter scene from a heavier one. */
 export const readSceneCost = (config: AppConfig): number => {
-  const { meta } = config.layers
   const { particlesPerLayer, layers, levels, particleSize } = config.particle
   return estimateSceneCost({
-    fractal: meta.fractal.enabled.value,
-    orbit: meta.orbit.enabled.value,
-    video: meta.video.enabled.value && config.video.clips.length > 0,
-    logo: meta.logo.enabled.value,
+    fractal: isTypeOn(config.layers, 'fractal'),
+    orbit: isTypeOn(config.layers, 'orbit'),
+    video: isTypeOn(config.layers, 'video') && config.video.clips.length > 0,
+    logo: isTypeOn(config.layers, 'logo'),
     glow: config.effects.glow.value,
     kaleidoscope: config.effects.kaleidoscope.value,
     particles: {

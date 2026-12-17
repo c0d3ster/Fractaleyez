@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+
+import { configDefaults } from './configDefaults'
+import { DEFAULT_LAYER_ORDER, LAYER_REGISTRY, layerType } from './layers'
+import { layerConfig } from './layers.config'
+
+describe('layer registry', () => {
+  it('has every type in the default order, with its section in the defaults', () => {
+    expect([...DEFAULT_LAYER_ORDER].sort()).toEqual(Object.keys(LAYER_REGISTRY).sort())
+    Object.values(LAYER_REGISTRY).forEach(({ popupColumn }) => popupColumn.forEach((section) => expect(configDefaults[section]).toBeDefined()))
+  })
+
+  it('fits one layer of every type in the composite shader', () => {
+    expect(layerConfig.COMPOSITE_SLOTS).toBeGreaterThanOrEqual(Object.keys(LAYER_REGISTRY).length)
+  })
+})
+
+describe('layerType', () => {
+  it('reads the type of a first layer and of a later one', () => {
+    expect(layerType('orbit')).toBe('orbit')
+    expect(layerType('orbit-2')).toBe('orbit')
+    expect(layerType('logo-12')).toBe('logo')
+  })
+})

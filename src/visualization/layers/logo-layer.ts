@@ -4,6 +4,7 @@ import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { FULL_BOUNDS, loadImageShape, type Bounds } from '../../utils/opaqueBounds'
 import { getResolvedSpriteUrl } from '../../utils/spriteCache'
 import { acquireSpriteTexture, releaseSpriteTexture } from '../../utils/textureCache'
+import type { LayerSections } from '../../config/layerSections'
 import { logoConfig } from '../../config/logo.config'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { userConfig } from '../../config/user.config'
@@ -247,8 +248,15 @@ export class LogoLayer implements Layer {
   private readonly outlineCorner = new THREE.Vector3()
   private readonly bufferSize = new THREE.Vector2()
 
+  // Its opaque caps and walls hide the far face and the inside of the 3D solid.
+  readonly needsDepth = true
+
   /** `traceInline` says whether a new image's sides may be traced on the main thread (true while no layer is on screen yet). */
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly traceInline: () => boolean = () => false) {
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly sections: LayerSections<'logo'>,
+    private readonly traceInline: () => boolean = () => false,
+  ) {
     this.solids.flatMap((solid) => solid.faces).forEach((material) => enableBicubicMap(material, this.bicubic))
     this.cameraManager.init()
     const camera = this.cameraManager.getCamera()
@@ -336,7 +344,7 @@ export class LogoLayer implements Layer {
   getScreenOutline = (): ScreenPoint[] | null => {
     const image: unknown = this.texture?.image
     if (!this.logo.visible || !hasSize(image) || performance.now() - this.drawnAt > OUTLINE_STALE_MS) return null
-    const { logo } = window.config
+    const { logo } = this.sections
     const aspect = image.width / image.height
     const zoomed = this.zoomMix >= 0.5
     const bloomed = this.bloomMix >= 0.5
@@ -366,7 +374,7 @@ export class LogoLayer implements Layer {
 
   /** Follows `logo.sprite`; an empty value just hides the logo. */
   private syncSprite = (): void => {
-    const [url = ''] = window.config.logo.sprite.value
+    const [url = ''] = this.sections.logo.sprite.value
     if (url === this.spriteUrl) return
     this.releaseTexture()
     this.spriteUrl = url
@@ -432,7 +440,7 @@ export class LogoLayer implements Layer {
    * one out.
    */
   private updateBloom = (aspect: number, rootPx: number, deltaTime: number, audio: AudioSnapshot): void => {
-    const { logo } = window.config
+    const { logo } = this.sections
     const picked = getBloomShape(logo.type.value) ?? null
     const live = bloomKnobs(logo.bloomCopies.value, logo.bloomShrink.value, logo.bloomReach.value, logo.bloomTwist.value)
     const reactive = !logo.bloomCycle.value
@@ -527,7 +535,7 @@ export class LogoLayer implements Layer {
 
   private animate = (deltaTime: number, audio: AudioSnapshot): void => {
     const { beat } = audio
-    const { logo } = window.config
+    const { logo } = this.sections
     const image: unknown = this.texture?.image
     if (!this.texture || !hasSize(image)) return // still loading
     this.bicubic.uMapSize.value.set(image.width, image.height)

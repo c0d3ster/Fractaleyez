@@ -10,8 +10,8 @@ import { userHeading } from '../../../config/heading'
 import { applyPresetStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
-import { AppConfig, BlendMode, ConfigItem, LayerKey, configDefaults } from '../../../config/configDefaults'
-import { LAYER_CAP } from '../../../config/layers'
+import { AppConfig, BlendMode, ConfigItem, LayerId, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
+import { addToStack, isTypeOn, moveInStack, removeFromStack, setEnabledInStack } from '../../../config/layerStack'
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { getResolvedSpriteUrl, warmSpriteCache } from '../../../utils/spriteCache'
@@ -115,7 +115,10 @@ const DEFAULT_PRESET_META: PresetMeta = {
 export type ConfigSectionKey = 'user' | 'fractal' | 'audio' | 'effects' | 'color' | 'particle' | 'orbit' | 'logo'
 
 /** The sections that are a layer's own (video is not a plain section and resets through resetVideoClips). */
-const SECTION_LAYER: Partial<Record<ConfigSectionKey, LayerKey>> = { fractal: 'fractal', orbit: 'orbit', logo: 'logo' }
+const SECTION_LAYER: Partial<Record<ConfigSectionKey, LayerType>> = { fractal: 'fractal', orbit: 'orbit', logo: 'logo' }
+
+/** The clips the video layer should be playing: none while it is off or not in the stack. */
+const effectiveClips = ({ layers, video }: AppConfig): string[] => (isTypeOn(layers, 'video') ? video.clips : [])
 
 /** Aims the logo's zoom at a point of its image. */
 const withLogoFocus = (cfg: AppConfig, { x, y }: FocusPoint): AppConfig => ({
@@ -191,10 +194,15 @@ export type ConfigContextValue = {
   userReferenceStandIn: Record<UserReferenceSlot, string | null>
   /** Sets one of the Color section's list items: the chosen palette (one id) or the custom palette's colors. */
   updateColorList: (item: 'palette' | 'customStops', values: string[]) => void
-  setLayerEnabled: (key: LayerKey, enabled: boolean) => boolean
-  setLayerOpacity: (key: LayerKey, opacity: number) => void
-  setLayerBlendMode: (key: LayerKey, blendMode: BlendMode) => void
-  moveLayer: (key: LayerKey, toIndex: number) => void
+  /** Adds a layer of this type at the front, on, as it last was this session (or the defaults). False when the stack already has one. */
+  addLayer: (type: LayerType) => boolean
+  /** Takes a layer out of the stack; its values stay for the next time it is added. */
+  removeLayer: (id: LayerId) => void
+  /** Switches a layer on or off in place. Switching on a type that is not in the stack brings it in where the default order has it. */
+  setLayerEnabled: (id: LayerId, enabled: boolean) => void
+  setLayerOpacity: (id: LayerId, opacity: number) => void
+  setLayerBlendMode: (id: LayerId, blendMode: BlendMode) => void
+  moveLayer: (id: LayerId, toIndex: number) => void
   retrieveConfigPreset: (event: PresetRetrieveEvent) => Promise<void>
   /** The live config, the reset baseline and the active preset, to put back with `revertConfig` (the premium preview's way out). */
   snapshotConfig: () => ConfigSnapshot
@@ -656,30 +664,31 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     rerender()
   }, [updateParticleSprites])
 
-  // Reads window.config (kept in sync with state) so the cap result can be returned synchronously.
-  const setLayerEnabled = useCallback((key: LayerKey, enabled: boolean): boolean => {
+  // Reads window.config (kept in sync with state), so what changed is known here and the video layer hears about its clips at once.
+  const changeLayers = useCallback((change: (current: LayersConfigSection) => LayersConfigSection): void => {
     const prev = window.config
-    const current = prev.layers.meta[key].enabled.value
-    if (current === enabled) return true
-    const enabledCount = Object.values(prev.layers.meta).filter(m => m.enabled.value).length
-    if (enabled && enabledCount >= LAYER_CAP) return false
-    const next: AppConfig = {
-      ...prev,
-      layers: {
-        ...prev.layers,
-        meta: {
-          ...prev.layers.meta,
-          [key]: { ...prev.layers.meta[key], enabled: { ...prev.layers.meta[key].enabled, value: enabled } },
-        },
-      },
-    }
+    const layers = change(prev.layers)
+    if (layers === prev.layers) return
+    const next: AppConfig = { ...prev, layers }
     window.config = next
     setConfig(next)
-    if (key === 'video') {
-      window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: enabled ? next.video.clips : [] } }))
-    }
-    return true
+    if (isTypeOn(prev.layers, 'video') === isTypeOn(layers, 'video')) return
+    window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: effectiveClips(next) } }))
   }, [])
+
+  const addLayer = useCallback((type: LayerType): boolean => {
+    const added = addToStack(window.config.layers, type)
+    if (!added) return false
+    changeLayers(() => added)
+    return true
+  }, [changeLayers])
+
+  const removeLayer = useCallback((id: LayerId): void => changeLayers((layers) => removeFromStack(layers, id)), [changeLayers])
+
+  const setLayerEnabled = useCallback(
+    (id: LayerId, enabled: boolean): void => changeLayers((layers) => setEnabledInStack(layers, id, enabled)),
+    [changeLayers],
+  )
 
   // Bridge for main.ts's hotkeys (layer toggles, the shockwave switch), which live outside the React tree.
   useEffect(() => {
@@ -691,17 +700,18 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
   }, [setLayerEnabled, updateConfigItem])
 
-  const setLayerOpacity = useCallback((key: LayerKey, opacity: number) => {
+  const setLayerOpacity = useCallback((id: LayerId, opacity: number) => {
     setConfig((prev) => {
-      const { min, max } = prev.layers.meta[key].opacity
-      const value = Math.min(Math.max(opacity, min), max)
+      const layer = prev.layers.meta[id]
+      if (!layer) return prev
+      const value = Math.min(Math.max(opacity, layer.opacity.min), layer.opacity.max)
       const n: AppConfig = {
         ...prev,
         layers: {
           ...prev.layers,
           meta: {
             ...prev.layers.meta,
-            [key]: { ...prev.layers.meta[key], opacity: { ...prev.layers.meta[key].opacity, value } },
+            [id]: { ...layer, opacity: { ...layer.opacity, value } },
           },
         },
       }
@@ -710,29 +720,23 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     })
   }, [])
 
-  const setLayerBlendMode = useCallback((key: LayerKey, blendMode: BlendMode) => {
+  const setLayerBlendMode = useCallback((id: LayerId, blendMode: BlendMode) => {
     setConfig((prev) => {
-      if (prev.layers.meta[key].blendMode === blendMode) return prev
+      const layer = prev.layers.meta[id]
+      if (!layer || layer.blendMode === blendMode) return prev
       const n: AppConfig = {
         ...prev,
-        layers: { ...prev.layers, meta: { ...prev.layers.meta, [key]: { ...prev.layers.meta[key], blendMode } } },
+        layers: { ...prev.layers, meta: { ...prev.layers.meta, [id]: { ...layer, blendMode } } },
       }
       window.config = n
       return n
     })
   }, [])
 
-  const moveLayer = useCallback((key: LayerKey, toIndex: number) => {
-    setConfig((prev) => {
-      const from = prev.layers.order.indexOf(key)
-      if (from === -1) return prev
-      const order = prev.layers.order.filter(k => k !== key)
-      order.splice(Math.min(Math.max(toIndex, 0), order.length), 0, key)
-      const n: AppConfig = { ...prev, layers: { ...prev.layers, order } }
-      window.config = n
-      return n
-    })
-  }, [])
+  const moveLayer = useCallback(
+    (id: LayerId, toIndex: number): void => changeLayers((layers) => moveInStack(layers, id, toIndex)),
+    [changeLayers],
+  )
 
   const updateVideoClips = useCallback((clips: string[]) => {
     setConfig((prev) => {
@@ -748,7 +752,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = next
       // Only (re)create or tear down the video element when clips go on/off, and only while the video layer is
       // enabled (a disabled layer has no element). Dispatching on every checkbox change would restart playback.
-      if (!prev.layers.meta.video.enabled.value) return next
+      if (!isTypeOn(prev.layers, 'video')) return next
       if (!hadClips && hasClips) {
         window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips } }))
       } else if (hadClips && !hasClips) {
@@ -772,18 +776,15 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       return
     }
     clipsBeforeLiveRef.current = prev.video.clips
-    const layerOn = prev.layers.meta.video.enabled.value
-    const enabledCount = Object.values(prev.layers.meta).filter((layer) => layer.enabled.value).length
-    if (layerOn || enabledCount >= LAYER_CAP) {
+    if (isTypeOn(prev.layers, 'video')) {
       updateVideoClips([LIVE_CLIP])
       return
     }
     // Asking for the camera with the video layer off turns the layer on too, in one change so the clips and the switch agree.
-    const meta = prev.layers.meta.video
     const next: AppConfig = {
       ...prev,
       video: { ...prev.video, clips: [LIVE_CLIP], index: 0 },
-      layers: { ...prev.layers, meta: { ...prev.layers.meta, video: { ...meta, enabled: { ...meta.enabled, value: true } } } },
+      layers: setEnabledInStack(prev.layers, 'video', true),
     }
     window.config = next
     setConfig(next)
@@ -844,7 +845,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (overtaken()) return
 
     // Effective clips: a disabled video layer has no plane, same as an empty clip list.
-    const prevClips = window.config.layers.meta.video.enabled.value ? window.config.video.clips : []
+    const prevClips = effectiveClips(window.config)
     const { config: loaded, start } = readPreset(cfg, window.config)
     const { config: resolved, active } = resolveUserReferenceIn(loaded, userContextRef.current)
     // A stored focus belongs to the image it was set on, and an `@user` logo is a different image for every viewer.
@@ -862,7 +863,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.
     window.clearJuliaShape?.()
     applyPresetStart(start)
-    const nextClips = next.layers.meta.video.enabled.value ? next.video.clips : []
+    const nextClips = effectiveClips(next)
     const sameClips =
       prevClips.length === nextClips.length &&
       prevClips.every((c, i) => c === nextClips[i])
@@ -919,7 +920,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [resetConfigItem])
 
   // The layer's opacity and blend mode as the active preset had them. Whether it is on is left alone: that is the power button's.
-  const restoreLayerLook = useCallback((key: LayerKey): void => {
+  const restoreLayerLook = useCallback((key: LayerType): void => {
     const { opacity, blendMode } = baselineRef.current.layers.meta[key]
     setLayerOpacity(key, opacity.value)
     setLayerBlendMode(key, blendMode)
@@ -1055,6 +1056,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     releaseUserReference,
     userReferenceStandIn,
     updateColorList,
+    addLayer,
+    removeLayer,
     setLayerEnabled,
     setLayerOpacity,
     setLayerBlendMode,
@@ -1082,7 +1085,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     updateUserSettings,
   }), [
     updateConfigItem, setAllAuto, updateVideoClips, toggleLiveVideo, updateParticleSprites, updateLogoSprite, applyUserReference, releaseUserReference, userReferenceStandIn,
-    updateColorList, setLayerEnabled, setLayerOpacity, setLayerBlendMode, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
+    updateColorList, addLayer, removeLayer, setLayerEnabled, setLayerOpacity, setLayerBlendMode, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
     resetConfigSection, resetVideoClips, savePreset, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
     displayName, updateUserSettings, entitlements, usage,
   ])

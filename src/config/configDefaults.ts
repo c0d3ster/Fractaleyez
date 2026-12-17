@@ -125,7 +125,14 @@ export type VideoConfigSection = {
 /** Stored/authored shape of a preset's video config — allClips is the runtime clip catalog, computed by mergeVideo and never persisted. */
 export type StoredVideoSection = Pick<VideoConfigSection, 'clips'> & Partial<Pick<VideoConfigSection, 'index'>>
 
-export type LayerKey = 'video' | 'fractal' | 'orbit' | 'logo' // widened as layer types are added
+export type LayerType = 'video' | 'fractal' | 'orbit' | 'logo' // widened as layer types are added
+
+/**
+ * One layer in the stack. A type's first (for now only) layer has its type as its id, the key stored presets and shared links use; a later
+ * one would be `<type>-2`. Ask `layerType(id)` for the type rather than treating the id as one.
+ */
+export type LayerId = LayerType | `${LayerType}-${number}`
+
 /** Every blend mode, in the order the layer header's picker shows them. Each layer's default is set in createLayerMeta. */
 export const BLEND_MODES = ['mask', 'over', 'screen', 'difference'] as const
 export type BlendMode = typeof BLEND_MODES[number]
@@ -137,8 +144,8 @@ export type LayerMeta = {
 }
 
 export type LayersConfigSection = {
-  order: LayerKey[] // back to front: index 0 is farthest, the last entry is in front
-  meta: Record<LayerKey, LayerMeta>
+  order: LayerId[] // the layers in the stack, back to front: index 0 is farthest, the last entry is in front
+  meta: Record<LayerId, LayerMeta> // every type has an entry, in the stack or not (see layerStack.ts)
 }
 
 export type LogoType = typeof logoConfig.type_OPTIONS[number]
@@ -174,6 +181,15 @@ export type AutoArea = keyof AutoConfigSection
 
 export const AUTO_AREAS: readonly AutoArea[] = ['effects']
 
+/** The sections that belong to a layer rather than to the whole look (see layerSections). */
+export type LayerSectionValues = {
+  video: VideoConfigSection
+  fractal: FractalConfigSection
+  orbit: OrbitConfigSection
+  particle: ParticleConfigSection
+  logo: LogoConfigSection
+}
+
 export type AppConfig = {
   user: UserConfigSection
   fractal: FractalConfigSection
@@ -186,6 +202,8 @@ export type AppConfig = {
   layers: LayersConfigSection
   logo: LogoConfigSection
   auto: AutoConfigSection
+  /** The sections of a second or later layer of a type, by its id. Nothing writes it while a stack holds one layer of each type. */
+  instances?: Partial<Record<LayerId, Partial<LayerSectionValues>>>
 }
 
 const createLayerMeta = (enabled: boolean, blendMode: BlendMode = 'mask'): LayerMeta => ({

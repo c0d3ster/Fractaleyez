@@ -1,0 +1,53 @@
+import { LayerId, LayerMeta, LayerType, LayersConfigSection } from './configDefaults'
+import { DEFAULT_LAYER_ORDER, layerType } from './layers'
+
+// The stack (`layers.order`) and what can be done to it. `layers.meta` also keeps the opacity and blend mode of a layer that is not in the
+// stack, so adding it again brings them back; `enabled` is always false for those, so reading it alone says whether a layer is on.
+
+const withEnabled = (meta: LayerMeta, enabled: boolean): LayerMeta => ({ ...meta, enabled: { ...meta.enabled, value: enabled } })
+
+const withMetaEnabled = ({ order, meta }: LayersConfigSection, id: LayerId, enabled: boolean): LayersConfigSection => {
+  const current = meta[id]
+  return current ? { order, meta: { ...meta, [id]: withEnabled(current, enabled) } } : { order, meta }
+}
+
+export const isLayerOn = ({ meta }: LayersConfigSection, id: LayerId): boolean => meta[id]?.enabled.value === true
+
+/** Whether any layer of this type is on. */
+export const isTypeOn = (layers: LayersConfigSection, type: LayerType): boolean =>
+  layers.order.some((id) => layerType(id) === type && isLayerOn(layers, id))
+
+const hasType = ({ order }: LayersConfigSection, type: LayerType): boolean => order.some((id) => layerType(id) === type)
+
+/** Puts a layer of this type at the front, on, with the opacity and blend mode it last had. Null when the stack already has one: for now it holds one of each type. */
+export const addToStack = (layers: LayersConfigSection, type: LayerType): LayersConfigSection | null =>
+  hasType(layers, type) ? null : withMetaEnabled({ ...layers, order: [...layers.order, type] }, type, true)
+
+/** Takes a layer out of the stack. Its sections, opacity and blend mode stay in the config. */
+export const removeFromStack = (layers: LayersConfigSection, id: LayerId): LayersConfigSection =>
+  layers.order.includes(id) ? withMetaEnabled({ ...layers, order: layers.order.filter((other) => other !== id) }, id, false) : layers
+
+const defaultRank = (id: LayerId): number => DEFAULT_LAYER_ORDER.indexOf(layerType(id))
+
+/** Where a layer that is not in the stack goes when it is simply switched on: the slot it holds in the default order, not the front. */
+const withDefaultSlot = (order: LayerId[], id: LayerId): LayerId[] => {
+  const slot = order.filter((other) => defaultRank(other) < defaultRank(id)).length
+  return [...order.slice(0, slot), id, ...order.slice(slot)]
+}
+
+/**
+ * Switches a layer on or off in place. Switching on one that is not in the stack brings it in at its default slot, since the surfaces that
+ * still list every type (and the layer hotkeys) have a switch for it.
+ */
+export const setEnabledInStack = (layers: LayersConfigSection, id: LayerId, enabled: boolean): LayersConfigSection => {
+  if (layers.order.includes(id)) return withMetaEnabled(layers, id, enabled)
+  return enabled ? withMetaEnabled({ ...layers, order: withDefaultSlot(layers.order, id) }, id, true) : layers
+}
+
+/** Moves a layer to `toIndex` (0 is the back), held inside the stack. */
+export const moveInStack = (layers: LayersConfigSection, id: LayerId, toIndex: number): LayersConfigSection => {
+  if (!layers.order.includes(id)) return layers
+  const order = layers.order.filter((other) => other !== id)
+  order.splice(Math.min(Math.max(toIndex, 0), order.length), 0, id)
+  return { ...layers, order }
+}

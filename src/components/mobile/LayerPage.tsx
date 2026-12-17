@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 
-import type { LayerKey } from '../../config/configDefaults'
+import type { LayerType } from '../../config/configDefaults'
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { LAYER_REGISTRY } from '../../config/layers'
 import { isLiveClip } from '../../config/video.config'
@@ -32,7 +32,7 @@ import './LayerPage.css'
 const fractalTypesOn = (): boolean => isFeatureEnabled('fractalTypes')
 
 /** The sub-tabs of a layer's page and the one on show. */
-export const useLayerSubTabs = (layer: LayerKey, picked: LayerSubTab | null): { tabs: readonly LayerSubTab[]; current: LayerSubTab | null } => {
+export const useLayerSubTabs = (layer: LayerType, picked: LayerSubTab | null): { tabs: readonly LayerSubTab[]; current: LayerSubTab | null } => {
   const tabs = layerSubTabs(layer, fractalTypesOn())
   return { tabs, current: resolveSubTab(tabs, picked) }
 }
@@ -44,7 +44,7 @@ const Chevron = (): React.ReactElement => (
 )
 
 type LayerPageHeadProps = {
-  layer: LayerKey
+  layer: LayerType
   subTab: LayerSubTab | null
   onSubTab: (subTab: LayerSubTab) => void
   onBack: () => void
@@ -83,7 +83,7 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack }: LayerPageHead
 }
 
 /** The layer's header (power, blend, opacity, order, reset), as in the Layers tab but without the arrow. */
-const LayerPageRow = ({ layer }: { layer: LayerKey }): React.ReactElement => {
+const LayerPageRow = ({ layer }: { layer: LayerType }): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layer].enabled.value)
   const reset = useLayerReset(layer)
   return (
@@ -178,7 +178,7 @@ const VideoPage = (): React.ReactElement => (
   </>
 )
 
-const PageBody = ({ layer, subTab }: { layer: LayerKey; subTab: LayerSubTab | null }): React.ReactElement | null => {
+const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | null }): React.ReactElement | null => {
   switch (layer) {
   case 'fractal':
     return subTab === 'type' ? <FractalTypePicker expanded /> : <FractalShape />
@@ -214,7 +214,7 @@ const PageBody = ({ layer, subTab }: { layer: LayerKey; subTab: LayerSubTab | nu
   }
 }
 
-type LayerPageProps = { layer: LayerKey; subTab: LayerSubTab | null }
+type LayerPageProps = { layer: LayerType; subTab: LayerSubTab | null }
 
 export const LayerPage = ({ layer, subTab }: LayerPageProps): React.ReactElement => {
   const { current } = useLayerSubTabs(layer, subTab)

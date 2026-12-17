@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AudioSnapshot } from '../audioanalysis/audio-snapshot'
 import { AppConfig, configDefaults } from '../config/configDefaults'
+import { layerSections } from '../config/layerSections'
 import { HopalongVisualizer } from './hopalong-visualizer'
 import { geometryGroupCount, isReshapedOnBeat } from './orbit-geometry-groups'
 
@@ -42,7 +43,7 @@ const snapshot = (viz: HopalongVisualizer): number[][] => viz.objects.map((obj) 
 const made: HopalongVisualizer[] = []
 const build = (levels: number, layers: number): HopalongVisualizer => {
   setConfig(levels, layers)
-  const viz = new HopalongVisualizer()
+  const viz = new HopalongVisualizer(layerSections('orbit'))
   viz.init()
   made.push(viz)
   return viz

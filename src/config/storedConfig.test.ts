@@ -1,13 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { AppConfig, LayerKey, configDefaults } from './configDefaults'
+import { AppConfig, LayerType, configDefaults } from './configDefaults'
+import { DEFAULT_LAYER_ORDER } from './layers'
+import { normalizeLoadedPreset } from './loadedPreset'
 import { mergeLayers, presentLayers } from './mergeLayers'
 import { bearingStart, cameraStart, keepDisabledLayerSections, toStoredConfig } from './storedConfig'
 
-const withLayers = (enabled: Record<LayerKey, boolean>, bound = configDefaults.user.sway.value): AppConfig => {
+// The stack holds exactly the layers given as true, all on.
+const withLayers = (stacked: Record<LayerType, boolean>, bound = configDefaults.user.sway.value): AppConfig => {
   const config = structuredClone(configDefaults)
-  ;(Object.keys(enabled) as LayerKey[]).forEach((key) => {
-    config.layers.meta[key].enabled.value = enabled[key]
+  DEFAULT_LAYER_ORDER.forEach((key) => {
+    config.layers.meta[key].enabled.value = stacked[key]
   })
+  config.layers.order = DEFAULT_LAYER_ORDER.filter(key => stacked[key])
   config.user.sway.value = bound
   return config
 }
@@ -15,7 +19,7 @@ const withLayers = (enabled: Record<LayerKey, boolean>, bound = configDefaults.u
 const allOff = { video: false, fractal: false, orbit: false, logo: false }
 
 describe('toStoredConfig', () => {
-  it('leaves out the sections of layers that are off', () => {
+  it('leaves out the sections of layers that are not in the stack', () => {
     const stored = toStoredConfig(withLayers({ ...allOff, orbit: true }))
     expect(Object.keys(stored)).toEqual(['user', 'audio', 'effects', 'color', 'particle', 'orbit', 'auto'])
   })
@@ -31,14 +35,31 @@ describe('toStoredConfig', () => {
     expect(toStoredConfig(withLayers({ video: true, fractal: true, orbit: true, logo: true })).layers).toBeUndefined()
   })
 
-  it('marks orbit off when every layer is off, so the preset loads with nothing on', () => {
+  it('stores a layer that is off but in the stack, marked off, and reads it back the same', () => {
+    const config = withLayers({ video: true, fractal: true, orbit: true, logo: false })
+    config.layers.order = ['orbit', 'fractal', 'video']
+    config.layers.meta.fractal.enabled.value = false
+    config.layers.meta.fractal.opacity.value = 0.5
+    config.fractal.tour.value = 12
+    const stored = toStoredConfig(config)
+    expect(stored.layers).toEqual({ order: ['orbit', 'fractal', 'video'], meta: { fractal: { enabled: false, opacity: 0.5 } } })
+    const loaded = normalizeLoadedPreset({ ...stored })
+    expect(loaded.layers.order).toEqual(['orbit', 'fractal', 'video'])
+    expect(loaded.layers.meta.fractal.enabled.value).toBe(false)
+    expect(loaded.layers.meta.fractal.opacity.value).toBe(0.5)
+    expect(loaded.layers.meta.orbit.enabled.value).toBe(true)
+    expect(loaded.fractal.tour.value).toBe(12)
+  })
+
+  it('marks orbit off when the stack is empty, so the preset loads with nothing in it', () => {
     const stored = toStoredConfig(withLayers(allOff))
     expect(stored.layers).toEqual({ meta: { orbit: { enabled: false } } })
     const merged = mergeLayers(stored.layers, presentLayers(stored, 0))
+    expect(merged.order).toEqual([])
     expect(Object.values(merged.meta).map(meta => meta.enabled.value)).toEqual([false, false, false, false])
   })
 
-  it('stores opacity and blend mode only for included layers, and only when they differ', () => {
+  it('stores opacity and blend mode only for layers in the stack, and only when they differ', () => {
     const config = withLayers({ video: true, fractal: false, orbit: true, logo: false })
     config.layers.meta.orbit.opacity.value = 0.4
     config.layers.meta.video.blendMode = 'over'
@@ -48,17 +69,15 @@ describe('toStoredConfig', () => {
 
   it('stores the relative order of the included layers only when it differs from the default', () => {
     const config = withLayers({ video: false, fractal: true, orbit: true, logo: true })
-    config.layers.order = ['logo', 'video', 'orbit', 'fractal']
+    config.layers.order = ['logo', 'orbit', 'fractal']
     expect(toStoredConfig(config).layers).toEqual({ order: ['logo', 'orbit', 'fractal'] })
-    config.layers.order = ['video', 'fractal', 'logo', 'orbit']
+    config.layers.order = ['fractal', 'logo', 'orbit']
     expect(toStoredConfig(config).layers).toEqual({ order: ['fractal', 'logo', 'orbit'] })
-    config.layers.order = ['logo', 'video', 'fractal', 'orbit']
-    expect(toStoredConfig(config).layers).toEqual({ order: ['logo', 'fractal', 'orbit'] })
-    config.layers.order = ['video', 'logo', 'fractal', 'orbit']
-    expect(toStoredConfig(config).layers).toEqual({ order: ['logo', 'fractal', 'orbit'] })
+    config.layers.order = ['fractal', 'orbit', 'logo']
+    expect(toStoredConfig(config).layers).toBeUndefined()
   })
 
-  it('keeps the sections of layers that are on', () => {
+  it('keeps the sections of layers in the stack', () => {
     const stored = toStoredConfig(withLayers({ video: true, fractal: true, orbit: false, logo: true }))
     expect(stored.video).toBeDefined()
     expect(stored.fractal).toBeDefined()
@@ -148,6 +167,20 @@ describe('keepDisabledLayerSections', () => {
     expect(out.particle.particleSize.value).toBe(321)
     expect(out.logo.size.value).toBe(1.5)
     expect(out.layers.meta.fractal.enabled.value).toBe(false)
+  })
+
+  it('keeps the opacity and blend mode of a layer the preset does not have, but not of one it does', () => {
+    const tuned = structuredClone(previous)
+    tuned.layers.meta.fractal.opacity.value = 0.3
+    tuned.layers.meta.fractal.blendMode = 'over'
+    tuned.layers.meta.logo.opacity.value = 0.3
+    const next = withLayers({ ...allOff, orbit: true, logo: true })
+    next.layers.meta.logo.enabled.value = false
+    const { meta } = keepDisabledLayerSections(next, { logo: {} }, tuned).layers
+    expect(meta.fractal.opacity.value).toBe(0.3)
+    expect(meta.fractal.blendMode).toBe('over')
+    expect(meta.fractal.enabled.value).toBe(false)
+    expect(meta.logo.opacity.value).toBe(1)
   })
 
   it('uses the preset own values when it stores the section', () => {
