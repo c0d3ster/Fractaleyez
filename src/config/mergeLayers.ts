@@ -14,11 +14,11 @@ const isBlendMode = (value: unknown): value is BlendMode => typeof value === 'st
 const unwrapStoredValue = (stored: unknown): unknown => (isRecord(stored) && 'value' in stored ? stored.value : stored)
 
 /**
- * A layer is in the stack when the preset stores its sections (video also needs clips), and on unless the preset says it is off. Layers not
+ * A layer is in the stack when the preset stores its sections (a video section counts with an empty clip list too, so an off, clipless Video keeps its place), and on unless the preset says it is off. Layers not
  * in the stack are left out of a stored preset, so presence says which layers it includes.
  */
 export const presentLayers = (stored: Record<string, unknown>, clipCount: number): LayerPresence => ({
-  video: clipCount > 0,
+  video: clipCount > 0 || (isRecord(stored.video) && Array.isArray(stored.video.clips)),
   fractal: isRecord(stored.fractal),
   orbit: isRecord(stored.orbit) || isRecord(stored.particle),
   logo: isRecord(stored.logo),
