@@ -103,7 +103,7 @@ export const useRowReorder = (ids: readonly string[], onMove: (from: number, to:
   useLayoutEffect(() => {
     const handle = refocusRef.current
     refocusRef.current = null
-    if (handle?.isConnected && document.activeElement !== handle) handle.focus()
+    if (handle?.isConnected && handle.ownerDocument.activeElement !== handle) handle.focus()
   }, [ids])
 
   const handleProps = (position: number): RowHandleProps => ({
