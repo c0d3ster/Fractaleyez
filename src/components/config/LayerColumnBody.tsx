@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 
 import type { LayerType } from '../../config/configDefaults'
-import { ParticleSpriteHud, PerfHud } from '../huds'
+import { ParticleSpriteHud } from '../huds'
 import { ConfigSectionItems } from './ConfigSectionItems'
 import { ConfigVideoBody } from './ConfigVideoBody'
 import type { ConfigContextValue } from './context/ConfigProvider'
@@ -47,7 +47,7 @@ const OrbitBody = ({ onChange }: BodyProps): React.ReactElement => {
 export const LayerColumnBody = ({ type, onChange }: BodyProps & { type: LayerType }): React.ReactElement => {
   switch (type) {
   case 'video':
-    return <><ConfigVideoBody /><PerfHud /></>
+    return <ConfigVideoBody />
   case 'fractal':
     return <FractalBody onChange={onChange} />
   case 'orbit':

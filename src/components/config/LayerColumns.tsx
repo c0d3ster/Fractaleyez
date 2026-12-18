@@ -47,7 +47,7 @@ export const LayerColumns = (): React.ReactElement => {
   const { listRef, handleProps } = useRowReorder(ids, move, 'horizontal')
 
   const scrollerRef = useRef<HTMLDivElement>(null)
-  const fades = useScrollFades(scrollerRef)
+  const fades = useScrollFades(scrollerRef, ids)
   const scrollByColumns = useCallback((columns: number): void => {
     const width = listRef.current?.firstElementChild?.getBoundingClientRect().width ?? 0
     scrollerRef.current?.scrollBy({ left: columns * width, behavior: 'smooth' })

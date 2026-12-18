@@ -16,7 +16,7 @@ import { LayerColumns } from './LayerColumns'
 import { LogConfigButton } from './LogConfigButton'
 import { ColorConfigBody } from './ColorConfigBody'
 import { BeatHud, SectionHud } from 'beatsense-ui'
-import { AppHudProvider, ConnectedFrequencyHud } from '../huds'
+import { AppHudProvider, ConnectedFrequencyHud, PerfHud } from '../huds'
 import { SectionBar } from './SectionBar'
 import { AutoSwitch } from './AutoSwitch'
 import { UpgradeBridge, UpgradeContextValue, useUpgrade } from '../upgrade/UpgradeProvider'
@@ -34,7 +34,7 @@ const GlobalColumn = ({ section, onChange }: GlobalColumnProps): React.ReactElem
   const shared = { name: section, onChange, isOpen: true, toggleOpen: ignoreToggle, expanded: true, popup: true }
   switch (section) {
   case 'user':
-    return <ConfigCategory {...shared} bare><UserConfigBody /></ConfigCategory>
+    return <ConfigCategory {...shared} bare><UserConfigBody /><PerfHud /></ConfigCategory>
   case 'color':
     return <ConfigCategory {...shared} bare><ColorConfigBody /></ConfigCategory>
   case 'effects':
