@@ -6,6 +6,7 @@ import { Analytics } from '@vercel/analytics/react'
 import { ConfigProvider } from './components/config/context/ConfigProvider'
 import { App } from './components/App'
 import { watchInputType } from './components/config/inputType'
+import { guardFileDrops } from './utils/fileDropGuard'
 import { startupTimeline } from './visualization/perf/startup'
 
 const publishableKey = process.env.CLERK_PUBLISHABLE_KEY?.trim()
@@ -19,6 +20,7 @@ if (!publishableKey || !/^pk_(test|live)_/.test(publishableKey)) {
 export const mountUi = (): void => {
   startupTimeline.mark('ui-start')
   watchInputType()
+  guardFileDrops(window)
   const rootEl = document.getElementById('root')
   if (!rootEl) return
   const root = createRoot(rootEl)

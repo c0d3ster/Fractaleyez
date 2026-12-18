@@ -12,6 +12,7 @@ import { copyStyles } from '../../styles/AppStyleCopier'
 import { perfProbe } from '../../visualization/perf'
 import { DISPLAY_ORDER } from '../../config/layers'
 import { ConfigContext, ConfigContextValue, useConfigContext } from './context/ConfigProvider'
+import { guardFileDrops } from '../../utils/fileDropGuard'
 import { pickNearestScreen } from './popoutScreen'
 import { UserConfigBody } from './UserConfigBody'
 import { FractalTypePicker } from './FractalTypePicker'
@@ -202,6 +203,7 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
   useEffect(() => {
     let cancelled = false
     let externalWindow: Window | null = null
+    let stopGuardingDrops: (() => void) | null = null
     let fitTimer: number | undefined
 
     const closeExternalWindow = (): void => externalWindow?.close()
@@ -240,6 +242,7 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
       externalWindow.addEventListener('beforeunload', onClose)
       externalWindow.document.addEventListener('keydown', forwardKey)
       externalWindow.document.addEventListener('keyup', forwardKey)
+      stopGuardingDrops = guardFileDrops(externalWindow)
       window.addEventListener('beforeunload', closeExternalWindow)
       copyStyles(document, externalWindow.document)
       // The pop-out has its own frames (style, layout, paint) that the page's long-frame list does not include.
@@ -260,6 +263,7 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
       externalWindow?.removeEventListener('beforeunload', onClose)
       externalWindow?.document.removeEventListener('keydown', forwardKey)
       externalWindow?.document.removeEventListener('keyup', forwardKey)
+      stopGuardingDrops?.()
       perfProbe.unwatchWindow('popup')
       reactRootRef.current?.unmount()
       reactRootRef.current = null
