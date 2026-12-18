@@ -7,7 +7,8 @@ import { VisualTap } from './audioanalysis/visual-tap'
 import { exportSectionLog } from './audioanalysis/section-export'
 import { DEFAULT_DETECTOR_MS, detectorCalibration, estimateLag, LagEstimate, median } from './audioanalysis/lag-estimate'
 import { LagProbe } from './audioanalysis/lag-probe'
-import { nextEffectValue, readHotkey } from './config/hotkeys'
+import { nextEffectState } from './config/effectToggle'
+import { readHotkey } from './config/hotkeys'
 import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
@@ -27,7 +28,6 @@ import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
 import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
 import { startWheelZoom } from './input/wheelZoom'
-import { ghostKey, ghostStore } from './utils/ghostStore'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
@@ -86,7 +86,7 @@ document.addEventListener('keydown', (event: KeyboardEvent) => {
   const action = readHotkey(event, document.activeElement?.tagName)
   if (action?.type === 'layer') toggleLayer(action.layer)
   // The same path as the effect's chip.
-  else if (action?.type === 'effect') window.updateConfigItem?.('effects', action.effect, nextEffectValue(window.config.effects[action.effect].value, ghostStore.get(ghostKey('effects', action.effect))))
+  else if (action?.type === 'effect') window.updateConfigItem?.('effects', action.effect, nextEffectState(action.effect))
   // Switches the video layer between the live camera and the clips.
   else if (action?.type === 'camera') window.toggleLiveVideo?.()
 })

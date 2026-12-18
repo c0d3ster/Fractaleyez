@@ -7,6 +7,7 @@ import { ALL_EFFECT_KEYS, EFFECT_KEYS, type EffectKey, type EffectSwitchKey } fr
 import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY } from '../../config/layers'
 import { shallowEqual } from '../config/context/configStore'
 import { useConfigSelector } from '../config/context/useConfigSelector'
+import { nextEffectState } from '../../config/effectToggle'
 import { createPulse, pulsingEffects } from '../config/effectPulse'
 import { LayerIcon } from '../config/LayerIcon'
 import type { MotionEffects } from '../config/useGalaxyMotion'
@@ -126,7 +127,7 @@ const selectEffectNames = (config: AppConfig): Record<EffectSwitchKey, string> =
 /** Toggles the effect and returns its new state, or null when the premium preview locks the config. */
 const toggleEffect = (key: EffectSwitchKey): boolean | null => {
   if (previewLock.isLocked()) return null
-  const next = !window.config.effects[key].value
+  const next = nextEffectState(key)
   // The same path as the desktop chips (EffectChips' onToggle and the kaleidoscope's own switch): one config item each.
   window.updateConfigItem?.('effects', key, next)
   return next

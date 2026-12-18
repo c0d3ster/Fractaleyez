@@ -96,7 +96,7 @@ const EffectsTab = (): React.ReactElement | null => {
       </div>
       <div className='mobile-effects__grid' role='group' aria-label='Effects'>
         {ALL_EFFECT_KEYS.map((key) => (key === 'kaleidoscope'
-          ? <EffectButton key={key} effect={key} label={kaleidoscopeLabel} on={kaleidoscope} onToggle={() => onToggleKaleidoscope(!kaleidoscope)} />
+          ? <EffectButton key={key} effect={key} label={kaleidoscopeLabel} on={kaleidoscope} onToggle={onToggleKaleidoscope} />
           : (
             <EffectButton
               key={key}
