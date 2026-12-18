@@ -39,7 +39,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
     if (prefill) {
       // A preset the viewer can overwrite is filled in under its stored name: its label can differ, and would be refused as a conflict.
       // Any other is a copy, which needs a name no visible preset reads as, so the suggestion is numbered.
-      setName(prefill.isOwn || isAdmin ? prefill.name : freeName(prefill.label || prefill.name, presetsRef.current))
+      setName(prefill.isOwn || isAdmin || !(prefill.label || prefill.name) ? prefill.name : freeName(prefill.label || prefill.name, presetsRef.current))
       setPack(prefill.pack)
       setStatus('idle')
       setErrorMessage('')
@@ -61,7 +61,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
   // Overwriting one of the viewer's own presets is always allowed (the server agrees); only a new name needs room in the plan.
   const savedName = normalizePresetName(name)
   const isOverwrite = useMemo(
-    () => !!savedName && (context?.presets.some(p => p.isOwn && p.name === savedName) ?? false),
+    () => !!savedName && (context?.presets.some(p => p.isOwn && normalizePresetName(p.name) === savedName) ?? false),
     [context?.presets, savedName],
   )
   const entitlements = context?.entitlements ?? null

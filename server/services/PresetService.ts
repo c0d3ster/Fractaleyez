@@ -131,7 +131,9 @@ export class PresetService {
     if (sourcePresetId && await this.isPreviewOnly(sourcePresetId, userId, viewer)) throw new PremiumPreviewError()
     // The user's own row of this name, matched by normalized name since older rows can hold inner whitespace runs. Overwriting it is
     // always allowed, even over the limit after a downgrade; only a new preset counts.
-    const own = (await presetRepository.findVisibleTo(userId)).find((row) => row.userId === userId && normalizePresetName(row.name) === name)
+    // An exact stored-name row wins over a legacy spelling that merely normalizes to the same name.
+    const ownRows = (await presetRepository.findVisibleTo(userId)).filter((row) => row.userId === userId)
+    const own = ownRows.find((row) => row.name === name) ?? ownRows.find((row) => normalizePresetName(row.name) === name)
     if (!own) {
       await entitlementService.assertRoomFor(userId, 'savedPresets', viewer)
     }
