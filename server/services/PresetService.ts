@@ -1,5 +1,5 @@
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
-import { presetRepository, PresetMeta, PresetNameRow, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
+import { presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
 import { IPreset } from '../models/Preset.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
@@ -144,8 +144,9 @@ export class PresetService {
     const fields = { name, pack, sprite: firstSprite(config), config }
     const builtIn = await this.isBuiltInSave(name, slug, existingPack, viewer)
     // Saving over the user's own preset is an overwrite whatever else shares its label; only a new preset can conflict.
-    // A built-in save never overwrites an own row.
-    if (builtIn || !own) await this.assertNameFree(name, userId, builtIn)
+    // A built-in save never overwrites an own row, but does overwrite the built-in row of this exact name.
+    const overwrites = builtIn ? await presetRepository.existsBuiltIn(name) : !!own
+    if (!overwrites) await this.assertNameFree(name, userId, builtIn)
     const saved = builtIn
       ? await this.writeBuiltIn(fields, force)
       : await this.writePreset({ ...fields, userId }, force, own?.name)
@@ -159,14 +160,13 @@ export class PresetService {
 
   /**
    * Refuses a name whose label matches another preset, with or without `force`. A new preset is checked against what the user can
-   * see. A built-in preset reaches every user, so it is checked against all presets, and only the literal name of a built-in row is an
-   * overwrite. Labels are compared raw, before any @user templating the client may draw.
+   * see. A built-in preset reaches every user, so it is checked against all presets, and creating one is the only time it is checked (overwriting a built-in row
+   * of the same name is not a conflict). Labels are compared raw, before any @user templating the client may draw.
    */
   private async assertNameFree(name: string, userId: string, builtIn: boolean): Promise<void> {
     const label = toLabel(name)
     const rows = builtIn ? await presetRepository.findAllNames() : await presetRepository.findVisibleTo(userId)
-    const isOverwrite = (row: PresetNameRow): boolean => builtIn && !row.userId && row.name === name
-    if (rows.some((row) => toLabel(row.name) === label && !isOverwrite(row))) throw new NameConflictError()
+    if (rows.some((row) => toLabel(row.name) === label)) throw new NameConflictError()
   }
 
   /**
