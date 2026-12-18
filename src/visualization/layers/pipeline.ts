@@ -95,6 +95,8 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     if (layer instanceof VideoLayer) layer.setUploadFps(videoUploadFps)
     if (layer instanceof LogoLayer) layer.setBloomCap(logoBloomCopies)
   }
+  // A shape picked on the pad before any fractal exists, applied to the first one built.
+  let pendingShape: { re: number; im: number } | null = null
   const stack = new LayerSet({
     video: (id) => new VideoLayer(renderer, layerSections(id), isOn(id)),
     fractal: (id) => new FractalLayer(renderer, layerSections(id)),
@@ -102,7 +104,11 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     logo: (id) => new LogoLayer(renderer, layerSections(id), () => !firstLayerShown),
   }, (id, layer) => {
     // The other fractal Types compile in the background, one at a time (see warm).
-    if (layer instanceof FractalLayer) warm(layer.warmNext)
+    if (layer instanceof FractalLayer) {
+      warm(layer.warmNext)
+      if (pendingShape) layer.setShape(pendingShape.re, pendingShape.im)
+      pendingShape = null
+    }
     if (!profile) return
     applyProfileTo(layer, profile)
     applyRampedTo(id, layer, ramped)
@@ -190,9 +196,16 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // The shape pad's bridge (the pad can live in a popup window, like the camera pad): the front-most enabled fractal, or one that is off when
   // none is on, so a shape can be picked before it is switched on.
   const padFractal = (): FractalLayer | null => steeringFractal() ?? stack.frontMost(FractalLayer, isBuilt)
-  window.setJuliaShape = (re: number, im: number) => padFractal()?.setShape(re, im)
+  window.setJuliaShape = (re: number, im: number) => {
+    const fractal = padFractal()
+    if (fractal) fractal.setShape(re, im)
+    else pendingShape = { re, im }
+  }
   window.getJuliaShape = () => padFractal()?.getShape() ?? null
-  window.clearJuliaShape = () => padFractal()?.clearShape()
+  window.clearJuliaShape = () => {
+    pendingShape = null
+    padFractal()?.clearShape()
+  }
 
   // The tier sets how much each layer and effect spends; it is applied now and again whenever Auto or the user changes it. What would show as
   // a jump (the fractal's and the glow's resolution, the logo's filter) moves toward the new tier over a few tenths of a second instead

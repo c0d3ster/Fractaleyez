@@ -13,8 +13,9 @@ describe('presentLayers', () => {
     expect(presentLayers({ particle: {}, fractal: { tour: 3 } }, 0)).toEqual({ video: false, fractal: true, orbit: true, logo: false })
   })
 
-  it('needs clips for video', () => {
-    expect(presentLayers({ video: { clips: [] } }, 0).video).toBe(false)
+  it('keeps a stored video section even with no clips', () => {
+    expect(presentLayers({ video: { clips: [] } }, 0).video).toBe(true)
+    expect(presentLayers({}, 0).video).toBe(false)
     expect(presentLayers({ video: { clips: ['a.mp4'] } }, 1).video).toBe(true)
   })
 })
