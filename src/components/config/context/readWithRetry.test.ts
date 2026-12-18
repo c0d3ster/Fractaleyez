@@ -1,0 +1,74 @@
+import { AxiosError } from 'axios'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { API_REQUEST_TIMEOUT_MS, UserSettings } from '../../../config/userSettings.config'
+import { dropConfirmedSettings, isRetryable, readWithRetry, timeoutForAttempt, withUnconfirmedSettings } from './readWithRetry'
+
+const httpError = (status?: number): AxiosError =>
+  new AxiosError('x', undefined, undefined, undefined, status === undefined ? undefined : ({ status } as AxiosError['response']))
+
+describe('readWithRetry', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', { setTimeout: globalThis.setTimeout })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the first timeout and grows it per retry', () => {
+    expect(timeoutForAttempt(0)).toBe(API_REQUEST_TIMEOUT_MS)
+    expect(timeoutForAttempt(1)).toBeGreaterThan(timeoutForAttempt(0))
+    expect(timeoutForAttempt(2)).toBeGreaterThan(timeoutForAttempt(1))
+  })
+
+  it('retries only without a response or on a 5xx', () => {
+    expect(isRetryable(httpError())).toBe(true)
+    expect(isRetryable(httpError(503))).toBe(true)
+    expect(isRetryable(httpError(404))).toBe(false)
+    expect(isRetryable(new Error('boom'))).toBe(false)
+  })
+
+  it('retries a timeout, then applies with the attempt', async () => {
+    const read = vi.fn<(attempt: number) => Promise<string>>()
+      .mockRejectedValueOnce(httpError())
+      .mockResolvedValueOnce('ok')
+    const apply = vi.fn()
+    const onFirstFailure = vi.fn()
+    const done = readWithRetry(read, apply, onFirstFailure, () => false)
+    await vi.runAllTimersAsync()
+    await done
+    expect(onFirstFailure).toHaveBeenCalledTimes(1)
+    expect(read.mock.calls.map(([attempt]) => attempt)).toEqual([0, 1])
+    expect(apply).toHaveBeenCalledWith('ok', 1)
+  })
+
+  it('does not retry a 4xx', async () => {
+    const read = vi.fn<(attempt: number) => Promise<string>>().mockRejectedValue(httpError(401))
+    const onFirstFailure = vi.fn()
+    await readWithRetry(read, vi.fn(), onFirstFailure, () => false)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(onFirstFailure).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('unconfirmed settings', () => {
+  const server: UserSettings = { crossfadeDuration: 1000, hud: { enabledFreqBands: [0, 1] } } as UserSettings
+
+  it('lays unconfirmed edits over the server settings, merging hud', () => {
+    const merged = withUnconfirmedSettings(server, { crossfadeDuration: 2000, hud: { enabledFreqBands: [2] } })
+    expect(merged.crossfadeDuration).toBe(2000)
+    expect(merged.hud?.enabledFreqBands).toEqual([2])
+  })
+
+  it('returns the server settings when nothing is unconfirmed', () => {
+    expect(withUnconfirmedSettings(server, {})).toEqual(server)
+  })
+
+  it('drops what a PATCH confirmed and keeps what was edited since', () => {
+    const bands = [2]
+    expect(dropConfirmedSettings({ crossfadeDuration: 2000, hud: { enabledFreqBands: bands } }, { crossfadeDuration: 2000, hud: { enabledFreqBands: bands } })).toEqual({})
+    expect(dropConfirmedSettings({ crossfadeDuration: 3000 }, { crossfadeDuration: 2000 })).toEqual({ crossfadeDuration: 3000 })
+  })
+})
