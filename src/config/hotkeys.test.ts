@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ALL_EFFECT_KEYS, EFFECT_KEYS } from './effects'
-import { HOTKEYS, HotkeyAction, readHotkey } from './hotkeys'
+import { HOTKEYS, HotkeyAction, nextEffectValue, readHotkey } from './hotkeys'
 
 const press = (key: string, extra: Partial<KeyboardEvent> = {}, focusedTag?: string): HotkeyAction | null =>
   readHotkey({ key, repeat: false, ctrlKey: false, metaKey: false, altKey: false, ...extra }, focusedTag)
@@ -49,5 +49,13 @@ describe('hotkeys', () => {
     expect(press('e', { altKey: true })).toBeNull()
     ;['INPUT', 'TEXTAREA', 'SELECT'].forEach((tag) => expect(press('e', {}, tag)).toBeNull())
     expect(press('e', {}, 'BUTTON')).not.toBeNull()
+  })
+
+  it('toggles an effect from what is on screen: the Auto ghost when there is one, else the stored value', () => {
+    expect(nextEffectValue(false, null)).toBe(true)
+    expect(nextEffectValue(true, null)).toBe(false)
+    expect(nextEffectValue(false, true)).toBe(false)
+    expect(nextEffectValue(true, false)).toBe(true)
+    expect(nextEffectValue(true, 3)).toBe(false)
   })
 })
