@@ -136,7 +136,7 @@ let loggedStartup = false
 // The first frame with everything the look shows: every enabled layer drawn and, when the video layer is on, its clip's first frame.
 const noteMeaningfulFrame = (layersReady: boolean): void => {
   if (startupTimeline.at('meaningful') !== null || !layersReady) return
-  const videoShown = !isTypeOn(window.config.layers, 'video') || startupTimeline.at('video-ready') !== null
+  const videoShown = !isTypeOn(window.config.layers, 'video') || window.config.video.clips.length === 0 || startupTimeline.at('video-ready') !== null
   if (videoShown) startupTimeline.mark('meaningful')
 }
 

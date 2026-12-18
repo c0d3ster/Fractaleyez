@@ -110,7 +110,7 @@ export const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig =
     },
     orbit: mergeConfigSection('orbit', cfg.orbit as Record<string, unknown> | undefined),
     video,
-    layers: mergeLayers(cfg.layers, presentLayers(cfg, video.clips.length)),
+    layers: mergeLayers(cfg.layers, presentLayers(cfg, video.clips.length), video.clips.length > 0),
     logo: mergeConfigSection('logo', logoSectionFrom(cfg)),
     // A preset that stores no `auto` (every one saved before it existed) gets every area on.
     auto: mergeConfigSection('auto', cfg.auto as Record<string, unknown> | undefined),

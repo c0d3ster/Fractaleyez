@@ -71,12 +71,15 @@ export class LayerSet {
     this.stack = stack
     this.drawn = drawOrderOf(this.drawn, stack)
     this.joining = [...this.drawn].sort((a, b) => joinRank(a) - joinRank(b))
-    this.joining.forEach((id) => {
-      if (this.built.has(id)) return
-      const layer = this.factories[layerType(id)](id)
-      this.built.set(id, layer)
-      this.onBuilt(id, layer)
-    })
+    this.joining.forEach(this.build)
+  }
+
+  /** Builds a layer unless it exists. Sync does it for a layer that joins the stack; the pipeline calls it ahead of time, in idle time, so a join only attaches a built layer. */
+  build = (id: LayerId): void => {
+    if (this.built.has(id)) return
+    const layer = this.factories[layerType(id)](id)
+    this.built.set(id, layer)
+    this.onBuilt(id, layer)
   }
 
   /** The front-most layer of a class that passes `test`, for what exists once however many layers there are (the steering, the logo drag). */

@@ -21,6 +21,16 @@ describe('presentLayers', () => {
 })
 
 describe('mergeLayers', () => {
+  it('keeps a clipless video in the stack but off, unless the preset stores it on', () => {
+    const present = { ...none, video: true, orbit: true }
+    const off = mergeLayers(undefined, present, false)
+    expect(enabledOf(off).video).toBe(false)
+    expect(off.order).toContain('video')
+    const on = mergeLayers({ meta: { video: { enabled: true } } }, present, false)
+    expect(enabledOf(on).video).toBe(true)
+    expect(enabledOf(mergeLayers(undefined, present, true)).video).toBe(true)
+  })
+
   it('derives enabled from presence when the preset stores no layers section', () => {
     const out = mergeLayers(undefined, { ...none, orbit: true, fractal: true })
     expect(enabledOf(out)).toEqual({ video: false, fractal: true, orbit: true, logo: false })
