@@ -38,14 +38,14 @@ export const applyRelativeOrder = (base: LayerType[], relative: unknown): LayerT
   return base.map(key => (wanted.includes(key) ? (queue.shift() ?? key) : key))
 }
 
-const mergeMeta = (key: LayerType, loaded: unknown, present: boolean): LayerMeta => {
+const mergeMeta = (key: LayerType, loaded: unknown, onByDefault: boolean): LayerMeta => {
   const base = configDefaults.layers.meta[key]
   const l = isRecord(loaded) ? loaded : {}
   const storedEnabled = unwrapStoredValue(l.enabled)
   const storedOpacity = unwrapStoredValue(l.opacity)
   const storedBlend = unwrapStoredValue(l.blendMode)
   // Older presets stored `enabled` for every layer and win over presence; newer ones store it only for a layer that is off.
-  const enabled = typeof storedEnabled === 'boolean' ? storedEnabled : present
+  const enabled = typeof storedEnabled === 'boolean' ? storedEnabled : onByDefault
   const opacity = typeof storedOpacity === 'number' && Number.isFinite(storedOpacity) ? storedOpacity : base.opacity.defaultValue
   return {
     enabled: { ...base.enabled, value: enabled },
@@ -57,14 +57,15 @@ const mergeMeta = (key: LayerType, loaded: unknown, present: boolean): LayerMeta
 /**
  * Merges a loaded `layers` section over defaults. `present` says which layers the preset includes: those are the stack, with any an older
  * preset only marks as enabled, and they are on wherever the section does not store `enabled`. `order` may list only some of them (see
- * applyRelativeOrder).
+ * applyRelativeOrder). A video section with no clips keeps its place in the stack but is off unless the preset stores `enabled: true`
+ * for it (`videoHasClips` false), since a Video layer with nothing to play never shows a frame.
  */
-export const mergeLayers = (loaded: unknown, present: LayerPresence): LayersConfigSection => {
+export const mergeLayers = (loaded: unknown, present: LayerPresence, videoHasClips = true): LayersConfigSection => {
   const l = isRecord(loaded) ? loaded : {}
   const meta = isRecord(l.meta) ? l.meta : {}
   const on = withOrbitFloor(present)
   const merged: Record<LayerType, LayerMeta> = {
-    video: mergeMeta('video', meta.video, on.video),
+    video: mergeMeta('video', meta.video, on.video && videoHasClips),
     fractal: mergeMeta('fractal', meta.fractal, on.fractal),
     orbit: mergeMeta('orbit', meta.orbit, on.orbit),
     logo: mergeMeta('logo', meta.logo, on.logo),

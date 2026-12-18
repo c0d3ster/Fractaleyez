@@ -94,6 +94,17 @@ describe('two layers of one type', () => {
 })
 
 describe('LayerSet', () => {
+  it('attaches a layer built ahead of its join without building it again', () => {
+    const { set, built } = makeSet()
+    set.sync(['orbit'])
+    set.build('fractal')
+    set.build('fractal')
+    expect(built).toEqual(['orbit', 'fractal'])
+    set.sync(['orbit', 'fractal'])
+    expect(built).toEqual(['orbit', 'fractal'])
+    expect(set.joinOrder).toEqual(['fractal', 'orbit'])
+  })
+
   it('builds a layer when it joins the stack, logo first', () => {
     const { set, built } = makeSet()
     set.sync(['video', 'orbit', 'logo'])

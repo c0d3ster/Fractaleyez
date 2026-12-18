@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
-import type { LayerId } from '../../config/configDefaults'
+import type { LayerId, LayerType } from '../../config/configDefaults'
 import { layerSections } from '../../config/layerSections'
 import { isLayerOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
@@ -37,6 +37,8 @@ export type LayerPipeline = {
   dispose: () => void
 }
 
+// Layer types built ahead of their first join (see prebuildNext).
+const PREBUILT_TYPES: LayerType[] = ['logo', 'fractal', 'orbit']
 const COMPILE_POLL_MS = 50
 
 /**
@@ -168,7 +170,16 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   window.setGlowLevel = effects.setGlowLevel
   // What is not on screen yet (the effect pass for the other Glow setting, then the other fractal Types) compiles one piece at a time
   // after startup, off the main thread like the layers.
-  const backgroundSteps: (() => Promise<boolean>)[] = [effects.warmNext]
+  // The layers that are not in the stack yet are built first, one per step, so a hotkey, power button or preset that brings one in later
+  // only attaches it instead of running its factory (the orbit's generation, the fractal's materials) inside a drawn frame. The video
+  // layer is left out: it starts and stops its clips from events, is cheap to build, and has nothing to prepare. A join that comes before
+  // its step has run builds the layer then (LayerSet.sync).
+  const prebuildNext = (): Promise<boolean> => {
+    const next = PREBUILT_TYPES.find((type) => !stack.layers.has(type))
+    if (next) stack.build(next)
+    return Promise.resolve(PREBUILT_TYPES.some((type) => !stack.layers.has(type)))
+  }
+  const backgroundSteps: (() => Promise<boolean>)[] = [prebuildNext, effects.warmNext]
   let stopBackgroundWarm: (() => void) | null = null
   const runBackgroundSteps = (): (() => void) => warmInBackground(() => {
     const [step] = backgroundSteps
