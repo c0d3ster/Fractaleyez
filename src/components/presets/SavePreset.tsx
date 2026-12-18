@@ -4,7 +4,7 @@ import { ConfigContext } from '../config/context/ConfigProvider'
 import { PresetSelection } from './Presets'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
-import { isNameConflict, normalizePresetName } from '../../utils/presetLabel'
+import { isNameConflict, normalizePresetName, toLabel } from '../../utils/presetLabel'
 import { previewLock } from './previewLock'
 
 type SavePresetProps = {
@@ -12,11 +12,22 @@ type SavePresetProps = {
   onSaved?: () => void
 }
 
+/** `base` with the smallest number from 2 up that no listed preset reads as. */
+const freeName = (base: string, presets: { name: string }[]): string => {
+  const taken = new Set(presets.map(p => toLabel(p.name)))
+  for (let n = 2; ; n++) {
+    const candidate = `${base} ${n}`
+    if (!taken.has(toLabel(candidate))) return candidate
+  }
+}
+
 export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactElement | null => {
   const info = useInfo()
   const context = useContext(ConfigContext)
   const { requestUpgrade } = useUpgrade()
   const packInputRef = useRef<HTMLInputElement>(null)
+  const presetsRef = useRef(context?.presets ?? [])
+  presetsRef.current = context?.presets ?? []
   const [name, setName] = useState('')
   const [pack, setPack] = useState('')
   const [status, setStatus] = useState<'idle' | 'saving' | 'confirm' | 'saved' | 'error'>('idle')
@@ -27,7 +38,8 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
   useEffect(() => {
     if (prefill) {
       // A preset the viewer can overwrite is filled in under its stored name: its label can differ, and would be refused as a conflict.
-      setName(prefill.isOwn || isAdmin ? prefill.name : prefill.label || prefill.name)
+      // Any other is a copy, which needs a name no visible preset reads as, so the suggestion is numbered.
+      setName(prefill.isOwn || isAdmin ? prefill.name : freeName(prefill.label || prefill.name, presetsRef.current))
       setPack(prefill.pack)
       setStatus('idle')
       setErrorMessage('')
