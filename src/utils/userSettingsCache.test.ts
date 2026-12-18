@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 
 import { PARTICLE_CROSSFADE_DURATION_DEFAULT_MS } from '../config/visualizer.config'
 import {
+  clearSavedUserSettings,
+  markUserSettingsDirty,
   mergeUserSettings,
+  readDirtyUserSettings,
   readUserSettingsCache,
   updateUserSettingsCache,
   withLiveDefaults,
@@ -116,5 +119,36 @@ describe('withLiveDefaults', () => {
 
   it('leaves set values alone', () => {
     expect(withLiveDefaults({ ...SETTINGS, crossfadeDurationMs: 0 })).toEqual({ ...SETTINGS, crossfadeDurationMs: 0 })
+  })
+})
+
+describe('unsaved settings edits', () => {
+  it('keeps edits apart, merged, and survives the cache being replaced by the server copy', () => {
+    const storage = makeStorage()
+    markUserSettingsDirty('user_a', { crossfadeDurationMs: 300 }, storage)
+    markUserSettingsDirty('user_a', { hud: { enabledFreqBands: BANDS } }, storage)
+    writeUserSettingsCache('user_a', { crossfadeDurationMs: 1000 }, storage)
+    expect(readDirtyUserSettings('user_a', storage)).toEqual({ crossfadeDurationMs: 300, hud: { enabledFreqBands: BANDS } })
+    expect(readDirtyUserSettings('user_b', storage)).toEqual({})
+  })
+
+  it('clears what a successful save covered and keeps fields edited since', () => {
+    const storage = makeStorage()
+    markUserSettingsDirty('user_a', { crossfadeDurationMs: 300, logoParticle: LOGO }, storage)
+    markUserSettingsDirty('user_a', { crossfadeDurationMs: 500 }, storage)
+    clearSavedUserSettings('user_a', { crossfadeDurationMs: 300, logoParticle: LOGO }, storage)
+    expect(readDirtyUserSettings('user_a', storage)).toEqual({ crossfadeDurationMs: 500 })
+    clearSavedUserSettings('user_a', { crossfadeDurationMs: 500 }, storage)
+    expect(readDirtyUserSettings('user_a', storage)).toEqual({})
+  })
+
+  it('drops invalid fields and tolerates corrupt or blocked storage', () => {
+    expect(readDirtyUserSettings('user_a', makeStorage({ 'userSettingsDirty:user_a': '{nope' }))).toEqual({})
+    expect(readDirtyUserSettings('user_a', makeStorage({ 'userSettingsDirty:user_a': '{"logoParticle":"data:x","crossfadeDurationMs":5}' }))).toEqual({
+      crossfadeDurationMs: 5,
+    })
+    expect(readDirtyUserSettings('user_a', throwing)).toEqual({})
+    expect(() => markUserSettingsDirty('user_a', SETTINGS, throwing)).not.toThrow()
+    expect(() => clearSavedUserSettings('user_a', SETTINGS, throwing)).not.toThrow()
   })
 })

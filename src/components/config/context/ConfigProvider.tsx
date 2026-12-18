@@ -18,6 +18,9 @@ import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { getResolvedSpriteUrl, keepSprite, warmSpriteCache } from '../../../utils/spriteCache'
 import {
   mergeUserSettings,
+  clearSavedUserSettings,
+  markUserSettingsDirty,
+  readDirtyUserSettings,
   readUserSettingsCache,
   updateUserSettingsCache,
   withLiveDefaults,
@@ -430,6 +433,27 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     applyUserSettingsSideEffects({ quality })
   }, [isLoaded, isSignedIn])
 
+  // PATCHes the settings of the viewer who edited them. The unsaved-edits record and the unconfirmed edits drop them only once the
+  // server has confirmed; then they stay laid over any /api/me read that started before the PATCH returned.
+  const saveSettingsPatch = useCallback(async (userId: string, patch: Partial<UserSettings>): Promise<void> => {
+    try {
+      const token = await getToken()
+      // A viewer change since the save was queued already dropped these edits; they must not reach another account.
+      if (settingsViewerRef.current !== userId) return
+      if (!token) {
+        unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, patch)
+        return
+      }
+      await axios.patch('/api/me', patch, { headers: { Authorization: `Bearer ${token}` } })
+      clearSavedUserSettings(userId, patch)
+      if (settingsViewerRef.current !== userId) return
+      unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, patch)
+      confirmedSettingsRef.current = [...confirmedSettingsRef.current, { patch, at: Date.now() }]
+    } catch (err) {
+      console.error('Failed to save user settings', err)
+    }
+  }, [getToken])
+
   // Lazy-creates/fetches the app-data user doc. Independent of the preset/pack loads above:
   // a timeout or 5xx here must never block preset/pack data or the bundled-preset fallback.
   useEffect(() => {
@@ -450,13 +474,16 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       result => {
         if (!result) return
         const { data, token } = result
+        // Edits a failed PATCH or a sign-out left unsaved win over the server's copy, and are saved again.
+        const dirty = readDirtyUserSettings(viewerId)
+        if (Object.keys(dirty).length > 0) void saveSettingsPatch(viewerId, dirty)
         // The load can land after the viewer changed a setting the server has not confirmed yet (waiting on its debounced save, or
         // its PATCH still out): keep that edit, on any attempt.
         // A PATCH that returned after this read started may have landed after the server answered it, so those edits stay laid over too.
         confirmedSettingsRef.current = confirmedSettingsRef.current.filter(({ at }) => at >= readStartedAt)
         const confirmed = confirmedSettingsRef.current.reduce(
           (acc, { patch }) => withUnconfirmedSettings(acc, patch),
-          data.settings,
+          mergeUserSettings(data.settings, dirty),
         )
         const settings = withUnconfirmedSettings(confirmed, unconfirmedSettingsRef.current)
         setUserSettings(settings)
@@ -570,6 +597,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     // Written through before the save, so an edit whose save fails is still there on the next load (until /api/me answers).
     updateUserSettingsCache(viewerId, patch)
+    markUserSettingsDirty(viewerId, patch)
     pendingSettingsPatchRef.current = mergeUserSettings(pendingSettingsPatchRef.current, patch)
     unconfirmedSettingsRef.current = mergeUserSettings(unconfirmedSettingsRef.current, patch)
 
@@ -578,22 +606,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       settingsSaveTimerRef.current = null
       const toSave = pendingSettingsPatchRef.current
       pendingSettingsPatchRef.current = {}
-      void (async () => {
-        try {
-          const token = await getToken()
-          if (!token) {
-            unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, toSave)
-            return
-          }
-          await axios.patch('/api/me', toSave, { headers: { Authorization: `Bearer ${token}` } })
-          unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, toSave)
-          confirmedSettingsRef.current = [...confirmedSettingsRef.current, { patch: toSave, at: Date.now() }]
-        } catch (err) {
-          console.error('Failed to save user settings', err)
-        }
-      })()
+      void saveSettingsPatch(viewerId, toSave)
     }, USER_SETTINGS_SAVE_DEBOUNCE_MS)
-  }, [viewerId, getToken])
+  }, [viewerId, saveSettingsPatch])
 
   // Clerk's own "Manage account > Profile" avatar uploader talks to Clerk directly and never touches our settings, so the
   // saved logoParticle would stay on the old photo. When the Clerk image changes mid-session, run the new one through the
