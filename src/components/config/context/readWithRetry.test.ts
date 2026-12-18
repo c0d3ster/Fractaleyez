@@ -54,12 +54,12 @@ describe('readWithRetry', () => {
 })
 
 describe('unconfirmed settings', () => {
-  const server: UserSettings = { crossfadeDuration: 1000, hud: { enabledFreqBands: [0, 1] } } as UserSettings
+  const server: UserSettings = { crossfadeDurationMs: 1000, hud: { enabledFreqBands: [true, false] } }
 
   it('lays unconfirmed edits over the server settings, merging hud', () => {
-    const merged = withUnconfirmedSettings(server, { crossfadeDuration: 2000, hud: { enabledFreqBands: [2] } })
-    expect(merged.crossfadeDuration).toBe(2000)
-    expect(merged.hud?.enabledFreqBands).toEqual([2])
+    const merged = withUnconfirmedSettings(server, { crossfadeDurationMs: 2000, hud: { enabledFreqBands: [false, true] } })
+    expect(merged.crossfadeDurationMs).toBe(2000)
+    expect(merged.hud?.enabledFreqBands).toEqual([false, true])
   })
 
   it('returns the server settings when nothing is unconfirmed', () => {
@@ -67,8 +67,8 @@ describe('unconfirmed settings', () => {
   })
 
   it('drops what a PATCH confirmed and keeps what was edited since', () => {
-    const bands = [2]
-    expect(dropConfirmedSettings({ crossfadeDuration: 2000, hud: { enabledFreqBands: bands } }, { crossfadeDuration: 2000, hud: { enabledFreqBands: bands } })).toEqual({})
-    expect(dropConfirmedSettings({ crossfadeDuration: 3000 }, { crossfadeDuration: 2000 })).toEqual({ crossfadeDuration: 3000 })
+    const bands = [false, true]
+    expect(dropConfirmedSettings({ crossfadeDurationMs: 2000, hud: { enabledFreqBands: bands } }, { crossfadeDurationMs: 2000, hud: { enabledFreqBands: bands } })).toEqual({})
+    expect(dropConfirmedSettings({ crossfadeDurationMs: 3000 }, { crossfadeDurationMs: 2000 })).toEqual({ crossfadeDurationMs: 3000 })
   })
 })
