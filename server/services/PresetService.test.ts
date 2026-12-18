@@ -541,6 +541,16 @@ describe('PresetService#savePreset name normalization and conflicts', () => {
     expectNothingWritten()
   })
 
+  it("lets an admin overwrite a built-in preset even when a user's own preset has the same name, asking first without force", async () => {
+    asUser('free', true)
+    vi.mocked(presetRepository.findAllNames).mockResolvedValue([{ name: 'Aurora' }, { name: 'Aurora', userId: 'user_2' }])
+    vi.mocked(presetRepository.existsBuiltIn).mockResolvedValue(true)
+    await expect(save('Aurora', { force: true })).resolves.toBe(saved)
+    expect(presetRepository.upsertBuiltIn).toHaveBeenCalled()
+    vi.mocked(presetRepository.createBuiltIn).mockRejectedValue(Object.assign(new Error('dup'), { code: 11000 }))
+    await expect(save('Aurora')).rejects.toMatchObject({ status: 409, presetName: 'Aurora' })
+  })
+
   it("refuses an admin's built-in preset that reads like a preset only another user can see", async () => {
     asUser('free', true)
     vi.mocked(presetRepository.findAllNames).mockResolvedValue([{ name: 'Their Look', userId: 'user_2' }])
