@@ -17,6 +17,9 @@ import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { getResolvedSpriteUrl, keepSprite, warmSpriteCache } from '../../../utils/spriteCache'
 import {
   mergeUserSettings,
+  clearSavedUserSettings,
+  markUserSettingsDirty,
+  readDirtyUserSettings,
   readUserSettingsCache,
   updateUserSettingsCache,
   withLiveDefaults,
@@ -416,6 +419,18 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     applyUserSettingsSideEffects({ quality })
   }, [isLoaded, isSignedIn])
 
+  // PATCHes settings; the unsaved-edits record for them is cleared only once the server has confirmed.
+  const saveSettingsPatch = useCallback(async (userId: string, patch: Partial<UserSettings>): Promise<void> => {
+    try {
+      const token = await getToken()
+      if (!token) return
+      await axios.patch('/api/me', patch, { headers: { Authorization: `Bearer ${token}` } })
+      clearSavedUserSettings(userId, patch)
+    } catch (err) {
+      console.error('Failed to save user settings', err)
+    }
+  }, [getToken])
+
   // Lazy-creates/fetches the app-data user doc. Independent of the preset/pack loads above:
   // a timeout or 5xx here must never block preset/pack data or the bundled-preset fallback.
   useEffect(() => {
@@ -430,7 +445,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
           timeout: API_REQUEST_TIMEOUT_MS,
         })
         if (cancelled) return
-        const settings = mergeUserSettings(data.settings, settingsEditsRef.current)
+        // Edits a failed PATCH or a sign-out left unsaved win over the server's copy, and are saved again.
+        const dirty = readDirtyUserSettings(viewerId)
+        const settings = mergeUserSettings(mergeUserSettings(data.settings, dirty), settingsEditsRef.current)
+        if (Object.keys(dirty).length > 0) void saveSettingsPatch(viewerId, dirty)
         setUserSettings(settings)
         writeUserSettingsCache(viewerId, settings)
         setDisplayName(data.displayName || null)
@@ -539,6 +557,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     // Written through before the save, so an edit whose save fails is still there on the next load.
     updateUserSettingsCache(viewerId, patch)
+    markUserSettingsDirty(viewerId, patch)
     settingsEditsRef.current = mergeUserSettings(settingsEditsRef.current, patch)
     pendingSettingsPatchRef.current = mergeUserSettings(pendingSettingsPatchRef.current, patch)
 
@@ -547,17 +566,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       settingsSaveTimerRef.current = null
       const toSave = pendingSettingsPatchRef.current
       pendingSettingsPatchRef.current = {}
-      void (async () => {
-        try {
-          const token = await getToken()
-          if (!token) return
-          await axios.patch('/api/me', toSave, { headers: { Authorization: `Bearer ${token}` } })
-        } catch (err) {
-          console.error('Failed to save user settings', err)
-        }
-      })()
+      void saveSettingsPatch(viewerId, toSave)
     }, USER_SETTINGS_SAVE_DEBOUNCE_MS)
-  }, [viewerId, getToken])
+  }, [viewerId, saveSettingsPatch])
 
   // Clerk's own "Manage account > Profile" avatar uploader talks to Clerk directly and never touches our settings, so the
   // saved logoParticle would stay on the old photo. When the Clerk image changes mid-session, run the new one through the
