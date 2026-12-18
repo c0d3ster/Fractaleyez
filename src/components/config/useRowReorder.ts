@@ -31,6 +31,8 @@ type RowReorder = {
 export const useRowReorder = (ids: readonly string[], onMove: (from: number, to: number) => void): RowReorder => {
   const listRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<Drag | null>(null)
+  // The handle a key press moved, to focus again once React has moved its row: Chromium blurs a focused element whose node moves.
+  const refocusRef = useRef<HTMLElement | null>(null)
 
   const endDrag = useCallback((): Drag | null => {
     const drag = dragRef.current
@@ -44,6 +46,12 @@ export const useRowReorder = (ids: readonly string[], onMove: (from: number, to:
   }, [])
 
   useLayoutEffect(() => () => { endDrag() }, [ids, endDrag])
+
+  useLayoutEffect(() => {
+    const handle = refocusRef.current
+    refocusRef.current = null
+    if (handle?.isConnected && document.activeElement !== handle) handle.focus()
+  }, [ids])
 
   const handleProps = (position: number): RowHandleProps => ({
     onPointerDown: (event) => {
@@ -90,7 +98,9 @@ export const useRowReorder = (ids: readonly string[], onMove: (from: number, to:
       event.preventDefault()
       event.stopPropagation()
       const to = position + (event.key === 'ArrowUp' ? -1 : 1)
-      if (to >= 0 && to < ids.length) onMove(position, to)
+      if (to < 0 || to >= ids.length) return
+      refocusRef.current = event.currentTarget
+      onMove(position, to)
     },
   })
 
