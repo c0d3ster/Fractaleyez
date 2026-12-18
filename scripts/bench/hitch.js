@@ -1,4 +1,4 @@
-// Usage: node hitch.js <label> [--scenarios=a,b,c|all] [--popup] [--hide=<css selectors>] [--attribution] [--quality=quality] [--size=1280x800] [--headless]
+// Usage: node hitch.js <label> [--scenarios=a,b,c|all] [--popup] [--popup-key=m] [--hide=<css selectors>] [--attribution] [--quality=quality] [--size=1280x800] [--headless]
 //
 // Event hitches: what the worst frame does when something happens, which a steady-state run (bench.js) averages away. Each scenario
 // runs on a fresh page load (first-use costs such as a shader compile only happen once per load), waits for the page to settle,
@@ -32,6 +32,8 @@ const pos = flag('pos', '0,0')
 // --popup-pos=x,y moves the pop-out to that screen point after it opens (the app's own placement needs a permission a fresh profile lacks), e.g. the monitor next to the visual.
 const popupPos = flag('popup-pos', '')
 const popupSize = flag('popup-size', '')
+// --popup-key=e opens the pop-out on a build from before the M shortcut (the base side of ab.sh); M is the default.
+const popupKey = flag('popup-key', 'm')
 // --maximize moves each scenario's window to --pos and maximizes it on that screen, as in real use.
 const maximize = args.includes('--maximize')
 const quality = flag('quality', 'quality')
@@ -117,7 +119,7 @@ const SCENARIOS = {
   'tier-ultra': { act: action(() => window.setQuality('ultra')) },
   'tier-saver-to-quality': { setup: action(() => window.setQuality('saver')), act: action(() => window.setQuality('quality')) },
   resize: { node: async (page) => { await page.setViewportSize({ width: 1100, height: 700 }); await sleep(800); await page.setViewportSize({ width: 1400, height: 850 }) } },
-  'popup-open': { popupAfter: true, node: async (page) => { await page.keyboard.press('m'); await sleep(1500) }, measureMs: 3000 },
+  'popup-open': { popupAfter: true, node: async (page) => { await page.keyboard.press(popupKey); await sleep(1500) }, measureMs: 3000 },
   'popup-idle': { needsPopup: true, measureMs: 8000 },
   'popup-drag-speed': { needsPopup: true, node: (page, pop) => dragPopupSlider(pop, 'speed'), measureMs: 4000 },
   // The orbit sliders sit in the pop-out's collapsed orbit accordion (particle config opens by default), so open it before measuring or the drag lands on an empty div.
@@ -164,7 +166,7 @@ const launch = async () => {
 }
 
 const openPopup = async (ctx, page) => {
-  const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), page.keyboard.press('m')])
+  const [pop] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), page.keyboard.press(popupKey)])
   await pop.waitForLoadState('load')
   if (popupPos) {
     const [left, top] = popupPos.split(',').map(Number)
