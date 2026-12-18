@@ -32,6 +32,7 @@ import {
   UserReferenceState,
 } from '../../../utils/userReference'
 import { setParticleCrossfadeDurationMs } from '../../../config/visualizer.config'
+import { dropConfirmedSettings, readWithRetry, timeoutForAttempt, withUnconfirmedSettings } from './readWithRetry'
 import { API_REQUEST_TIMEOUT_MS, UserSettings, USER_SETTINGS_SAVE_DEBOUNCE_MS } from '../../../config/userSettings.config'
 import { isValidBandSelection } from 'beatsense'
 import { QUALITY_SETTING_DEFAULT } from '../../../config/quality.config'
@@ -95,33 +96,6 @@ const applyUserSettingsSideEffects = (settings: Partial<UserSettings>): void => 
 }
 
 /** Human-readable label: camelCase → words; does not add spaces before capitals that already follow a space. */
-// A read that fails (a timeout, a dropped connection) is tried again after each delay, so a slow API still fills the UI once it answers.
-// `onFirstFailure` runs once, right away, for the fallback; a later success replaces it through `apply`.
-const READ_RETRY_DELAYS_MS = [2000, 6000, 15000]
-
-const readWithRetry = async <T,>(
-  read: () => Promise<T>,
-  apply: (data: T, attempt: number) => void,
-  onFirstFailure: (err: unknown) => void,
-  isCancelled: () => boolean,
-): Promise<void> => {
-  for (let attempt = 0; attempt <= READ_RETRY_DELAYS_MS.length; attempt++) {
-    try {
-      const data = await read()
-      if (isCancelled()) return
-      apply(data, attempt)
-      return
-    } catch (err) {
-      if (isCancelled()) return
-      if (attempt === 0) onFirstFailure(err)
-      const delay = READ_RETRY_DELAYS_MS[attempt]
-      if (delay === undefined) return
-      await new Promise<void>(resolve => { window.setTimeout(resolve, delay) })
-      if (isCancelled()) return
-    }
-  }
-}
-
 const toLabel = (name: string): string => {
   const collapsed = name.trim().replace(/\s+/g, ' ')
   if (!collapsed) return collapsed
@@ -338,6 +312,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const clerkPhotoAttemptedForRef = useRef<string | null>(null)
   const pendingSettingsPatchRef = useRef<Partial<UserSettings>>({})
+  // Edits the server has not confirmed: set with the pending patch, cleared only once its PATCH succeeds.
+  const unconfirmedSettingsRef = useRef<Partial<UserSettings>>({})
   const settingsSaveTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -357,11 +333,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (!isLoaded) return undefined
     let cancelled = false
     void readWithRetry(
-      async () => {
+      async attempt => {
         const token = await getToken()
         const { data } = await axios.get<ApiPreset[]>('/api/presets', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
-          timeout: API_REQUEST_TIMEOUT_MS,
+          timeout: timeoutForAttempt(attempt),
         })
         return data
       },
@@ -383,11 +359,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (!isLoaded) return undefined
     let cancelled = false
     void readWithRetry(
-      async () => {
+      async attempt => {
         const token = await getToken()
         const { data } = await axios.get<ApiPack[]>('/api/packs', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
-          timeout: API_REQUEST_TIMEOUT_MS,
+          timeout: timeoutForAttempt(attempt),
         })
         return data
       },
@@ -420,23 +396,21 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (!isSignedIn) return
     let cancelled = false
     void readWithRetry(
-      async () => {
+      async attempt => {
         const token = await getToken()
         if (!token) return null
         const { data } = await axios.get<ApiMeResponse>('/api/me', {
           headers: { Authorization: `Bearer ${token}` },
-          timeout: API_REQUEST_TIMEOUT_MS,
+          timeout: timeoutForAttempt(attempt),
         })
         return { data, token }
       },
-      (result, attempt) => {
+      result => {
         if (!result) return
         const { data, token } = result
-        // A retry can land after the viewer changed a setting that is still waiting on its debounced save: keep that edit.
-        const pending = pendingSettingsPatchRef.current
-        const settings: UserSettings = attempt === 0
-          ? data.settings
-          : { ...data.settings, ...pending, hud: pending.hud ? { ...data.settings.hud, ...pending.hud } : data.settings.hud }
+        // The load can land after the viewer changed a setting the server has not confirmed yet (waiting on its debounced save, or
+        // its PATCH still out): keep that edit, on any attempt.
+        const settings = withUnconfirmedSettings(data.settings, unconfirmedSettingsRef.current)
         setUserSettings(settings)
         setDisplayName(data.displayName || null)
         setIsAdmin(data.isAdmin === true)
@@ -478,12 +452,12 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (!isSignedIn || accountVersion === 0) return
     let cancelled = false
     void readWithRetry(
-      async () => {
+      async attempt => {
         const token = await getToken()
         if (!token) return null
         const { data } = await axios.get<ApiMeResponse>('/api/me', {
           headers: { Authorization: `Bearer ${token}` },
-          timeout: API_REQUEST_TIMEOUT_MS,
+          timeout: timeoutForAttempt(attempt),
         })
         return data
       },
@@ -551,6 +525,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       ...patch,
       hud: patch.hud ? { ...pendingSettingsPatchRef.current.hud, ...patch.hud } : pendingSettingsPatchRef.current.hud,
     }
+    unconfirmedSettingsRef.current = {
+      ...unconfirmedSettingsRef.current,
+      ...patch,
+      hud: patch.hud ? { ...unconfirmedSettingsRef.current.hud, ...patch.hud } : unconfirmedSettingsRef.current.hud,
+    }
 
     if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current)
     settingsSaveTimerRef.current = window.setTimeout(() => {
@@ -562,6 +541,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
           const token = await getToken()
           if (!token) return
           await axios.patch('/api/me', toSave, { headers: { Authorization: `Bearer ${token}` } })
+          unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, toSave)
         } catch (err) {
           console.error('Failed to save user settings', err)
         }
