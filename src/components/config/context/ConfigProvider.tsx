@@ -94,6 +94,33 @@ const applyUserSettingsSideEffects = (settings: Partial<UserSettings>): void => 
 }
 
 /** Human-readable label: camelCase → words; does not add spaces before capitals that already follow a space. */
+// A read that fails (a timeout, a dropped connection) is tried again after each delay, so a slow API still fills the UI once it answers.
+// `onFirstFailure` runs once, right away, for the fallback; a later success replaces it through `apply`.
+const READ_RETRY_DELAYS_MS = [2000, 6000, 15000]
+
+const readWithRetry = async <T,>(
+  read: () => Promise<T>,
+  apply: (data: T, attempt: number) => void,
+  onFirstFailure: (err: unknown) => void,
+  isCancelled: () => boolean,
+): Promise<void> => {
+  for (let attempt = 0; attempt <= READ_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const data = await read()
+      if (isCancelled()) return
+      apply(data, attempt)
+      return
+    } catch (err) {
+      if (isCancelled()) return
+      if (attempt === 0) onFirstFailure(err)
+      const delay = READ_RETRY_DELAYS_MS[attempt]
+      if (delay === undefined) return
+      await new Promise<void>(resolve => { window.setTimeout(resolve, delay) })
+      if (isCancelled()) return
+    }
+  }
+}
+
 const toLabel = (name: string): string => {
   const collapsed = name.trim().replace(/\s+/g, ' ')
   if (!collapsed) return collapsed
@@ -318,45 +345,48 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isLoaded) return undefined
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    void readWithRetry(
+      async () => {
         const token = await getToken()
         const { data } = await axios.get<ApiPreset[]>('/api/presets', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           timeout: API_REQUEST_TIMEOUT_MS,
         })
-        if (cancelled) return
+        return data
+      },
+      data => {
         startupTimeline.mark('presets')
         setPresetList(data.map(toPresetMeta))
         updatePresetListCache(viewerId, { presets: data })
-      } catch (err) {
-        console.error('Failed to load presets from API, keeping the cached list', err)
-        if (cancelled) return
+      },
+      err => {
+        console.error('Failed to load presets from API, keeping the cached list and retrying', err)
         setPresetList(prev => (prev.length > 0 ? prev : [DEFAULT_PRESET_META]))
-      }
-    }
-    void load()
+      },
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [getToken, isLoaded, viewerId])
 
   useEffect(() => {
     if (!isLoaded) return undefined
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    void readWithRetry(
+      async () => {
         const token = await getToken()
         const { data } = await axios.get<ApiPack[]>('/api/packs', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           timeout: API_REQUEST_TIMEOUT_MS,
         })
-        if (cancelled) return
+        return data
+      },
+      data => {
         setPackList(data)
         updatePresetListCache(viewerId, { packs: data })
-      } catch (err) {
-        console.error('Failed to load packs, keeping the cached list', err)
-      }
-    }
-    void load()
+      },
+      err => console.error('Failed to load packs, keeping the cached list and retrying', err),
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [getToken, isLoaded, viewerId, accountVersion])
 
@@ -378,16 +408,25 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isSignedIn) return
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    void readWithRetry(
+      async () => {
         const token = await getToken()
-        if (!token) return
+        if (!token) return null
         const { data } = await axios.get<ApiMeResponse>('/api/me', {
           headers: { Authorization: `Bearer ${token}` },
           timeout: API_REQUEST_TIMEOUT_MS,
         })
-        if (cancelled) return
-        setUserSettings(data.settings)
+        return { data, token }
+      },
+      (result, attempt) => {
+        if (!result) return
+        const { data, token } = result
+        // A retry can land after the viewer changed a setting that is still waiting on its debounced save: keep that edit.
+        const pending = pendingSettingsPatchRef.current
+        const settings: UserSettings = attempt === 0
+          ? data.settings
+          : { ...data.settings, ...pending, hud: pending.hud ? { ...data.settings.hud, ...pending.hud } : data.settings.hud }
+        setUserSettings(settings)
         setDisplayName(data.displayName || null)
         setIsAdmin(data.isAdmin === true)
         setEntitlements(data.entitlements ?? null)
@@ -395,23 +434,23 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         // A full load without a saved quality is Auto (and without a saved controls mode, Full), so a new account does not inherit
         // what the last one set.
         applyUserSettingsSideEffects({
-          ...data.settings,
-          quality: data.settings.quality ?? QUALITY_SETTING_DEFAULT,
-          onScreenControls: data.settings.onScreenControls ?? CONTROLS_MODE_DEFAULT,
+          ...settings,
+          quality: settings.quality ?? QUALITY_SETTING_DEFAULT,
+          onScreenControls: settings.onScreenControls ?? CONTROLS_MODE_DEFAULT,
         })
 
         // Only when no logo is set yet: persist a sprite-processed copy of the Clerk social photo as the
         // user's logoParticle, so the `@user` resolver's per-user-settings rung already covers it.
-        if (data.settings.logoParticle || clerkPhotoAttemptedForRef.current === user?.id || !user?.hasImage) return
+        if (settings.logoParticle || clerkPhotoAttemptedForRef.current === user?.id || !user?.hasImage) return
         clerkPhotoAttemptedForRef.current = user.id
-        const url = await persistClerkPhotoAsLogo(user.imageUrl, token)
-        if (cancelled || !url || userContextRef.current.logoParticle) return
-        updateUserSettings({ logoParticle: url })
-      } catch (err) {
-        console.error('Failed to load /api/me', err)
-      }
-    }
-    void load()
+        void persistClerkPhotoAsLogo(user.imageUrl, token).then(url => {
+          if (cancelled || !url || userContextRef.current.logoParticle) return
+          updateUserSettings({ logoParticle: url })
+        }).catch((err: unknown) => console.error('Failed to save the Clerk photo as the logo', err))
+      },
+      err => console.error('Failed to load /api/me, retrying', err),
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [isSignedIn, getToken, user?.id])
 
@@ -427,23 +466,25 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isSignedIn || accountVersion === 0) return
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    void readWithRetry(
+      async () => {
         const token = await getToken()
-        if (!token) return
+        if (!token) return null
         const { data } = await axios.get<ApiMeResponse>('/api/me', {
           headers: { Authorization: `Bearer ${token}` },
           timeout: API_REQUEST_TIMEOUT_MS,
         })
-        if (cancelled) return
+        return data
+      },
+      data => {
+        if (!data) return
         setIsAdmin(data.isAdmin === true)
         setEntitlements(data.entitlements ?? null)
         setUsage(data.usage ?? null)
-      } catch (err) {
-        console.error('Failed to refresh /api/me', err)
-      }
-    }
-    void load()
+      },
+      err => console.error('Failed to refresh /api/me, retrying', err),
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [isSignedIn, getToken, accountVersion])
 
