@@ -43,6 +43,8 @@
   overflow: hidden;
   border-radius: 10px;
   -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Only the row's right end moves: its left end, with the handle, icon and name, stays where it is. */
