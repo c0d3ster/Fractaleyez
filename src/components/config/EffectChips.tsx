@@ -23,7 +23,7 @@ type EffectChipsProps = {
   kaleidoscopeCount: number
   mode: number
   onModeChange: (mode: number) => void
-  onToggleKaleidoscope: (enabled: boolean) => void
+  onToggleKaleidoscope: () => void
 }
 
 // Shown on hover with the effect's name, since the chips replace checkboxes that had nothing but a name to go on.
@@ -114,7 +114,7 @@ export const EffectChips = React.memo(forwardRef<EffectChipsHandle, EffectChipsP
           className={`effect-chip effect-chip--lead${kaleidoscope ? ' effect-chip--on' : ''}${kaleidoscopeGhost ? ` effect-chip--ghost-${kaleidoscopeGhost}` : ''}`}
           {...info(`${kaleidoscopeLabel}: ${KALEIDOSCOPE_DESCRIPTION}`)}
           aria-pressed={kaleidoscope}
-          onClick={() => onToggleKaleidoscope(!kaleidoscope)}
+          onClick={onToggleKaleidoscope}
         >
           <HotkeyBadge hotkey={effectHotkey('kaleidoscope')} corner />
           <span className='effect-chip__label'>{kaleidoscopeLabel} · {kaleidoscopeCount}</span>

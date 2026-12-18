@@ -6,6 +6,7 @@ import type { ConfigContextValue } from './context/ConfigProvider'
 import { shallowEqual } from './context/configStore'
 import { useConfigSelector } from './context/useConfigSelector'
 import type { EffectKey } from '../../config/effects'
+import { nextEffectState } from '../../config/effectToggle'
 import type { MotionEffects } from './useGalaxyMotion'
 
 // The KaleidoscopeDial's wiring to the config: what it shows and what its knob, modes and switches change. Shared by the desktop
@@ -51,7 +52,7 @@ export type KaleidoscopeDialWiring = {
   effectLabels: Readonly<Record<EffectKey, string>>
   onToggleEffect: (key: EffectKey, enabled: boolean) => void
   kaleidoscopeLabel: string
-  onToggleKaleidoscope: (enabled: boolean) => void
+  onToggleKaleidoscope: () => void
   onChange: (count: number) => void
   onReset: () => void
 }
@@ -81,7 +82,8 @@ export const useKaleidoscopeDial = (active: boolean, onChange: ChangeItem, reset
   const onModeChange = useCallback((mode: number) => onChange('effects', 'kaleidoscopeMode', String(mode)), [onChange])
   const onSourceChange = useCallback((source: number) => onChange('effects', 'kaleidoscopeSource', String(source)), [onChange])
   const onCountChange = useCallback((count: number) => onChange('effects', 'kaleidoscopeCount', String(count)), [onChange])
-  const onToggleKaleidoscope = useCallback((enabled: boolean) => onChange('effects', 'kaleidoscope', enabled), [onChange])
+  // Flips what is on screen, which is Auto's fold while Auto holds the switch, as the hotkey does.
+  const onToggleKaleidoscope = useCallback(() => onChange('effects', 'kaleidoscope', nextEffectState('kaleidoscope')), [onChange])
   const onReset = useCallback(() => resetConfigItem('effects', 'kaleidoscopeCount'), [resetConfigItem])
 
   if (!view || !effects || !palette || !dialEffects || !dialEffectLabels) return null

@@ -2,7 +2,6 @@ import { EFFECTS, EffectSwitchKey } from './effects'
 import { LayerType } from './configDefaults'
 import { LAYER_REGISTRY } from './layers'
 import { userConfig } from './user.config'
-import { GhostValue } from '../utils/ghostStore'
 
 export type HotkeyAction =
   | { type: 'layer'; layer: LayerType }
@@ -39,6 +38,3 @@ export const readHotkey = ({ key, repeat, ctrlKey, metaKey, altKey }: KeyPress, 
   if (focusedTag !== undefined && FIELD_TAGS.includes(focusedTag)) return null
   return HOTKEYS.find((hotkey) => hotkey.key === key.toLowerCase())?.action ?? null
 }
-
-/** What an effect's hotkey sets: the opposite of what is on screen, which is Auto's ghost when it holds the switch, else the stored value. */
-export const nextEffectValue = (stored: boolean, ghost: GhostValue | null): boolean => !(typeof ghost === 'boolean' ? ghost : stored)

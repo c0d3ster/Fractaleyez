@@ -74,7 +74,7 @@ type KaleidoscopeDialProps = {
   onToggleEffect: (key: EffectKey, enabled: boolean) => void
   /** The kaleidoscope's own switch, which leads the row of chips. */
   kaleidoscopeLabel: string
-  onToggleKaleidoscope: (enabled: boolean) => void
+  onToggleKaleidoscope: () => void
   onChange: (count: number) => void
   /** Double-clicking the dial puts the mirror count back to its default. */
   onReset: () => void
