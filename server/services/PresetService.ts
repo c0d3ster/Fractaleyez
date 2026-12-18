@@ -129,8 +129,10 @@ export class PresetService {
       throw serviceError('Only admins can create presets that use @user', 403)
     }
     if (sourcePresetId && await this.isPreviewOnly(sourcePresetId, userId, viewer)) throw new PremiumPreviewError()
-    // Overwriting one of the user's own presets is always allowed, even over the limit after a downgrade; only a new one counts.
-    if (!(await presetRepository.existsForUser(name, userId))) {
+    // The user's own row of this name, matched by normalized name since older rows can hold inner whitespace runs. Overwriting it is
+    // always allowed, even over the limit after a downgrade; only a new preset counts.
+    const own = (await presetRepository.findVisibleTo(userId)).find((row) => row.userId === userId && normalizePresetName(row.name) === name)
+    if (!own) {
       await entitlementService.assertRoomFor(userId, 'savedPresets', viewer)
     }
 
@@ -141,10 +143,12 @@ export class PresetService {
 
     const fields = { name, pack, sprite: firstSprite(config), config }
     const builtIn = await this.isBuiltInSave(name, slug, existingPack, viewer)
-    await this.assertNameFree(name, userId, builtIn)
+    // Saving over the user's own preset is an overwrite whatever else shares its label; only a new preset can conflict.
+    // A built-in save never overwrites an own row.
+    if (builtIn || !own) await this.assertNameFree(name, userId, builtIn)
     const saved = builtIn
       ? await this.writeBuiltIn(fields, force)
-      : await this.writePreset({ ...fields, userId }, force)
+      : await this.writePreset({ ...fields, userId }, force, own?.name)
 
     if (!slug) return saved
     const target: Pick<PackMeta, '_id' | 'userId'> = existingPack ?? await packService.createPack({ name: pack, userId })
@@ -154,15 +158,15 @@ export class PresetService {
   }
 
   /**
-   * Refuses a name whose label matches another preset the user can see, with or without `force`. The same literal name on the user's
-   * own preset is an overwrite, not a conflict, and so is a built-in preset's when the save writes a built-in one. Labels are compared
-   * raw, before any @user templating the client may draw.
+   * Refuses a name whose label matches another preset, with or without `force`. A new preset is checked against what the user can
+   * see. A built-in preset reaches every user, so it is checked against all presets, and only the literal name of a built-in row is an
+   * overwrite. Labels are compared raw, before any @user templating the client may draw.
    */
   private async assertNameFree(name: string, userId: string, builtIn: boolean): Promise<void> {
     const label = toLabel(name)
-    const visible = await presetRepository.findVisibleTo(userId)
-    const isOverwrite = (row: PresetNameRow): boolean => row.name === name && (builtIn || !!row.userId)
-    if (visible.some((row) => toLabel(row.name) === label && !isOverwrite(row))) throw new NameConflictError()
+    const rows = builtIn ? await presetRepository.findAllNames() : await presetRepository.findVisibleTo(userId)
+    const isOverwrite = (row: PresetNameRow): boolean => builtIn && !row.userId && row.name === name
+    if (rows.some((row) => toLabel(row.name) === label && !isOverwrite(row))) throw new NameConflictError()
   }
 
   /**
@@ -186,8 +190,9 @@ export class PresetService {
     }
   }
 
-  private async writePreset(payload: UpsertData, force: boolean): Promise<IPreset> {
-    if (force) return presetRepository.upsert(payload)
+  private async writePreset(payload: UpsertData, force: boolean, storedName?: string): Promise<IPreset> {
+    if (storedName !== undefined && !force) throw serviceError('Preset already exists', 409, payload.name)
+    if (force) return storedName !== undefined && storedName !== payload.name ? presetRepository.upsert(payload, storedName) : presetRepository.upsert(payload)
     try {
       return await presetRepository.create(payload)
     } catch (e: unknown) {

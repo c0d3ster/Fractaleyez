@@ -102,10 +102,16 @@ export class PresetRepository {
     return (await Preset.exists({ $and: [kept, { $or: usesUrl }] })) !== null
   }
 
-  /** Name and owner of every preset the user can see: the built-in ones and their own, never another user's. */
+  /** Name and owner of every preset the user can see, as the preset list shows them: the built-in and kept ones and their own, never another user's. */
   async findVisibleTo(userId: string): Promise<PresetNameRow[]> {
     await connectDB()
-    return Preset.find({ $or: [...builtInOnly.$or, { userId }] }, '-_id name userId').lean<PresetNameRow[]>()
+    return Preset.find({ $or: [...kept.$or, { userId }] }, '-_id name userId').lean<PresetNameRow[]>()
+  }
+
+  /** Name and owner of every preset, for the checks of a save that every user will see (an admin's built-in preset). */
+  async findAllNames(): Promise<PresetNameRow[]> {
+    await connectDB()
+    return Preset.find({}, '-_id name userId').lean<PresetNameRow[]>()
   }
 
   async existsForUser(name: string, userId: string): Promise<boolean> {
@@ -140,11 +146,12 @@ export class PresetRepository {
     return Preset.create(data)
   }
 
-  async upsert(data: UpsertData): Promise<IPreset> {
+  /** `storedName` is the name the row was saved under when it differs from the normalized `data.name` (older rows kept inner whitespace runs); the row is renamed. */
+  async upsert(data: UpsertData, storedName?: string): Promise<IPreset> {
     await connectDB()
     const { name, userId, ...fields } = data
     const result = await Preset.findOneAndUpdate(
-      { name, userId },
+      { name: storedName ?? name, userId },
       { name, userId, ...fields },
       { upsert: true, returnDocument: 'after' }
     )
