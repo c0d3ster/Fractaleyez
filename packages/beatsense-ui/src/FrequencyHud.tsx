@@ -149,7 +149,7 @@ const DrumThresholdSliders = ({ thresholds, onChange }: DrumThresholdSlidersProp
     <div className='frequency-hud-thresholds'>
       {DRUM_KINDS.map((kind, i) => {
         const value = toSlider(thresholds[kind])
-        const changed = value !== toSlider(defaults[kind])
+        const changed = thresholds[kind] !== defaults[kind]
         return (
           <label
             key={kind}
