@@ -6,7 +6,7 @@ import { API_REQUEST_TIMEOUT_MS, UserSettings } from '../../../config/userSettin
 // `onFirstFailure` runs once, right away, for the fallback; a later success replaces it through `apply`.
 export const READ_RETRY_DELAYS_MS = [2000, 6000, 15000]
 
-// The first attempt gets the 4s the API contract asks for; each retry waits longer, so an API that always answers in 5-6s still loads.
+// The first attempt gets 5s, which leaves room for a Vercel cold start; each retry waits longer (10s, 15s, 20s), so an API that always answers in 6-9s still loads.
 export const timeoutForAttempt = (attempt: number): number => API_REQUEST_TIMEOUT_MS * (attempt + 1)
 
 // A 4xx answer will not change on a retry; no response at all (timeout, network) or a 5xx might.
