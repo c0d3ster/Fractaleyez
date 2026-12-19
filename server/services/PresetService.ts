@@ -144,13 +144,14 @@ export class PresetService {
     if (slug && !existingPack) await entitlementService.assertRoomFor(userId, 'privatePacks', viewer)
 
     const fields = { name, pack, sprite: firstSprite(config), config }
-    const builtIn = await this.isBuiltInSave(name, slug, existingPack, viewer)
+    const builtInStored = viewer.isAdmin ? await this.findBuiltInStoredName(name) : undefined
+    const builtIn = await this.isBuiltInSave(slug, existingPack, viewer, builtInStored !== undefined)
     // Saving over the user's own preset is an overwrite whatever else shares its label; only a new preset can conflict.
     // A built-in save never overwrites an own row, but does overwrite the built-in row of this exact name.
-    const overwrites = builtIn ? await presetRepository.existsBuiltIn(name) : !!own
+    const overwrites = builtIn ? builtInStored !== undefined : !!own
     if (!overwrites) await this.assertNameFree(name, userId, builtIn)
     const saved = builtIn
-      ? await this.writeBuiltIn(fields, force)
+      ? await this.writeBuiltIn(fields, force, builtInStored)
       : await this.writePreset({ ...fields, userId }, force, own?.name)
 
     if (!slug) return saved
@@ -175,15 +176,22 @@ export class PresetService {
    * An admin's preset is a built-in one (no owner, everyone gets it) when it goes into a built-in pack, including a new pack the admin
    * makes (those are built-in too), or takes the name of a built-in preset, which it then overwrites.
    */
-  private async isBuiltInSave(name: string, slug: string, existingPack: Pick<PackMeta, 'origin'> | null, viewer: Viewer): Promise<boolean> {
+  private async isBuiltInSave(slug: string, existingPack: Pick<PackMeta, 'origin'> | null, viewer: Viewer, namesBuiltIn: boolean): Promise<boolean> {
     if (!viewer.isAdmin) return false
     // A pack stored before `origin` existed was made by the owner, so it reads as built-in.
     if (slug && (existingPack ? existingPack.origin !== 'creator' : true)) return true
-    return presetRepository.existsBuiltIn(name)
+    return namesBuiltIn
   }
 
-  private async writeBuiltIn(payload: BuiltInPresetData, force: boolean): Promise<IPreset> {
-    if (force) return presetRepository.upsertBuiltIn(payload)
+  /** The stored name of the built-in row this name overwrites: the exact name, else a legacy row that only normalizes to it (inner whitespace runs). */
+  private async findBuiltInStoredName(name: string): Promise<string | undefined> {
+    if (await presetRepository.existsBuiltIn(name)) return name
+    const rows = (await presetRepository.findAllNames()) ?? []
+    return rows.find((row) => !row.userId && normalizePresetName(row.name) === name)?.name
+  }
+
+  private async writeBuiltIn(payload: BuiltInPresetData, force: boolean, storedName?: string): Promise<IPreset> {
+    if (force) return storedName !== undefined && storedName !== payload.name ? presetRepository.upsertBuiltIn(payload, storedName) : presetRepository.upsertBuiltIn(payload)
     try {
       return await presetRepository.createBuiltIn(payload)
     } catch (e: unknown) {

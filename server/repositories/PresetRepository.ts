@@ -130,10 +130,11 @@ export class PresetRepository {
     return Preset.create(data)
   }
 
-  async upsertBuiltIn(data: BuiltInPresetData): Promise<IPreset> {
+  /** `storedName` is the name the row was saved under when it differs from the normalized `data.name`; the row is renamed. */
+  async upsertBuiltIn(data: BuiltInPresetData, storedName?: string): Promise<IPreset> {
     await connectDB()
     const result = await Preset.findOneAndUpdate(
-      { name: data.name, ...builtInOnly },
+      { name: storedName ?? data.name, ...builtInOnly },
       data,
       { upsert: true, returnDocument: 'after' }
     )
