@@ -396,14 +396,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     applyUserSettingsSideEffects(withLiveDefaults(cached))
   }, [isLoaded, viewerId])
 
-  // Keeps the viewer's logo in the sprite cache whether or not the active preset shows it, so the next boot has it offline. The active
-  // sprites are passed along because warming evicts what is not listed.
+  // Keeps the viewer's logo in the sprite cache whether or not the active preset shows it, so the next boot has it offline. It never
+  // evicts: a preset still loading has sprites this effect cannot see.
   const logoParticle = userSettings?.logoParticle
   useEffect(() => {
     keepSprite(logoParticle ?? null)
     if (!logoParticle) return
-    const { particle, logo } = window.config
-    void warmSpriteCache([...particle.sprites.value, ...logo.sprite.value, logoParticle])
+    void warmSpriteCache([logoParticle], { evict: false })
   }, [logoParticle])
 
   // Signed out, the quality setting a guest picked in this browser applies (see guestQuality). Signed in, the account's setting (or Auto)
@@ -428,6 +427,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       clearSavedUserSettings(userId, patch)
     } catch (err) {
       console.error('Failed to save user settings', err)
+      // The server rejected these values for good (not an auth or server failure): drop them, or they would be shown and
+      // sent again on every load.
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined
+      if (status !== undefined && status >= 400 && status < 500 && status !== 401) clearSavedUserSettings(userId, patch)
     }
   }, [getToken])
 
@@ -445,10 +448,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
           timeout: API_REQUEST_TIMEOUT_MS,
         })
         if (cancelled) return
-        // Edits a failed PATCH or a sign-out left unsaved win over the server's copy, and are saved again.
-        const dirty = readDirtyUserSettings(viewerId)
-        const settings = mergeUserSettings(mergeUserSettings(data.settings, dirty), settingsEditsRef.current)
-        if (Object.keys(dirty).length > 0) void saveSettingsPatch(viewerId, dirty)
+        // The server wins on a successful load: an unsaved edit from an earlier session has no timestamp to compare with another
+        // device's newer save, so it is dropped instead of replayed over it. Only an edit made during this load is kept.
+        clearSavedUserSettings(viewerId, readDirtyUserSettings(viewerId))
+        const settings = mergeUserSettings(data.settings, settingsEditsRef.current)
         setUserSettings(settings)
         writeUserSettingsCache(viewerId, settings)
         setDisplayName(data.displayName || null)
