@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react'
 
 import type { LayerType } from '../../config/configDefaults'
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { LAYER_REGISTRY } from '../../config/layers'
 import { isLiveClip } from '../../config/video.config'
 import { cameraSource, canChooseFacing, type CameraFacing } from '../../visualization/camera-source'
@@ -12,6 +11,8 @@ import { useConfigSelector } from '../config/context/useConfigSelector'
 import { FractalTypePicker } from '../config/FractalTypePicker'
 import { OrbitTypePicker } from '../config/OrbitTypePicker'
 import { LayerHeader } from '../config/LayerHeader'
+import { type LayerSubTab, showsSubTabs, SUB_TAB_LABELS } from '../config/subTabs'
+import { useLayerSubTabs } from '../config/LayerTabs'
 import { LogoPad } from '../config/LogoPad'
 import { LogoSpritePicker } from '../config/LogoSpritePicker'
 import { LogoTypePicker } from '../config/LogoTypePicker'
@@ -19,7 +20,7 @@ import { LogoMotionChips } from '../config/LogoConfigBody'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
 import { ShapePad } from '../config/ShapePad'
 import { ParticleSpriteHud } from '../huds'
-import { cameraGaveUp, cameraLine, type LayerSubTab, layerSubTabs, ONE_SLIDER_SETS, resolveSubTab, showsSubTabs, SUB_TAB_LABELS } from './layerPages'
+import { cameraGaveUp, cameraLine, ONE_SLIDER_SETS } from './layerPages'
 import { OneSliderSection } from './OneSliderSection'
 import { useLayerReset } from './useLayerReset'
 import './LayerPage.css'
@@ -27,15 +28,6 @@ import './LayerPage.css'
 // A layer's page in the menu sheet (docs/mobile-design/MenuLayerDetail.html and the Fractal, Orbit and Logo screens): the back button
 // and the page's sub-tabs at the top, the layer's header row, then the sub-tab's controls. The controls are the desktop's, laid
 // out for the sheet's fixed height; Logo Motion, Logo Pad and Video have no design yet and follow the same patterns.
-
-/** The fractal Types are built but not released everywhere: without them the Fractal page is its Shape alone. */
-const fractalTypesOn = (): boolean => isFeatureEnabled('fractalTypes')
-
-/** The sub-tabs of a layer's page and the one on show. */
-export const useLayerSubTabs = (layer: LayerType, picked: LayerSubTab | null): { tabs: readonly LayerSubTab[]; current: LayerSubTab | null } => {
-  const tabs = layerSubTabs(layer, fractalTypesOn())
-  return { tabs, current: resolveSubTab(tabs, picked) }
-}
 
 const Chevron = (): React.ReactElement => (
   <svg aria-hidden='true' width={18} height={18} viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'>

@@ -1,0 +1,107 @@
+/* Over the columns, dropdown included, and under the info strip. */
+.section-bar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  height: 30px;
+}
+
+.section-bar__half {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: calc(var(--config-column-width) * 4 - 16px);
+  margin: 0 8px;
+  border-bottom: 1px solid #26303c;
+}
+
+.section-bar__half--layers {
+  gap: 24px;
+}
+
+.section-bar__title {
+  margin: 0;
+  color: rgba(220, 220, 220, .9);
+  font-size: 22px;
+  font-weight: normal;
+  line-height: 1;
+  letter-spacing: .04em;
+}
+
+.section-bar__count {
+  margin-left: 8px;
+  color: white;
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.section-bar__add {
+  position: relative;
+}
+
+.section-bar__add-button {
+  padding: 2px 12px;
+  border: 1px solid #888;
+  border-radius: 999px;
+  background: rgba(40, 40, 40, .9);
+  color: #eee;
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.section-bar__add-button--open {
+  border-color: #93c5fd;
+  background: #2f5596;
+  color: white;
+}
+
+.section-bar__add-button:focus-visible {
+  outline: 2px solid white;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .section-bar__add-button:hover {
+    border-color: white;
+    background: #444;
+    color: white;
+  }
+
+  :where(html:not([data-input='touch'])) .section-bar__add-button--open:hover {
+    background: #3a66b0;
+  }
+}
+
+.section-bar__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -10px;
+  width: 560px;
+}
+
+.section-bar__menu .add-layers {
+  border: 1px solid #2f3b4a;
+  border-radius: 10px;
+  background: rgba(8, 12, 18, .97);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
+}
+
+/* A removed layer's Undo takes the free end of the bar, so it covers no control and moves nothing. */
+.section-bar .layer-undo {
+  left: auto;
+  right: 0;
+  bottom: 2px;
+}
+
+.section-bar .layer-undo__bar {
+  padding: 1px 3px 1px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.section-bar .layer-undo__button {
+  padding: 2px 12px;
+  border-radius: 999px;
+}

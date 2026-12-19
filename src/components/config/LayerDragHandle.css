@@ -1,0 +1,33 @@
+.layer-handle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 28px;
+  margin-right: -.2rem;
+  padding: 0;
+  border: none;
+  border-radius: .3rem;
+  background: transparent;
+  color: rgba(255, 255, 255, .55);
+  cursor: grab;
+  touch-action: none;
+}
+
+.layer-handle:active {
+  cursor: grabbing;
+}
+
+.layer-handle:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -1px;
+}
+
+/* Not the app-wide green button hover (App.css). */
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .layer-handle:hover {
+    background: rgba(255, 255, 255, .12);
+    color: white;
+  }
+}

@@ -69,7 +69,7 @@ The Fractal layer shows a Julia set that you fall into forever. The shape of the
 
 ## Menu Options
 
-A sidebar menu is hidden by default. Hover the left side of the screen and click the "menu" tab to open it, or press N. It can also pop out into its own window (M), which gives you an expanded 8-column view for tweaking in real time without covering the visuals.
+A sidebar menu is hidden by default. Hover the left side of the screen and click the "menu" tab to open it, or press N. It can also pop out into its own window (M), which gives you an expanded view for tweaking in real time without covering the visuals: a column per global section, then one per layer in the stack, front first. There, **Add layer** opens the list over the columns, the handle in a layer's header drags its column to reorder the stack, and past four layers the columns scroll sideways.
 
 The menu has two sections: Configuration and Presets.
 

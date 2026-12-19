@@ -26,17 +26,16 @@ const HIT_STRIP_H = 8
 // The drum row, when on, under the hit strip and added to the HUD's height (the waveform keeps its own): a mark per drum the classifier
 // calls (drumMarks.ts), each drum in a row of its own, hat on top to kick at the bottom, so drums on one beat never cover each other. The
 // marks are small next to the waveform (10 units; the row comes to about half the waveform's height), so the waveform stays what the eye
-// goes to.
-const DRUM_MARK_SIZE = 10
+// goes to. A shorter row has smaller marks.
 const DRUM_LANE_GAP = 2
-const DRUM_ROW_H = 4 * DRUM_MARK_SIZE + 3 * DRUM_LANE_GAP + 2
+export const DRUM_ROW_H = 48
 const DRUM_ROW_GAP = 2
 const DRUM_LANE_FILL = 'rgba(255, 255, 255, 0.04)'
 const DRUM_CAPACITY = 256
 
 /** Where each part of the plot sits, in the HUD's units, with the drum row or without it. */
 export type WaveformLayout = {
-  /** The canvas's height: WAVEFORM_H, plus the drum row when it is on. */
+  /** The canvas's height: the waveform's, plus the drum row when it is on. */
   height: number
   plotTop: number
   plotBottom: number
@@ -45,24 +44,35 @@ export type WaveformLayout = {
   hitTop: number
   /** The drum row's top, or null when it is off. */
   drumTop: number | null
+  drumRowH: number
+  drumMarkSize: number
 }
 
-export const waveformLayout = (drumRow: boolean): WaveformLayout => {
+export type WaveformHeights = {
+  /** The waveform with its ruler and hit strip, in units: WAVEFORM_H by default. */
+  waveformHeight?: number
+  /** The drum row, in units: DRUM_ROW_H by default. */
+  drumRowHeight?: number
+}
+
+export const waveformLayout = (drumRow: boolean, { waveformHeight = WAVEFORM_H, drumRowHeight = DRUM_ROW_H }: WaveformHeights = {}): WaveformLayout => {
   const plotTop = RULER_H + 2
-  const hitTop = WAVEFORM_H - HIT_STRIP_H
+  const hitTop = waveformHeight - HIT_STRIP_H
   const plotBottom = hitTop - 2
   return {
-    height: drumRow ? WAVEFORM_H + DRUM_ROW_GAP + DRUM_ROW_H : WAVEFORM_H,
+    height: drumRow ? waveformHeight + DRUM_ROW_GAP + drumRowHeight : waveformHeight,
     plotTop,
     plotBottom,
     plotH: plotBottom - plotTop,
     mid: plotTop + (plotBottom - plotTop) / 2,
     hitTop,
-    drumTop: drumRow ? WAVEFORM_H + DRUM_ROW_GAP : null,
+    drumTop: drumRow ? waveformHeight + DRUM_ROW_GAP : null,
+    drumRowH: drumRowHeight,
+    drumMarkSize: (drumRowHeight - 2 - 3 * DRUM_LANE_GAP) / 4,
   }
 }
 
-export type WaveformOptions = {
+export type WaveformOptions = WaveformHeights & {
   /** A row under the hit strip marking each drum the hit classifier calls (feed it with recordDrums). Off by default. */
   drumRow?: boolean
 }
@@ -147,8 +157,8 @@ export class WaveformTrack {
   private drumHead = 0
   private drumCount = 0
 
-  constructor({ drumRow = false }: WaveformOptions = {}) {
-    this.layout = waveformLayout(drumRow)
+  constructor({ drumRow = false, ...heights }: WaveformOptions = {}) {
+    this.layout = waveformLayout(drumRow, heights)
   }
 
   /** The canvas's height in units (taller with the drum row). */
@@ -344,7 +354,7 @@ export class WaveformTrack {
 
   // The drum row: each drum hit in the view as its mark (drumMarks.ts), newest drawn last so it sits on top.
   private drawDrums = (ctx: WaveformContext, view: WaveformView): void => {
-    const { drumTop } = this.layout
+    const { drumTop, drumRowH, drumMarkSize } = this.layout
     if (drumTop === null) return
     let visible = 0
     while (visible < this.drumCount) {
@@ -356,13 +366,13 @@ export class WaveformTrack {
     ctx.fillStyle = DRUM_LANE_FILL
     DRUM_KINDS.forEach((kind) => {
       if (kind !== 'snare' && kind !== 'hat') return
-      const y = drumMarkY(kind, drumTop, DRUM_ROW_H, DRUM_MARK_SIZE)
-      ctx.fillRect(0, y - DRUM_MARK_SIZE / 2 - DRUM_LANE_GAP / 2, WAVEFORM_W, DRUM_MARK_SIZE + DRUM_LANE_GAP)
+      const y = drumMarkY(kind, drumTop, drumRowH, drumMarkSize)
+      ctx.fillRect(0, y - drumMarkSize / 2 - DRUM_LANE_GAP / 2, WAVEFORM_W, drumMarkSize + DRUM_LANE_GAP)
     })
     for (let k = visible - 1; k >= 0; k--) {
       const at = (this.drumHead - 1 - k + DRUM_CAPACITY) % DRUM_CAPACITY
       const kind = DRUM_KINDS[this.drumKinds[at]!]!
-      drawDrumMark(ctx, kind, this.toX(this.drumTimes[at]!, view), drumMarkY(kind, drumTop, DRUM_ROW_H, DRUM_MARK_SIZE), DRUM_MARK_SIZE)
+      drawDrumMark(ctx, kind, this.toX(this.drumTimes[at]!, view), drumMarkY(kind, drumTop, drumRowH, drumMarkSize), drumMarkSize)
     }
   }
 

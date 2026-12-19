@@ -129,16 +129,12 @@
   }
 }
 
-/* Pop-out: the opacity sits above the header, centered over the layer's icon (the header's 8px padding plus the
-   icon button's width), in the gap where the reset button sits at the other end. */
+/* Pop-out: the opacity sits above the header at its left end, in the gap where the reset and remove buttons sit at the other. */
 .layer-header__percent--above {
   position: absolute;
   bottom: 100%;
-  left: 8px;
-  width: 28px;
+  left: 0;
   margin-bottom: 4px;
-  display: flex;
-  justify-content: center;
   white-space: nowrap;
   font-size: 1.2rem;
   color: rgba(220, 220, 220, .7);
@@ -149,9 +145,11 @@
   opacity: .6;
 }
 
-/* The column is narrow (about 10rem), so the icon, the longest name and its key sit close together. */
+/* The column is narrow (about 10rem), so the handle, the icon, the longest name and its key sit close together. */
 .layer-header--percent-above {
   gap: .3rem;
+  padding-left: 4px;
+  padding-right: 4px;
 }
 
 .layer-header--percent-above .layer-header__name {

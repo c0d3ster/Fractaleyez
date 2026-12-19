@@ -1,6 +1,6 @@
 import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
-import type { LayerSubTab } from './layerPages'
+import type { LayerSubTab } from '../config/subTabs'
 
 // The menu sheet's state (docs/mobile-design/MenuHalf.html): open or not, the active tab, and the layer page open inside the
 // Layers tab. Pure, so the reducer and the sheet's geometry are tested without a DOM.

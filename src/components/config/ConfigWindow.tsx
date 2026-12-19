@@ -5,51 +5,49 @@ import { createRoot, type Root } from 'react-dom/client'
 import { Presets, PresetSelection } from '../presets/Presets'
 import { SavePreset } from '../presets/SavePreset'
 import { ConfigCategory } from './ConfigCategory'
-import { ConfigSectionItems } from './ConfigSectionItems'
-import { ConfigSubAccordion } from './ConfigSubAccordion'
-import { ConfigVideo } from './ConfigVideo'
 import { copyStyles } from '../../styles/AppStyleCopier'
 import { perfProbe } from '../../visualization/perf'
-import { DISPLAY_ORDER } from '../../config/layers'
+import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import { ConfigContext, ConfigContextValue, useConfigContext } from './context/ConfigProvider'
 import { guardFileDrops } from '../../utils/fileDropGuard'
 import { pickNearestScreen } from './popoutScreen'
 import { UserConfigBody } from './UserConfigBody'
-import { FractalTypePicker } from './FractalTypePicker'
-import { OrbitTypePicker } from './OrbitTypePicker'
-import { ShapePad } from './ShapePad'
+import { LayerColumns } from './LayerColumns'
 import { LogConfigButton } from './LogConfigButton'
 import { ColorConfigBody } from './ColorConfigBody'
-import { LogoConfigBody } from './LogoConfigBody'
 import { BeatHud, SectionHud } from 'beatsense-ui'
-import { AppHudProvider, ConnectedFrequencyHud, ParticleSpriteHud } from '../huds'
+import { AppHudProvider, ConnectedFrequencyHud, PerfHud } from '../huds'
+import { SectionBar } from './SectionBar'
 import { AutoSwitch } from './AutoSwitch'
 import { UpgradeBridge, UpgradeContextValue, useUpgrade } from '../upgrade/UpgradeProvider'
 import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 
-// The Audio column is narrow and the HUDs stack in it: shorter frequency bars than the HUD's default 90 units.
-const AUDIO_HUD_BAR_HEIGHT = 64
+// The Audio column is narrow and the HUDs stack in it, so they are shorter than their defaults (90, 120 and 48 units): the Section HUD, the
+// last of them, has to end above the info strip.
+const AUDIO_HUD_HEIGHTS = { frequencyBars: 40, beatWaveform: 92, beatDrumRow: 40 }
 
-type OrbitColumnBodyProps = {
-  onChange: ConfigContextValue['updateConfigItem']
-}
+const ignoreToggle = (): void => undefined
 
-// Two nested accordions, single-open, particle config open by default.
-const OrbitColumnBody = ({ onChange }: OrbitColumnBodyProps): React.ReactElement => {
-  const [open, setOpen] = useState<'orbit' | 'particle' | null>('particle')
-  const toggle = (id: 'orbit' | 'particle') => (): void => setOpen((prev) => (prev === id ? null : id))
-  return (
-    <>
-      <OrbitTypePicker expanded />
-      <ConfigSubAccordion title='orbit config' isOpen={open === 'orbit'} onToggle={toggle('orbit')}>
-        <ConfigSectionItems name='orbit' onChange={onChange} />
-      </ConfigSubAccordion>
-      <ConfigSubAccordion title='particle config' isOpen={open === 'particle'} onToggle={toggle('particle')}>
-        <ConfigSectionItems name='particle' onChange={onChange} />
-        <ParticleSpriteHud />
-      </ConfigSubAccordion>
-    </>
-  )
+type GlobalColumnProps = { section: GlobalKey; onChange: ConfigContextValue['updateConfigItem'] }
+
+const GlobalColumn = ({ section, onChange }: GlobalColumnProps): React.ReactElement => {
+  const shared = { name: section, onChange, isOpen: true, toggleOpen: ignoreToggle, expanded: true, popup: true }
+  switch (section) {
+  case 'user':
+    return <ConfigCategory {...shared} bare><UserConfigBody /><PerfHud /></ConfigCategory>
+  case 'color':
+    return <ConfigCategory {...shared} bare><ColorConfigBody /></ConfigCategory>
+  case 'effects':
+    return <ConfigCategory {...shared} actions={<AutoSwitch small />} />
+  case 'audio':
+    return (
+      <ConfigCategory {...shared}>
+        <ConnectedFrequencyHud barHeight={AUDIO_HUD_HEIGHTS.frequencyBars} />
+        <BeatHud drumRow waveformHeight={AUDIO_HUD_HEIGHTS.beatWaveform} drumRowHeight={AUDIO_HUD_HEIGHTS.beatDrumRow} />
+        <SectionHud />
+      </ConfigCategory>
+    )
+  }
 }
 
 // Eight 205px columns (1640) plus the grid's 15px side padding is 1670, which fits a 1920px screen.
@@ -137,44 +135,14 @@ const ExternalWindowBridge = ({ context, upgrade }: ExternalWindowBridgeProps): 
                 headerActions={<><SavePreset prefill={prefill} onSaved={() => setPrefill(null)} /><LogConfigButton /></>}
               />
               <PreviewLockFrame>
+                <SectionBar />
                 <div className='config-columns'>
-                  {DISPLAY_ORDER.map((entry) => (
-                    <div className='config-column' key={entry}>
-                      {entry === 'video' ? <ConfigVideo isOpen={true} toggleOpen={() => null} popup /> : null}
-                      {entry === 'color' ? (
-                        <ConfigCategory name='color' onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup bare>
-                          <ColorConfigBody />
-                        </ConfigCategory>
-                      ) : null}
-                      {entry === 'orbit' ? (
-                        <ConfigCategory name='orbit' onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup bare>
-                          <OrbitColumnBody onChange={updateConfigItem} />
-                        </ConfigCategory>
-                      ) : null}
-                      {entry === 'logo' ? (
-                        <ConfigCategory name='logo' onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup bare>
-                          <LogoConfigBody />
-                        </ConfigCategory>
-                      ) : null}
-                      {entry === 'fractal' ? (
-                        <ConfigCategory name='fractal' onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup bare>
-                          <FractalTypePicker expanded />
-                          <ConfigSectionItems name='fractal' onChange={updateConfigItem} />
-                          <ShapePad />
-                        </ConfigCategory>
-                      ) : null}
-                      {entry === 'user' ? (
-                        <ConfigCategory name='user' onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup bare>
-                          <UserConfigBody />
-                        </ConfigCategory>
-                      ) : null}
-                      {entry === 'effects' || entry === 'audio' ? (
-                        <ConfigCategory name={entry} onChange={updateConfigItem} isOpen={true} toggleOpen={() => null} expanded popup>
-                          {entry === 'audio' ? <><ConnectedFrequencyHud barHeight={AUDIO_HUD_BAR_HEIGHT} /><BeatHud drumRow /><SectionHud /></> : <AutoSwitch />}
-                        </ConfigCategory>
-                      ) : null}
+                  {GLOBAL_ORDER.map((section) => (
+                    <div className='config-column' key={section}>
+                      <GlobalColumn section={section} onChange={updateConfigItem} />
                     </div>
                   ))}
+                  <LayerColumns />
                 </div>
               </PreviewLockFrame>
               <InfoStrip />

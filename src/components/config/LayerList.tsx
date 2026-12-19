@@ -13,12 +13,12 @@ import { ConfigVideoBody } from './ConfigVideoBody'
 import { ConfigContextValue, useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { FractalTypePicker } from './FractalTypePicker'
-import { useInfo } from './info/info'
+import { LayerDragHandle } from './LayerDragHandle'
 import { LogoConfigBody } from './LogoConfigBody'
 import { OrbitTypePicker } from './OrbitTypePicker'
 import { ShapePad } from './ShapePad'
 import type { OpenCategories } from './useOpenCategories'
-import { RowHandleProps, useRowReorder } from './useRowReorder'
+import { useRowReorder } from './useRowReorder'
 
 type LayerBodyProps = { type: LayerType; onChange: ConfigContextValue['updateConfigItem'] }
 
@@ -51,25 +51,6 @@ const LayerBody = ({ type, onChange }: LayerBodyProps): React.ReactElement => {
   case 'logo':
     return <LogoConfigBody />
   }
-}
-
-type DragHandleProps = { label: string; position: number; count: number; handleProps: RowHandleProps }
-
-const DragHandle = ({ label, position, count, handleProps }: DragHandleProps): React.ReactElement => {
-  const info = useInfo()
-  return (
-    <button
-      type='button'
-      className='layer-list__handle'
-      aria-label={`Reorder ${label}, ${position + 1} of ${count} from the front`}
-      {...info('Drag to reorder, or use the up and down arrows')}
-      {...handleProps}
-    >
-      <svg viewBox='0 0 10 12' width='12' height='14' fill='currentColor' aria-hidden='true'>
-        {[2, 6, 10].flatMap((y) => [2, 8].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r='1' />))}
-      </svg>
-    </button>
-  )
 }
 
 const selectOrder = (config: AppConfig): LayerId[] => config.layers.order
@@ -147,7 +128,7 @@ export const LayerList = ({ openCategories, toggleOpen, openCategory, mounted }:
                     isOpen={openCategories.includes(id)}
                     toggleOpen={toggleOpen}
                     onRemove={() => removeLayer(id)}
-                    dragHandle={<DragHandle label={label} position={position} count={count} handleProps={handleProps(position)} />}
+                    dragHandle={<LayerDragHandle label={label} position={position} count={count} handleProps={handleProps(position)} />}
                     bare
                   >
                     <LayerBody type={type} onChange={updateConfigItem} />

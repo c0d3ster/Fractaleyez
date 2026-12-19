@@ -71,6 +71,12 @@ export const LAYER_GROUPS: readonly LayerGroup[] = LAYER_CATEGORIES
   }))
   .filter(({ layers }) => layers.length > 0)
 
+const GROUP_COLUMNS: readonly (readonly LayerCategory[])[] = [['shapes', 'atmosphere'], ['sound', 'media']]
+
+/** The same groups for a list wide enough for two columns: Shapes and Atmosphere, then Sound and Media. */
+export const LAYER_GROUP_COLUMNS: readonly (readonly LayerGroup[])[] = GROUP_COLUMNS
+  .map((categories) => LAYER_GROUPS.filter(({ category }) => categories.includes(category)))
+
 /** Global (non-layer) entries. */
 export const GLOBAL_ENTRIES: Record<GlobalKey, { key: GlobalKey; label: string; sections: (keyof AppConfig)[] }> = {
   user: { key: 'user', label: 'User', sections: ['user'] },
@@ -81,9 +87,6 @@ export const GLOBAL_ENTRIES: Record<GlobalKey, { key: GlobalKey; label: string; 
 
 /** The global sections, in the order every surface shows them. */
 export const GLOBAL_ORDER: readonly GlobalKey[] = ['user', 'color', 'effects', 'audio']
-
-/** The pop-out's fixed column order. Independent of `layers.order` (the stack), which the sidebar lists. */
-export const DISPLAY_ORDER: DisplayKey[] = [...GLOBAL_ORDER, 'video', 'fractal', 'orbit', 'logo']
 
 export const isLayerType = (key: string): key is LayerType => Object.prototype.hasOwnProperty.call(LAYER_REGISTRY, key)
 

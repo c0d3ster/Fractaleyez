@@ -97,7 +97,7 @@ const ParticleSpriteHudInner = ({ pickerOnly = false, updateParticleSprites, app
 
   return (
     <div className='particle-sprite-hud'>
-      <span className='particle-sprite-hud__label'>Particles</span>
+      <span className='particle-sprite-hud__label'>Sprites</span>
       <div className='particle-sprite-hud__panel'>
         <div>
           <div className='particle-sprite-hud__section-heading'>
