@@ -116,6 +116,18 @@ describe('undoing a removal', () => {
     expect(restoreToStack(left, removed)).toEqual(off)
   })
 
+  it('keeps an opacity and blend mode changed while the layer was out', () => {
+    const { left, removed } = remove(tuned)
+    const edited = structuredClone(left)
+    edited.meta.fractal.opacity.value = 0.7
+    edited.meta.fractal.blendMode = 'screen'
+    const back = restoreToStack(edited, removed)
+    expect(back.order).toEqual(tuned.order)
+    expect(back.meta.fractal.opacity.value).toBe(0.7)
+    expect(back.meta.fractal.blendMode).toBe('screen')
+    expect(isLayerOn(back, 'fractal')).toBe(true)
+  })
+
   it('does nothing when the type is back already', () => {
     const { left, removed } = remove(tuned)
     const added = addToStack(left, 'fractal')

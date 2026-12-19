@@ -30,18 +30,18 @@ export const addToStack = (layers: LayersConfigSection, type: LayerType): Layers
 export const removeFromStack = (layers: LayersConfigSection, id: LayerId): LayersConfigSection =>
   layers.order.includes(id) ? withMetaEnabled({ ...layers, order: layers.order.filter((other) => other !== id) }, id, false) : layers
 
-/** A layer taken out of the stack, with what it takes to put it back: where it was (0 is the back), whether it was on, and how it blended. */
-export type RemovedLayer = { id: LayerId; index: number; meta: LayerMeta }
+/** A layer taken out of the stack, with what it takes to put it back: where it was (0 is the back) and whether it was on. Its opacity and blend mode stay in `layers.meta`. */
+export type RemovedLayer = { id: LayerId; index: number; enabled: boolean }
 
 /** What `restoreToStack` needs to undo removing this layer, read before it goes. Null when it is not in the stack. */
 export const readRemovable = (layers: LayersConfigSection, id: LayerId): RemovedLayer | null => {
   const index = layers.order.indexOf(id)
-  return index === -1 ? null : { id, index, meta: layerMeta(layers, id) }
+  return index === -1 ? null : { id, index, enabled: isLayerOn(layers, id) }
 }
 
-/** Puts a removed layer back as it was. Leaves the stack alone when a layer of its type has come in since. */
-export const restoreToStack = (layers: LayersConfigSection, { id, index, meta }: RemovedLayer): LayersConfigSection =>
-  hasType(layers, layerType(id)) ? layers : moveInStack({ order: [...layers.order, id], meta: { ...layers.meta, [id]: meta } }, id, index)
+/** Puts a removed layer back in its place, on if it was. Its opacity and blend mode are whatever they are now, so a change made while it was out is kept. Leaves the stack alone when a layer of its type has come in since. */
+export const restoreToStack = (layers: LayersConfigSection, { id, index, enabled }: RemovedLayer): LayersConfigSection =>
+  hasType(layers, layerType(id)) ? layers : moveInStack(withMetaEnabled({ ...layers, order: [...layers.order, id] }, id, enabled), id, index)
 
 const defaultRank = (id: LayerId): number => DEFAULT_LAYER_ORDER.indexOf(layerType(id))
 
