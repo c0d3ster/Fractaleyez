@@ -60,11 +60,11 @@ const evictStale = async (activeUrls: string[]): Promise<void> => {
   }
 }
 
-/** Best-effort: warms the resolved-URL map for the given sprite URLs and evicts stale entries. Never throws. */
-export const warmSpriteCache = async (urls: string[]): Promise<void> => {
+/** Best-effort: warms the resolved-URL map for the given sprite URLs and evicts stale entries unless `evict` is false. Never throws. */
+export const warmSpriteCache = async (urls: string[], { evict = true }: { evict?: boolean } = {}): Promise<void> => {
   const unique = [...new Set(urls)].filter(isRemoteUrl)
   await Promise.all(unique.map(resolveOne))
-  await evictStale(unique)
+  if (evict) await evictStale(unique)
 }
 
 /** Synchronous lookup for use in the (sync) texture-loading path. Falls back to the original URL. */
