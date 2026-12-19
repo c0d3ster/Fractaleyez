@@ -51,6 +51,26 @@ export const LAYER_REGISTRY: Record<LayerType, LayerDescriptor> = {
   },
 }
 
+const LAYER_CATEGORY_LABELS: Readonly<Record<LayerCategory, string>> = {
+  shapes: 'Shapes',
+  atmosphere: 'Atmosphere',
+  sound: 'Sound',
+  media: 'Media',
+}
+
+const LAYER_CATEGORIES: readonly LayerCategory[] = ['shapes', 'atmosphere', 'sound', 'media']
+
+export type LayerGroup = { category: LayerCategory; label: string; layers: readonly LayerDescriptor[] }
+
+/** The layer types by category, as the add lists show them. A category without any layer is left out. */
+export const LAYER_GROUPS: readonly LayerGroup[] = LAYER_CATEGORIES
+  .map((category) => ({
+    category,
+    label: LAYER_CATEGORY_LABELS[category],
+    layers: Object.values(LAYER_REGISTRY).filter((layer) => layer.category === category),
+  }))
+  .filter(({ layers }) => layers.length > 0)
+
 /** Global (non-layer) entries. */
 export const GLOBAL_ENTRIES: Record<GlobalKey, { key: GlobalKey; label: string; sections: (keyof AppConfig)[] }> = {
   user: { key: 'user', label: 'User', sections: ['user'] },
@@ -59,8 +79,11 @@ export const GLOBAL_ENTRIES: Record<GlobalKey, { key: GlobalKey; label: string; 
   audio: { key: 'audio', label: 'Audio', sections: ['audio'] },
 }
 
-/** Fixed display order shared by the sidebar and popup. Independent of `layers.order` (the z-stack). */
-export const DISPLAY_ORDER: DisplayKey[] = ['user', 'color', 'effects', 'audio', 'video', 'fractal', 'orbit', 'logo']
+/** The global sections, in the order every surface shows them. */
+export const GLOBAL_ORDER: readonly GlobalKey[] = ['user', 'color', 'effects', 'audio']
+
+/** The pop-out's fixed column order. Independent of `layers.order` (the stack), which the sidebar lists. */
+export const DISPLAY_ORDER: DisplayKey[] = [...GLOBAL_ORDER, 'video', 'fractal', 'orbit', 'logo']
 
 export const isLayerType = (key: string): key is LayerType => Object.prototype.hasOwnProperty.call(LAYER_REGISTRY, key)
 

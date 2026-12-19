@@ -1,0 +1,92 @@
+.add-layers {
+  padding: .4rem .6rem .8rem;
+  border: 1px solid #333;
+  border-top: none;
+  border-radius: 0 0 .5rem .5rem;
+  background: #151515;
+}
+
+.add-layers__category {
+  margin: .8rem .6rem .2rem;
+  color: #999;
+  font-size: 1.1rem;
+  font-weight: normal;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.add-layers__types {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.add-layers__type {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  padding: .6rem;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.add-layers__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #333;
+  border-radius: 50%;
+  background: black;
+}
+
+.add-layers__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.add-layers__name {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  color: #eee;
+  font-size: 1.4rem;
+}
+
+.add-layers__description {
+  color: #999;
+  font-size: 1.15rem;
+}
+
+.add-layers__add {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: #005500;
+  color: white;
+  font-size: 1.8rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.add-layers__add:focus-visible {
+  outline: 2px solid white;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .add-layers__add:hover {
+    background: #007700;
+  }
+}
+
+.add-layers__in-stack {
+  flex: none;
+  color: #999;
+  font-size: 1.15rem;
+}

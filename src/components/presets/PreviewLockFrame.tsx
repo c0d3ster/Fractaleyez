@@ -13,7 +13,7 @@ type PreviewLockFrameProps = {
   onPeek?: (element: HTMLElement) => void
 }
 
-// Controls inside a header (a layer's power, blend, order and reset buttons) change the config, so they stay locked.
+// Controls inside a header (a layer's drag handle, icon, blend, reset and remove buttons) change the config, so they stay locked.
 const HEADER_CONTROLS = 'button, select, input'
 
 const contains = (element: Element, x: number, y: number): boolean => {

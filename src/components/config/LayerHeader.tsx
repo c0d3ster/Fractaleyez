@@ -9,8 +9,9 @@ import { ResetIcon } from './ResetIcon'
 import { LayerBlendPicker } from './LayerBlendPicker'
 import { LayerIcon } from './LayerIcon'
 import { HotkeyBadge } from '../common/HotkeyBadge'
-import { AppConfig, BlendMode, LayerType } from '../../config/configDefaults'
-import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY } from '../../config/layers'
+import { AppConfig, BlendMode, LayerId } from '../../config/configDefaults'
+import { layerMeta } from '../../config/layerStack'
+import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY, layerType } from '../../config/layers'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { stepOpacity } from '../../visualization/layers/fade'
 
@@ -18,18 +19,23 @@ const DRAG_THRESHOLD_PX = 4
 const KEY_STEP = 0.05
 
 type LayerHeaderProps = {
-  layerKey: LayerType
+  layerId: LayerId
   title: string
   setLayerEnabled: ConfigContextValue['setLayerEnabled']
   setLayerOpacity: ConfigContextValue['setLayerOpacity']
   setLayerBlendMode: ConfigContextValue['setLayerBlendMode']
-  moveLayer: ConfigContextValue['moveLayer']
   /** Sidebar only: shows a reset button that restores the layer's section to the preset (the pop-out has its own above the header). */
   onReset?: () => void
   /** Sidebar only: makes a plain click toggle the body. */
   collapsible?: boolean
+  /** Sidebar only: whether the body is open, for the caret. */
+  open?: boolean
   onToggleOpen?: () => void
-  /** Pop-out only: the opacity reads above the header, over the layer's icon, which leaves the header room for a bigger name and order controls. */
+  /** Takes the layer out of the stack: shows a × beside the reset button. */
+  onRemove?: () => void
+  /** What the row is dragged by to reorder it, where the rows follow the stack. It keeps its pointer events from the header's opacity drag. */
+  dragHandle?: React.ReactNode
+  /** Pop-out only: the opacity reads above the header, over the layer's icon, which leaves the header room for a bigger name. */
   percentAbove?: boolean
 }
 
@@ -46,30 +52,29 @@ const clamp01 = (value: number): number => Math.min(Math.max(value, 0), 1)
 const selectLayers = (config: AppConfig): AppConfig['layers'] => config.layers
 
 const LayerHeaderInner = ({
-  layerKey,
+  layerId,
   title,
   setLayerEnabled,
   setLayerOpacity,
   setLayerBlendMode,
-  moveLayer,
   onReset,
   collapsible = false,
+  open = false,
   onToggleOpen,
+  onRemove,
+  dragHandle,
   percentAbove = false,
 }: LayerHeaderProps): React.ReactElement => {
   const info = useInfo()
-  const { label, icon, category, hotkey } = LAYER_REGISTRY[layerKey]
+  const { label, icon, category, hotkey } = LAYER_REGISTRY[layerType(layerId)]
   const fillRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const frameRef = useRef<number | null>(null)
 
-  const { meta, order } = useConfigSelector(selectLayers)
-  const enabled = meta[layerKey].enabled.value
-  const opacity = meta[layerKey].opacity.value
-  const { blendMode } = meta[layerKey]
-  // -1 while the layer is not in the stack: it has no place to show or change until it is switched on.
-  const index = order.indexOf(layerKey)
-  const stacked = index !== -1
+  const meta = layerMeta(useConfigSelector(selectLayers), layerId)
+  const enabled = meta.enabled.value
+  const opacity = meta.opacity.value
+  const { blendMode } = meta
 
   // What the layer is actually showing: its opacity while on, nothing while off. The fill follows this, so toggling the
   // layer's icon sweeps it right to left (or back) instead of jumping, at the same rate the compositor fades the layer.
@@ -101,9 +106,9 @@ const LayerHeaderInner = ({
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null
-      setLayerOpacity(layerKey, value)
+      setLayerOpacity(layerId, value)
     })
-  }, [layerKey, setLayerOpacity])
+  }, [layerId, setLayerOpacity])
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return
@@ -119,7 +124,7 @@ const LayerHeaderInner = ({
     if (!drag.active) {
       if (Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD_PX) return
       // Dragging an off layer turns it on.
-      if (!enabled) setLayerEnabled(layerKey, true)
+      if (!enabled) setLayerEnabled(layerId, true)
       drag.active = true
     }
     const value = clamp01((event.clientX - drag.left) / drag.width)
@@ -141,7 +146,7 @@ const LayerHeaderInner = ({
       event.preventDefault()
       const next = clamp01(Math.round((opacity + (event.key === 'ArrowRight' ? KEY_STEP : -KEY_STEP)) * 100) / 100)
       if (enabled) paintFill(next)
-      setLayerOpacity(layerKey, next)
+      setLayerOpacity(layerId, next)
       return
     }
     if (collapsible && (event.key === 'Enter' || event.key === ' ')) {
@@ -153,17 +158,14 @@ const LayerHeaderInner = ({
   // Buttons inside the header must not start a drag or toggle the body.
   const stop = (event: React.SyntheticEvent): void => event.stopPropagation()
 
-  const move = (toIndex: number): void => moveLayer(layerKey, toIndex)
-  const cycle = (): void => move(index + 1 >= order.length ? 0 : index + 1)
-
   const percent = Math.round(opacity * 100)
 
-  const changeBlendMode = useCallback((mode: BlendMode): void => setLayerBlendMode(layerKey, mode), [layerKey, setLayerBlendMode])
+  const changeBlendMode = useCallback((mode: BlendMode): void => setLayerBlendMode(layerId, mode), [layerId, setLayerBlendMode])
 
   return (
     <>
       <div
-        className={classNames('category-title', 'layer-header', { 'layer-header--off': !enabled, 'layer-header--percent-above': percentAbove })}
+        className={classNames('category-title', 'layer-header', { 'category-title--closed': collapsible && !open, 'layer-header--off': !enabled, 'layer-header--percent-above': percentAbove })}
         role='slider'
         tabIndex={0}
         aria-label={`${title} opacity`}
@@ -178,6 +180,7 @@ const LayerHeaderInner = ({
         onKeyDown={onKeyDown}
       >
         <div className='layer-header__fill' ref={fillRef} style={{ transform: `scaleX(${initialFill})` }} />
+        {dragHandle}
         <button
           type='button'
           className={classNames('layer-header__toggle', { 'layer-header__toggle--on': enabled })}
@@ -188,7 +191,7 @@ const LayerHeaderInner = ({
           onPointerUp={stop}
           onClick={(event) => {
             stop(event)
-            setLayerEnabled(layerKey, !enabled)
+            setLayerEnabled(layerId, !enabled)
           }}
         >
           <LayerIcon icon={icon} size={20} />
@@ -204,14 +207,11 @@ const LayerHeaderInner = ({
           </span>
         )}
         {!percentAbove && <span className='layer-header__percent'>{percent}%</span>}
-        <span className='layer-header__stepper' onPointerDown={stop} onPointerUp={stop}>
-          <button type='button' aria-label={`Move ${title} back`} disabled={index <= 0} onClick={() => move(index - 1)}>-</button>
-          <button type='button' className='layer-header__badge' aria-label={stacked ? `${title} is layer ${index}; click to move it forward` : `${title} is not in the stack`} disabled={!stacked} {...info('Layer order')} onClick={cycle}>
-            {stacked ? index : '·'}
-          </button>
-          <button type='button' aria-label={`Move ${title} forward`} disabled={!stacked || index >= order.length - 1} onClick={() => move(index + 1)}>+</button>
-        </span>
-        {/* Last, so it sits at the header's right edge where the reset icon always was; the rest sits to its left. */}
+        {collapsible && (
+          <svg className={classNames('layer-header__caret', { 'layer-header__caret--open': open })} viewBox='0 0 10 6' width='10' height='6' aria-hidden='true' fill='currentColor'>
+            <path d='M0 0h10L5 6z' />
+          </svg>
+        )}
         {onReset && (
           <button
             type='button'
@@ -226,6 +226,24 @@ const LayerHeaderInner = ({
             }}
           >
             <ResetIcon />
+          </button>
+        )}
+        {onRemove && (
+          <button
+            type='button'
+            className='layer-header__remove'
+            {...info('Remove this layer')}
+            aria-label={`Remove ${label}`}
+            onPointerDown={stop}
+            onPointerUp={stop}
+            onClick={(event) => {
+              stop(event)
+              onRemove()
+            }}
+          >
+            <svg viewBox='0 0 10 10' width='9' height='9' aria-hidden='true' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round'>
+              <path d='M1.5 1.5l7 7M8.5 1.5l-7 7' />
+            </svg>
           </button>
         )}
       </div>

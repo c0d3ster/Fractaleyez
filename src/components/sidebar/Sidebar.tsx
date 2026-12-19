@@ -5,6 +5,7 @@ import './Sidebar.css'
 import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 import { Presets, PresetSelection } from '../presets/Presets'
 import { SavePreset } from '../presets/SavePreset'
+import { LayerUndoBar } from '../config/LayerUndoBar'
 import { useOpenCategories } from '../config/useOpenCategories'
 import { readHotkey } from '../../config/hotkeys'
 import { afterStartup, useAfterStartup } from '../../utils/afterStartup'
@@ -31,7 +32,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
   const [tabVisible, setTabVisible] = useState(true)
   const [prefill, setPrefill] = useState<PresetSelection | null>(null)
   const hideTimerRef = useRef<number | null>(null)
-  const { openCategories, toggleOpen } = useOpenCategories(false)
+  const { openCategories, toggleOpen, openCategory } = useOpenCategories(false)
   // During a premium preview the controls are locked, but a section header still opens and closes its section so the config can be looked through.
   const peekSection = useCallback((header: HTMLElement): void => {
     if (header.matches(SUB_ACCORDION_TITLE)) {
@@ -140,11 +141,12 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
           {showConfigBody && (
             <PreviewLockFrame peekSelector={PEEK_SELECTOR} onPeek={peekSection}>
               <Suspense fallback={null}>
-                <ConfigAccordion openCategories={openCategories} toggleOpen={toggleOpen} progressive={sidebarVisible === null} />
+                <ConfigAccordion openCategories={openCategories} toggleOpen={toggleOpen} openCategory={openCategory} progressive={sidebarVisible === null} />
               </Suspense>
             </PreviewLockFrame>
           )}
         </div>
+        <LayerUndoBar />
       </div>
     </div>
   )

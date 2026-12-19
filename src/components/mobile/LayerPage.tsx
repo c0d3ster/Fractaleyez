@@ -82,13 +82,13 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack }: LayerPageHead
   )
 }
 
-/** The layer's header (icon, blend, opacity, order, reset), as in the Layers tab but without the arrow. */
+/** The layer's header (icon, blend, opacity, reset), as in the Layers tab but without the arrow. */
 const LayerPageRow = ({ layer }: { layer: LayerType }): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layer].enabled.value)
   const reset = useLayerReset(layer)
   return (
     <div className={`menu-layer-row menu-layer-row--page${enabled ? '' : ' menu-layer-row--off'}`} data-menu-layer-page-row={layer}>
-      <LayerHeader layerKey={layer} title={LAYER_REGISTRY[layer].label} onReset={reset} />
+      <LayerHeader layerId={layer} title={LAYER_REGISTRY[layer].label} onReset={reset} />
     </div>
   )
 }

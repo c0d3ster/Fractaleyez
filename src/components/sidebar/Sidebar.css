@@ -18,6 +18,7 @@
 .sidebar-content {
   transform: translate(-100%, 0);
   width: 30vw;
+  min-width: 32rem; /* a layer row with all its controls */
   height: 100vh;
   height: 100dvh;
   background-color: black;

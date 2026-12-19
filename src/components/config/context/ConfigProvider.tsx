@@ -2,6 +2,7 @@ import React, { useState, useCallback, useContext, useEffect, useLayoutEffect, u
 import { perfProbe } from '../../../visualization/perf'
 import { autoAreaOf, autoAreaValues, autoMode, withAllAutoAreas, withAutoArea } from '../../../automode'
 import { configStore } from './useConfigSelector'
+import { layerUndoStore } from './layerUndoStore'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
 
@@ -11,7 +12,7 @@ import { applyPresetStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
 import { AppConfig, BlendMode, ConfigItem, LayerId, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
-import { addToStack, isTypeOn, moveInStack, removeFromStack, setEnabledInStack } from '../../../config/layerStack'
+import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { getResolvedSpriteUrl, warmSpriteCache } from '../../../utils/spriteCache'
@@ -196,8 +197,10 @@ export type ConfigContextValue = {
   updateColorList: (item: 'palette' | 'customStops', values: string[]) => void
   /** Adds a layer of this type at the front, on, as it last was this session (or the defaults). False when the stack already has one. */
   addLayer: (type: LayerType) => boolean
-  /** Takes a layer out of the stack; its values stay for the next time it is added. */
+  /** Takes a layer out of the stack; its values stay for the next time it is added. Offers an Undo for a few seconds (layerUndoStore.ts). */
   removeLayer: (id: LayerId) => void
+  /** Puts the last removed layer back where it was, while its Undo lasts. */
+  undoRemoveLayer: () => void
   /** Switches a layer on or off in place. Switching on a type that is not in the stack brings it in where the default order has it. */
   setLayerEnabled: (id: LayerId, enabled: boolean) => void
   setLayerOpacity: (id: LayerId, opacity: number) => void
@@ -683,7 +686,17 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     return true
   }, [changeLayers])
 
-  const removeLayer = useCallback((id: LayerId): void => changeLayers((layers) => removeFromStack(layers, id)), [changeLayers])
+  const removeLayer = useCallback((id: LayerId): void => {
+    const removed = readRemovable(window.config.layers, id)
+    if (!removed) return
+    changeLayers((layers) => removeFromStack(layers, id))
+    layerUndoStore.offer(removed)
+  }, [changeLayers])
+
+  const undoRemoveLayer = useCallback((): void => {
+    const removed = layerUndoStore.take()
+    if (removed) changeLayers((layers) => restoreToStack(layers, removed))
+  }, [changeLayers])
 
   const setLayerEnabled = useCallback(
     (id: LayerId, enabled: boolean): void => changeLayers((layers) => setEnabledInStack(layers, id, enabled)),
@@ -844,8 +857,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     if (overtaken()) return
 
-    // Effective clips: a disabled video layer has no plane, same as an empty clip list.
-    const prevClips = effectiveClips(window.config)
     const { config: loaded, start } = readPreset(cfg, window.config)
     const { config: resolved, active } = resolveUserReferenceIn(loaded, userContextRef.current)
     // A stored focus belongs to the image it was set on, and an `@user` logo is a different image for every viewer.
@@ -858,6 +869,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     activeUserReferenceRef.current = active
     baselineRef.current = next
     activePresetIdRef.current = id || null
+    // The removed layer belonged to the look this one replaces.
+    layerUndoStore.clear()
+    // Effective clips: a disabled video layer has no plane, same as an empty clip list. Read here, not before the waits above, since a
+    // layer switched meanwhile (its hotkey, an Undo) changes what is playing.
+    const prevClips = effectiveClips(window.config)
     setConfig(next)
     window.config = next
     // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.
@@ -896,6 +912,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const revertConfig = useCallback(({ config: snapshot, baseline, presetId }: ConfigSnapshot) => {
     baselineRef.current = baseline
     activePresetIdRef.current = presetId
+    layerUndoStore.clear()
     setConfig(snapshot)
     window.config = snapshot
   }, [])
@@ -919,7 +936,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
   }, [resetConfigItem])
 
-  // The layer's opacity and blend mode as the active preset had them. Whether it is on is left alone: that is the power button's.
+  // The layer's opacity and blend mode as the active preset had them. Whether it is on is left alone: that is the icon's.
   const restoreLayerLook = useCallback((key: LayerType): void => {
     const { opacity, blendMode } = baselineRef.current.layers.meta[key]
     setLayerOpacity(key, opacity.value)
@@ -1058,6 +1075,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     updateColorList,
     addLayer,
     removeLayer,
+    undoRemoveLayer,
     setLayerEnabled,
     setLayerOpacity,
     setLayerBlendMode,
@@ -1085,7 +1103,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     updateUserSettings,
   }), [
     updateConfigItem, setAllAuto, updateVideoClips, toggleLiveVideo, updateParticleSprites, updateLogoSprite, applyUserReference, releaseUserReference, userReferenceStandIn,
-    updateColorList, addLayer, removeLayer, setLayerEnabled, setLayerOpacity, setLayerBlendMode, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
+    updateColorList, addLayer, removeLayer, undoRemoveLayer, setLayerEnabled, setLayerOpacity, setLayerBlendMode, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
     resetConfigSection, resetVideoClips, savePreset, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
     displayName, updateUserSettings, entitlements, usage,
   ])

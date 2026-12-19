@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { AppConfig, LayersConfigSection, configDefaults } from './configDefaults'
-import { addToStack, isLayerOn, isTypeOn, moveInStack, removeFromStack, setEnabledInStack } from './layerStack'
+import { addToStack, isLayerOn, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from './layerStack'
 import { readPreset } from './loadedPreset'
 
 const layersOf = (order: LayersConfigSection['order']): LayersConfigSection => {
@@ -91,5 +91,50 @@ describe('moveInStack', () => {
     expect(moveInStack(layers, 'video', 1).order).toEqual(['orbit', 'video', 'logo'])
     expect(moveInStack(layers, 'video', 9).order).toEqual(['orbit', 'logo', 'video'])
     expect(moveInStack(layers, 'fractal', 0)).toBe(layers)
+  })
+})
+
+describe('undoing a removal', () => {
+  const tuned = structuredClone(configDefaults.layers)
+  tuned.meta.fractal.opacity.value = 0.3
+  tuned.meta.fractal.blendMode = 'difference'
+
+  const remove = (layers: LayersConfigSection): { left: LayersConfigSection; removed: NonNullable<ReturnType<typeof readRemovable>> } => {
+    const removed = readRemovable(layers, 'fractal')
+    if (!removed) throw new Error('fractal is not in the stack')
+    return { left: removeFromStack(layers, 'fractal'), removed }
+  }
+
+  it('puts the layer back in its place, as it looked', () => {
+    const { left, removed } = remove(tuned)
+    expect(restoreToStack(left, removed)).toEqual(tuned)
+  })
+
+  it('brings an off layer back off', () => {
+    const off = setEnabledInStack(tuned, 'fractal', false)
+    const { left, removed } = remove(off)
+    expect(restoreToStack(left, removed)).toEqual(off)
+  })
+
+  it('keeps an opacity and blend mode changed while the layer was out', () => {
+    const { left, removed } = remove(tuned)
+    const edited = structuredClone(left)
+    edited.meta.fractal.opacity.value = 0.7
+    edited.meta.fractal.blendMode = 'screen'
+    const back = restoreToStack(edited, removed)
+    expect(back.order).toEqual(tuned.order)
+    expect(back.meta.fractal.opacity.value).toBe(0.7)
+    expect(back.meta.fractal.blendMode).toBe('screen')
+    expect(isLayerOn(back, 'fractal')).toBe(true)
+  })
+
+  it('does nothing when the type is back already', () => {
+    const { left, removed } = remove(tuned)
+    const added = addToStack(left, 'fractal')
+    expect(added && restoreToStack(added, removed)).toBe(added)
+  })
+
+  it('has nothing to undo for a layer not in the stack', () => {
+    expect(readRemovable(layersOf(['orbit']), 'logo')).toBeNull()
   })
 })

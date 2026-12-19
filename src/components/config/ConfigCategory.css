@@ -16,6 +16,11 @@
   border-radius: .5rem .5rem 0 0;
 }
 
+/* Folded: no strip of the body under it. */
+.category-title--closed {
+  border-radius: .5rem;
+}
+
 .category-title::first-letter {
   text-transform: uppercase;
 }
@@ -46,7 +51,7 @@
 
 .hide-content {
   height: 0;
-  background: #555;
+  padding: 0;
 }
 
 /* Controls for a visualizer that isn't showing: still usable (so a preset can be set up ahead), just dimmed. */
