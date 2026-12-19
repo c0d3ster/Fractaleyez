@@ -5,11 +5,14 @@ import { dropPosition, RowBox, rowShift } from './rowReorder'
 type Drag = {
   pointerId: number
   startY: number
+  /** Where the pointer last was, for when the list moves under it. */
+  pointerY: number
   listTop: number
   from: number
   to: number
   elements: HTMLElement[]
   boxes: RowBox[]
+  stopScrollWatch: () => void
 }
 
 export type RowHandleProps = Pick<
@@ -37,12 +40,27 @@ export const useRowReorder = (ids: readonly string[], onMove: (from: number, to:
   const endDrag = useCallback((): Drag | null => {
     const drag = dragRef.current
     dragRef.current = null
+    drag?.stopScrollWatch()
     listRef.current?.removeAttribute('data-reordering')
     drag?.elements.forEach((element) => {
       element.style.transform = ''
       element.removeAttribute('data-dragged')
     })
     return drag
+  }, [])
+
+  /** Moves the held row under the pointer and the others out of its way, and works out where it would land. */
+  const followPointer = useCallback((): void => {
+    const drag = dragRef.current
+    const list = listRef.current
+    if (!drag || !list) return
+    // Less what the sidebar scrolled meanwhile, so the row stays under the pointer.
+    const offset = drag.pointerY - drag.startY - (list.getBoundingClientRect().top - drag.listTop)
+    drag.to = dropPosition(drag.boxes, drag.from, offset)
+    drag.elements.forEach((element, index) => {
+      const shift = index === drag.from ? offset : rowShift(drag.boxes, index, drag.from, drag.to)
+      element.style.transform = shift === 0 ? '' : `translateY(${shift}px)`
+    })
   }, [])
 
   useLayoutEffect(() => () => { endDrag() }, [ids, endDrag])
@@ -66,26 +84,36 @@ export const useRowReorder = (ids: readonly string[], onMove: (from: number, to:
         const { top, height } = element.getBoundingClientRect()
         return { top, height }
       })
-      dragRef.current = { pointerId: event.pointerId, startY: event.clientY, listTop: list.getBoundingClientRect().top, from: position, to: position, elements, boxes }
+      // Scrolling under a still pointer sends no pointer move. Scroll events don't bubble, so this listens on the way down.
+      const { ownerDocument } = list
+      ownerDocument.addEventListener('scroll', followPointer, true)
+      dragRef.current = {
+        pointerId: event.pointerId,
+        startY: event.clientY,
+        pointerY: event.clientY,
+        listTop: list.getBoundingClientRect().top,
+        from: position,
+        to: position,
+        elements,
+        boxes,
+        stopScrollWatch: () => ownerDocument.removeEventListener('scroll', followPointer, true),
+      }
       event.currentTarget.setPointerCapture(event.pointerId)
       list.setAttribute('data-reordering', '')
       row.setAttribute('data-dragged', '')
     },
     onPointerMove: (event) => {
       const drag = dragRef.current
-      const list = listRef.current
-      if (!drag || !list || drag.pointerId !== event.pointerId) return
-      // Less what the sidebar scrolled meanwhile, so the row stays under the pointer.
-      const offset = event.clientY - drag.startY - (list.getBoundingClientRect().top - drag.listTop)
-      drag.to = dropPosition(drag.boxes, drag.from, offset)
-      drag.elements.forEach((element, index) => {
-        const shift = index === drag.from ? offset : rowShift(drag.boxes, index, drag.from, drag.to)
-        element.style.transform = shift === 0 ? '' : `translateY(${shift}px)`
-      })
+      if (drag?.pointerId !== event.pointerId) return
+      drag.pointerY = event.clientY
+      followPointer()
     },
     onPointerUp: (event) => {
       event.stopPropagation()
       if (dragRef.current?.pointerId !== event.pointerId) return
+      // A scroll just before the release may not have sent its event yet.
+      dragRef.current.pointerY = event.clientY
+      followPointer()
       const drag = endDrag()
       if (drag && drag.to !== drag.from) onMove(drag.from, drag.to)
     },
