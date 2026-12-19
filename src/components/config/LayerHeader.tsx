@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useInfo } from './info/info'
 import classNames from 'classnames'
 import './LayerHeader.css'
@@ -15,6 +15,8 @@ import { layerMeta } from '../../config/layerStack'
 import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY, layerType } from '../../config/layers'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { stepOpacity } from '../../visualization/layers/fade'
+import { createLongPress } from '../mobile/longPress'
+import { scheduleAfterInput } from '../../input/longPressMenu'
 
 const DRAG_THRESHOLD_PX = 4
 const KEY_STEP = 0.05
@@ -38,14 +40,21 @@ type LayerHeaderProps = {
   dragHandle?: React.ReactNode
   /** Pop-out only: the opacity reads above the header, over the layer's icon, which leaves the header room for a bigger name. */
   percentAbove?: boolean
+  /** False leaves the blend picker out (the mobile Layers tab, whose layer pages have it). */
+  blend?: boolean
+  /** Mobile only: runs when the header is held still. That press then no longer sets the opacity. */
+  onHold?: () => void
 }
 
 type DragState = {
   pointerId: number
   startX: number
+  startY: number
   left: number
   width: number
   active: boolean
+  /** The pointer travelled past the drag threshold in any direction, so releasing it is not a click. */
+  moved: boolean
 }
 
 const clamp01 = (value: number): number => Math.min(Math.max(value, 0), 1)
@@ -65,6 +74,8 @@ const LayerHeaderInner = ({
   onRemove,
   dragHandle,
   percentAbove = false,
+  blend = true,
+  onHold,
 }: LayerHeaderProps): React.ReactElement => {
   const info = useInfo()
   const { label, icon, category, hotkey } = LAYER_REGISTRY[layerType(layerId)]
@@ -111,19 +122,47 @@ const LayerHeaderInner = ({
     })
   }, [layerId, setLayerOpacity])
 
+  const holdRef = useRef(onHold)
+  useEffect(() => {
+    holdRef.current = onHold
+  })
+  const hold = useMemo(() => createLongPress({
+    onFire: () => {
+      dragRef.current = null
+      holdRef.current?.()
+    },
+  }, scheduleAfterInput), [])
+  useEffect(() => () => hold.cancel(), [hold])
+
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return
     // The one layout read, once per drag.
     const rect = event.currentTarget.getBoundingClientRect()
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, left: rect.left, width: rect.width, active: false }
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, left: rect.left, width: rect.width, active: false, moved: false }
     event.currentTarget.setPointerCapture(event.pointerId)
+    if (onHold) hold.down(event.pointerId, { x: event.clientX, y: event.clientY })
   }
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
+    hold.move(event.pointerId, { x: event.clientX, y: event.clientY })
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId || drag.width <= 0) return
     if (!drag.active) {
-      if (Math.abs(event.clientX - drag.startX) < DRAG_THRESHOLD_PX) return
+      const across = Math.abs(event.clientX - drag.startX)
+      const down = Math.abs(event.clientY - drag.startY)
+      if (!drag.moved) {
+        if (Math.max(across, down) < DRAG_THRESHOLD_PX) return
+        drag.moved = true
+        // Only a header that can scroll (the mobile sheet, which has a hold) hands a mostly vertical move to the scroll. The
+        // direction is decided once here, so a drag that turns sideways later does not set the opacity.
+        if (onHold && event.pointerType === 'touch' && down > across) {
+          hold.cancel()
+          dragRef.current = null
+          return
+        }
+      }
+      if (across < DRAG_THRESHOLD_PX) return
+      hold.cancel()
       // Dragging an off layer turns it on.
       if (!enabled) setLayerEnabled(layerId, true)
       drag.active = true
@@ -134,10 +173,11 @@ const LayerHeaderInner = ({
   }
 
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>): void => {
+    hold.up(event.pointerId)
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
     dragRef.current = null
-    if (!drag.active && collapsible) onToggleOpen?.()
+    if (!drag.active && !drag.moved && collapsible) onToggleOpen?.()
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -201,7 +241,7 @@ const LayerHeaderInner = ({
           <span className='layer-header__title'>{title}</span>
           <HotkeyBadge hotkey={hotkey} />
         </span>
-        {!percentAbove && (
+        {blend && !percentAbove && (
           // The header is a drag slider and its click toggles the body, so the dropdown keeps its pointer events to itself.
           <span className='layer-header__blend' onPointerDown={stop} onPointerUp={stop}>
             <LayerBlendPicker title={title} blendMode={blendMode} onChange={changeBlendMode} off={!enabled} inline />
@@ -247,7 +287,7 @@ const LayerHeaderInner = ({
         )}
       </div>
       {/* Outside the header, which clips what overflows it; placed against the container like the pop-out's reset button. */}
-      {percentAbove && <LayerBlendPicker title={title} blendMode={blendMode} onChange={changeBlendMode} off={!enabled} />}
+      {blend && percentAbove && <LayerBlendPicker title={title} blendMode={blendMode} onChange={changeBlendMode} off={!enabled} />}
       {percentAbove && (
         <span className={classNames('layer-header__percent', 'layer-header__percent--above', { 'layer-header__percent--off': !enabled })} aria-hidden='true'>
           {percent}%

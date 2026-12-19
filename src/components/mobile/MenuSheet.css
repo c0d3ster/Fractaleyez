@@ -1,18 +1,13 @@
 /* The menu sheet's tabs. The desktop controls are reused as they are and restyled here, scoped under .menu-sheet, so the sidebar
    and the pop-out stay unchanged. */
 
-/* Layers tab (docs/mobile-design/MenuHalf.html): one row per layer, the layer header and an arrow to the layer's page. */
-.menu-layers {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
+/* A layer's row, in the Layers tab (LayersTab.css) and at the top of the layer's page: the desktop's layer header, sized for a finger. */
 .menu-layer-row {
   position: relative;
   display: flex;
   align-items: stretch;
-  height: 48px;
+  box-sizing: border-box;
+  height: 46px;
   overflow: hidden;
   border-radius: 10px;
   background: #1A1A1A;
@@ -36,6 +31,8 @@
   background: transparent;
   color: #fff;
   font-weight: 400;
+  /* Sideways sets the opacity; up and down scrolls the sheet. */
+  touch-action: pan-y;
 }
 
 .menu-sheet .layer-header:active,
@@ -54,7 +51,7 @@
 }
 
 .menu-sheet .layer-header__toggle--on {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(12, 18, 32, 0.75);
 }
 
 .menu-sheet .layer-header__name {
@@ -109,6 +106,33 @@
   padding: 0;
   color: #DDD;
   opacity: 1;
+}
+
+.menu-sheet .layer-header__remove {
+  width: 28px;
+  height: 30px;
+  background: transparent;
+  color: #f87171;
+}
+
+/* The Undo of a removed layer, over the bottom of the sheet. */
+.menu-sheet .layer-undo {
+  left: 16px;
+  right: 16px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+
+.menu-sheet .layer-undo__bar {
+  height: 44px;
+  padding: 0 6px 0 14px;
+  box-sizing: border-box;
+  border-radius: 10px;
+}
+
+.menu-sheet .layer-undo__button {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 8px;
 }
 
 /* A 44px touch target on the row's right edge, over the header (not in it) so a press there never drags the opacity. */

@@ -1,0 +1,114 @@
+/* The menu sheet's Layers tab (docs/prd/layer-picker/mobile-layers.webp). The row itself (.menu-layer-row, shared with the layer
+   page) is in MenuSheet.css. Four layers, the total and Add layer fit the sheet without scrolling. */
+.menu-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-layers__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.menu-layers__total {
+  color: #C4C4C4;
+}
+
+.menu-layers__total strong {
+  color: #fff;
+  font-weight: 700;
+}
+
+.menu-layers__hint {
+  color: #B4B4B4;
+}
+
+.menu-layers__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menu-layers__list:empty {
+  display: none;
+}
+
+.menu-layer {
+  --remove-width: 84px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Only the row's right end moves: its left end, with the handle, icon and name, stays where it is. */
+.menu-layer .menu-layer-row {
+  transition: margin-right 0.18s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.menu-layer[data-revealed] .menu-layer-row {
+  margin-right: calc(var(--remove-width) + 6px);
+}
+
+.menu-layer__remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: var(--remove-width);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #dc2626;
+  color: #fff;
+  font: 600 13px Inter, sans-serif;
+  animation: menu-layer-remove-in 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@keyframes menu-layer-remove-in {
+  from { transform: translateX(100%); }
+}
+
+/* Only while a row is held: on drop the new order is already drawn where the rows were moved to. */
+[data-reordering] > .menu-layer {
+  transition: transform 0.15s ease;
+}
+
+[data-reordering] > .menu-layer[data-dragged] {
+  z-index: 1;
+  transition: none;
+}
+
+/* A target for a finger, the height of the row. */
+.menu-layer .layer-handle {
+  width: 30px;
+  height: 44px;
+  margin: 0 -2px 0 -4px;
+}
+
+.menu-layers__add {
+  height: 40px;
+  border-radius: 10px;
+  border: 1px dashed #555;
+  background: transparent;
+  color: #EDEDED;
+  font: 600 14px Inter, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-layer .menu-layer-row { transition: none; }
+  .menu-layer__remove { animation: none; }
+}

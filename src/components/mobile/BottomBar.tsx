@@ -2,27 +2,28 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 
 import { audioAnalysis } from '../../audio'
 import { soundHint } from '../../audioanalysis/sound-hint'
-import type { AppConfig, LayerType } from '../../config/configDefaults'
+import type { AppConfig, LayerId } from '../../config/configDefaults'
 import { ALL_EFFECT_KEYS, EFFECT_KEYS, type EffectKey, type EffectSwitchKey } from '../../config/effects'
-import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY } from '../../config/layers'
+import { layerMeta } from '../../config/layerStack'
+import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY, layerType } from '../../config/layers'
 import { shallowEqual } from '../config/context/configStore'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { nextEffectState } from '../../config/effectToggle'
 import { createPulse, pulsingEffects } from '../config/effectPulse'
 import { LayerIcon } from '../config/LayerIcon'
 import type { MotionEffects } from '../config/useGalaxyMotion'
+import { useLayerStack } from '../config/useLayerStack'
 import { previewLock } from '../presets/previewLock'
 import { hintText, MuteIcon } from '../SoundHint'
 import { EffectIcon, MenuIcon } from './EffectIcons'
 import { createLongPress } from './longPress'
 import { openMenu } from './menuBus'
+import { ADD_LAYER_PAGE } from './menuSheetState'
 import type { BarState } from './shellChrome'
+import { useScrollFades } from './useScrollFades'
 
-// The mobile shell's bottom bar (docs/mobile-design/TopC.html): the layer buttons and the menu button on the first row, one
-// button per effect on the second. A long-press on a layer button opens that layer's page, on an effect button the Effects tab.
-
-/** In order of importance, not the desktop's hotkey order. */
-export const BAR_LAYERS: readonly LayerType[] = ['fractal', 'orbit', 'logo', 'video']
+// The mobile shell's bottom bar (docs/prd/layer-picker/mobile-dock.webp): the stack's layers, front first, a + and the menu button
+// on the first row, one button per effect on the second. A long-press on a layer button opens that layer's page, on an effect button the Effects tab.
 
 /** How long the on/off note above the bar stays after a tap. */
 export const TOGGLE_NOTE_MS = 1200
@@ -71,21 +72,22 @@ const useLongPressButton = (onTap: () => void, onLongPress: () => void): LongPre
   }
 }
 
-type LayerButtonProps = { layerKey: LayerType; onNote: (text: string) => void }
+type LayerButtonProps = { id: LayerId; onNote: (text: string) => void }
 
 /** A tap toggles the layer like its hotkey; a long-press opens the menu on the layer's page instead. */
-const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement => {
-  const enabled = useConfigSelector((config) => config.layers.meta[layerKey].enabled.value)
-  const { label, icon, category } = LAYER_REGISTRY[layerKey]
+const LayerButton = ({ id, onNote }: LayerButtonProps): React.ReactElement => {
+  const enabled = useConfigSelector((config) => layerMeta(config.layers, id).enabled.value)
+  const type = layerType(id)
+  const { label, icon, category } = LAYER_REGISTRY[type]
 
   const toggle = useCallback(() => {
     // A premium preview locks the config, the layer hotkeys included.
     if (previewLock.isLocked()) return
-    const next = !window.config.layers.meta[layerKey].enabled.value
-    window.setLayerEnabled?.(layerKey, next)
+    const next = !layerMeta(window.config.layers, id).enabled.value
+    window.setLayerEnabled?.(id, next)
     onNote(toggleNote(label, next))
-  }, [layerKey, label, onNote])
-  const handlers = useLongPressButton(toggle, () => openMenu(layerKey))
+  }, [id, label, onNote])
+  const handlers = useLongPressButton(toggle, () => openMenu(type))
 
   return (
     <button
@@ -94,11 +96,39 @@ const LayerButton = ({ layerKey, onNote }: LayerButtonProps): React.ReactElement
       aria-label={`${label} layer`}
       aria-pressed={enabled}
       style={enabled ? { color: LAYER_CATEGORY_COLORS[category] } : undefined}
-      data-layer={layerKey}
+      data-layer={id}
       {...handlers}
     >
       <LayerIcon icon={icon} size={28} />
     </button>
+  )
+}
+
+const PlusIcon = (): React.ReactElement => (
+  <svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' aria-hidden='true'>
+    <path d='M12 4v16M4 12h16' />
+  </svg>
+)
+
+/** The stack's layers and the + that opens the add grid. They scroll sideways once they don't fit beside the menu button. */
+const LayerButtons = ({ onNote }: { onNote: (text: string) => void }): React.ReactElement => {
+  const { ids } = useLayerStack()
+  const rowRef = useRef<HTMLDivElement>(null)
+  const fades = useScrollFades(rowRef, ids.length)
+  return (
+    <div
+      ref={rowRef}
+      className='mobile-bar__layers'
+      role='group'
+      aria-label='Layers'
+      data-fade-left={fades.left ? 'on' : 'off'}
+      data-fade-right={fades.right ? 'on' : 'off'}
+    >
+      {ids.map((id) => <LayerButton key={id} id={id} onNote={onNote} />)}
+      <button type='button' className='mobile-bar__button mobile-bar__add' aria-label='Add layer' data-bar-add onClick={() => openMenu(ADD_LAYER_PAGE)}>
+        <PlusIcon />
+      </button>
+    </div>
   )
 }
 
@@ -221,8 +251,8 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
     <div className='mobile-bar' data-mobile-bar={state} aria-hidden={state !== 'shown'}>
       {note && state === 'shown' && <div key={note.id} className='mobile-bar__note' role='status' data-bar-note>{note.text}</div>}
       {(state === 'shown' || state === 'faded') && <DockMuteButton />}
-      <div className='mobile-bar__row mobile-bar__row--layers' role='group' aria-label='Layers'>
-        {BAR_LAYERS.map((key) => <LayerButton key={key} layerKey={key} onNote={showNote} />)}
+      <div className='mobile-bar__row mobile-bar__row--layers'>
+        <LayerButtons onNote={showNote} />
         <button type='button' className='mobile-bar__button mobile-bar__menu' aria-label='Open menu' onClick={() => openMenu()}>
           <MenuIcon />
         </button>

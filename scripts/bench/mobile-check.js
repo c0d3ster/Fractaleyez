@@ -233,7 +233,7 @@ const READ = `(() => ({
     orbit: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((key) => [key, window.config.orbit[key].value])),
     particle: Object.fromEntries(['particlesPerLayer', 'particleSize', 'layers', 'levels'].map((key) => [key, window.config.particle[key].value])),
     sprites: window.config.particle.sprites.value.length,
-    logo: Object.fromEntries(['threeD', 'lean', 'zoom', 'size', 'spinSpeed', 'shake'].map((key) => [key, window.config.logo[key].value])),
+    logo: Object.fromEntries(['threeD', 'lean', 'type', 'size', 'spinSpeed', 'shake'].map((key) => [key, window.config.logo[key].value])),
     clips: window.config.video.clips,
     kaleidoscopeCount: window.config.effects.kaleidoscopeCount.value,
     kaleidoscopeMode: window.config.effects.kaleidoscopeMode.value,
@@ -331,6 +331,8 @@ const storedMode = (mode) => (ctx) => ctx.addInitScript((m) => { if (window === 
 const W = DEVICE.viewport.width
 const H = DEVICE.viewport.height
 const C = [W / 2, H / 2]
+// The default stack, front first, as the dock and the Layers tab list it.
+const STACK = ['logo', 'orbit', 'fractal', 'video']
 
 // Each scenario: what it does, and which of the read values it may change (the rest must stay put). `init(ctx)` runs before the
 // page loads (an init script), `prepare(page)` after, and `run(cdp, page)` does the touches; whatever it returns is passed to
@@ -472,6 +474,7 @@ const SCENARIOS = {
   // The shell's bar and badge (`#363`). Compare the screenshots with docs/mobile-design/TopC.html (at rest), EffectIcons.html (the
   // icons on and off) and TopCGesture.html (bar away, badge dimmed, mid-gesture).
   ...shellScenarios(),
+  ...stackScenarios(),
   // The menu sheet (`#364`). Compare the screenshots with docs/mobile-design/MenuHalf.html (Layers tab) and MenuLimited.html
   // (opened in Limited, badge back). The Presets and Audio tabs have no design.
   ...sheetScenarios(),
@@ -653,7 +656,7 @@ const tapVisible = async (cdp, page, selector) => {
 function sheetScenarios() {
   const scenarios = {}
   const sheetHeight = () => Math.round(Math.min(374, H * 0.6))
-  const isLayersTab = (sheet) => sheet?.state === 'open' && sheet.page === 'layers' && sheet.tab === 'layers' && sheet.rows.join() === 'fractal,orbit,logo,video'
+  const isLayersTab = (sheet) => sheet?.state === 'open' && sheet.page === 'layers' && sheet.tab === 'layers' && sheet.rows.join() === STACK.join()
   const isPresetsTab = (sheet) => sheet?.state === 'open' && sheet.page === 'presets' && sheet.tab === 'presets'
   // The menu button opens the sheet on Presets the first time, at the fixed height, on the screen's bottom edge; the gestures pause meanwhile.
   scenarios['sheet-open-button'] = {
@@ -763,7 +766,7 @@ function sheetScenarios() {
         && shows(start.sheet.fades.left, false) && shows(start.sheet.fades.right, true)
         && end.sheet.pillRow.scrollLeft >= end.sheet.pillRow.maxScroll - 1 && shows(end.sheet.fades.left, true) && shows(end.sheet.fades.right, false)
         && back.sheet.pillRow.scrollLeft <= 1 && shows(back.sheet.fades.left, false) && shows(back.sheet.fades.right, true)
-        && mid.underFade !== null && after.sheet?.state === 'open' && after.sheet.tab === 'layers'
+        && mid.underFade !== null && after.sheet?.state === 'open' && after.sheet.tab === 'presets'
     },
   }
   // The icon in a row toggles its layer, like the bar's button.
@@ -1093,7 +1096,7 @@ function layerPageScenarios() {
       return { sprites, again, other: await read(page) }
     },
     expect: (before, after, mid) => mid.sprites.sheet?.layerPage?.subTab === 'sprites' && mid.again.sheet?.layerPage?.subTab === 'sprites'
-      && mid.other.sheet?.layerPage?.layer === 'logo' && mid.other.sheet.layerPage.subTab === 'look',
+      && mid.other.sheet?.layerPage?.layer === 'logo' && mid.other.sheet.layerPage.subTab === 'image',
   }
   // Adjust a setting, tap the visual to look, long-press the visual: the sheet is back on that page, sub-tab and setting, and
   // the menu button lands there too.
@@ -1338,6 +1341,188 @@ function menuTabScenarios() {
   return scenarios
 }
 
+// The layer stack on the phone: the dock's layers and +, and the Layers tab's rows, add grid, hold to remove and Undo.
+const READ_STACK = `(() => {
+  const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, width: r.width, height: r.height } }
+  const dock = document.querySelector('.mobile-bar__layers')
+  const menu = document.querySelector('.mobile-bar__menu')
+  return {
+    order: [...window.config.layers.order].reverse(),
+    opacity: Object.fromEntries(Object.entries(window.config.layers.meta).map(([key, meta]) => [key, meta.opacity.value])),
+    page: document.querySelector('[data-menu-page]')?.dataset.menuPage ?? null,
+    total: document.querySelector('[data-layer-total]')?.textContent ?? null,
+    rows: Object.fromEntries([...document.querySelectorAll('[data-menu-layer]')].map((el) => [el.dataset.menuLayer, {
+      revealed: 'revealed' in el.dataset,
+      row: box(el.querySelector('.menu-layer-row')),
+      icon: box(el.querySelector('.layer-header__toggle')),
+      name: box(el.querySelector('.layer-header__title')),
+      remove: el.querySelector('[data-layer-remove]') ? box(el.querySelector('[data-layer-remove]')) : null,
+    }])),
+    tiles: Object.fromEntries([...document.querySelectorAll('.add-grid [data-add-layer]')].map((el) => [el.dataset.addLayer, !el.disabled])),
+    undo: document.querySelector('.layer-undo__bar')?.textContent ?? null,
+    dock: dock && {
+      scrollLeft: dock.scrollLeft, overflow: dock.scrollWidth - dock.clientWidth, fadeLeft: dock.dataset.fadeLeft, fadeRight: dock.dataset.fadeRight,
+      tops: new Set([...dock.children, menu].map((el) => Math.round(el.getBoundingClientRect().top))).size,
+      widths: [...dock.children].map((el) => Math.round(el.getBoundingClientRect().width)),
+      box: box(dock), menu: box(menu),
+    },
+  }
+})()`
+
+function stackScenarios() {
+  const scenarios = {}
+  const read = (page) => page.evaluate(READ_STACK)
+  const still = (a, b) => Math.abs(a.left - b.left) < 0.5 && Math.abs(a.width - b.width) < 0.5
+  // The middle of a row's name, away from its buttons.
+  const nameOf = (page, layer) => page.evaluate((key) => {
+    const box = document.querySelector(`[data-menu-layer="${key}"] .layer-header__name`).getBoundingClientRect()
+    return [box.left + box.width / 2, box.top + box.height / 2]
+  }, layer)
+  const hold = async (cdp, page, layer) => {
+    const [x, y] = await nameOf(page, layer)
+    await tap(cdp, x, y, 1000)
+    await sleep(500)
+  }
+
+  for (const [name, width, extra] of [['stack-dock-four', 375, []], ['stack-dock-narrow', 360, []], ['stack-dock-six', 375, ['orbit-2', 'fractal-2']], ['stack-dock-seven', 375, ['orbit-2', 'fractal-2', 'logo-2']]]) {
+    // Second instances stand in for the layer types that are not built yet.
+    scenarios[name] = {
+      changes: [],
+      viewport: { width, height: 667 },
+      prepare: wake,
+      run: async (cdp, page) => {
+        await page.evaluate((ids) => ids.forEach((id) => window.setLayerEnabled(id, true)), extra)
+        await sleep(400)
+        const start = await read(page)
+        await snap(cdp, page, `${name}-start`)
+        const { left, right, top, height } = start.dock.box
+        await drag(cdp, [[right - 20, top + height / 2]], [[left + 10, top + height / 2]], 12, 16)
+        await sleep(800)
+        await snap(cdp, page, `${name}-end`)
+        return { start, end: await read(page) }
+      },
+      expect: (before, after, { start, end }) => {
+        const pinned = same(start.dock.menu, end.dock.menu) && start.dock.menu.right <= width && start.dock.box.right <= start.dock.menu.left
+        if (start.dock.tops !== 1 || !pinned || start.dock.widths.some((w) => w < 50) || start.order.length !== 4 + extra.length) return false
+        // Nothing toggled by the swipe either.
+        if (!same(before.ui.layers, after.ui.layers)) return false
+        return extra.length
+          ? start.dock.overflow > 0 && start.dock.fadeRight === 'on' && start.dock.fadeLeft === 'off' && end.dock.scrollLeft > 0 && end.dock.fadeLeft === 'on' && end.dock.fadeRight === 'off'
+          : start.dock.overflow <= 0 && start.dock.fadeRight === 'off' && end.dock.scrollLeft === 0
+      },
+    }
+  }
+
+  // Holding a row shows Remove at its right end; the icon and name stay put and the opacity is left alone, also by the finger moving on.
+  scenarios['stack-hold-remove'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayersTab(cdp, page)
+      const start = await read(page)
+      const [x, y] = await nameOf(page, 'orbit')
+      await touch(cdp, 'touchStart', [[x, y]])
+      await sleep(1000)
+      await touch(cdp, 'touchMove', [[x + 60, y]], 1000)
+      await sleep(100)
+      await touch(cdp, 'touchEnd', [], 100)
+      await sleep(500)
+      const held = await read(page)
+      await snap(cdp, page, 'stack-hold-remove')
+      const [tx, ty] = await page.evaluate(() => { const r = document.querySelector('.menu-layers__head').getBoundingClientRect(); return [r.left + r.width / 2, r.top + 8] })
+      await tap(cdp, tx, ty)
+      await sleep(500)
+      const closed = await read(page)
+      await hold(cdp, page, 'orbit')
+      await tapVisible(cdp, page, '[data-layer-remove="orbit"]')
+      const removed = await read(page)
+      await snap(cdp, page, 'stack-removed')
+      await tapVisible(cdp, page, '.layer-undo__button')
+      return { start, held, closed, removed, undone: await read(page) }
+    },
+    expect: (before, after, { start, held, closed, removed, undone }) => {
+      const [a, b] = [start.rows.orbit, held.rows.orbit]
+      return b.revealed && still(a.icon, b.icon) && still(a.name, b.name) && a.row.left === b.row.left && b.row.right <= b.remove.left && Math.abs(b.remove.height - b.row.height) < 1
+        && same(start.opacity, held.opacity) && !Object.entries(held.rows).some(([key, row]) => key !== 'orbit' && row.revealed)
+        && !closed.rows.orbit.revealed && same(closed.order, STACK)
+        && removed.order.join() === 'logo,fractal,video' && removed.total === '3 layers' && removed.undo?.startsWith('Orbit removed')
+        && same(undone.order, STACK) && undone.undo === null && !undone.rows.orbit.revealed
+    },
+  }
+  // A sideways drag sets the opacity and never shows Remove, however slow; an up-and-down one sets nothing.
+  scenarios['stack-row-opacity'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayersTab(cdp, page)
+      const { rows: { fractal: { row } } } = await read(page)
+      const y = row.top + row.height / 2
+      const x = row.left + row.width * 0.5
+      await drag(cdp, [[x, y]], [[row.left + row.width * 0.3, y]], 12, 100)
+      await sleep(300)
+      const dragged = await read(page)
+      await drag(cdp, [[x, y]], [[x + 8, y - 60]], 12, 16)
+      await sleep(300)
+      return { dragged, scrolled: await read(page) }
+    },
+    expect: (before, after, { dragged, scrolled }) => Math.abs(dragged.opacity.fractal - 0.3) < 0.03 && !dragged.rows.fractal.revealed
+      && same(dragged.order, STACK) && same(scrolled.opacity, dragged.opacity),
+  }
+  // Dragging the handle reorders the stack, and leaves the opacity alone.
+  scenarios['stack-reorder'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayersTab(cdp, page)
+      const start = await read(page)
+      const [x, y] = await centerOf(page, '[data-menu-layer="logo"] .layer-handle')
+      const step = start.rows.orbit.row.top - start.rows.logo.row.top
+      await press(cdp, [[x, y]], [[x, y + step * 2]])
+      await sleep(250)
+      await snap(cdp, page, 'stack-reorder-held')
+      await lift(cdp)
+      await sleep(500)
+      return { start, dropped: await read(page) }
+    },
+    expect: (before, after, { start, dropped }) => dropped.order.join() === 'orbit,fractal,logo,video' && Object.keys(dropped.rows).join() === dropped.order.join()
+      && same(start.opacity, dropped.opacity) && after.sheet?.state === 'open',
+  }
+  // × on the layer page goes back to the Layers tab with an Undo; the dock's + opens the grid, and a tile there adds the layer at the
+  // front and opens its page. A type in the stack can't be added.
+  scenarios['stack-page-remove-and-add'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayersTab(cdp, page)
+      await tapVisible(cdp, page, '[data-menu-layer="orbit"] .menu-layer-row__open')
+      await snap(cdp, page, 'stack-layer-page')
+      await tapVisible(cdp, page, '[data-layer-page="orbit"] .layer-header__remove')
+      const removed = await read(page)
+      await tap(cdp, W * 0.2, H * 0.15)
+      await sleep(700)
+      const closed = await read(page)
+      await snap(cdp, page, 'stack-dock')
+      const [x, y] = await centerOf(page, '[data-bar-add]')
+      await tap(cdp, x, y)
+      await sleep(800)
+      const grid = await read(page)
+      await snap(cdp, page, 'stack-add-grid')
+      await tapVisible(cdp, page, '.add-grid [data-add-layer="logo"]')
+      const refused = await read(page)
+      await tapVisible(cdp, page, '.add-grid [data-add-layer="orbit"]')
+      const added = await read(page)
+      await tapVisible(cdp, page, '.sheet-back')
+      return { removed, closed, grid, refused, added, back: await read(page) }
+    },
+    expect: (before, after, { removed, closed, grid, refused, added, back }) => removed.page === 'layers' && removed.undo?.startsWith('Orbit removed')
+      && closed.dock.widths.length === 4 && grid.page === 'add' && grid.total === '3 layers'
+      && Object.keys(grid.tiles).length === 4 && Object.entries(grid.tiles).every(([key, free]) => free === (key === 'orbit'))
+      && refused.page === 'add' && same(refused.order, grid.order)
+      && added.page === 'orbit' && added.order.join() === 'orbit,logo,fractal,video' && back.page === 'layers' && back.total === '4 layers',
+  }
+  return scenarios
+}
+
 function shellScenarios() {
   const scenarios = {}
   // The bar and badge replace the sidebar and top bar; signed out the badge is the person outline.
@@ -1345,7 +1530,7 @@ function shellScenarios() {
     changes: [],
     run: async (cdp, page) => { await wake(page); return snap(cdp, page, 'shell-resting') },
     expect: (before, after, mid) => !mid.ui.sidebar && !mid.ui.topbar && mid.ui.bar === 'shown' && mid.ui.badge === 'shown'
-      && Object.keys(mid.ui.layerButtons).join() === 'fractal,orbit,logo,video'
+      && Object.keys(mid.ui.layerButtons).join() === STACK.join()
       && Object.keys(mid.ui.effectButtons).join() === 'kaleidoscope,wobWob,switcheroo,colorShift,glow,cyclone,shockwave'
       && Object.entries(mid.ui.layerButtons).every(([key, on]) => on === mid.ui.layers[key])
       && Object.entries(mid.ui.effectButtons).every(([key, on]) => on === mid.ui.effects[key]),
@@ -2024,6 +2209,12 @@ const sheetFitScreens = async (page, { menu = true } = {}) => {
     if (tab === 'color') await oneSliderItems('tab:color')
     else screens[`tab:${tab}`] = await measure(`tab:${tab}`)
   }
+  if (menu) {
+    await click('[data-menu-tab="layers"]')
+    await click('[data-menu-add-layer]')
+    screens['tab:layers/add'] = await measure('tab:layers/add')
+    await click('.sheet-back')
+  }
   for (const layer of menu ? ['fractal', 'orbit', 'logo', 'video'] : []) {
     await click('[data-menu-tab="layers"]')
     await click(`[data-menu-layer="${layer}"] .menu-layer-row__open`)
@@ -2101,7 +2292,7 @@ const main = async () => {
     const scenario = SCENARIOS[name]
     if (!scenario) { console.log('unknown scenario', name); continue }
     // A fresh page per scenario, so one scenario's leftovers (a pending double-tap, a moved camera) never leak into the next.
-    const ctx = await browser.newContext({ ...DEVICE, permissions: ['microphone'] })
+    const ctx = await browser.newContext({ ...DEVICE, ...(scenario.viewport ? { viewport: scenario.viewport } : {}), permissions: ['microphone'] })
     const page = await ctx.newPage()
     page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 160)))
     // The dev server's error overlay (a Clerk key that cannot load, say) would cover the canvas and take the touches.
