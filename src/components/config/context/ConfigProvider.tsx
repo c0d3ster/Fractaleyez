@@ -857,8 +857,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     if (overtaken()) return
 
-    // Effective clips: a disabled video layer has no plane, same as an empty clip list.
-    const prevClips = effectiveClips(window.config)
     const { config: loaded, start } = readPreset(cfg, window.config)
     const { config: resolved, active } = resolveUserReferenceIn(loaded, userContextRef.current)
     // A stored focus belongs to the image it was set on, and an `@user` logo is a different image for every viewer.
@@ -873,6 +871,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     activePresetIdRef.current = id || null
     // The removed layer belonged to the look this one replaces.
     layerUndoStore.clear()
+    // Effective clips: a disabled video layer has no plane, same as an empty clip list. Read here, not before the waits above, since a
+    // layer switched meanwhile (its hotkey, an Undo) changes what is playing.
+    const prevClips = effectiveClips(window.config)
     setConfig(next)
     window.config = next
     // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.

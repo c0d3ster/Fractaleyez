@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { configDefaults } from '../../../config/configDefaults'
 import { RemovedLayer } from '../../../config/layerStack'
 import { LAYER_UNDO_MS, LayerUndoStore } from './layerUndoStore'
 
-const removed = (id: 'logo' | 'orbit'): RemovedLayer => ({ id, index: 0, meta: configDefaults.layers.meta[id] })
+const removed = (id: 'logo' | 'orbit'): RemovedLayer => ({ id, index: 0, enabled: true })
 
 describe('LayerUndoStore', () => {
   beforeEach(() => { vi.useFakeTimers() })
