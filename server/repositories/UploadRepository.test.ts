@@ -5,6 +5,7 @@ import { uploadRepository } from './UploadRepository.js'
 import { presetRepository } from './PresetRepository.js'
 import { Upload } from '../models/Upload.js'
 import { Preset } from '../models/Preset.js'
+import { DELETED_USER_ID } from '../models/User.js'
 
 // Same connectDB() cache seeding as UserRepository.test.ts.
 const globalForMongoose = globalThis as unknown as {
@@ -59,5 +60,16 @@ describe('PresetRepository.findConfigsByUserId', () => {
     await Preset.create({ name: 'global', sprite: 's', config: { particle: { sprites: ['a'] } } })
     const rows = await presetRepository.findConfigsByUserId('user_1')
     expect(rows.map((r) => [r.name, r.config])).toEqual([['mine', { particle: { sprites: ['a'] } }]])
+  })
+})
+
+describe('PresetRepository.findVisibleTo', () => {
+  it("returns the names of the built-in presets and the user's own, never another user's", async () => {
+    await Preset.create({ name: 'mine', sprite: 's', config: { a: 1 }, userId: 'user_1' })
+    await Preset.create({ name: 'global', sprite: 's', config: { a: 1 } })
+    await Preset.create({ name: 'theirs', sprite: 's', config: { a: 1 }, userId: 'user_2' })
+    await Preset.create({ name: 'kept', sprite: 's', config: { a: 1 }, userId: DELETED_USER_ID })
+    const rows = await presetRepository.findVisibleTo('user_1')
+    expect(rows.sort((a, b) => a.name.localeCompare(b.name))).toEqual([{ name: 'global' }, { name: 'kept', userId: DELETED_USER_ID }, { name: 'mine', userId: 'user_1' }])
   })
 })

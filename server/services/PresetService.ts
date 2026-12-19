@@ -3,7 +3,9 @@ import { presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../
 import { IPreset } from '../models/Preset.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
+import { NameConflictError } from './NameConflictError.js'
 import { packService, toSlug } from './PackService.js'
+import { normalizePresetName, toLabel } from '../../src/utils/presetLabel.js'
 
 // Mirrors USER_REFERENCE in src/utils/userReference.ts.
 const USER_REFERENCE = '@user'
@@ -120,14 +122,19 @@ export class PresetService {
     return packs.length > 0 && packs.every((p) => !canUsePack(p, userId, viewer.entitlements))
   }
 
-  async savePreset({ name, pack, config, userId, force, sourcePresetId }: SavePresetParams): Promise<IPreset> {
+  async savePreset({ name: rawName, pack, config, userId, force, sourcePresetId }: SavePresetParams): Promise<IPreset> {
+    const name = normalizePresetName(rawName)
     const viewer = await entitlementService.forUser(userId)
     if (usesUserReference(config) && !viewer.isAdmin) {
       throw serviceError('Only admins can create presets that use @user', 403)
     }
     if (sourcePresetId && await this.isPreviewOnly(sourcePresetId, userId, viewer)) throw new PremiumPreviewError()
-    // Overwriting one of the user's own presets is always allowed, even over the limit after a downgrade; only a new one counts.
-    if (!(await presetRepository.existsForUser(name, userId))) {
+    // The user's own row of this name, matched by normalized name since older rows can hold inner whitespace runs. Overwriting it is
+    // always allowed, even over the limit after a downgrade; only a new preset counts.
+    // An exact stored-name row wins over a legacy spelling that merely normalizes to the same name.
+    const ownRows = (await presetRepository.findVisibleTo(userId)).filter((row) => row.userId === userId)
+    const own = ownRows.find((row) => row.name === name) ?? ownRows.find((row) => normalizePresetName(row.name) === name)
+    if (!own) {
       await entitlementService.assertRoomFor(userId, 'savedPresets', viewer)
     }
 
@@ -137,9 +144,15 @@ export class PresetService {
     if (slug && !existingPack) await entitlementService.assertRoomFor(userId, 'privatePacks', viewer)
 
     const fields = { name, pack, sprite: firstSprite(config), config }
-    const saved = await this.isBuiltInSave(name, slug, existingPack, viewer)
-      ? await this.writeBuiltIn(fields, force)
-      : await this.writePreset({ ...fields, userId }, force)
+    const builtInStored = viewer.isAdmin ? await this.findBuiltInStoredName(name) : undefined
+    const builtIn = await this.isBuiltInSave(slug, existingPack, viewer, builtInStored !== undefined)
+    // Saving over the user's own preset is an overwrite whatever else shares its label; only a new preset can conflict.
+    // A built-in save never overwrites an own row, but does overwrite the built-in row of this exact name.
+    const overwrites = builtIn ? builtInStored !== undefined : !!own
+    if (!overwrites) await this.assertNameFree(name, userId, builtIn)
+    const saved = builtIn
+      ? await this.writeBuiltIn(fields, force, builtInStored)
+      : await this.writePreset({ ...fields, userId }, force, own?.name)
 
     if (!slug) return saved
     const target: Pick<PackMeta, '_id' | 'userId'> = existingPack ?? await packService.createPack({ name: pack, userId })
@@ -149,18 +162,36 @@ export class PresetService {
   }
 
   /**
+   * Refuses a name whose label matches another preset, with or without `force`. A new preset is checked against what the user can
+   * see. A built-in preset reaches every user, so it is checked against all presets, and creating one is the only time it is checked (overwriting a built-in row
+   * of the same name is not a conflict). Labels are compared raw, before any @user templating the client may draw.
+   */
+  private async assertNameFree(name: string, userId: string, builtIn: boolean): Promise<void> {
+    const label = toLabel(name)
+    const rows = builtIn ? await presetRepository.findAllNames() : await presetRepository.findVisibleTo(userId)
+    if (rows.some((row) => toLabel(row.name) === label)) throw new NameConflictError()
+  }
+
+  /**
    * An admin's preset is a built-in one (no owner, everyone gets it) when it goes into a built-in pack, including a new pack the admin
    * makes (those are built-in too), or takes the name of a built-in preset, which it then overwrites.
    */
-  private async isBuiltInSave(name: string, slug: string, existingPack: Pick<PackMeta, 'origin'> | null, viewer: Viewer): Promise<boolean> {
+  private async isBuiltInSave(slug: string, existingPack: Pick<PackMeta, 'origin'> | null, viewer: Viewer, namesBuiltIn: boolean): Promise<boolean> {
     if (!viewer.isAdmin) return false
     // A pack stored before `origin` existed was made by the owner, so it reads as built-in.
     if (slug && (existingPack ? existingPack.origin !== 'creator' : true)) return true
-    return presetRepository.existsBuiltIn(name)
+    return namesBuiltIn
   }
 
-  private async writeBuiltIn(payload: BuiltInPresetData, force: boolean): Promise<IPreset> {
-    if (force) return presetRepository.upsertBuiltIn(payload)
+  /** The stored name of the built-in row this name overwrites: the exact name, else a legacy row that only normalizes to it (inner whitespace runs). */
+  private async findBuiltInStoredName(name: string): Promise<string | undefined> {
+    if (await presetRepository.existsBuiltIn(name)) return name
+    const rows = (await presetRepository.findAllNames()) ?? []
+    return rows.find((row) => !row.userId && normalizePresetName(row.name) === name)?.name
+  }
+
+  private async writeBuiltIn(payload: BuiltInPresetData, force: boolean, storedName?: string): Promise<IPreset> {
+    if (force) return storedName !== undefined && storedName !== payload.name ? presetRepository.upsertBuiltIn(payload, storedName) : presetRepository.upsertBuiltIn(payload)
     try {
       return await presetRepository.createBuiltIn(payload)
     } catch (e: unknown) {
@@ -169,8 +200,9 @@ export class PresetService {
     }
   }
 
-  private async writePreset(payload: UpsertData, force: boolean): Promise<IPreset> {
-    if (force) return presetRepository.upsert(payload)
+  private async writePreset(payload: UpsertData, force: boolean, storedName?: string): Promise<IPreset> {
+    if (storedName !== undefined && !force) throw serviceError('Preset already exists', 409, payload.name)
+    if (force) return storedName !== undefined && storedName !== payload.name ? presetRepository.upsert(payload, storedName) : presetRepository.upsert(payload)
     try {
       return await presetRepository.create(payload)
     } catch (e: unknown) {

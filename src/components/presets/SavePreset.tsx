@@ -4,6 +4,7 @@ import { ConfigContext } from '../config/context/ConfigProvider'
 import { PresetSelection } from './Presets'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
+import { isNameConflict, normalizePresetName, toLabel } from '../../utils/presetLabel'
 import { previewLock } from './previewLock'
 
 type SavePresetProps = {
@@ -11,24 +12,39 @@ type SavePresetProps = {
   onSaved?: () => void
 }
 
+/** `base` with the smallest number from 2 up that no listed preset reads as. */
+const freeName = (base: string, presets: { name: string }[]): string => {
+  const taken = new Set(presets.map(p => toLabel(p.name)))
+  for (let n = 2; ; n++) {
+    const candidate = `${base} ${n}`
+    if (!taken.has(toLabel(candidate))) return candidate
+  }
+}
+
 export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactElement | null => {
   const info = useInfo()
   const context = useContext(ConfigContext)
   const { requestUpgrade } = useUpgrade()
   const packInputRef = useRef<HTMLInputElement>(null)
+  const presetsRef = useRef(context?.presets ?? [])
+  presetsRef.current = context?.presets ?? []
   const [name, setName] = useState('')
   const [pack, setPack] = useState('')
   const [status, setStatus] = useState<'idle' | 'saving' | 'confirm' | 'saved' | 'error'>('idle')
   const [errorMessage, setErrorMessage] = useState('')
 
+  const isAdmin = context?.isAdmin ?? false
+
   useEffect(() => {
     if (prefill) {
-      setName(prefill.label || prefill.name)
+      // A preset the viewer can overwrite is filled in under its stored name: its label can differ, and would be refused as a conflict.
+      // Any other is a copy, which needs a name no visible preset reads as, so the suggestion is numbered.
+      setName(prefill.isOwn || isAdmin || !(prefill.label || prefill.name) ? prefill.name : freeName(prefill.label || prefill.name, presetsRef.current))
       setPack(prefill.pack)
       setStatus('idle')
       setErrorMessage('')
     }
-  }, [prefill])
+  }, [prefill, isAdmin])
 
   const systemPacks = useMemo(
     () =>
@@ -40,13 +56,13 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
 
   const packTrimmed = pack.trim()
   // An admin saves into built-in packs (and over their presets) like their own, so nothing is reserved for them.
-  const packReserved = !context?.isAdmin && packTrimmed.length > 0 && systemPacks.has(packTrimmed)
+  const packReserved = !isAdmin && packTrimmed.length > 0 && systemPacks.has(packTrimmed)
 
   // Overwriting one of the viewer's own presets is always allowed (the server agrees); only a new name needs room in the plan.
-  const nameTrimmed = name.trim()
+  const savedName = normalizePresetName(name)
   const isOverwrite = useMemo(
-    () => !!nameTrimmed && (context?.presets.some(p => p.isOwn && p.name === nameTrimmed) ?? false),
-    [context?.presets, nameTrimmed],
+    () => !!savedName && (context?.presets.some(p => p.isOwn && normalizePresetName(p.name) === savedName) ?? false),
+    [context?.presets, savedName],
   )
   const entitlements = context?.entitlements ?? null
   const usage = context?.usage ?? null
@@ -63,7 +79,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
   }, [packReserved])
 
   const handleSave = useCallback(async (force = false) => {
-    if (!name.trim() || !context) return
+    if (!savedName || !context) return
     if (packReserved) {
       return
     }
@@ -78,7 +94,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
     }
     setStatus('saving')
     try {
-      await context.savePreset(name.trim(), pack.trim(), force)
+      await context.savePreset(savedName, pack.trim(), force)
       setStatus('saved')
       onSaved?.()
       setTimeout(() => setStatus('idle'), 2000)
@@ -87,7 +103,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
       const e = err as any
       const httpStatus = e?.response?.status
       console.error('savePreset failed', httpStatus, err)
-      if (httpStatus === 409) {
+      if (httpStatus === 409 && !isNameConflict(e?.response?.data)) {
         setStatus('confirm')
       } else if (httpStatus === 403 && isQuotaExceeded(e?.response?.data)) {
         // The plan changed elsewhere, or the count was stale: re-read it and offer the upgrade.
@@ -104,7 +120,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
         setTimeout(() => setStatus('idle'), 3000)
       }
     }
-  }, [name, pack, context, onSaved, packReserved, atLimit, limitMessage, requestUpgrade])
+  }, [savedName, pack, context, onSaved, packReserved, atLimit, limitMessage, requestUpgrade])
 
   if (!context?.isSignedIn) return null
 
@@ -161,7 +177,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
               type='button'
               className='save-preset-btn'
               onClick={() => handleSave(false)}
-              disabled={!name.trim() || status === 'saving' || packReserved}
+              disabled={!savedName || status === 'saving' || packReserved}
             >
               {status === 'saving' ? '...' : 'Save'}
             </button>

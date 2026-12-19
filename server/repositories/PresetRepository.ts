@@ -12,6 +12,9 @@ export type PresetMeta = {
   updatedAt?: Date
 }
 
+/** `userId` is missing on a built-in preset. */
+export type PresetNameRow = Pick<PresetMeta, 'name' | 'userId'>
+
 export type PresetConfigRow = {
   name: string
   config: Record<string, unknown>
@@ -99,6 +102,18 @@ export class PresetRepository {
     return (await Preset.exists({ $and: [kept, { $or: usesUrl }] })) !== null
   }
 
+  /** Name and owner of every preset the user can see, as the preset list shows them: the built-in and kept ones and their own, never another user's. */
+  async findVisibleTo(userId: string): Promise<PresetNameRow[]> {
+    await connectDB()
+    return Preset.find({ $or: [...kept.$or, { userId }] }, '-_id name userId').lean<PresetNameRow[]>()
+  }
+
+  /** Name and owner of every preset, for the checks of a save that every user will see (an admin's built-in preset). */
+  async findAllNames(): Promise<PresetNameRow[]> {
+    await connectDB()
+    return Preset.find({}, '-_id name userId').lean<PresetNameRow[]>()
+  }
+
   async existsForUser(name: string, userId: string): Promise<boolean> {
     await connectDB()
     return (await Preset.exists({ name, userId })) !== null
@@ -115,10 +130,11 @@ export class PresetRepository {
     return Preset.create(data)
   }
 
-  async upsertBuiltIn(data: BuiltInPresetData): Promise<IPreset> {
+  /** `storedName` is the name the row was saved under when it differs from the normalized `data.name`; the row is renamed. */
+  async upsertBuiltIn(data: BuiltInPresetData, storedName?: string): Promise<IPreset> {
     await connectDB()
     const result = await Preset.findOneAndUpdate(
-      { name: data.name, ...builtInOnly },
+      { name: storedName ?? data.name, ...builtInOnly },
       data,
       { upsert: true, returnDocument: 'after' }
     )
@@ -131,11 +147,12 @@ export class PresetRepository {
     return Preset.create(data)
   }
 
-  async upsert(data: UpsertData): Promise<IPreset> {
+  /** `storedName` is the name the row was saved under when it differs from the normalized `data.name` (older rows kept inner whitespace runs); the row is renamed. */
+  async upsert(data: UpsertData, storedName?: string): Promise<IPreset> {
     await connectDB()
     const { name, userId, ...fields } = data
     const result = await Preset.findOneAndUpdate(
-      { name, userId },
+      { name: storedName ?? name, userId },
       { name, userId, ...fields },
       { upsert: true, returnDocument: 'after' }
     )
