@@ -31,7 +31,8 @@ import {
   UserReferenceState,
 } from '../../../utils/userReference'
 import { setParticleCrossfadeDurationMs } from '../../../config/visualizer.config'
-import { UserSettings, USER_SETTINGS_SAVE_DEBOUNCE_MS } from '../../../config/userSettings.config'
+import { dropConfirmedSettings, readWithRetry, timeoutForAttempt, withUnconfirmedSettings } from './readWithRetry'
+import { API_REQUEST_TIMEOUT_MS, UserSettings, USER_SETTINGS_SAVE_DEBOUNCE_MS } from '../../../config/userSettings.config'
 import { isValidBandSelection } from 'beatsense'
 import { QUALITY_SETTING_DEFAULT } from '../../../config/quality.config'
 import { CONTROLS_MODE_DEFAULT } from '../../../config/mobileControls.config'
@@ -308,6 +309,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   const clerkPhotoAttemptedForRef = useRef<string | null>(null)
   const pendingSettingsPatchRef = useRef<Partial<UserSettings>>({})
+  // Edits the server has not confirmed: set with the pending patch, cleared only once its PATCH succeeds.
+  const unconfirmedSettingsRef = useRef<Partial<UserSettings>>({})
+  // Edits whose PATCH succeeded, with when it returned. A /api/me read the server answered before that PATCH landed can arrive after
+  // it, so such a read still has these laid over it.
+  const confirmedSettingsRef = useRef<{ patch: Partial<UserSettings>, at: number }[]>([])
   const settingsSaveTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -326,43 +332,48 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isLoaded) return undefined
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    void readWithRetry(
+      async attempt => {
         const token = await getToken()
         const { data } = await axios.get<ApiPreset[]>('/api/presets', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
+          timeout: timeoutForAttempt(attempt),
         })
-        if (cancelled) return
+        return data
+      },
+      data => {
         startupTimeline.mark('presets')
         setPresetList(data.map(toPresetMeta))
         updatePresetListCache(viewerId, { presets: data })
-      } catch (err) {
-        console.error('Failed to load presets from API, keeping the cached list', err)
-        if (cancelled) return
+      },
+      err => {
+        console.error('Failed to load presets from API, keeping the cached list and retrying', err)
         setPresetList(prev => (prev.length > 0 ? prev : [DEFAULT_PRESET_META]))
-      }
-    }
-    void load()
+      },
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [getToken, isLoaded, viewerId])
 
   useEffect(() => {
     if (!isLoaded) return undefined
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    void readWithRetry(
+      async attempt => {
         const token = await getToken()
         const { data } = await axios.get<ApiPack[]>('/api/packs', {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
+          timeout: timeoutForAttempt(attempt),
         })
-        if (cancelled) return
+        return data
+      },
+      data => {
         setPackList(data)
         updatePresetListCache(viewerId, { packs: data })
-      } catch (err) {
-        console.error('Failed to load packs, keeping the cached list', err)
-      }
-    }
-    void load()
+      },
+      err => console.error('Failed to load packs, keeping the cached list and retrying', err),
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [getToken, isLoaded, viewerId, accountVersion])
 
@@ -384,13 +395,31 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isSignedIn) return
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    let readStartedAt = 0
+    void readWithRetry(
+      async attempt => {
+        readStartedAt = Date.now()
         const token = await getToken()
-        if (!token) return
-        const { data } = await axios.get<ApiMeResponse>('/api/me', { headers: { Authorization: `Bearer ${token}` } })
-        if (cancelled) return
-        setUserSettings(data.settings)
+        if (!token) return null
+        const { data } = await axios.get<ApiMeResponse>('/api/me', {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: timeoutForAttempt(attempt),
+        })
+        return { data, token }
+      },
+      result => {
+        if (!result) return
+        const { data, token } = result
+        // The load can land after the viewer changed a setting the server has not confirmed yet (waiting on its debounced save, or
+        // its PATCH still out): keep that edit, on any attempt.
+        // A PATCH that returned after this read started may have landed after the server answered it, so those edits stay laid over too.
+        confirmedSettingsRef.current = confirmedSettingsRef.current.filter(({ at }) => at >= readStartedAt)
+        const confirmed = confirmedSettingsRef.current.reduce(
+          (acc, { patch }) => withUnconfirmedSettings(acc, patch),
+          data.settings,
+        )
+        const settings = withUnconfirmedSettings(confirmed, unconfirmedSettingsRef.current)
+        setUserSettings(settings)
         setDisplayName(data.displayName || null)
         setIsAdmin(data.isAdmin === true)
         setEntitlements(data.entitlements ?? null)
@@ -398,23 +427,23 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         // A full load without a saved quality is Auto (and without a saved controls mode, Full), so a new account does not inherit
         // what the last one set.
         applyUserSettingsSideEffects({
-          ...data.settings,
-          quality: data.settings.quality ?? QUALITY_SETTING_DEFAULT,
-          onScreenControls: data.settings.onScreenControls ?? CONTROLS_MODE_DEFAULT,
+          ...settings,
+          quality: settings.quality ?? QUALITY_SETTING_DEFAULT,
+          onScreenControls: settings.onScreenControls ?? CONTROLS_MODE_DEFAULT,
         })
 
         // Only when no logo is set yet: persist a sprite-processed copy of the Clerk social photo as the
         // user's logoParticle, so the `@user` resolver's per-user-settings rung already covers it.
-        if (data.settings.logoParticle || clerkPhotoAttemptedForRef.current === user?.id || !user?.hasImage) return
+        if (settings.logoParticle || clerkPhotoAttemptedForRef.current === user?.id || !user?.hasImage) return
         clerkPhotoAttemptedForRef.current = user.id
-        const url = await persistClerkPhotoAsLogo(user.imageUrl, token)
-        if (cancelled || !url || userContextRef.current.logoParticle) return
-        updateUserSettings({ logoParticle: url })
-      } catch (err) {
-        console.error('Failed to load /api/me', err)
-      }
-    }
-    void load()
+        void persistClerkPhotoAsLogo(user.imageUrl, token).then(url => {
+          if (cancelled || !url || userContextRef.current.logoParticle) return
+          updateUserSettings({ logoParticle: url })
+        }).catch((err: unknown) => console.error('Failed to save the Clerk photo as the logo', err))
+      },
+      err => console.error('Failed to load /api/me, retrying', err),
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [isSignedIn, getToken, user?.id])
 
@@ -430,20 +459,25 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isSignedIn || accountVersion === 0) return
     let cancelled = false
-    const load = async (): Promise<void> => {
-      try {
+    void readWithRetry(
+      async attempt => {
         const token = await getToken()
-        if (!token) return
-        const { data } = await axios.get<ApiMeResponse>('/api/me', { headers: { Authorization: `Bearer ${token}` } })
-        if (cancelled) return
+        if (!token) return null
+        const { data } = await axios.get<ApiMeResponse>('/api/me', {
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: timeoutForAttempt(attempt),
+        })
+        return data
+      },
+      data => {
+        if (!data) return
         setIsAdmin(data.isAdmin === true)
         setEntitlements(data.entitlements ?? null)
         setUsage(data.usage ?? null)
-      } catch (err) {
-        console.error('Failed to refresh /api/me', err)
-      }
-    }
-    void load()
+      },
+      err => console.error('Failed to refresh /api/me, retrying', err),
+      () => cancelled,
+    )
     return () => { cancelled = true }
   }, [isSignedIn, getToken, accountVersion])
 
@@ -473,6 +507,18 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
   }, [])
 
+  // Settings edits belong to the viewer who made them: a different viewer (or signing out) starts with none, so one account's
+  // unsaved edits are never applied to another's load.
+  useEffect(() => {
+    return () => {
+      if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current)
+      settingsSaveTimerRef.current = null
+      pendingSettingsPatchRef.current = {}
+      unconfirmedSettingsRef.current = {}
+      confirmedSettingsRef.current = []
+    }
+  }, [user?.id, isSignedIn])
+
   // Applies a settings patch (crossfade duration slider, logo upload, HUD band toggle) locally
   // and to the systems that poll it live (see applyUserSettingsSideEffects) immediately, then
   // debounces the actual PATCH so a slider drag or rapid HUD clicks collapse into one request.
@@ -499,6 +545,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       ...patch,
       hud: patch.hud ? { ...pendingSettingsPatchRef.current.hud, ...patch.hud } : pendingSettingsPatchRef.current.hud,
     }
+    unconfirmedSettingsRef.current = {
+      ...unconfirmedSettingsRef.current,
+      ...patch,
+      hud: patch.hud ? { ...unconfirmedSettingsRef.current.hud, ...patch.hud } : unconfirmedSettingsRef.current.hud,
+    }
 
     if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current)
     settingsSaveTimerRef.current = window.setTimeout(() => {
@@ -508,8 +559,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       void (async () => {
         try {
           const token = await getToken()
-          if (!token) return
+          if (!token) {
+            unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, toSave)
+            return
+          }
           await axios.patch('/api/me', toSave, { headers: { Authorization: `Bearer ${token}` } })
+          unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, toSave)
+          confirmedSettingsRef.current = [...confirmedSettingsRef.current, { patch: toSave, at: Date.now() }]
         } catch (err) {
           console.error('Failed to save user settings', err)
         }
@@ -828,7 +884,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         return
       }
       try {
-        const result = await axios.get<{ config: Record<string, unknown>; updatedAt?: string }>('/api/preset', { params: { id } })
+        const result = await axios.get<{ config: Record<string, unknown>; updatedAt?: string }>('/api/preset', {
+          params: { id },
+          timeout: API_REQUEST_TIMEOUT_MS,
+        })
         cfg = result.data.config
         writeCachedPresetBody(id, { config: cfg, updatedAt: result.data.updatedAt ?? null })
       } catch (err) {
