@@ -314,6 +314,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const pendingSettingsPatchRef = useRef<Partial<UserSettings>>({})
   // Edits the server has not confirmed: set with the pending patch, cleared only once its PATCH succeeds.
   const unconfirmedSettingsRef = useRef<Partial<UserSettings>>({})
+  // Edits whose PATCH succeeded, with when it returned. A /api/me read the server answered before that PATCH landed can arrive after
+  // it, so such a read still has these laid over it.
+  const confirmedSettingsRef = useRef<{ patch: Partial<UserSettings>, at: number }[]>([])
   const settingsSaveTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -395,8 +398,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isSignedIn) return
     let cancelled = false
+    let readStartedAt = 0
     void readWithRetry(
       async attempt => {
+        readStartedAt = Date.now()
         const token = await getToken()
         if (!token) return null
         const { data } = await axios.get<ApiMeResponse>('/api/me', {
@@ -410,7 +415,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         const { data, token } = result
         // The load can land after the viewer changed a setting the server has not confirmed yet (waiting on its debounced save, or
         // its PATCH still out): keep that edit, on any attempt.
-        const settings = withUnconfirmedSettings(data.settings, unconfirmedSettingsRef.current)
+        // A PATCH that returned after this read started may have landed after the server answered it, so those edits stay laid over too.
+        confirmedSettingsRef.current = confirmedSettingsRef.current.filter(({ at }) => at >= readStartedAt)
+        const confirmed = confirmedSettingsRef.current.reduce(
+          (acc, { patch }) => withUnconfirmedSettings(acc, patch),
+          data.settings,
+        )
+        const settings = withUnconfirmedSettings(confirmed, unconfirmedSettingsRef.current)
         setUserSettings(settings)
         setDisplayName(data.displayName || null)
         setIsAdmin(data.isAdmin === true)
@@ -499,6 +510,18 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
   }, [])
 
+  // Settings edits belong to the viewer who made them: a different viewer (or signing out) starts with none, so one account's
+  // unsaved edits are never applied to another's load.
+  useEffect(() => {
+    return () => {
+      if (settingsSaveTimerRef.current) window.clearTimeout(settingsSaveTimerRef.current)
+      settingsSaveTimerRef.current = null
+      pendingSettingsPatchRef.current = {}
+      unconfirmedSettingsRef.current = {}
+      confirmedSettingsRef.current = []
+    }
+  }, [user?.id, isSignedIn])
+
   // Applies a settings patch (crossfade duration slider, logo upload, HUD band toggle) locally
   // and to the systems that poll it live (see applyUserSettingsSideEffects) immediately, then
   // debounces the actual PATCH so a slider drag or rapid HUD clicks collapse into one request.
@@ -539,9 +562,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       void (async () => {
         try {
           const token = await getToken()
-          if (!token) return
+          if (!token) {
+            unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, toSave)
+            return
+          }
           await axios.patch('/api/me', toSave, { headers: { Authorization: `Bearer ${token}` } })
           unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, toSave)
+          confirmedSettingsRef.current = [...confirmedSettingsRef.current, { patch: toSave, at: Date.now() }]
         } catch (err) {
           console.error('Failed to save user settings', err)
         }
