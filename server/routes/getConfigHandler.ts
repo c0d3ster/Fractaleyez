@@ -1,9 +1,7 @@
 import type { Request, Response } from 'express'
-import { Types } from 'mongoose'
-import { connectDB } from '../db.js'
-import { Preset } from '../models/Preset.js'
+import { presetRepository } from '../repositories/PresetRepository.js'
 
-/** GET /api/getConfig/:name: a preset's config by id or name. Older than /api/preset, kept for anything that still calls it. */
+/** GET /api/getConfig/:name: a built-in preset's config by name. Older than /api/preset, kept for anything that still calls it. */
 export const getConfigHandler = async (req: Request, res: Response): Promise<void> => {
   const { name } = req.params
   if (typeof name !== 'string' || !name) {
@@ -12,8 +10,8 @@ export const getConfigHandler = async (req: Request, res: Response): Promise<voi
   }
 
   try {
-    await connectDB()
-    const preset = Types.ObjectId.isValid(name) ? await Preset.findById(name) : await Preset.findOne({ name })
+    // Names are only unique per owner and nobody signs in here, so users' presets are never looked up.
+    const preset = await presetRepository.findBuiltInByName(name)
     if (!preset) {
       res.status(404).json({ error: `${name} preset could not be found` })
       return

@@ -1,10 +1,12 @@
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
 import { presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
 import { IPreset } from '../models/Preset.js'
+import { DELETED_USER_ID } from '../models/User.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
 import { NameConflictError } from './NameConflictError.js'
 import { packService, toSlug } from './PackService.js'
+import { isBuiltInPack } from './visibility.js'
 import { normalizePresetName, toLabel } from '../../src/utils/presetLabel.js'
 
 // Mirrors USER_REFERENCE in src/utils/userReference.ts.
@@ -79,8 +81,15 @@ export const defaultFirst = (rows: PresetMeta[]): PresetMeta[] => [
 ]
 
 export class PresetService {
+  /** What the viewer (null is signed out) may see. The list, the name check of a save and getPresetById all follow this rule. */
+  private async findVisible(viewerId: string | null): Promise<{ presets: PresetMeta[]; packs: PackMeta[] }> {
+    const packs = await packRepository.findVisibleTo(viewerId)
+    const listed = packs.filter(isBuiltInPack).flatMap((pack) => pack.presetIds ?? [])
+    return { presets: await presetRepository.findVisibleTo(viewerId, listed), packs }
+  }
+
   async listPresetsForViewer(viewerId: string | null): Promise<PublicPresetMeta[]> {
-    const [found, packs] = await Promise.all([presetRepository.findAll(), packRepository.findAll()])
+    const { presets: found, packs } = await this.findVisible(viewerId)
     const rows = defaultFirst(found)
     const packsByPreset = new Map<string, string[]>()
     for (const pack of packs) {
@@ -101,10 +110,16 @@ export class PresetService {
     }))
   }
 
-  async getPresetById(id: string): Promise<IPreset> {
+  /** Another user's preset is a 404, the same as a missing one, so an id never confirms that it exists. */
+  async getPresetById(id: string, viewerId: string | null): Promise<IPreset> {
     const preset = await presetRepository.findById(id)
-    if (!preset) throw serviceError('Preset not found', 404)
+    if (!preset || !(await this.isVisible(preset, viewerId))) throw serviceError('Preset not found', 404)
     return preset
+  }
+
+  private async isVisible(preset: IPreset, viewerId: string | null): Promise<boolean> {
+    if (!preset.userId || preset.userId === DELETED_USER_ID || preset.userId === viewerId) return true
+    return (await packRepository.findByPresetId(String(preset._id))).some(isBuiltInPack)
   }
 
   /** Names of the user's own saved presets that draw `url` (particle sprites or logo), in either stored shape. */
@@ -172,7 +187,7 @@ export class PresetService {
    */
   private async assertNameFree(name: string, userId: string, builtIn: boolean): Promise<void> {
     const label = toLabel(name)
-    const rows = builtIn ? await presetRepository.findAllNames() : await presetRepository.findVisibleTo(userId)
+    const rows = builtIn ? await presetRepository.findAllNames() : (await this.findVisible(userId)).presets
     if (rows.some((row) => toLabel(row.name) === label)) throw new NameConflictError()
   }
 

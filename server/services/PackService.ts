@@ -34,13 +34,13 @@ export type PublicPackMeta = {
   price?: number
   /** Who made the pack. Says nothing about access; that is `isEntitled`. */
   isOwn: boolean
-  /** Whether the viewer may use the pack's presets. The only access rule: premium packs are marked, never hidden. */
+  /** Whether the viewer may use the pack's presets. Premium packs are marked, never hidden; another user's own pack is not listed at all. */
   isEntitled: boolean
 }
 
 export class PackService {
   async listPacks(viewerId: string | null): Promise<PublicPackMeta[]> {
-    const [rows, viewer] = await Promise.all([packRepository.findAll(), entitlementService.forViewer(viewerId)])
+    const [rows, viewer] = await Promise.all([packRepository.findVisibleTo(viewerId), entitlementService.forViewer(viewerId)])
     return rows.map((p) => {
       const isOwn = !!viewerId && p.userId === viewerId
       return {
