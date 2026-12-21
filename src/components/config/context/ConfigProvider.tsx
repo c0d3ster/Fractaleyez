@@ -23,6 +23,7 @@ import {
   withLiveDefaults,
   writeUserSettingsCache,
 } from '../../../utils/userSettingsCache'
+import { toOutline } from '../../presets/presetSummary'
 import { ApiPack, ApiPreset, readPresetListCache, updatePresetListCache } from '../../../utils/presetListCache'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../../../utils/presetBodyCache'
 import { toLabel } from '../../../utils/presetLabel'
@@ -65,6 +66,8 @@ export type PresetMeta = {
   /** No owner: an admin can overwrite it. Absent in lists cached before it existed. */
   isBuiltIn?: boolean
   updatedAt?: string | null
+  /** Its layers and their types, for describing it on hover (presetSummary.ts). Absent in lists cached before it existed. */
+  outline?: Record<string, unknown>
 }
 
 export type PackMeta = {
@@ -1141,15 +1144,15 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     // The packs it was already in stay (a save adds the preset to its pack, it never takes it out of the others).
     const packs = [...new Set([...(replaced?.packs ?? []), ...(pack ? [pack] : [])])]
     const newPreset: PresetMeta = {
-      id: data.id, name: data.name, label: toLabel(data.name), pack, packs, sprite, isOwn: savedIsOwn, updatedAt,
+      id: data.id, name: data.name, label: toLabel(data.name), pack, packs, sprite, isOwn: savedIsOwn, updatedAt, outline: toOutline(storedConfig),
     }
     const next = isNew ? [...prev, newPreset] : prev.map(p => (matches(p) ? newPreset : p))
     setPresetList(next)
     if (isNew && savedIsOwn) setUsage(current => (current ? { ...current, savedPresets: current.savedPresets + 1 } : current))
     // Keep the cached list current, so a reload with the API down still shows what was just saved.
     updatePresetListCache(viewerId, {
-      presets: next.flatMap(({ id, name: presetName, pack: presetPack, packs: presetPacks, sprite: presetSprite, isOwn, updatedAt: presetUpdatedAt }) =>
-        id ? [{ id, name: presetName, pack: presetPack, packs: presetPacks, sprite: presetSprite, isOwn, updatedAt: presetUpdatedAt ?? null }] : []),
+      presets: next.flatMap(({ id, name: presetName, pack: presetPack, packs: presetPacks, sprite: presetSprite, isOwn, updatedAt: presetUpdatedAt, outline }) =>
+        id ? [{ id, name: presetName, pack: presetPack, packs: presetPacks, sprite: presetSprite, isOwn, updatedAt: presetUpdatedAt ?? null, outline }] : []),
     })
   }, [getToken, withUserReference, viewerId])
 

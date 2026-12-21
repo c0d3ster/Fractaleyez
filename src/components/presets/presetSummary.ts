@@ -1,0 +1,85 @@
+import type { LayerType } from '../../config/configDefaults'
+import { LAYER_REGISTRY, layerType } from '../../config/layers'
+import { normalizeLoadedPreset } from '../../config/loadedPreset'
+import { isLiveClip } from '../../config/video.config'
+import { FRACTAL_FAMILIES } from '../../visualization/fractal-families'
+import { getOrbitType } from '../../visualization/orbit-types'
+
+// What the info strip says about a preset or a pack on hover: its layers, front first, each with its type. A preset is described from
+// its outline (the few config fields the preset list carries: see OUTLINE_FIELDS in server/repositories/PresetRepository.ts), read
+// the way a loaded preset is, so older stored shapes describe the same as they load.
+
+export type Outline = Record<string, unknown>
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const pick = (section: unknown, keys: readonly string[]): Record<string, unknown> | undefined => {
+  if (!isRecord(section)) return undefined
+  return Object.fromEntries(keys.filter((key) => key in section).map((key) => [key, section[key]]))
+}
+
+/** The outline of a stored config: the same fields the server's list reads, so a just-saved preset is described like a listed one. */
+export const toOutline = (stored: Outline): Outline => {
+  const sections: Record<string, Record<string, unknown> | undefined> = {
+    layers: isRecord(stored.layers) ? stored.layers : undefined,
+    fractal: pick(stored.fractal, ['family']),
+    particle: pick(stored.particle, ['particles']),
+    orbit: pick(stored.orbit, ['kind']),
+    logo: pick(stored.logo, ['type', 'zoom']),
+    video: pick(stored.video, ['clips']),
+  }
+  return Object.fromEntries(Object.entries(sections).filter(([, value]) => value !== undefined))
+}
+
+export type TypeNames = { fractalTypes: boolean; orbitTypes: boolean }
+
+export type LayerSummary = { layer: LayerType; detail: string | null }
+
+const clipName = (clip: string): string => (isLiveClip(clip) ? 'live' : clip.replace(/\.[^.]+$/, ''))
+
+/** The preset's layers that are on, front first, each with its type (a Type only while that feature is released). */
+export const summarizeLayers = (outline: Outline, names: TypeNames): LayerSummary[] => {
+  const config = normalizeLoadedPreset(outline)
+  const { order, meta } = config.layers
+  const detail = (layer: LayerType): string | null => {
+    switch (layer) {
+    case 'fractal':
+      return names.fractalTypes ? FRACTAL_FAMILIES[Math.round(config.fractal.family.value)]?.label ?? null : null
+    case 'orbit':
+      return names.orbitTypes ? getOrbitType(config.orbit.kind.value).label : null
+    case 'logo': {
+      const { options, labels, value } = config.logo.type
+      return labels?.[options.indexOf(value)] ?? null
+    }
+    case 'video':
+      return config.video.clips.map(clipName).join(', ') || null
+    default:
+      return null
+    }
+  }
+  const on = [...order].reverse().filter((id) => meta[id]?.enabled.value).map(layerType)
+  return [...new Set(on)].map((layer) => ({ layer, detail: detail(layer) }))
+}
+
+/** One line for the strip: the name, then each layer with its type, front first. */
+export const describePreset = (label: string, layers: readonly LayerSummary[]): string => {
+  const parts = layers.map(({ layer, detail }) => (detail ? `${LAYER_REGISTRY[layer].label} (${detail})` : LAYER_REGISTRY[layer].label))
+  return parts.length > 0 ? `${label} · ${parts.join(', ')}` : label
+}
+
+/** Every layer any of the pack's presets uses, in the stack's usual order (front first). */
+export const packLayers = (presetLayers: readonly (readonly LayerSummary[])[]): LayerType[] => {
+  const used = new Set(presetLayers.flatMap((layers) => layers.map(({ layer }) => layer)))
+  return (['logo', 'orbit', 'fractal', 'video'] as const).filter((layer) => used.has(layer))
+}
+
+/** One line for a pack: its name, how many presets, the layers they use, and whether it is premium. */
+export const describePack = (name: string, presetCount: number, layers: readonly LayerType[], premium: boolean): string => {
+  const parts = [
+    `${presetCount} preset${presetCount === 1 ? '' : 's'}`,
+    ...(layers.length > 0 ? [layers.map((layer) => LAYER_REGISTRY[layer].label).join(', ')] : []),
+    ...(premium ? ['Premium'] : []),
+  ]
+  return `${name} · ${parts.join(' · ')}`
+}

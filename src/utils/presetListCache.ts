@@ -9,6 +9,8 @@ export type ApiPreset = {
   isOwn: boolean
   /** ISO time of the preset's last write; null for a legacy document. A cached copy of its config is current while this is unchanged. */
   updatedAt: string | null
+  /** Its layers, their order and types, in the stored config's shape (presetSummary.ts reads it); absent in a list cached before it existed. */
+  outline?: Record<string, unknown>
 }
 
 /** What `/api/packs` returns for one pack. */

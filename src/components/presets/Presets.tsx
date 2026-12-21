@@ -12,6 +12,10 @@ import { PremiumTrialModal } from './PremiumTrialModal'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { useMoreBelow } from '../../utils/moreBelow'
 import { HotkeyBadge } from '../common/HotkeyBadge'
+import { useInfo } from '../config/info/info'
+import { fractalTypesEnabled } from '../../visualization/fractal-families'
+import { orbitTypesEnabled } from '../../visualization/orbit-types'
+import { describePack, describePreset, type LayerSummary, packLayers, summarizeLayers } from './presetSummary'
 
 export type PresetSelection = { name: string; label: string; pack: string; isOwn: boolean; isBuiltIn?: boolean }
 
@@ -52,6 +56,13 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   const moreBelow = useMoreBelow(gridRef, list)
 
   const packMap = useMemo(() => new Map(packs.map(p => [p.name, p])), [packs])
+  const info = useInfo()
+  // Each preset's layers for the hover line, worked out once per list (a preset without an outline, from a list cached before it existed,
+  // is described by its name alone).
+  const layersByPreset = useMemo(() => {
+    const names = { fractalTypes: fractalTypesEnabled(), orbitTypes: orbitTypesEnabled() }
+    return new Map<PresetMeta, LayerSummary[]>(presets.map((preset) => [preset, preset.outline ? summarizeLayers(preset.outline, names) : []]))
+  }, [presets])
   const { requestUpgrade } = useUpgrade()
 
   const { startTrial, cancelTrial, modalVisible, trialPackName, secondsLeft, dismissTrial } = usePremiumTrial({
@@ -146,11 +157,14 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
               {packNames.map(pack => {
                 const meta = packMap.get(pack)
                 const isPremium = meta?.isPremium ?? false
+                const inPack = pack === 'All' ? presets : presets.filter(p => packsOf(p).includes(pack))
+                const usedLayers = packLayers(inPack.map(p => layersByPreset.get(p) ?? []))
                 return (
                   <button
                     key={pack}
                     className={`pack-tab${activePack === pack ? ' active' : ''}${isPremium ? ' pack-tab--premium' : ''}`}
                     onClick={() => selectPack(pack)}
+                    {...info(describePack(resolveUserName(pack, userName), inPack.length, usedLayers, isPremium), usedLayers)}
                   >
                     {isPremium && <span className='premium-ring' aria-hidden />}
                     {resolveUserName(pack, userName)}
@@ -184,6 +198,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                 const isTrialing = trialPresetKey === (id ?? name) && secondsLeft !== null
                 const isPremium = isPremiumPreset(preset)
                 const hotkey = index < 9 ? index + 1 : null
+                const layers = layersByPreset.get(preset) ?? []
                 return (
                   <button
                     key={id ?? name}
@@ -191,6 +206,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                     data-name={name}
                     data-id={id ?? ''}
                     onClick={() => handlePresetClick(preset, event)}
+                    {...info(describePreset(resolveUserName(label, userName), layers), layers.map(({ layer }) => layer))}
                   >
                     {isPremium && <span className='premium-ring' aria-hidden />}
                     {hotkey !== null && <HotkeyBadge hotkey={String(hotkey)} corner />}
