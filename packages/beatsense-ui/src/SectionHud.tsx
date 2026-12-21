@@ -170,7 +170,7 @@ export const SectionHud = ({ onViewChange }: SectionHudProps = {}): React.ReactE
           {state ? `${Math.round(state.intensity * 100)}%` : '—'}
         </span>
       </div>
-      <div className='section-hud' {...hint('The last minute (scroll to zoom from 30 seconds to 2 minutes, double-click to reset; the marks along the bottom are seconds ago). The line is the level of the song against its loudest moment, the colors are the sections: cyan intro, green groove, yellow buildup, white turnaround, blue break, red drop, purple outro, grey quiet.')}>
+      <div className='section-hud' {...hint('The last minute (scroll to zoom, double-click to reset). The line is the level, the colors the sections: cyan intro, green groove, yellow buildup, white turnaround, blue break, red drop, purple outro, grey quiet.')}>
         <canvas ref={canvasRef} width={W} height={H} className='section-hud-canvas' onDoubleClick={handleDoubleClick} />
         <div className='section-hud-ticks' aria-hidden='true'>
           {agoTicks(viewMs).map((ago) => (
@@ -178,7 +178,7 @@ export const SectionHud = ({ onViewChange }: SectionHudProps = {}): React.ReactE
           ))}
         </div>
       </div>
-      <span className='section-hud-name' {...hint('The part of the song this looks like: intro (the start, before anything has built or dropped), groove, buildup (tension rising toward a drop), turnaround (the music cutting out during a buildup; about 1 in 4 turns into a drop), break (the low end pulled back, calmer), drop (the full-energy part after the drop lands, until the next break or buildup), outro (a fade late in the song) or quiet (silence, or no steady beat). A model trained on expert-labelled tracks makes the call, so it can be wrong; the next song starts over at intro.')}>
+      <span className='section-hud-name' {...hint('The part of the song this looks like: intro, groove, buildup, turnaround (the music cutting out in a buildup), break, drop, outro or quiet. A model trained on labelled tracks makes the call, so it can be wrong.')}>
         {state?.section ?? ''}
       </span>
     </div>

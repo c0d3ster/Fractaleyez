@@ -336,7 +336,7 @@ export const FrequencyHud = ({
   }, [bandAt, toggleBand])
 
   return (
-    <div className='frequency-hud-wrapper' {...hint('Click a band to choose whether it can set off a beat. The bass band (the kick) and the hi band (snare and clap) are on by default. The lights below flash on each hit the drum classifier calls a kick, a snare, a clap or hats, each placed at the frequency its hits sit at. The signal bars under air light up once the music is clearly rising (a riser or a sweep), more bars the surer it is.')}>
+    <div className='frequency-hud-wrapper' {...hint('Click a band to choose whether it can set off a beat (bass and hi are on by default). The lights flash on each kick, snare, clap or hat, and the bars under air light up as the music rises.')}>
       <span className='frequency-hud-label'>Frequency</span>
       <div className='frequency-hud'>
         <canvas
