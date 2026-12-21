@@ -87,8 +87,8 @@ describe('updatedAt', () => {
 describe('outline', () => {
   it('lists each preset\'s outline, empty for one stored without a config', async () => {
     const stacked = { ...row('stack'), config: { fractal: { family: 2 }, layers: { order: ['fractal'] } } }
-    vi.mocked(presetRepository.findAll).mockResolvedValue([stacked, row('bare')])
-    vi.mocked(packRepository.findAll).mockResolvedValue([])
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([stacked, row('bare')])
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([])
     const list = await new PresetService().listPresetsForViewer(null)
     expect(list.map((p) => p.outline)).toEqual([{ fractal: { family: 2 }, layers: { order: ['fractal'] } }, {}])
   })

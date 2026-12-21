@@ -69,7 +69,7 @@ export class PresetRepository {
   async findByIds(ids: Types.ObjectId[]): Promise<PresetMeta[]> {
     await connectDB()
     if (ids.length === 0) return []
-    return Preset.find({ _id: { $in: ids } }, '_id name pack sprite userId updatedAt').lean<PresetMeta[]>()
+    return Preset.find({ _id: { $in: ids } }, LIST_FIELDS).lean<PresetMeta[]>()
   }
 
   async findBuiltInByName(name: string): Promise<IPreset | null> {
