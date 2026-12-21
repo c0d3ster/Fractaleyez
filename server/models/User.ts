@@ -27,6 +27,8 @@ export type UserSettings = {
   crossfadeDurationMs?: number
   logoParticle?: string
   skipRedZoneWarning?: boolean
+  /** Keycaps on the effect buttons and presets too; mirrors src/config/userSettings.config.ts. */
+  showHotkeys?: boolean
   /** 'auto' or a fixed quality tier; mirrors src/config/quality.config.ts's QualitySetting. */
   quality?: string
   /** The mobile shell's on-screen controls; mirrors src/config/mobileControls.config.ts's ControlsMode. */
@@ -51,6 +53,7 @@ const userSettingsSchema = new Schema<UserSettings>({
   crossfadeDurationMs: { type: Number },
   logoParticle: { type: String },
   skipRedZoneWarning: { type: Boolean },
+  showHotkeys: { type: Boolean },
   quality: { type: String },
   onScreenControls: { type: String },
   hud: { type: Schema.Types.Mixed },

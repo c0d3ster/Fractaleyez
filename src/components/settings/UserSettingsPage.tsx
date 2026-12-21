@@ -63,6 +63,10 @@ const UserSettingsPageInner = ({ userSettings, updateUserSettings }: UserSetting
     updateUserSettings({ skipRedZoneWarning: !e.target.checked })
   }, [updateUserSettings])
 
+  const onShowHotkeysChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    updateUserSettings({ showHotkeys: e.target.checked })
+  }, [updateUserSettings])
+
   return (
     <div className='user-settings-page'>
       <div className='user-settings-page__section-title'>Visualizer</div>
@@ -89,6 +93,10 @@ const UserSettingsPageInner = ({ userSettings, updateUserSettings }: UserSetting
       <label className='user-settings-page__checkbox'>
         <input type='checkbox' checked={warnBeforeRedZone} onChange={onRedZoneWarningChange} />
         Warn me before going into the red zone
+      </label>
+      <label className='user-settings-page__checkbox'>
+        <input type='checkbox' checked={userSettings?.showHotkeys === true} onChange={onShowHotkeysChange} />
+        Show hotkeys on effects and presets
       </label>
       <div className='user-settings-page__row'>
         <span className='user-settings-page__label'>Logo</span>

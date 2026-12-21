@@ -187,6 +187,7 @@ const LayerHeaderInner = ({
           className={classNames('layer-header__toggle', { 'layer-header__toggle--on': enabled })}
           style={enabled ? { color: LAYER_CATEGORY_COLORS[category] } : undefined}
           aria-label={label}
+          {...info(`Turn ${label} on or off (${hotkey.toUpperCase()})`)}
           aria-pressed={enabled}
           onPointerDown={stop}
           onPointerUp={stop}

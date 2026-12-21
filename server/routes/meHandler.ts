@@ -107,6 +107,14 @@ export const updateMeHandler = async (req: Request, res: Response): Promise<void
     patch.skipRedZoneWarning = body.skipRedZoneWarning
   }
 
+  if ('showHotkeys' in body) {
+    if (typeof body.showHotkeys !== 'boolean') {
+      res.status(400).json({ error: 'showHotkeys must be a boolean' })
+      return
+    }
+    patch.showHotkeys = body.showHotkeys
+  }
+
   if ('quality' in body) {
     const { quality } = body
     if (typeof quality !== 'string' || !QUALITY_SETTINGS.includes(quality)) {

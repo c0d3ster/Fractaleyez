@@ -10,6 +10,8 @@ export type UserSettings = {
   crossfadeDurationMs?: number
   logoParticle?: string
   skipRedZoneWarning?: boolean
+  /** Keycaps on the effect buttons and presets too, not only on the layers in the expanded view. */
+  showHotkeys?: boolean
   quality?: QualitySetting
   /** The mobile shell's on-screen controls (Full, Limited, None). */
   onScreenControls?: ControlsMode
