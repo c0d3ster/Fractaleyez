@@ -26,7 +26,7 @@ beforeEach(async () => {
   await Preset.deleteMany({})
 })
 
-describe('PresetRepository.findAll', () => {
+describe('PresetRepository preset outlines', () => {
   it('reads each preset\'s outline: its layer sections, order, types and feel values, and nothing else of the config', async () => {
     await Preset.create({
       name: 'stack',
@@ -42,7 +42,7 @@ describe('PresetRepository.findAll', () => {
         layers: { order: ['logo', 'fractal'], meta: { logo: { opacity: 0.5 } } },
       },
     })
-    const [found] = await presetRepository.findAll()
+    const [found] = await presetRepository.findVisibleTo(null)
     expect(found?.config).toEqual({
       user: { speed: 2 },
       effects: { glow: true },
@@ -57,7 +57,13 @@ describe('PresetRepository.findAll', () => {
 
   it('keeps a layer section that holds none of the outline fields, so the layer still reads as present', async () => {
     await Preset.create({ name: 'old', sprite: 's.png', config: { fractal: { tour: 50 }, user: { sway: 1 } } })
-    const [found] = await presetRepository.findAll()
+    const [found] = await presetRepository.findVisibleTo(null)
     expect(found?.config).toEqual({ fractal: {}, user: {} })
+  })
+
+  it('reads the same outline for a preset found by id, as a shared link does', async () => {
+    const { _id } = await Preset.create({ name: 'linked', sprite: 's.png', userId: 'someone', config: { fractal: { family: 2, tour: 50 } } })
+    const [found] = await presetRepository.findByIds([_id])
+    expect(found?.config).toEqual({ fractal: { family: 2 } })
   })
 })

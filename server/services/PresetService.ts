@@ -136,6 +136,7 @@ export class PresetService {
       isOwn: false,
       isBuiltIn: !preset.userId,
       updatedAt: toUpdatedAt(preset.updatedAt),
+      outline: preset.config ?? {},
     }
   }
 
