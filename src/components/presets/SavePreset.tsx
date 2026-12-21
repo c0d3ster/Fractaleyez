@@ -34,17 +34,21 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
   const [errorMessage, setErrorMessage] = useState('')
 
   const isAdmin = context?.isAdmin ?? false
+  // Read through a ref so /api/me arriving late does not reset a form the user is already filling in.
+  const isAdminRef = useRef(isAdmin)
+  isAdminRef.current = isAdmin
 
   useEffect(() => {
     if (prefill) {
-      // A preset the viewer can overwrite is filled in under its stored name: its label can differ, and would be refused as a conflict.
+      // A preset the viewer can overwrite (their own, or a built-in one for an admin) is filled in under its stored name: its label can
+      // differ, and would be refused as a conflict.
       // Any other is a copy, which needs a name no visible preset reads as, so the suggestion is numbered.
-      setName(prefill.isOwn || isAdmin || !(prefill.label || prefill.name) ? prefill.name : freeName(prefill.label || prefill.name, presetsRef.current))
+      setName(prefill.isOwn || (isAdminRef.current && prefill.isBuiltIn) || !(prefill.label || prefill.name) ? prefill.name : freeName(prefill.label || prefill.name, presetsRef.current))
       setPack(prefill.pack)
       setStatus('idle')
       setErrorMessage('')
     }
-  }, [prefill, isAdmin])
+  }, [prefill])
 
   const systemPacks = useMemo(
     () =>

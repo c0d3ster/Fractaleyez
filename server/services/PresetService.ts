@@ -39,6 +39,7 @@ export type PublicPresetMeta = {
   packs: string[] // names of every pack that includes the preset; its legacy `pack` when no pack lists it
   sprite: string
   isOwn: boolean
+  isBuiltIn: boolean // no owner at all: an admin can overwrite it (a kept preset of a deleted account has an owner marker)
   updatedAt: string | null // ISO; null for a legacy document that has not been written since timestamps were added
 }
 
@@ -93,6 +94,7 @@ export class PresetService {
       packs: packsByPreset.get(String(p._id)) ?? (p.pack ? [p.pack] : []),
       sprite: p.sprite,
       isOwn: !!viewerId && !!p.userId && p.userId === viewerId,
+      isBuiltIn: !p.userId,
       updatedAt: toUpdatedAt(p.updatedAt),
     }))
   }
@@ -191,6 +193,8 @@ export class PresetService {
   }
 
   private async writeBuiltIn(payload: BuiltInPresetData, force: boolean, storedName?: string): Promise<IPreset> {
+    // A legacy row that only normalizes to this name is an overwrite too: creating would add a second row with the same label.
+    if (storedName !== undefined && !force) throw serviceError('Preset already exists', 409, payload.name)
     if (force) return storedName !== undefined && storedName !== payload.name ? presetRepository.upsertBuiltIn(payload, storedName) : presetRepository.upsertBuiltIn(payload)
     try {
       return await presetRepository.createBuiltIn(payload)

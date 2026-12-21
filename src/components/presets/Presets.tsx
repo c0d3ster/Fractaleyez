@@ -13,7 +13,7 @@ import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { useMoreBelow } from '../../utils/moreBelow'
 import { HotkeyBadge } from '../common/HotkeyBadge'
 
-export type PresetSelection = { name: string; label: string; pack: string; isOwn: boolean }
+export type PresetSelection = { name: string; label: string; pack: string; isOwn: boolean; isBuiltIn?: boolean }
 
 const premiumPackReason = (packName: string): string =>
   `${packName} is a premium pack. Lucid and Third Eye include every built-in premium pack.`
@@ -109,7 +109,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
       setTrialPresetKey(null)
       void retrieveConfigPreset(event)
     }
-    onSelect?.({ name: preset.name, label: preset.label, pack: preset.pack, isOwn: preset.isOwn })
+    onSelect?.({ name: preset.name, label: preset.label, pack: preset.pack, isOwn: preset.isOwn, isBuiltIn: preset.isBuiltIn })
   }, [lockingPack, startTrial, cancelTrial, retrieveConfigPreset, onSelect, requestUpgrade, userName])
 
   useEffect(() => {

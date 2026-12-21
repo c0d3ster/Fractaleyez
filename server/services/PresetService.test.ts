@@ -541,6 +541,15 @@ describe('PresetService#savePreset name normalization and conflicts', () => {
     expect(presetRepository.upsertBuiltIn).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fractal Dive' }), 'Fractal  Dive')
   })
 
+  it('asks before overwriting a legacy whitespace built-in row, and never adds a second one without force', async () => {
+    asUser('free', true)
+    vi.mocked(presetRepository.findAllNames).mockResolvedValue([{ name: 'Fractal  Dive' }])
+    vi.mocked(presetRepository.existsBuiltIn).mockResolvedValue(false)
+    await expect(save('Fractal Dive')).rejects.toMatchObject({ status: 409, presetName: 'Fractal Dive' })
+    expect(presetRepository.createBuiltIn).not.toHaveBeenCalled()
+    expect(presetRepository.upsertBuiltIn).not.toHaveBeenCalled()
+  })
+
   it("does not let an admin's own same-name preset stand in for a built-in one", async () => {
     asUser('free', true)
     visible({ name: 'Aurora', userId: 'user_1' })
