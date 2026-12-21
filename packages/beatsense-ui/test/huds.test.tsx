@@ -17,7 +17,7 @@ describe('the HUDs', () => {
       </>
     )
     expect(markup).toContain('class="frequency-hud-wrapper" title="Click a band')
-    expect(markup).toContain('class="beat-hud-bpm" title="Tempo read')
+    expect(markup).toContain('class="beat-hud-bpm" title="Tempo from')
     expect(markup).toContain('class="section-hud-name" title="The part of the song')
     expect(markup).toContain('<canvas width="360" height="120" class="beat-hud-canvas">')
   })
