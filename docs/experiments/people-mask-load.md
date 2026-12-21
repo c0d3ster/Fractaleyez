@@ -1,6 +1,6 @@
 # GPU load of the default preset, and people outlines beside it (2026-12-21)
 
-How much GPU time does the app use, and can a model that outlines people run next to it? This decides how the live camera can use one. Every number is in `people-mask-load.json`.
+How much GPU time does the app use, and can a model that outlines people run next to it? This decides how the live camera can use one. Every number is in `people-mask-load.json` (ROG Flow X16) and `people-mask-load-m2-max.json` (MacBook Pro).
 
 ## Setup
 
@@ -44,9 +44,52 @@ How much GPU time does the app use, and can a model that outlines people run nex
 - **Ultra acts like the Medium load**, not Heavy, even though its GPU time is above Heavy. So GPU time at 60 fps overstates what a high frame rate costs the model. Why is not known.
 - **The app keeps its frame rate on every tier**, within 1%.
 
+## MacBook Pro, M2 Max
+
+The same test on a second machine.
+
+- **Machine:** MacBook Pro 16-inch, M2 Max with the 38-core GPU, 64 GB, on AC power. Built-in screen at 120 Hz, with one external monitor connected. macOS 15.5, Chrome 159.
+- **App:** the same site and preset, in a Chrome app window with no address bar (1728x995), with a drum loop as a fake microphone.
+- **Model:** RF-DETR Seg Nano (FP16) at the 0.3 cutoff. The X16 rounds ran before the cutoff changed from 0.55, which changes the live score but not the speed.
+- **Three rounds** with the tiers in a different order each time. A check every 5 seconds confirmed the benchmark window stayed in front of the app.
+
+The benchmark's loads on this machine: Light 3.5 ms, Medium 7.3 ms, Heavy 14.0 ms.
+
+| Tier | GPU per frame | Drawn fps | At 60 fps | Closest load |
+|---|---|---|---|---|
+| Balanced | 2.9 ms | 60 | **2.9 ms** (2.7 to 3.0) | Below Light |
+| Quality | 3.5 ms | 119 | **7.0 ms** (6.7 to 8.1) | Medium |
+| Ultra | 6.0 ms | 119 | **12.0 ms** (10.0 to 14.1) | Between Medium and Heavy |
+
+| What else is running | Masks/s it could do | Lag | Model call | Under 100 ms old | Live score |
+|---|---|---|---|---|---|
+| Nothing | 30 (24 to 31) | 59 ms (58 to 67) | 28.1 ms | 75% | 73.2 |
+| App, Balanced | 30 (30 to 30) | 58 ms (58 to 59) | 28.0 ms | 83% | 74.1 |
+| App, Quality | 30 (30 to 30) | 68 ms (67 to 74) | 28.6 ms | 71% | 72.6 |
+| App, Ultra | 29 (29 to 30) | 67 ms (67 to 68) | 29.2 ms | 73% | 72.8 |
+
+| Tier | App fps alone | With Seg Nano | Frames over 50 ms, per run |
+|---|---|---|---|
+| Balanced | 60 | 60 | 0 of about 1970 |
+| Quality | 119 | 120 | 0 of about 3940 |
+| Ultra | 119 | 120 | 0 of about 3945 |
+
+- **Seg Nano barely notices the app.** It keeps 29 or 30 masks a second on every tier, and lag rises by about 10 ms at most.
+- **The screen caps Ultra here.** At 120 Hz, Ultra draws as often as Quality, so its higher cost comes from heavier frames, not more of them.
+- **GPU time at 60 fps overstates the cost again.** Quality measures as Medium and Ultra close to Heavy, but against the benchmark's own Medium load the model loses far more (this machine: 18.6 masks a second, 92 ms).
+- **One slow run with nothing else running:** round 2 gave 24 masks a second and 67 ms, the others 30 and 58 ms. Nothing in the run explains it.
+
+## Both machines
+
+| On Quality | X16 | MacBook Pro |
+|---|---|---|
+| Masks a second | 20 | 30 |
+| Lag | 75 ms | 68 ms |
+| App frame rate kept | Within 1% | Within 1% |
+
 ## Limits
 
-- One machine and one preset. Not covered: the live camera, heavier presets, 4K, integrated graphics.
+- Two machines and one preset. Not covered: the live camera, heavier presets, 4K, integrated graphics.
 - In round 2, the benchmark window was hidden for about 12 seconds while its own loads ran. Its numbers match the other two rounds, so they are kept.
 - These replace an earlier single run made while the laptop was in use.
 
