@@ -18,9 +18,9 @@ const loadConfigAccordion = (): Promise<{ default: typeof import('../config/Conf
 const ConfigAccordion = lazy(loadConfigAccordion)
 void afterStartup().then(loadConfigAccordion)
 
-const SUB_ACCORDION_TITLE = '.config-sub-accordion__title'
-/** The headers that still open and close their section during a premium preview: each section's title and the Orbit column's sub-accordions. */
-const PEEK_SELECTOR = `[data-config-entry] > div > .category-container > .category-title, ${SUB_ACCORDION_TITLE}`
+const SUB_TAB = '.layer-tabs__tab'
+/** What still answers a click during a premium preview, since it only shows or hides config: each section's title and a layer's sub-tabs. */
+const PEEK_SELECTOR = `[data-config-entry] > div > .category-container > .category-title, ${SUB_TAB}`
 
 type SidebarProps = {
   setConfigWindow: () => void
@@ -35,7 +35,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
   const { openCategories, toggleOpen, openCategory } = useOpenCategories(false)
   // During a premium preview the controls are locked, but a section header still opens and closes its section so the config can be looked through.
   const peekSection = useCallback((header: HTMLElement): void => {
-    if (header.matches(SUB_ACCORDION_TITLE)) {
+    if (header.matches(SUB_TAB)) {
       header.click()
       return
     }

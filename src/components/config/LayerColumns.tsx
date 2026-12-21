@@ -5,7 +5,7 @@ import { LAYER_REGISTRY, layerType } from '../../config/layers'
 import { useScrollFades } from '../mobile/useScrollFades'
 import { ConfigCategory } from './ConfigCategory'
 import { useConfigContext } from './context/ConfigProvider'
-import { LayerColumnBody } from './LayerColumnBody'
+import { LayerBody } from './LayerBody'
 import { LayerDragHandle } from './LayerDragHandle'
 import { useLayerStack } from './useLayerStack'
 import { useRowReorder } from './useRowReorder'
@@ -73,7 +73,7 @@ export const LayerColumns = (): React.ReactElement => {
                   popup
                   bare
                 >
-                  <LayerColumnBody type={type} onChange={updateConfigItem} />
+                  <LayerBody type={type} onChange={updateConfigItem} expanded />
                 </ConfigCategory>
               </div>
             )
