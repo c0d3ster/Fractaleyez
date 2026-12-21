@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit && pnpm -r --filter \"./packages/**\" typecheck",
     "test": "vitest run && pnpm -r --filter \"./packages/**\" test",
     "lab": "pnpm --filter beatsense-ui lab",
+    "clip-thumbs": "node scripts/clip-thumbs.js",
     "seed": "tsx scripts/seed-presets.js",
     "seed:prod": "tsx scripts/seed-presets.js --env=production",
     "export-presets": "tsx scripts/export-presets.js",
