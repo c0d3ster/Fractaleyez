@@ -45,8 +45,18 @@ const drawThumbnail = (canvas: HTMLCanvasElement, type: OrbitType): void => {
   context.fillStyle = '#000'
   context.fillRect(0, 0, THUMB_W, THUMB_H)
   context.fillStyle = '#f0c860'
+  // A few thousand hops from one seed fill Hopalong's lattice unevenly, so an off-center type is drawn with its mirror images across
+  // both axes and both diagonals: the square symmetry its full orbit has.
+  const mirrors = type.centered ? 1 : 8
   for (let i = 0; i < drawn; i++) {
-    context.fillRect(THUMB_W / 2 + (xs[i]! - centerX) * scale, THUMB_H / 2 - (ys[i]! - centerY) * scale, 1, 1)
+    const u = (xs[i]! - centerX) * scale
+    const v = (ys[i]! - centerY) * scale
+    for (let m = 0; m < mirrors; m++) {
+      const swap = m >= 4
+      const x = (swap ? v : u) * (m % 2 === 1 ? -1 : 1)
+      const y = (swap ? u : v) * (Math.floor(m / 2) % 2 === 1 ? -1 : 1)
+      context.fillRect(THUMB_W / 2 + x, THUMB_H / 2 - y, 1, 1)
+    }
   }
 }
 
