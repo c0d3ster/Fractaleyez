@@ -71,6 +71,8 @@ const multibrotFamily = ({ degree, rotateParameter, ...family }: MultibrotOption
 
   return {
     ...family,
+    // The powers of z² + c, so on the picker's top row with it.
+    pickerRow: 1,
     wholeSetCenter: complex(0),
     northAngle: 0,
     referenceMultiplier: 2.8,

@@ -39,6 +39,7 @@ const SIZE_OFFSET_SCALE = 0.5
 export const bubblesFamily: FractalFamily = {
   key: 'bubbles',
   label: 'Bubbles',
+  pickerRow: 2,
   mathName: 'Apollonian packing (Kleinian group)',
   formula: 'inversions in mirrors and a circle',
   description: 'Rings of bubbles streaming out of a black hole, with triangle, square and hex cells.',

@@ -5,6 +5,7 @@ import { resolveColorState } from '../../config/colorState'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { subscribeUiTick } from '../../utils/uiTicker'
 import { useConfigContext } from './context/ConfigProvider'
+import { useScrollFades } from '../mobile/useScrollFades'
 import { useConfigSelector } from './context/useConfigSelector'
 import { useInfo } from './info/info'
 import { MAP_MAX_ITER, MIN_RECOLOR_HUE_STEP, MIN_RECOLOR_INTERVAL_MS, drawEscapeCounts } from './escapeMapColors'
@@ -87,6 +88,7 @@ const TypeButton = ({ family, index, selected, onPick }: TypeButtonProps): React
     <button
       type='button'
       className={`fractal-type${selected ? ' fractal-type--active' : ''}`}
+      style={{ gridRow: family.pickerRow }}
       aria-pressed={selected}
       {...info(`${family.label} · ${family.mathName}, ${family.formula}. ${family.description}`)}
       onClick={() => onPick(index)}
@@ -111,9 +113,40 @@ const FractalTypePickerInner = ({ expanded = false }: FractalTypePickerProps): R
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.fractal.family.value))
   const handlePick = useCallback((index: number): void => updateConfigItem('fractal', 'family', index), [updateConfigItem])
+  // Two rows of three show at a time; more Types scroll in from the side, with a fade on the edge that has more past it.
+  const rowRef = useRef<HTMLDivElement>(null)
+  const fades = useScrollFades(rowRef)
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row) return undefined
+    // A mouse wheel scrolls up and down, which this row can't, so it scrolls the row sideways while there is more to see.
+    const onWheel = (event: WheelEvent): void => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || row.scrollWidth <= row.clientWidth) return
+      const before = row.scrollLeft
+      row.scrollLeft += event.deltaY
+      if (row.scrollLeft !== before) event.preventDefault()
+    }
+    row.addEventListener('wheel', onWheel, { passive: false })
+    return () => row.removeEventListener('wheel', onWheel)
+  }, [])
+  // The picked Type is kept in view, as when a preset picks one past the edge.
+  useEffect(() => {
+    const row = rowRef.current
+    const button = row?.children[current]
+    if (!row || !(button instanceof HTMLElement)) return
+    const left = button.offsetLeft - row.offsetLeft
+    if (left < row.scrollLeft || left + button.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left
+  }, [current])
   return (
     <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}`}>
-      <div className='fractal-types__row' role='group' aria-label='Fractal type'>
+      <div
+        ref={rowRef}
+        className='fractal-types__row fractal-types__row--rows'
+        role='group'
+        aria-label='Fractal type'
+        data-fade-left={fades.left ? 'on' : 'off'}
+        data-fade-right={fades.right ? 'on' : 'off'}
+      >
         {FRACTAL_FAMILIES.map((each, index) => (
           <TypeButton key={each.key} family={each} index={index} selected={index === current} onPick={handlePick} />
         ))}

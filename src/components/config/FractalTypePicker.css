@@ -6,14 +6,49 @@
 }
 
 .fractal-types__row {
+  --types-gap: 4px;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--types-gap);
 }
 
-/* Three per row everywhere, so six types make two even rows; the expanded window spaces them out a little more. */
+/* The Fractal picker: two rows, each its own kind of Type (the button's grid-row), three showing at a time; a row with more runs on in
+   columns that scroll sideways together. */
+.fractal-types__row--rows {
+  grid-template-columns: none;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: calc((100% - 2 * var(--types-gap)) / 3);
+  padding: 1px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.fractal-types__row--rows::-webkit-scrollbar {
+  display: none;
+}
+
+.fractal-types__row--rows > * {
+  scroll-snap-align: start;
+}
+
+/* Fades on the edges with more Types past them. */
+.fractal-types__row--rows[data-fade-right='on'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+
+.fractal-types__row--rows[data-fade-left='on'] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent);
+}
+
+.fractal-types__row--rows[data-fade-left='on'][data-fade-right='on'] {
+  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+}
+
+/* The expanded window spaces them out a little more. */
 .fractal-types--expanded .fractal-types__row {
-  gap: 6px;
+  --types-gap: 6px;
 }
 
 .fractal-types--expanded .fractal-type__label {

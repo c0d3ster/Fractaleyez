@@ -58,6 +58,8 @@ export type FractalFamily = {
   label: string
   /** Shown in the info strip, in plain words. */
   description: string
+  /** The Type picker's row: 1 for the polynomial Julia sets (z² + c and its powers), 2 for the rest. Each row scrolls on past three. */
+  pickerRow: 1 | 2
   /** The family's proper name, shown in the info strip after the friendly label for anyone who knows the math. */
   mathName: string
   /** The map, as text (z² + c), shown with the math name. */
