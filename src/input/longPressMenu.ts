@@ -62,7 +62,7 @@ export const createLongPressMenu = (deps: LongPressMenuDeps) => {
 
 // The hold time runs out on a timer, but moves and lifts already queued may not have been handled yet on a busy main thread. The
 // browser dispatches pending input before a frame's animation callbacks, so firing on the next frame lets them cancel first.
-const scheduleAfterInput: Schedule = (fn, ms) => {
+export const scheduleAfterInput: Schedule = (fn, ms) => {
   let frame: number | null = null
   const timer = setTimeout(() => { frame = window.requestAnimationFrame(fn) }, ms)
   return () => {
