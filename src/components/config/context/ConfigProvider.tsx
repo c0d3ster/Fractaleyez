@@ -1135,6 +1135,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const savedIsOwn = data.isOwn ?? true
     // What was just saved is current: keep it so opening this preset needs no request.
     writeCachedPresetBody(data.id, { config: storedConfig, updatedAt })
+    // Signed out or in as someone else while it saved: the lists, usage and cached list are theirs now, so none of this is added to them.
+    if (settingsViewerRef.current !== viewerId) return
     // A global preset can share a name with the viewer's own (the model is unique on name and user), so a name only matches an own entry,
     // and only for an own save: a built-in one is found by its id.
     const matches = (p: PresetMeta): boolean => p.id === data.id || (savedIsOwn && p.isOwn && p.name === data.name)

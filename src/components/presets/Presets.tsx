@@ -63,8 +63,13 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
     const names = { fractalTypes: fractalTypesEnabled(), orbitTypes: orbitTypesEnabled() }
     return new Map<PresetMeta, { layers: LayerSummary[]; text: string; feel: string } | undefined>(presets.map((preset) => {
       if (!preset.outline) return [preset, undefined]
-      const layers = summarizeLayers(preset.outline, names)
-      return [preset, { layers, text: describeLayers(layers), feel: describeFeel(preset.outline) }]
+      // A malformed stored preset (anyone can save one) is described by its name alone, never taking the whole list down.
+      try {
+        const layers = summarizeLayers(preset.outline, names)
+        return [preset, { layers, text: describeLayers(layers), feel: describeFeel(preset.outline) }]
+      } catch {
+        return [preset, undefined]
+      }
     }))
   }, [presets])
   const { requestUpgrade } = useUpgrade()
