@@ -17,6 +17,27 @@
   margin: 0;
 }
 
+/* The checkbox stays in the tab order (hidden from sight, not display: none like the pills'), so a keyboard reaches each card and a
+   screen reader hears whether it plays; the card shows its focus. */
+.config-checkbox-container.clip-card-container {
+  position: relative;
+}
+
+.config-checkbox-container.clip-card-container input {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.config-checkbox-container input:focus-visible + .clip-card {
+  outline: 2px solid #46e6c8;
+  outline-offset: 2px;
+}
+
 .config-checkbox-container .clip-card {
   display: flex;
   flex-direction: column;

@@ -2,7 +2,7 @@
 // public/clip-thumbs/, and src/config/clipThumbs.json with each clip's thumbnail and length, so the picker shows both without
 // loading any clip. Run `pnpm clip-thumbs` after adding or replacing a clip. Needs ffmpeg and ffprobe on the PATH.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = join(import.meta.dirname, '..')
@@ -37,6 +37,13 @@ for (const clip of readdirSync(publicDir).filter((file) => file.endsWith('.mp4')
   ])
   manifest[clip] = { thumb, duration: Math.round(seconds * 10) / 10 }
   console.log(`${clip} → ${thumb} (${manifest[clip].duration}s)`)
+}
+
+// A screenshot whose clip is gone (removed or renamed) goes too, so the site stops serving it.
+const kept = new Set(Object.values(manifest).map(({ thumb }) => thumb.replace('clip-thumbs/', '')))
+for (const file of readdirSync(thumbDir).filter((name) => !kept.has(name))) {
+  rmSync(join(thumbDir, file))
+  console.log(`removed clip-thumbs/${file}`)
 }
 
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)

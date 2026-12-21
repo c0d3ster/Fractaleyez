@@ -16,7 +16,9 @@ import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualizat
 // (`only` the selected item), so the particle load zones, the red-zone confirmation, the ghost thumb and the double-tap reset
 // are the desktop's, not a copy of them. A setting the desktop draws as a dial (the logo's Spin Speed) is that dial here too.
 
-const BUTTON_MARGIN_PX = 16
+// The selected button is scrolled clear of the edge fades (40px, the right one ending 16px early where the row runs under the sheet's
+// clip; LayerPage.css), so it is never left faded.
+const BUTTON_MARGIN_PX = 56
 
 type OneSliderSectionProps = OneSliderSet
 
