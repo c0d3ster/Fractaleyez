@@ -152,7 +152,7 @@ Open decision: none
 
 ### M5: Mobile Layers tab and dock
 
-Status: todo
+Status: done
 The Layers tab's Add row and grouped grid; hold a row to remove; × on the layer page; the dock showing the stack as icons plus +.
 Acceptance: matches the mobile boards; on a 375-wide phone the dock fits one row with up to six layers and scrolls sideways past that; adding a layer from the grid opens its layer page; rows on the Layers tab reorder by dragging, a sideways drag still sets opacity, and holding a row reveals Remove without moving its icon or name.
 Depends on: M4
