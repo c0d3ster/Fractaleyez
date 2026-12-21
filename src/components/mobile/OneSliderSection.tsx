@@ -8,6 +8,7 @@ import { useConfigSelector } from '../config/context/useConfigSelector'
 import { type OneSliderSet, resolveOneSliderItem } from './layerPages'
 import { rememberedSliderItem, rememberSliderItem } from './menuMemory'
 import { scrollLeftToShow } from './menuSheetState'
+import { useScrollFades } from './useScrollFades'
 import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
 
 // The one-slider pattern (docs/mobile-design/OrbitShape.html, OrbitParticles.html): a sideways row of buttons, each a setting's name
@@ -42,6 +43,8 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
     setPicked(item)
   }, [section])
   const rowRef = useRef<HTMLDivElement>(null)
+  // A fade on each edge with more knobs past it, like the web UI's sideways rows.
+  const fades = useScrollFades(rowRef)
   const firstRef = useRef(true)
 
   // Only the values the buttons show, so a slider elsewhere does not render this row again.
@@ -65,7 +68,14 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
 
   return (
     <div className='one-slider' data-one-slider={section}>
-      <div ref={rowRef} className='one-slider__row' role='tablist' aria-label={label}>
+      <div
+        ref={rowRef}
+        className='one-slider__row'
+        role='tablist'
+        aria-label={label}
+        data-fade-left={fades.left ? 'on' : 'off'}
+        data-fade-right={fades.right ? 'on' : 'off'}
+      >
         {items.map((item) => (
           <button
             key={item}

@@ -2,10 +2,9 @@ import React, { useEffect } from 'react'
 
 import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
-import { isLiveClip } from '../../config/video.config'
 import { cameraSource, canChooseFacing, type CameraFacing } from '../../visualization/camera-source'
 import { ConfigSectionItems } from '../config/ConfigSectionItems'
-import { ConfigVideoBody, useCameraState } from '../config/ConfigVideoBody'
+import { ConfigVideoBody, type LiveExtrasProps, useCameraState } from '../config/ConfigVideoBody'
 import { useConfigContext } from '../config/context/ConfigProvider'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { FractalTypePicker } from '../config/FractalTypePicker'
@@ -119,12 +118,11 @@ const FACINGS: readonly { id: CameraFacing; label: string }[] = [
 ]
 
 /**
- * The live camera switch, the touch version of the C key, with Front | Rear once the phone shows it has more than one camera. A
- * camera that is blocked turns the switch back off, and the info line under it says why. No design yet.
+ * Under the Video cards (the camera is the live card): Front | Rear once the phone shows it has more than one camera, and a status line
+ * while the camera is on or after it gave up. A camera that is blocked turns the live card back off, and the line says why.
  */
-const CameraSwitch = (): React.ReactElement => {
+const CameraExtras = ({ active }: LiveExtrasProps): React.ReactElement | null => {
   const { toggleLiveVideo } = useConfigContext()
-  const active = useConfigSelector((config) => config.video.clips.some(isLiveClip))
   const camera = useCameraState()
   const gaveUp = active && cameraGaveUp(camera)
 
@@ -132,13 +130,10 @@ const CameraSwitch = (): React.ReactElement => {
     if (gaveUp) toggleLiveVideo()
   }, [gaveUp, toggleLiveVideo])
 
+  if (!active && !cameraGaveUp(camera)) return null
   const facing = camera.facing ?? 'user'
   return (
-    <div className='video-camera' data-camera={active || cameraGaveUp(camera) ? camera.status : 'off'}>
-      <button type='button' className='video-camera__switch' aria-pressed={active} onClick={toggleLiveVideo}>
-        <span className='video-camera__name'>Live camera</span>
-        <span className='video-camera__state'>{active ? 'On' : 'Off'}</span>
-      </button>
+    <div className='video-camera' data-camera={camera.status}>
       {active && canChooseFacing(camera.devices) && (
         <div className='sheet-segments video-camera__facing' role='group' aria-label='Camera'>
           {FACINGS.map(({ id, label }) => (
@@ -160,20 +155,17 @@ const CameraSwitch = (): React.ReactElement => {
   )
 }
 
-/** The clip picker and the camera on one page. No design yet. */
+/** The clips and the camera as one set of cards, as on desktop. */
 const VideoPage = (): React.ReactElement => (
-  <>
-    <CameraSwitch />
-    <div className='menu-config-items video-clips'>
-      <ConfigVideoBody hideLive />
-    </div>
-  </>
+  <div className='menu-config-items video-clips'>
+    <ConfigVideoBody LiveExtras={CameraExtras} />
+  </div>
 )
 
 const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | null }): React.ReactElement | null => {
   switch (layer) {
   case 'fractal':
-    return subTab === 'type' ? <FractalTypePicker expanded /> : <FractalShape />
+    return subTab === 'type' ? <FractalTypePicker expanded grid /> : <FractalShape />
   case 'orbit':
     if (subTab === 'particles') return <OneSliderSection {...ONE_SLIDER_SETS.orbitParticles} />
     if (subTab === 'sprites') return <ParticleSpriteHud pickerOnly />
