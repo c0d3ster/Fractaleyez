@@ -53,12 +53,12 @@ Measured with every layer of the default preset on, on the Quality tier.
 
 | Metric | Target | X16, RTX 4070 Laptop | MacBook Pro, M2 Max |
 |---|---|---|---|
-| Median lag, camera frame arriving to that frame and its mask on screen | Under 150 ms, and 200 ms at most | 83 ms | 68 ms |
-| Masks a second | At least 12. Below 10 lowers the quality tier | 20 | 30 |
+| Median lag, camera frame arriving to that frame and its mask on screen | 200 ms at most | 83 ms | 68 ms |
+| Masks a second | At least 10. Below 8 lowers the quality tier | 20 | 30 |
 | App frame rate against the same look without regions | Within 10% | 119 fps | 119 to 120 fps |
 | Share of time the mask is under 100 ms old | Report only | 29% | 71% |
 
-- **Where the limits come from:** a blind test in the bench, one person with three tries at each setting. With the camera picture held (see Region behavior), lag up to 231 ms never bothered them and 281 ms always did, but the picture slipped behind the beat from about 150 ms. 12 masks a second never bothered them, 10 did once in three, and 8 twice in three.
+- **Where the limits come from:** a blind test in the bench, one person with three tries at each setting. With the camera picture held (see Region behavior), lag up to 231 ms never bothered them and 281 ms always did, so 200 ms leaves some margin. They also felt the picture slip behind the beat from about 150 ms, which is worth keeping under when a machine can. 12 masks a second never bothered them, 10 did once in three, and 8 twice in three, so 10 is the aim and only a rate that stays below 8 changes anything.
 - The two limits were tested one at a time, not together. A slow machine will hit both at once.
 - On Ultra the X16 still passes, at 19 masks a second and 84 ms. The MacBook Pro keeps 29 and 67 ms. On a 240 Hz screen Ultra draws twice as many frames, and the X16 had 17 masks a second at 83 ms.
 - Both machines ran at 120 Hz with one external monitor, and the 0.3 cutoff.
@@ -125,8 +125,8 @@ On Auto quality, the mask rate moves the tier as well as the frame rate does:
 
 | Masks a second | What Auto does |
 |---|---|
-| Below 10 for 3 seconds | Drops one tier, and repeats down to Saver if it is still slow |
-| 10 to 12 | Nothing, so it doesn't bounce between two tiers |
+| Below 8 for 3 seconds | Drops one tier, and repeats down to Saver if it is still slow |
+| 8 to 12 | Nothing, so it doesn't bounce between two tiers |
 | 12 or more for 10 seconds | May climb again, if the frame rate allows it too |
 
 - If a climb makes the mask slow again, Auto drops back and waits longer before the next try, as it already does for Ultra.
@@ -200,7 +200,7 @@ Open decision: none
 - **M2.1 Host the model.** A script uploads the FP16 model and the ONNX Runtime files to R2 under versioned names with a long cache life, and the Apache 2.0 notice is added. Needs Dakota to run the upload with the R2 keys. Acceptance: the script has a dry run that lists each file with its size and hash; a second run uploads nothing; after the upload, the app's origin can fetch every file. Depends on: none.
 - **M2.2 Mask worker.** Port the model code into a worker behind the mask interface, with cutoff 0.3 and newest-frame-only. Acceptance: decoding tests ported from the bench pass; a test shows frames arriving while the model is busy are skipped, not queued; a failed download or missing WebGPU reports a reason and leaves the visuals running. **Owner check:** the mask on a still photo matches the bench's. Depends on: M1.1, M2.1.
 - **M2.3 Live camera regions.** Connect the worker to `cameraSource` and the compositor, add download progress and the camera-on indicator, and report mask lag and masks a second in `?perf=1`. Acceptance: with no region in use, no model file is requested and the camera is released; blocking the camera draws every region as Everywhere; a test shows the camera picture changes only together with its mask while a region is in use, is live otherwise, and goes back to live if the worker stops answering; replaced camera frames are released. **Owner check:** with Video in front on Over and set to People, and Fractal behind it, the person appears over the fractal with no camera background; the outline stays on a fast moving person, with no trailing, and is mirrored correctly; edges look at least as good as Nano in the bench's live preview; the Targets are met on both laptops, with results added to `docs/experiments/`. Depends on: M1.2, M2.2.
-- **M3.1 Slow machines.** Feed the mask rate into Auto quality (`src/visualization/quality-controller.ts`, `quality-governor.ts`) as in Slow machines. Acceptance: tests with a fake slow model show Auto drops one tier at a time, stops at Saver, leaves the tier alone between 10 and 12 masks a second, and doesn't bounce between two tiers; a tier the user picked never changes; regions stay on throughout, Saver included; with no region in use, Auto behaves as on main. Depends on: M2.3.
+- **M3.1 Slow machines.** Feed the mask rate into Auto quality (`src/visualization/quality-controller.ts`, `quality-governor.ts`) as in Slow machines. Acceptance: tests with a fake slow model show Auto drops one tier at a time, stops at Saver, leaves the tier alone between 8 and 12 masks a second, and doesn't bounce between two tiers; a tier the user picked never changes; regions stay on throughout, Saver included; with no region in use, Auto behaves as on main. Depends on: M2.3.
 - **M3.2 Offline and long runs.** Keep the model cached for use with no network, and soften the mask's edge. Acceptance: with the app already open, turning a region on works offline once the model was downloaded before. **Owner check:** a two hour run on the X16 shows no steady memory growth and no drop in mask rate; one person at 1 to 3 m and a group at 3 to 8 m are found in show lighting. Depends on: M3.1.
 
 ## Open questions
