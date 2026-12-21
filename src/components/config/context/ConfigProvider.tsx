@@ -55,6 +55,8 @@ export type PresetMeta = {
   packs?: string[]
   sprite: string
   isOwn: boolean
+  /** No owner: an admin can overwrite it. Absent in lists cached before it existed. */
+  isBuiltIn?: boolean
   updatedAt?: string | null
 }
 
