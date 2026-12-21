@@ -83,6 +83,16 @@ describe('updatedAt', () => {
   })
 })
 
+describe('outline', () => {
+  it('lists each preset\'s outline, empty for one stored without a config', async () => {
+    const stacked = { ...row('stack'), config: { fractal: { family: 2 }, layers: { order: ['fractal'] } } }
+    vi.mocked(presetRepository.findAll).mockResolvedValue([stacked, row('bare')])
+    vi.mocked(packRepository.findAll).mockResolvedValue([])
+    const list = await new PresetService().listPresetsForViewer(null)
+    expect(list.map((p) => p.outline)).toEqual([{ fractal: { family: 2 }, layers: { order: ['fractal'] } }, {}])
+  })
+})
+
 describe('pack membership', () => {
   const pack = (name: string, presetIds: Types.ObjectId[]): PackMeta => ({ _id: new Types.ObjectId(), name, slug: name, userId: 'u', isPremium: false, presetIds })
 

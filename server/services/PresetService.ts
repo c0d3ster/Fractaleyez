@@ -41,6 +41,7 @@ export type PublicPresetMeta = {
   isOwn: boolean
   isBuiltIn: boolean // no owner at all: an admin can overwrite it (a kept preset of a deleted account has an owner marker)
   updatedAt: string | null // ISO; null for a legacy document that has not been written since timestamps were added
+  outline: Record<string, unknown> // its layers, their order and types, in the stored config's shape, for describing it on hover
 }
 
 /** Lets a client tell whether a cached copy of a preset is current. */
@@ -96,6 +97,7 @@ export class PresetService {
       isOwn: !!viewerId && !!p.userId && p.userId === viewerId,
       isBuiltIn: !p.userId,
       updatedAt: toUpdatedAt(p.updatedAt),
+      outline: p.config ?? {},
     }))
   }
 
