@@ -9,7 +9,11 @@ export type InfoState = { text: string | null; session: number; layers?: readonl
 /** What a control shows besides its text. */
 export type InfoExtras = { layers?: readonly LayerType[]; lead?: string; detail?: string }
 
-const sameExtras = (previous: InfoState, extras: InfoExtras): boolean => previous.lead === extras.lead && previous.detail === extras.detail
+const sameLayers = (a: readonly LayerType[] = [], b: readonly LayerType[] = []): boolean =>
+  a.length === b.length && a.every((layer, index) => layer === b[index])
+
+const sameExtras = (previous: InfoState, extras: InfoExtras): boolean =>
+  previous.lead === extras.lead && previous.detail === extras.detail && sameLayers(previous.layers, extras.layers)
 
 export const IDLE_INFO: InfoState = { text: null, session: 0 }
 

@@ -33,4 +33,11 @@ describe('infoState', () => {
     expect(left).toEqual({ text: null, session: 2 })
     expect(hideInfo(left)).toBe(left)
   })
+
+  it('starts a new hover when the same text comes with other icons or another lead', () => {
+    const hovered = enterInfo(IDLE_INFO, 'Logo', { layers: ['logo'], lead: 'A' })
+    expect(enterInfo(hovered, 'Logo', { layers: ['logo'], lead: 'A' })).toBe(hovered)
+    expect(enterInfo(hovered, 'Logo', { layers: ['fractal'], lead: 'A' }).session).toBe(2)
+    expect(enterInfo(hovered, 'Logo', { layers: ['logo'], lead: 'B' }).session).toBe(2)
+  })
 })

@@ -3,7 +3,7 @@ import { LAYER_REGISTRY, layerType } from '../../config/layers'
 import { CUSTOM_PALETTE, PALETTE_BY_ID } from '../../config/palettes'
 import { normalizeLoadedPreset } from '../../config/loadedPreset'
 import { isLiveClip } from '../../config/video.config'
-import { FRACTAL_FAMILIES } from '../../visualization/fractal-families'
+import { getFractalFamily } from '../../visualization/fractal-families'
 import { getOrbitType } from '../../visualization/orbit-types'
 
 // What the info strip says about a preset or a pack on hover: its layers, front first, each with its type. A preset is described from
@@ -49,7 +49,7 @@ export const summarizeLayers = (outline: Outline, names: TypeNames): LayerSummar
   const detail = (layer: LayerType): string | null => {
     switch (layer) {
     case 'fractal':
-      return names.fractalTypes ? FRACTAL_FAMILIES[Math.round(config.fractal.family.value)]?.label ?? null : null
+      return names.fractalTypes ? getFractalFamily(config.fractal.family.value).label : null
     case 'orbit':
       return names.orbitTypes ? getOrbitType(config.orbit.kind.value).label : null
     case 'logo': {
@@ -57,7 +57,8 @@ export const summarizeLayers = (outline: Outline, names: TypeNames): LayerSummar
       return labels?.[options.indexOf(value)] ?? null
     }
     case 'video':
-      return config.video.clips.map(clipName).join(', ') || null
+      // Anyone can save a preset, so a clip that is not a name is skipped rather than trusted.
+      return config.video.clips.filter((clip): clip is string => typeof clip === 'string').map(clipName).join(', ') || null
     default:
       return null
     }

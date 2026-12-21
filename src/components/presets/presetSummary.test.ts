@@ -43,6 +43,14 @@ describe('summarizeLayers', () => {
     ])
   })
 
+  it('skips clips that are not names, and reads an unknown fractal Type as Classic, as the renderer does', () => {
+    const outline = { fractal: { family: 99 }, video: { clips: [1, 'earth.mp4', null] } }
+    expect(summarizeLayers(outline, ALL_TYPES)).toEqual([
+      { layer: 'fractal', detail: 'Classic' },
+      { layer: 'video', detail: 'earth' },
+    ])
+  })
+
   it('shows the orbit for a preset with no layer sections at all, as it loads', () => {
     expect(summarizeLayers({}, ALL_TYPES).map(({ layer }) => layer)).toEqual(['orbit'])
   })
