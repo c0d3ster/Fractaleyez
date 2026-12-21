@@ -53,6 +53,8 @@ const evictStale = async (activeUrls: string[]): Promise<void> => {
 
   const cache = cachesAvailable() ? await caches.open(CACHE_NAME).catch(() => null) : null
   for (const url of stale) {
+    // keepSprite may have run while the cache opened: a kept URL stays resolved and stored.
+    if (url === keptUrl) continue
     const blobUrl = resolvedUrls.get(url)
     if (blobUrl) URL.revokeObjectURL(blobUrl)
     resolvedUrls.delete(url)
