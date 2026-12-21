@@ -16,6 +16,7 @@ import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY, layerType } from '../../config/l
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { stepOpacity } from '../../visualization/layers/fade'
 import { createLongPress } from '../mobile/longPress'
+import { scheduleAfterInput } from '../../input/longPressMenu'
 
 const DRAG_THRESHOLD_PX = 4
 const KEY_STEP = 0.05
@@ -52,6 +53,8 @@ type DragState = {
   left: number
   width: number
   active: boolean
+  /** The pointer travelled past the drag threshold in any direction, so releasing it is not a click. */
+  moved: boolean
 }
 
 const clamp01 = (value: number): number => Math.min(Math.max(value, 0), 1)
@@ -128,14 +131,14 @@ const LayerHeaderInner = ({
       dragRef.current = null
       holdRef.current?.()
     },
-  }), [])
+  }, scheduleAfterInput), [])
   useEffect(() => () => hold.cancel(), [hold])
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return
     // The one layout read, once per drag.
     const rect = event.currentTarget.getBoundingClientRect()
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, left: rect.left, width: rect.width, active: false }
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, left: rect.left, width: rect.width, active: false, moved: false }
     event.currentTarget.setPointerCapture(event.pointerId)
     if (onHold) hold.down(event.pointerId, { x: event.clientX, y: event.clientY })
   }
@@ -146,9 +149,19 @@ const LayerHeaderInner = ({
     if (!drag || drag.pointerId !== event.pointerId || drag.width <= 0) return
     if (!drag.active) {
       const across = Math.abs(event.clientX - drag.startX)
+      const down = Math.abs(event.clientY - drag.startY)
+      if (!drag.moved) {
+        if (Math.max(across, down) < DRAG_THRESHOLD_PX) return
+        drag.moved = true
+        // Only a header that can scroll (the mobile sheet, which has a hold) hands a mostly vertical move to the scroll. The
+        // direction is decided once here, so a drag that turns sideways later does not set the opacity.
+        if (onHold && event.pointerType === 'touch' && down > across) {
+          hold.cancel()
+          dragRef.current = null
+          return
+        }
+      }
       if (across < DRAG_THRESHOLD_PX) return
-      // A finger going up or down is scrolling the list, not setting the opacity.
-      if (event.pointerType === 'touch' && across < Math.abs(event.clientY - drag.startY)) return
       hold.cancel()
       // Dragging an off layer turns it on.
       if (!enabled) setLayerEnabled(layerId, true)
@@ -164,7 +177,7 @@ const LayerHeaderInner = ({
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
     dragRef.current = null
-    if (!drag.active && collapsible) onToggleOpen?.()
+    if (!drag.active && !drag.moved && collapsible) onToggleOpen?.()
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
