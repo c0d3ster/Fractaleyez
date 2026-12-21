@@ -85,7 +85,7 @@ const seed = async () => {
     const slug = toSlug(name)
     await Pack.findOneAndUpdate(
       { slug },
-      { name, slug, userId: OWNER_ID, isPremium },
+      { name, slug, userId: OWNER_ID, isPremium, origin: 'builtIn' },
       { upsert: true, returnDocument: 'after', runValidators: true }
     )
     console.info(`Seeded: ${name} (${isPremium ? 'premium' : 'free'})`)

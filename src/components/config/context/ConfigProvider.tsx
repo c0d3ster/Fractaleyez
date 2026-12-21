@@ -27,6 +27,7 @@ import { toOutline } from '../../presets/presetSummary'
 import { ApiPack, ApiPreset, readPresetListCache, updatePresetListCache } from '../../../utils/presetListCache'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../../../utils/presetBodyCache'
 import { toLabel } from '../../../utils/presetLabel'
+import { fetchLinkedPreset } from '../../../utils/linkedPreset'
 import { PRESET_LINK_PARAM, resolvePresetLink } from '../../../utils/presetLink'
 import { FocusPoint, loadZoomFocus } from '../../../utils/zoomFocus'
 import { persistClerkPhotoAsLogo } from '../../../utils/clerkPhotoLogo'
@@ -906,6 +907,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   // Set once a preset load starts, so a shared link never replaces a choice the viewer has made (see the link effect below).
   // Handled already when the visuals booted on the link's preset (main.ts), so it is not loaded a second time.
   const presetLinkHandledRef = useRef(bootPresetId() !== null)
+  // The preset a shared link opened that is in no list of the viewer's (another user's), so its cached copy can be checked for age too.
+  const linkedPresetRef = useRef<ApiPreset[]>([])
+  const presetLinkAskedRef = useRef(false)
   // Each load takes the next token; a load that finds a newer one after an await was overtaken and writes nothing.
   const presetLoadTokenRef = useRef(0)
 
@@ -920,7 +924,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     // The default preset is configDefaults: no id, nothing to fetch, nothing to go stale. Every other preset is cached by id with the
     // updatedAt it had when fetched, and a copy the list says has changed is fetched again.
-    const listed = id ? presetListRef.current.find(p => p.id === id) : undefined
+    const listed = id ? [...presetListRef.current, ...linkedPresetRef.current].find(p => p.id === id) : undefined
     const cached = id ? readCachedPresetBody(id) : null
     let cfg: Record<string, unknown> | null = cached && isCurrent(cached, listed?.updatedAt)
       ? cached.config
@@ -932,11 +936,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         return
       }
       try {
-        // Only the viewer's own preset needs them signed in; the rest load without waiting for a token.
-        const authToken = listed?.isOwn ? await getToken() : null
         const result = await axios.get<{ config: Record<string, unknown>; updatedAt?: string | null }>('/api/preset', {
           params: { id },
-          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
           timeout: API_REQUEST_TIMEOUT_MS,
         })
         cfg = result.data.config
@@ -983,10 +984,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (!sameClips) {
       window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: nextClips } }))
     }
-  }, [getToken])
+  }, [])
 
   // A shared link (`?preset=<pack slug>/<preset name>`) loads its preset once, as soon as the lists can resolve it: the cached
-  // lists first, then the live ones. Any preset load the viewer starts before then (default included) wins, and the link is dropped.
+  // lists first, then the live ones, or the server for another user's preset, which no list has. Any preset load the viewer starts before then (default included) wins, and the link is dropped.
   useEffect(() => {
     if (presetLinkHandledRef.current) return
     const value = new URLSearchParams(window.location.search).get(PRESET_LINK_PARAM)
@@ -995,9 +996,18 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       return
     }
     const preset = resolvePresetLink(value, presetList, packList)
-    if (!preset?.id) return
-    presetLinkHandledRef.current = true
-    void retrieveConfigPreset({ currentTarget: { dataset: { name: preset.name, id: preset.id } } })
+    if (preset?.id) {
+      presetLinkHandledRef.current = true
+      void retrieveConfigPreset({ currentTarget: { dataset: { name: preset.name, id: preset.id } } })
+      return
+    }
+    if (presetLinkAskedRef.current) return
+    presetLinkAskedRef.current = true
+    fetchLinkedPreset(value).then((linked) => {
+      if (!linked || presetLinkHandledRef.current) return
+      linkedPresetRef.current = [linked]
+      void retrieveConfigPreset({ currentTarget: { dataset: { name: linked.name, id: linked.id } } })
+    }).catch((err: unknown) => console.warn('Could not look up the shared preset', err))
   }, [presetList, packList, retrieveConfigPreset])
 
   const snapshotConfig = useCallback((): ConfigSnapshot => ({

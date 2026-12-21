@@ -1,6 +1,7 @@
 import express, { type ErrorRequestHandler, type Express } from 'express'
 import { presetsHandler } from './routes/presetsHandler.js'
 import { presetHandler } from './routes/presetHandler.js'
+import { presetLinkHandler } from './routes/presetLinkHandler.js'
 import { savePresetHandler } from './routes/savePresetHandler.js'
 import { packsHandler } from './routes/packsHandler.js'
 import { myPacksHandler } from './routes/myPacksHandler.js'
@@ -57,6 +58,7 @@ export const createApp = (): Express => {
   app.post('/api/billing', billingActionHandler)
   app.get('/api/presets', presetsHandler)
   app.get('/api/preset', presetHandler)
+  app.get('/api/presetLink', presetLinkHandler)
   app.post('/api/savePreset', savePresetHandler)
   app.get('/api/getConfig/:name', getConfigHandler)
   app.get('/api/packs', packsHandler)

@@ -111,14 +111,6 @@ describe('what a viewer may see', () => {
   const service = new PresetService()
   const pack = (origin: PackMeta['origin'], presetIds: Types.ObjectId[] = []): PackMeta =>
     ({ _id: new Types.ObjectId(), name: 'P', slug: 'p', userId: 'admin', isPremium: false, origin, presetIds })
-  const found = (userId?: string): void => {
-    vi.mocked(presetRepository.findById).mockResolvedValue({ _id: new Types.ObjectId(), name: 'look', userId } as unknown as IPreset)
-  }
-
-  beforeEach(() => {
-    vi.mocked(packRepository.findByPresetId).mockReset().mockResolvedValue([])
-  })
-
   it('asks the database for the presets of built-in packs only, not those of a creator pack', async () => {
     const listed = new Types.ObjectId()
     const legacy = new Types.ObjectId()
@@ -128,29 +120,6 @@ describe('what a viewer may see', () => {
     expect(presetRepository.findVisibleTo).toHaveBeenCalledWith('user_1', [listed, legacy])
   })
 
-  it("answers 404 for another user's preset, signed in or out, like one that does not exist", async () => {
-    const missing = { status: 404, message: 'Preset not found' }
-    found('user_2')
-    await expect(service.getPresetById('p1', 'user_1')).rejects.toMatchObject(missing)
-    await expect(service.getPresetById('p1', null)).rejects.toMatchObject(missing)
-    vi.mocked(packRepository.findByPresetId).mockResolvedValue([pack('creator')])
-    await expect(service.getPresetById('p1', 'user_1')).rejects.toMatchObject(missing)
-    vi.mocked(presetRepository.findById).mockResolvedValue(null)
-    await expect(service.getPresetById('p1', 'user_1')).rejects.toMatchObject(missing)
-  })
-
-  it('returns built-in and kept presets to anyone, and their own to a user', async () => {
-    for (const [owner, viewer] of [[undefined, null], ['deleted-user', null], ['user_1', 'user_1']] as const) {
-      found(owner)
-      await expect(service.getPresetById('p1', viewer)).resolves.toMatchObject({ name: 'look' })
-    }
-  })
-
-  it("returns an admin's preset to anyone when a built-in pack lists it", async () => {
-    found('admin')
-    vi.mocked(packRepository.findByPresetId).mockResolvedValue([pack('builtIn')])
-    await expect(service.getPresetById('p1', null)).resolves.toMatchObject({ name: 'look' })
-  })
 })
 
 describe('PresetService#savePreset @user gate', () => {
@@ -362,7 +331,7 @@ describe('PresetService#savePreset pack', () => {
   const saved = { _id: new Types.ObjectId(), name: 'x' } as unknown as IPreset
   const save = (pack: string): Promise<IPreset> =>
     service.savePreset({ name: 'x', pack, config: { particle: { sprites: ['a.png'] } }, userId: 'user_1', force: false })
-  const existing = (userId: string): IPack => ({ _id: new Types.ObjectId(), name: 'Reddit', slug: 'reddit', userId }) as unknown as IPack
+  const existing = (userId: string, origin?: PackMeta['origin']): IPack => ({ _id: new Types.ObjectId(), name: 'Reddit', slug: 'reddit', userId, origin }) as unknown as IPack
 
   beforeEach(() => {
     vi.mocked(presetRepository.create).mockReset().mockResolvedValue(saved)
@@ -401,14 +370,14 @@ describe('PresetService#savePreset pack', () => {
     expect(packRepository.addPreset).toHaveBeenCalledWith(pack._id, saved._id)
   })
 
-  it("leaves someone else's pack alone, unless the saver is an admin", async () => {
-    const pack = existing('someone_else')
-    vi.mocked(packRepository.findBySlug).mockResolvedValue(pack)
-    await save('Reddit')
+  it("refuses another user's pack name, which the saver can't see, before writing anything", async () => {
+    for (const isAdmin of [false, true]) {
+      asUser('free', isAdmin)
+      vi.mocked(packRepository.findBySlug).mockResolvedValue(existing('someone_else', 'creator'))
+      await expect(save('Reddit')).rejects.toMatchObject({ status: 422, message: 'That pack name is taken' })
+    }
+    expect(presetRepository.create).not.toHaveBeenCalled()
     expect(packRepository.addPreset).not.toHaveBeenCalled()
-    asUser('free', true)
-    await save('Reddit')
-    expect(packRepository.addPreset).toHaveBeenCalledWith(pack._id, saved._id)
   })
 
   it('refuses the save before writing anything when a new pack would go over the pack quota', async () => {
@@ -479,8 +448,8 @@ describe('PresetService#savePreset built-in presets (admin)', () => {
     expect(presetRepository.upsertBuiltIn).toHaveBeenCalled()
   })
 
-  it("keeps an admin's own preset in a creator's pack, or with no pack and a new name", async () => {
-    vi.mocked(packRepository.findBySlug).mockResolvedValue(pack('creator'))
+  it("keeps an admin's own preset in their own creator pack, or with no pack and a new name", async () => {
+    vi.mocked(packRepository.findBySlug).mockResolvedValue(pack('creator', 'user_1'))
     await save('Reddit')
     await save('')
     expect(presetRepository.create).toHaveBeenCalledTimes(2)

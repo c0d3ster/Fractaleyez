@@ -54,6 +54,14 @@ describe('loadBootPreset', () => {
     expect(booted?.config.user.rotationSpeed.value).toBe(configDefaults.user.rotationSpeed.value)
   })
 
+  it('opens another user\'s preset, which no list has, by asking the server', async () => {
+    const shared = preset({ id: 'p9', name: 'My Look', pack: 'Chill', packs: ['Chill'] })
+    serve({ ...lists([preset()], [pack()]), '/api/presetLink?pack=chill&preset=my-look': shared, '/api/preset?id=p9': { config: stored, updatedAt: null } })
+    const booted = await loadBootPreset('?preset=Chill/My Look')
+    expect(booted?.id).toBe('p9')
+    expect(booted?.config.user.sway.value).toBe(220)
+  })
+
   it('leaves to the UI a preset only a signed-in viewer can open', async () => {
     serve({ ...lists([preset()], [pack({ isPremium: true, isEntitled: false })]), '/api/preset?id=p1': { config: stored, updatedAt: null } })
     await expect(loadBootPreset('?preset=reddit/fractaldive')).resolves.toBeNull()

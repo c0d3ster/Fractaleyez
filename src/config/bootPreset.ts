@@ -2,6 +2,7 @@ import { AppConfig, configDefaults } from './configDefaults'
 import { PresetStart, readPreset } from './loadedPreset'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../utils/presetBodyCache'
 import { isApiPack, isApiPreset } from '../utils/presetListCache'
+import { fetchLinkedPreset } from '../utils/linkedPreset'
 import { PRESET_LINK_PARAM, resolvePresetLink } from '../utils/presetLink'
 import { USER_REFERENCE } from '../utils/userReference'
 
@@ -53,7 +54,8 @@ export const loadBootPreset = async (search: string, signal?: AbortSignal): Prom
     getList('/api/presets', isApiPreset, signal),
     getList('/api/packs', isApiPack, signal),
   ])
-  const preset = resolvePresetLink(value, presets.map((p) => ({ ...p, label: p.name })), packs)
+  // Another user's preset is in no list, so the server is asked for it.
+  const preset = resolvePresetLink(value, presets.map((p) => ({ ...p, label: p.name })), packs) ?? await fetchLinkedPreset(value, signal)
   if (!preset?.id) return null
   const stored = await storedConfigOf(preset.id, preset.updatedAt, signal)
   if (!stored) return null
