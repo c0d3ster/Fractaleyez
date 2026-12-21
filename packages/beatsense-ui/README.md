@@ -25,7 +25,7 @@ Private for now, like beatsense. React 18 or 19 is a peer dependency.
 - **`SectionHud`**: the song's level over the last minute, colored by section (intro, groove, buildup, drop and so on), with the section
   name, the song time and the intensity. The wheel zooms it from 30 s to 2 min (double-click resets), and marks along its bottom give
   the seconds ago (`agoTicks`: every 5 s at 30 s, 10 s at a minute, 20 s at two minutes; exported with `formatAgo`). It takes the same
-  optional `onViewChange(viewMs)` as the Beat HUD.
+  optional `onViewChange(viewMs)` as the Beat HUD, and an optional `stripHeight` (units, 56 by default).
 
 Each imports its own stylesheet. In a bundler that compiles the source (the Fractaleyez app) that is an ordinary CSS import; the built
 `dist/` has the CSS inlined and adds it to the page when the package is imported.

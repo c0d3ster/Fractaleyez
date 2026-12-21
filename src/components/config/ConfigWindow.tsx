@@ -22,9 +22,9 @@ import { AutoSwitch } from './AutoSwitch'
 import { UpgradeBridge, UpgradeContextValue, useUpgrade } from '../upgrade/UpgradeProvider'
 import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 
-// The Audio column is narrow and the HUDs stack in it, so they are shorter than their defaults (90, 120 and 48 units): the Section HUD, the
-// last of them, has to end above the info strip.
-const AUDIO_HUD_HEIGHTS = { frequencyBars: 40, beatWaveform: 80, beatDrumRow: 40 }
+// The Audio column is narrow and the HUDs stack in it, so the first two are shorter than their defaults (90, 120 and 48 units): the Section
+// HUD, the last of them and taller than its default (56), has to end above the info strip.
+const AUDIO_HUD_HEIGHTS = { frequencyBars: 40, beatWaveform: 103, beatDrumRow: 40, sectionStrip: 79 }
 
 const ignoreToggle = (): void => undefined
 
@@ -44,7 +44,7 @@ const GlobalColumn = ({ section, onChange }: GlobalColumnProps): React.ReactElem
       <ConfigCategory {...shared}>
         <ConnectedFrequencyHud barHeight={AUDIO_HUD_HEIGHTS.frequencyBars} />
         <BeatHud drumRow waveformHeight={AUDIO_HUD_HEIGHTS.beatWaveform} drumRowHeight={AUDIO_HUD_HEIGHTS.beatDrumRow} />
-        <SectionHud />
+        <SectionHud stripHeight={AUDIO_HUD_HEIGHTS.sectionStrip} />
       </ConfigCategory>
     )
   }

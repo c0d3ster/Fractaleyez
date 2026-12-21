@@ -105,6 +105,15 @@ body {
   --slider-gap: 1.5rem;
 }
 
+/* Closer together than the HUDs' own margins, which leaves room for a taller waveform and section strip above the info strip. */
+.config-window-root .frequency-hud-wrapper {
+  margin-bottom: 11px;
+}
+
+.config-window-root .section-hud-wrapper {
+  padding-top: 10px;
+}
+
 .config-window-root .config-columns > .config-column,
 .config-window-root .layer-columns__list {
   padding-top: 32px;

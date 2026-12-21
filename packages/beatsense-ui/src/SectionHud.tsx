@@ -9,7 +9,8 @@ import { agoTicks, formatAgo } from './agoTicks'
 import { slotRuns } from './sectionRuns'
 
 const W = 360
-const H = 56
+/** The strip's height in units, by default; SectionHud's `stripHeight` changes it. */
+export const DEFAULT_STRIP_HEIGHT = 56
 // A minute shown unless zoomed (the section now and the one before it, at dance tempos), from 30 s up to the whole two minutes the tracker keeps.
 const DEFAULT_VIEW_MS = 60000
 const ZOOM_RANGE = { minMs: 30000, maxMs: 120000 }
@@ -51,13 +52,13 @@ const sameState = (a: SectionState | null, b: SectionState | null): boolean =>
  * A short mark at the bottom edge for each time label (the labels are text over the canvas, so they stay sharp when it is scaled). The
  * marks are one CSS pixel wide and TICK_CSS_PX tall at any size: the context's scale says how many of its units that is.
  */
-const drawTicks = (ctx: CanvasRenderingContext2D, viewMs: number): void => {
+const drawTicks = (ctx: CanvasRenderingContext2D, viewMs: number, height: number): void => {
   const cssPx = (window.devicePixelRatio || 1) / (ctx.getTransform().a || 1)
   ctx.fillStyle = TICK_COLOR
-  agoTicks(viewMs).forEach((ago) => ctx.fillRect(W - (ago / viewMs) * W, H - TICK_CSS_PX * cssPx, cssPx, TICK_CSS_PX * cssPx))
+  agoTicks(viewMs).forEach((ago) => ctx.fillRect(W - (ago / viewMs) * W, height - TICK_CSS_PX * cssPx, cssPx, TICK_CSS_PX * cssPx))
 }
 
-const drawStrip = (ctx: CanvasRenderingContext2D, slots: readonly SectionSlot[], now: number, viewMs: number): void => {
+const drawStrip = (ctx: CanvasRenderingContext2D, slots: readonly SectionSlot[], now: number, viewMs: number, height: number): void => {
   const toX = (t: number): number => W - ((now - t) / viewMs) * W
   // Slots come in time order, so the visible stretch starts where walking back from the newest leaves the view.
   let from = slots.length
@@ -72,7 +73,7 @@ const drawStrip = (ctx: CanvasRenderingContext2D, slots: readonly SectionSlot[],
   slotRuns(slots, from).forEach(({ section, startMs, endMs }) => {
     const x = toX(startMs)
     ctx.fillStyle = SECTION_COLORS[section]
-    ctx.fillRect(x, 0, toX(endMs) - x, H)
+    ctx.fillRect(x, 0, toX(endMs) - x, height)
   })
 
   // The energy trace is in dB against the loudest slot shown, so a quiet mic and a loud one read the same.
@@ -80,7 +81,7 @@ const drawStrip = (ctx: CanvasRenderingContext2D, slots: readonly SectionSlot[],
   for (let i = from; i < slots.length; i++) {
     const slot = slots[i]!
     const db = 20 * Math.log10(Math.max(slot.total, 1e-3) / peak)
-    const y = H - Math.min(1, Math.max(0, (db + 36) / 36)) * (H - 4) - 2
+    const y = height - Math.min(1, Math.max(0, (db + 36) / 36)) * (height - 4) - 2
     if (i === from) ctx.moveTo(toX(slot.t), y)
     else ctx.lineTo(toX(slot.t), y)
   }
@@ -95,9 +96,11 @@ export type SectionHudProps = {
    * so something drawn beside the HUD can show the same window.
    */
   onViewChange?: (viewMs: number) => void
+  /** The strip's height in units (56 by default, against the HUD's 360 wide). */
+  stripHeight?: number
 }
 
-export const SectionHud = ({ onViewChange }: SectionHudProps = {}): React.ReactElement => {
+export const SectionHud = ({ onViewChange, stripHeight = DEFAULT_STRIP_HEIGHT }: SectionHudProps = {}): React.ReactElement => {
   const { source, ticker, hint } = useHud()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<SectionState | null>(null)
@@ -129,10 +132,10 @@ export const SectionHud = ({ onViewChange }: SectionHudProps = {}): React.ReactE
 
     let lastStateAt = 0
     // Redraws right away when the canvas is resized, since a resize clears it.
-    const resolution = trackCanvasResolution(canvas, W, H, () => redrawRef.current?.())
+    const resolution = trackCanvasResolution(canvas, W, stripHeight, () => redrawRef.current?.())
     const draw = (): void => {
       resolution.apply(ctx)
-      ctx.clearRect(0, 0, W, H)
+      ctx.clearRect(0, 0, W, stripHeight)
       const now = sourceNow(source)
       if (now - lastStateAt >= STATE_UPDATE_INTERVAL_MS) {
         lastStateAt = now
@@ -140,8 +143,8 @@ export const SectionHud = ({ onViewChange }: SectionHudProps = {}): React.ReactE
         setState((previous) => (sameState(previous, next) ? previous : next))
       }
       const slots = source.getSectionHistory?.()
-      if (slots && slots.length > 0) drawStrip(ctx, slots, now, viewMsRef.current)
-      drawTicks(ctx, viewMsRef.current)
+      if (slots && slots.length > 0) drawStrip(ctx, slots, now, viewMsRef.current, stripHeight)
+      drawTicks(ctx, viewMsRef.current, stripHeight)
     }
     redrawRef.current = draw
 
@@ -157,7 +160,7 @@ export const SectionHud = ({ onViewChange }: SectionHudProps = {}): React.ReactE
       resolution.stop()
       unsubscribe()
     }
-  }, [source, ticker])
+  }, [source, ticker, stripHeight])
 
   return (
     <div className='section-hud-wrapper'>
@@ -171,7 +174,7 @@ export const SectionHud = ({ onViewChange }: SectionHudProps = {}): React.ReactE
         </span>
       </div>
       <div className='section-hud' {...hint('The last minute (scroll to zoom, double-click to reset). The line is the level, the colors the sections: cyan intro, green groove, yellow buildup, white turnaround, blue break, red drop, purple outro, grey quiet.')}>
-        <canvas ref={canvasRef} width={W} height={H} className='section-hud-canvas' onDoubleClick={handleDoubleClick} />
+        <canvas ref={canvasRef} width={W} height={stripHeight} className='section-hud-canvas' onDoubleClick={handleDoubleClick} />
         <div className='section-hud-ticks' aria-hidden='true'>
           {agoTicks(viewMs).map((ago) => (
             <span key={ago} className='section-hud-tick' style={{ left: `${(1 - ago / viewMs) * 100}%` }}>{formatAgo(ago)}</span>
