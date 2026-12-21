@@ -1,10 +1,10 @@
-/* Pop-out: in the margin above the layer header, between the opacity readout and the reset button.
+/* Pop-out: in the margin above the layer header, at its left, across from the reset button.
    em, not rem, so it scales with the pop-out's bigger container font. */
 .layer-blend {
   position: absolute;
   bottom: 100%;
-  left: 34px;
-  margin-bottom: 5px; /* centers it on the opacity readout and reset button beside it */
+  left: 0;
+  margin-bottom: 13px; /* centers it on the opacity readout and reset button beside it */
   display: inline-flex;
   align-items: center;
   color: rgba(220, 220, 220, .7);
