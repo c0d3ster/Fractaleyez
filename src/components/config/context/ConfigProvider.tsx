@@ -24,11 +24,10 @@ import {
   writeUserSettingsCache,
 } from '../../../utils/userSettingsCache'
 import { toOutline } from '../../presets/presetSummary'
-import { ApiPack, ApiPreset, readPresetListCache, updatePresetListCache } from '../../../utils/presetListCache'
+import { ApiPack, ApiPreset, isApiPreset, readPresetListCache, updatePresetListCache } from '../../../utils/presetListCache'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../../../utils/presetBodyCache'
 import { toLabel } from '../../../utils/presetLabel'
-import { fetchLinkedPreset } from '../../../utils/linkedPreset'
-import { PRESET_LINK_PARAM, resolvePresetLink } from '../../../utils/presetLink'
+import { PRESET_LINK_PARAM, parsePresetLink, resolvePresetLink } from '../../../utils/presetLink'
 import { FocusPoint, loadZoomFocus } from '../../../utils/zoomFocus'
 import { persistClerkPhotoAsLogo } from '../../../utils/clerkPhotoLogo'
 import { readGuestQuality, writeGuestQuality } from '../../../utils/guestQuality'
@@ -1001,13 +1000,26 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       void retrieveConfigPreset({ currentTarget: { dataset: { name: preset.name, id: preset.id } } })
       return
     }
-    if (presetLinkAskedRef.current) return
+    const link = parsePresetLink(value)
+    if (!link || presetLinkAskedRef.current) return
     presetLinkAskedRef.current = true
-    fetchLinkedPreset(value).then((linked) => {
-      if (!linked || presetLinkHandledRef.current) return
-      linkedPresetRef.current = [linked]
-      void retrieveConfigPreset({ currentTarget: { dataset: { name: linked.name, id: linked.id } } })
-    }).catch((err: unknown) => console.warn('Could not look up the shared preset', err))
+    // Retried like the lists, so a cold start does not leave the link on the default look. A 404 is final.
+    void readWithRetry(
+      async attempt => {
+        const { data } = await axios.get<unknown>('/api/presetLink', {
+          params: { pack: link.packSlug, preset: link.presetSlug },
+          timeout: timeoutForAttempt(attempt),
+        })
+        return isApiPreset(data) ? data : null
+      },
+      linked => {
+        if (!linked) return
+        linkedPresetRef.current = [linked]
+        void retrieveConfigPreset({ currentTarget: { dataset: { name: linked.name, id: linked.id } } })
+      },
+      err => console.warn('Could not look up the shared preset', err),
+      () => presetLinkHandledRef.current,
+    )
   }, [presetList, packList, retrieveConfigPreset])
 
   const snapshotConfig = useCallback((): ConfigSnapshot => ({
