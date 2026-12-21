@@ -112,7 +112,7 @@ export const EffectChips = React.memo(forwardRef<EffectChipsHandle, EffectChipsP
           type='button'
           id='kaleidoscope'
           className={`effect-chip effect-chip--lead${kaleidoscope ? ' effect-chip--on' : ''}${kaleidoscopeGhost ? ` effect-chip--ghost-${kaleidoscopeGhost}` : ''}`}
-          {...info(`${kaleidoscopeLabel}: ${KALEIDOSCOPE_DESCRIPTION}`)}
+          {...info(`${kaleidoscopeLabel} (${effectHotkey('kaleidoscope').toUpperCase()}): ${KALEIDOSCOPE_DESCRIPTION}`)}
           aria-pressed={kaleidoscope}
           onClick={onToggleKaleidoscope}
         >
@@ -126,7 +126,7 @@ export const EffectChips = React.memo(forwardRef<EffectChipsHandle, EffectChipsP
             type='button'
             id={key}
             className={`effect-chip${effects[key] ? ' effect-chip--on' : ''}`}
-            {...info(`${labels[key]}: ${DESCRIPTIONS[key]}`)}
+            {...info(`${labels[key]} (${effectHotkey(key).toUpperCase()}): ${DESCRIPTIONS[key]}`)}
             aria-pressed={effects[key]}
             onClick={() => onToggle(key, !effects[key])}
           >

@@ -142,6 +142,15 @@ describe('updateMeHandler', () => {
     expect(res.statusCode).toBe(200)
   })
 
+  it('persists a boolean showHotkeys patch and refuses anything else', async () => {
+    const res = makeRes()
+    await updateMeHandler(makeReq(undefined, { showHotkeys: true }), res)
+    expect(userService.updateSettings).toHaveBeenCalledWith('user_123', { showHotkeys: true })
+    const bad = makeRes()
+    await updateMeHandler(makeReq(undefined, { showHotkeys: 'yes' }), bad)
+    expect(bad.statusCode).toBe(400)
+  })
+
   it('persists a boolean skipRedZoneWarning patch', async () => {
     const res = makeRes()
     await updateMeHandler(makeReq(undefined, { skipRedZoneWarning: true }), res)
