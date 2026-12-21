@@ -1,0 +1,586 @@
+{
+  "date": "2026-12-21",
+  "machine": {
+    "model": "ASUS ROG Flow X16 GV601VI",
+    "gpu": "NVIDIA GeForce RTX 4070 Laptop GPU, 8 GB (driver 555.97)",
+    "cpu": "Intel Core i9-13900H",
+    "os": "Windows 11 Pro 10.0.26300",
+    "browser": "Google Chrome 159.0.8154.113",
+    "screenHz": 240,
+    "power": "AC"
+  },
+  "benchLoadMsPerFrameAt60Fps": {
+    "light": 2.4,
+    "medium": [
+      5.2,
+      5.5
+    ],
+    "heavy": 8.4
+  },
+  "appAlone": {
+    "window1036x849": [
+      {
+        "tier": "saver",
+        "fps": 30,
+        "frames": 257,
+        "gpuFrame": {
+          "n": 256,
+          "mean": 1.821,
+          "p50": 1.794,
+          "p95": 3.296,
+          "p99": 4.653,
+          "max": 5.665
+        },
+        "gap": {
+          "n": 256,
+          "mean": 31.12,
+          "p50": 33.3,
+          "p95": 34.4,
+          "p99": 36.3,
+          "max": 38.2
+        },
+        "over25": 226,
+        "gpuSections": {
+          "audio": null,
+          "camera": null,
+          "layers.plan": null,
+          "post.composite": {
+            "n": 257,
+            "mean": 0.101,
+            "p50": 0.088,
+            "p95": 0.218,
+            "p99": 0.824,
+            "max": 1.043
+          },
+          "post.effects": {
+            "n": 257,
+            "mean": 0.25,
+            "p50": 0.195,
+            "p95": 0.673,
+            "p99": 1.937,
+            "max": 2.928
+          },
+          "layer.logo": {
+            "n": 257,
+            "mean": 0.05,
+            "p50": 0.048,
+            "p95": 0.088,
+            "p99": 0.106,
+            "max": 0.509
+          },
+          "layer.fractal": {
+            "n": 257,
+            "mean": 0.101,
+            "p50": 0.103,
+            "p95": 0.175,
+            "p99": 0.297,
+            "max": 0.401
+          },
+          "layer.orbit": {
+            "n": 257,
+            "mean": 0.521,
+            "p50": 0.437,
+            "p95": 1.464,
+            "p99": 1.799,
+            "max": 2.217
+          },
+          "layer.video": {
+            "n": 257,
+            "mean": 0.801,
+            "p50": 0.817,
+            "p95": 1.735,
+            "p99": 2.385,
+            "max": 2.884
+          }
+        }
+      },
+      {
+        "tier": "balanced",
+        "fps": 61,
+        "frames": 533,
+        "gpuFrame": {
+          "n": 533,
+          "mean": 0.822,
+          "p50": 0.75,
+          "p95": 1.781,
+          "p99": 2.195,
+          "max": 3.846
+        },
+        "gap": {
+          "n": 532,
+          "mean": 15.013,
+          "p50": 16.5,
+          "p95": 18.2,
+          "p99": 19.2,
+          "max": 26.5
+        },
+        "over25": 1,
+        "gpuSections": {
+          "audio": null,
+          "camera": null,
+          "layers.plan": null,
+          "post.composite": {
+            "n": 534,
+            "mean": 0.07,
+            "p50": 0.045,
+            "p95": 0.154,
+            "p99": 0.246,
+            "max": 0.961
+          },
+          "post.effects": {
+            "n": 534,
+            "mean": 0.162,
+            "p50": 0.117,
+            "p95": 0.532,
+            "p99": 1.037,
+            "max": 2.072
+          },
+          "layer.logo": {
+            "n": 534,
+            "mean": 0.03,
+            "p50": 0.028,
+            "p95": 0.062,
+            "p99": 0.068,
+            "max": 0.756
+          },
+          "layer.fractal": {
+            "n": 534,
+            "mean": 0.141,
+            "p50": 0.131,
+            "p95": 0.307,
+            "p99": 0.584,
+            "max": 1.638
+          },
+          "layer.orbit": {
+            "n": 534,
+            "mean": 0.265,
+            "p50": 0.195,
+            "p95": 0.947,
+            "p99": 1.407,
+            "max": 1.562
+          },
+          "layer.video": {
+            "n": 534,
+            "mean": 0.152,
+            "p50": 0,
+            "p95": 0.578,
+            "p99": 1.038,
+            "max": 1.438
+          }
+        }
+      },
+      {
+        "tier": "quality",
+        "fps": 120,
+        "frames": 933,
+        "gpuFrame": {
+          "n": 932,
+          "mean": 0.95,
+          "p50": 0.757,
+          "p95": 1.635,
+          "p99": 2.463,
+          "max": 31.618
+        },
+        "gap": {
+          "n": 932,
+          "mean": 8.58,
+          "p50": 8.3,
+          "p95": 9.6,
+          "p99": 18.4,
+          "max": 32
+        },
+        "over25": 5,
+        "gpuSections": {
+          "audio": null,
+          "camera": null,
+          "layers.plan": null,
+          "post.composite": {
+            "n": 933,
+            "mean": 0.074,
+            "p50": 0.07,
+            "p95": 0.147,
+            "p99": 0.212,
+            "max": 0.914
+          },
+          "post.effects": {
+            "n": 933,
+            "mean": 0.122,
+            "p50": 0.108,
+            "p95": 0.219,
+            "p99": 0.586,
+            "max": 1.434
+          },
+          "layer.logo": {
+            "n": 933,
+            "mean": 0.06,
+            "p50": 0.025,
+            "p95": 0.039,
+            "p99": 0.043,
+            "max": 31.201
+          },
+          "layer.fractal": {
+            "n": 933,
+            "mean": 0.197,
+            "p50": 0.205,
+            "p95": 0.359,
+            "p99": 0.39,
+            "max": 0.578
+          },
+          "layer.orbit": {
+            "n": 933,
+            "mean": 0.306,
+            "p50": 0.252,
+            "p95": 0.748,
+            "p99": 1.511,
+            "max": 1.967
+          },
+          "layer.video": {
+            "n": 933,
+            "mean": 0.191,
+            "p50": 0,
+            "p95": 0.541,
+            "p99": 0.919,
+            "max": 23.907
+          }
+        }
+      },
+      {
+        "tier": "ultra",
+        "fps": 238,
+        "frames": 1905,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 2.318,
+          "p50": 2.653,
+          "p95": 4.466,
+          "p99": 5.164,
+          "max": 8.534
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 4.184,
+          "p50": 4.2,
+          "p95": 4.4,
+          "p99": 6.1,
+          "max": 8.2
+        },
+        "over25": 0,
+        "gpuSections": {
+          "audio": null,
+          "camera": null,
+          "layers.plan": null,
+          "post.composite": {
+            "n": 1200,
+            "mean": 0.062,
+            "p50": 0.037,
+            "p95": 0.054,
+            "p99": 0.68,
+            "max": 2.807
+          },
+          "post.effects": {
+            "n": 1200,
+            "mean": 0.207,
+            "p50": 0.069,
+            "p95": 0.915,
+            "p99": 2.761,
+            "max": 4.922
+          },
+          "layer.logo": {
+            "n": 1200,
+            "mean": 0.636,
+            "p50": 0.019,
+            "p95": 3.787,
+            "p99": 4.066,
+            "max": 8.021
+          },
+          "layer.fractal": {
+            "n": 1200,
+            "mean": 0.265,
+            "p50": 0.153,
+            "p95": 0.497,
+            "p99": 2.663,
+            "max": 3.139
+          },
+          "layer.orbit": {
+            "n": 1200,
+            "mean": 1.05,
+            "p50": 0.406,
+            "p95": 3.396,
+            "p99": 3.876,
+            "max": 6.258
+          },
+          "layer.video": {
+            "n": 1200,
+            "mean": 0.098,
+            "p50": 0,
+            "p95": 0.645,
+            "p99": 2.195,
+            "max": 2.596
+          }
+        }
+      }
+    ],
+    "fullScreen1707x1011": [
+      {
+        "tier": "balanced",
+        "fps": 60,
+        "gpuFrame": {
+          "mean": 1.621,
+          "p50": 1.488,
+          "p95": 2.762
+        },
+        "wholeGpuPercent": 33,
+        "clockMhz": 390
+      },
+      {
+        "tier": "quality",
+        "fps": 120,
+        "gpuFrame": {
+          "mean": 0.84,
+          "p50": 0.847,
+          "p95": 1.37
+        },
+        "wholeGpuPercent": 25,
+        "clockMhz": 1065
+      },
+      {
+        "tier": "ultra",
+        "fps": 238,
+        "gpuFrame": {
+          "mean": 2.703,
+          "p50": 3.017,
+          "p95": 3.738
+        },
+        "wholeGpuPercent": 37,
+        "clockMhz": 1650
+      }
+    ]
+  },
+  "appAloneBeforeEachModelRun": {
+    "balanced": {
+      "fps": 66,
+      "frameP95": 18.2,
+      "frameP99": 19.3,
+      "over25": 0,
+      "over50": 0,
+      "frames": 263,
+      "gpuMs": 0.767,
+      "tier": "balanced",
+      "hidden": false
+    },
+    "quality": {
+      "fps": 118,
+      "frameP95": 9,
+      "frameP99": 13.1,
+      "over25": 0,
+      "over50": 0,
+      "frames": 476,
+      "gpuMs": 1.089,
+      "tier": "quality",
+      "hidden": false
+    },
+    "ultra": {
+      "fps": 236,
+      "frameP95": 4.4,
+      "frameP99": 7.9,
+      "over25": 0,
+      "over50": 0,
+      "frames": 945,
+      "gpuMs": 2.609,
+      "tier": "ultra",
+      "hidden": false
+    }
+  },
+  "withModels": [
+    {
+      "run": "with Fractaleyez on balanced",
+      "wholeGpuPercent": 31,
+      "clockMhz": 1523,
+      "models": [
+        {
+          "model": "RF-DETR Seg Nano, FP16",
+          "benchLoad": "off",
+          "couldDoPerSecond": 21,
+          "lagMs": 74.9,
+          "under100msPercent": 50,
+          "modelMs": 39.1,
+          "liveScore": 70.1
+        },
+        {
+          "model": "MediaPipe Selfie",
+          "benchLoad": "off",
+          "couldDoPerSecond": 144,
+          "lagMs": 16.6,
+          "under100msPercent": 99,
+          "modelMs": 6.3,
+          "liveScore": 56
+        }
+      ],
+      "app": {
+        "Seg Nano": {
+          "fps": 61,
+          "frameP95": 18.5,
+          "frameP99": 51,
+          "over25": 25,
+          "over50": 13,
+          "frames": 2094,
+          "gpuMs": 0.871,
+          "tier": "balanced",
+          "hidden": false
+        },
+        "Selfie": {
+          "fps": 64,
+          "frameP95": 18.4,
+          "frameP99": 20.4,
+          "over25": 9,
+          "over50": 0,
+          "frames": 2113,
+          "gpuMs": 1.395,
+          "tier": "balanced",
+          "hidden": false
+        }
+      }
+    },
+    {
+      "run": "with Fractaleyez on quality",
+      "wholeGpuPercent": 36,
+      "clockMhz": 1663,
+      "models": [
+        {
+          "model": "RF-DETR Seg Nano, FP16",
+          "benchLoad": "off",
+          "couldDoPerSecond": 20,
+          "lagMs": 79,
+          "under100msPercent": 44,
+          "modelMs": 41.5,
+          "liveScore": 70.3
+        },
+        {
+          "model": "MediaPipe Selfie",
+          "benchLoad": "off",
+          "couldDoPerSecond": 160,
+          "lagMs": 16.6,
+          "under100msPercent": 100,
+          "modelMs": 5.6,
+          "liveScore": 56.2
+        }
+      ],
+      "app": {
+        "Seg Nano": {
+          "fps": 117,
+          "frameP95": 9.3,
+          "frameP99": 11.6,
+          "over25": 3,
+          "over50": 2,
+          "frames": 3394,
+          "gpuMs": 0.732,
+          "tier": "quality",
+          "hidden": false
+        },
+        "Selfie": {
+          "fps": 117,
+          "frameP95": 9.4,
+          "frameP99": 18.9,
+          "over25": 13,
+          "over50": 0,
+          "frames": 3960,
+          "gpuMs": 1.047,
+          "tier": "quality",
+          "hidden": false
+        }
+      }
+    },
+    {
+      "run": "with Fractaleyez on ultra",
+      "wholeGpuPercent": 40,
+      "clockMhz": 1923,
+      "models": [
+        {
+          "model": "RF-DETR Seg Nano, FP16",
+          "benchLoad": "off",
+          "couldDoPerSecond": 18,
+          "lagMs": 74.9,
+          "under100msPercent": 33,
+          "modelMs": 47.1,
+          "liveScore": 47.5
+        },
+        {
+          "model": "MediaPipe Selfie",
+          "benchLoad": "off",
+          "couldDoPerSecond": 115,
+          "lagMs": 20.6,
+          "under100msPercent": 100,
+          "modelMs": 7.7,
+          "liveScore": 56.3
+        }
+      ],
+      "app": {
+        "Seg Nano": {
+          "fps": 217,
+          "frameP95": 4.7,
+          "frameP99": 21.4,
+          "over25": 7,
+          "over50": 1,
+          "frames": 16159,
+          "gpuMs": 1.596,
+          "tier": "ultra",
+          "hidden": false
+        },
+        "Selfie": {
+          "fps": 239,
+          "frameP95": 4.4,
+          "frameP99": 4.9,
+          "over25": 1,
+          "over50": 0,
+          "frames": 7413,
+          "gpuMs": 2.155,
+          "tier": "ultra",
+          "hidden": false
+        }
+      }
+    },
+    {
+      "run": "without Fractaleyez",
+      "wholeGpuPercent": 26,
+      "clockMhz": 1251,
+      "models": [
+        {
+          "model": "RF-DETR Seg Nano, FP16",
+          "benchLoad": "off",
+          "couldDoPerSecond": 21,
+          "lagMs": 70.8,
+          "under100msPercent": 54,
+          "modelMs": 37,
+          "liveScore": 70.8
+        },
+        {
+          "model": "RF-DETR Seg Nano, FP16",
+          "benchLoad": "light",
+          "couldDoPerSecond": 20,
+          "lagMs": 74.9,
+          "under100msPercent": 48,
+          "modelMs": 35.9,
+          "liveScore": 69.2
+        },
+        {
+          "model": "RF-DETR Seg Nano, FP16",
+          "benchLoad": "medium",
+          "couldDoPerSecond": 16,
+          "lagMs": 91.5,
+          "under100msPercent": 25,
+          "modelMs": 37.5,
+          "liveScore": 67.6
+        },
+        {
+          "model": "RF-DETR Seg Nano, FP16",
+          "benchLoad": "heavy",
+          "couldDoPerSecond": 12,
+          "lagMs": 108,
+          "under100msPercent": 4,
+          "modelMs": 42.7,
+          "liveScore": 65.7
+        }
+      ]
+    }
+  ]
+}
