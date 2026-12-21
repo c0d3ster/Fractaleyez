@@ -107,7 +107,7 @@ body {
 
 .config-window-root .config-columns > .config-column,
 .config-window-root .layer-columns__list {
-  padding-top: 14px;
+  padding-top: 32px;
 }
 
 .config-columns {

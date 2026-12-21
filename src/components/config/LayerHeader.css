@@ -134,7 +134,7 @@
   position: absolute;
   bottom: 100%;
   left: 0;
-  margin-bottom: 4px;
+  margin-bottom: 12px;
   white-space: nowrap;
   font-size: 1.2rem;
   color: rgba(220, 220, 220, .7);
@@ -145,16 +145,17 @@
   opacity: .6;
 }
 
-/* The column is narrow (about 10rem), so the handle, the icon, the longest name and its key sit close together. */
+/* The name is a size smaller than a global column's title. */
 .layer-header--percent-above {
-  gap: .3rem;
-  padding-left: 4px;
+  gap: 10px;
+  padding-left: 6px;
   padding-right: 4px;
 }
 
 .layer-header--percent-above .layer-header__name {
-  gap: .3rem;
   min-width: 0;
+  font-size: 1.75em;
+  line-height: 1.1;
 }
 
 .layer-header--percent-above .hotkey-badge {
@@ -167,4 +168,29 @@
 .layer-header__blend {
   display: inline-flex;
   align-items: center;
+}
+
+/* Expanded view: the layer's key at the far end of its header, a faded keycap over the header's blue. */
+.layer-header--percent-above .layer-header__name {
+  flex: 1;
+}
+
+.layer-header--percent-above .hotkey-badge {
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  border-color: rgba(205, 222, 255, .45);
+  background: rgba(255, 255, 255, .06);
+  color: rgba(205, 222, 255, .8);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.layer-header--percent-above .hotkey-badge__key {
+  transform: none;
+}
+
+/* Expanded view: opacity is read off the header's fill, so the row above holds only the blend mode, at the left. */
+.layer-header__percent--above {
+  display: none;
 }
