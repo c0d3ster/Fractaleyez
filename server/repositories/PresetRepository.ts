@@ -10,7 +10,16 @@ export type PresetMeta = {
   sprite: string
   userId?: string
   updatedAt?: Date
+  /** The few config fields the list describes a preset by (see OUTLINE_FIELDS); a section it leaves out is `{}` when the preset has it. */
+  config?: Record<string, unknown>
 }
+
+/**
+ * What the preset list reads from each config to describe a preset on hover: which layers it has, their order and on/off, and each layer's
+ * type. MongoDB returns a section the preset stores as `{}` even when none of these fields are in it, so a layer's presence still shows.
+ */
+const OUTLINE_FIELDS = 'config.layers config.fractal.family config.orbit.kind config.particle.particles config.logo.type config.logo.zoom config.video.clips'
+const LIST_FIELDS = `_id name pack sprite userId updatedAt ${OUTLINE_FIELDS}`
 
 /** `userId` is missing on a built-in preset. */
 export type PresetNameRow = Pick<PresetMeta, 'name' | 'userId'>
@@ -43,7 +52,7 @@ export type BuiltInPresetData = Omit<UpsertData, 'userId'>
 export class PresetRepository {
   async findAll(): Promise<PresetMeta[]> {
     await connectDB()
-    return Preset.find({}, '_id name pack sprite userId updatedAt').lean<PresetMeta[]>()
+    return Preset.find({}, LIST_FIELDS).lean<PresetMeta[]>()
   }
 
   async findById(id: string): Promise<IPreset | null> {
