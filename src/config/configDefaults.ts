@@ -256,7 +256,7 @@ export const configDefaults: AppConfig = {
       max: userConfig.sway_MAX,
       step: userConfig.sway_STEP_SIZE,
     },
-    reverseLean: { name: 'Reverse Lean', description: 'Flips which way steering pulls Orbit and the logo. The fractal always steers toward the camera pad; on, the Orbit camera moves toward the pad (the vortex look) and the logo leans away from it.', type: 'checkbox', defaultValue: userConfig.reverseLean_DEFAULT, value: userConfig.reverseLean_DEFAULT },
+    reverseLean: { name: 'Reverse Lean', description: 'Flips which way steering pulls Orbit and the logo: the Orbit camera moves toward the pad (the vortex look) and the logo leans away. The fractal is unchanged.', type: 'checkbox', defaultValue: userConfig.reverseLean_DEFAULT, value: userConfig.reverseLean_DEFAULT },
   },
   fractal: {
     tour: {
@@ -281,7 +281,7 @@ export const configDefaults: AppConfig = {
     },
     lockLayout: {
       name: 'Lock Layout',
-      description: 'Keeps the black area in the same place on screen while the fractal dives, so a layer behind it stays visible; the detail swirls around the center as it streams out. Off, the fractal zooms straight in without swirling, and the black area slowly travels around the screen.',
+      description: 'Holds the black area in place as the fractal dives, so a layer behind it stays in view while the detail swirls past. Off, it zooms straight in and the black area wanders.',
       type: 'checkbox',
       defaultValue: fractalConfig.lockLayout_DEFAULT,
       value: fractalConfig.lockLayout_DEFAULT,
@@ -382,8 +382,8 @@ export const configDefaults: AppConfig = {
     bloomCopies: { name: 'Copies', description: 'How many copies each logo spawns: around it for Ring and Edge (Ring at 3 is a Sierpinski triangle), branches for Tree, arms for Spiral.', type: 'slider', defaultValue: logoConfig.bloomCopies_DEFAULT, value: logoConfig.bloomCopies_DEFAULT, min: logoConfig.bloomCopies_MIN, max: logoConfig.bloomCopies_MAX, step: logoConfig.bloomCopies_STEP_SIZE },
     bloomShrink: { name: 'Shrink', description: 'How big each copy is next to the one it grew from. Higher keeps the copies big and the bloom deep.', type: 'slider', defaultValue: logoConfig.bloomShrink_DEFAULT, value: logoConfig.bloomShrink_DEFAULT, min: logoConfig.bloomShrink_MIN, max: logoConfig.bloomShrink_MAX, step: logoConfig.bloomShrink_STEP_SIZE },
     bloomReach: { name: 'Reach', description: 'How far out the copies sit from the one they grew from, in its sizes from its middle. Edge and Tree grow off its edge, so above 1 leaves a gap and below 1 tucks them in.', type: 'slider', defaultValue: logoConfig.bloomReach_DEFAULT, value: logoConfig.bloomReach_DEFAULT, min: logoConfig.bloomReach_MIN, max: logoConfig.bloomReach_MAX, step: logoConfig.bloomReach_STEP_SIZE },
-    bloomTwist: { name: 'Twist', description: 'How many degrees further each generation turns than the one it grew from. Spiral always curls a little; turn Twist up to curl it tighter, or to about -26 to send its arms straight out.', type: 'slider', defaultValue: logoConfig.bloomTwist_DEFAULT, value: logoConfig.bloomTwist_DEFAULT, min: logoConfig.bloomTwist_MIN, max: logoConfig.bloomTwist_MAX, step: logoConfig.bloomTwist_STEP_SIZE },
-    bloomCycle: { name: 'Cycle', description: 'Off, the bloom swells with the music: a little on ordinary hits, all of it only on the biggest, and the logo alone in silence. On, it grows a generation further out on every beat until it is full, then pulls back in a generation a beat, and out again.', type: 'checkbox', defaultValue: logoConfig.bloomCycle_DEFAULT, value: logoConfig.bloomCycle_DEFAULT },
+    bloomTwist: { name: 'Twist', description: 'How much further each step turns, in degrees. Up curls Spiral tighter; about -26 sends its arms straight out.', type: 'slider', defaultValue: logoConfig.bloomTwist_DEFAULT, value: logoConfig.bloomTwist_DEFAULT, min: logoConfig.bloomTwist_MIN, max: logoConfig.bloomTwist_MAX, step: logoConfig.bloomTwist_STEP_SIZE },
+    bloomCycle: { name: 'Cycle', description: 'On, the bloom grows one step out on every beat until full, then back in. Off, it swells with how loud each hit is.', type: 'checkbox', defaultValue: logoConfig.bloomCycle_DEFAULT, value: logoConfig.bloomCycle_DEFAULT },
     size: { name: 'Size', description: 'How big the logo is, as a multiple of its base size.', type: 'slider', defaultValue: logoConfig.size_DEFAULT, value: logoConfig.size_DEFAULT, min: logoConfig.size_MIN, max: logoConfig.size_MAX, step: logoConfig.size_STEP_SIZE },
     spinSpeed: { name: 'Spin Speed', description: 'How fast the logo spins. 0 holds it still and negative spins it the other way. With Zoom on it twists the zoom into a spiral, tighter the faster it spins.', type: 'slider', defaultValue: logoConfig.spinSpeed_DEFAULT, value: logoConfig.spinSpeed_DEFAULT, min: logoConfig.spinSpeed_MIN, max: logoConfig.spinSpeed_MAX, step: logoConfig.spinSpeed_STEP_SIZE },
     shake: { name: 'Shake', description: 'How hard the logo jitters on a beat.', type: 'slider', defaultValue: logoConfig.shake_DEFAULT, value: logoConfig.shake_DEFAULT, min: logoConfig.shake_MIN, max: logoConfig.shake_MAX, step: logoConfig.shake_STEP_SIZE },

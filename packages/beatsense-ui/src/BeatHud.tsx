@@ -153,7 +153,7 @@ export const BeatHud = ({ drumRow = false, waveformHeight, drumRowHeight, onView
   return (
     <div className='beat-hud-wrapper'>
       <div className='beat-hud-title-row'>
-        <span className='beat-hud-bpm' {...hint('Tempo read from the last 12 seconds of the onset bands. It is held steady: it follows small drifts, changes only once a different tempo has clearly taken over for a couple of seconds, and holds through a breakdown with no beat.')}>
+        <span className='beat-hud-bpm' {...hint('Tempo from the last 12 seconds of the onset bands. It follows small drifts, changes only once a new tempo has clearly taken over, and holds through a breakdown.')}>
           {tempo.bpm !== null ? `${Math.round(tempo.bpm)} BPM` : '— BPM'}
         </span>
         <span className='beat-hud-label'>Beat</span>
@@ -161,14 +161,14 @@ export const BeatHud = ({ drumRow = false, waveformHeight, drumRowHeight, onView
           {tempo.consistency !== null ? `${Math.round(tempo.consistency * 100)}% cons` : '—'}
         </span>
       </div>
-      <div className='beat-hud' {...hint('Each band over time, dimmed if it cannot trigger a beat. Dashed: the level a hit must pass. Bottom marks: hits, in the band\'s color. Top ruler: beats, bars and 8-bar phrases. Scroll to zoom, double-click to reset, click to flip mirrored.' + (drumRow ? ' Bottom row: the drum classifier\'s calls, kick a red circle, snare a yellow square, clap a pink triangle, hat a teal diamond.' : ''))}>
+      <div className='beat-hud' {...hint('Each band over time, dimmed if it can\'t trigger a beat. Dashed: the level a hit must pass. Bottom marks: hits. Top ruler: beats, bars and phrases. Scroll to zoom, double-click to reset, click to mirror.' + (drumRow ? ' Bottom row: the drum classifier\'s calls, kick a red circle, snare a yellow square, clap a pink triangle, hat a teal diamond.' : ''))}>
         <canvas ref={canvasRef} width={WAVEFORM_W} height={height} className='beat-hud-canvas' onClick={handleClick} onDoubleClick={handleDoubleClick} />
       </div>
       <div className='beat-hud-bottom-row'>
-        <span className='beat-hud-feel' {...hint('The rhythm the drums play, read from the kick, snare and hat bands: a kick on every beat (four on the floor) or a broken kick (breakbeat), or, when it is sure, the drum and bass kick on 1 and the "and" of 3 (two-step). It only names a rhythm it is sure of, so it is often blank: in a breakdown, without a clear beat, or for rhythms it cannot tell apart. A name shows after 2 seconds and clears after 3.')}>
+        <span className='beat-hud-feel' {...hint('The rhythm the drums play: four on the floor, breakbeat or two-step. It only names one it is sure of, so it is often blank, as in a breakdown. A name shows after 2 seconds and clears after 3.')}>
           {rhythm}
         </span>
-        <span className='beat-hud-roll' {...hint('The snare roll, read from the snare and clap hits (the drum lights under the Frequency HUD): 1/4, 1/8 or 1/16. In a buildup, Auto steps the mirrors 2, 4, 6, 8 with it. Shown once it has been heard for half a beat, and held until it has gone a beat without one.')}>
+        <span className='beat-hud-roll' {...hint('The snare roll, read from the snare and clap hits: 1/4, 1/8 or 1/16. In a buildup, Auto steps the mirrors 2, 4, 6, 8 with it.')}>
           {typeof roll === 'number' ? `1/${roll}` : ''}
         </span>
       </div>
