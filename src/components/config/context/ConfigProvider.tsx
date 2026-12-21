@@ -40,7 +40,7 @@ import {
   UserReferenceState,
 } from '../../../utils/userReference'
 import { setParticleCrossfadeDurationMs } from '../../../config/visualizer.config'
-import { dropConfirmedSettings, readWithRetry, timeoutForAttempt, withUnconfirmedSettings } from './readWithRetry'
+import { dropConfirmedSettings, isPermanentRejection, readWithRetry, timeoutForAttempt, withUnconfirmedSettings } from './readWithRetry'
 import { API_REQUEST_TIMEOUT_MS, UserSettings, USER_SETTINGS_SAVE_DEBOUNCE_MS } from '../../../config/userSettings.config'
 import { isValidBandSelection } from 'beatsense'
 import { QUALITY_SETTING_DEFAULT } from '../../../config/quality.config'
@@ -448,9 +448,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       console.error('Failed to save user settings', err)
       // The server rejected these values for good (not an auth or server failure): drop them, or every later /api/me read would
       // still lay them over what the server has.
-      const status = axios.isAxiosError(err) ? err.response?.status : undefined
-      const rejected = status !== undefined && status >= 400 && status < 500 && status !== 401
-      if (rejected && settingsViewerRef.current === userId) {
+      if (isPermanentRejection(err) && settingsViewerRef.current === userId) {
         unconfirmedSettingsRef.current = dropConfirmedSettings(unconfirmedSettingsRef.current, patch)
       }
     }
