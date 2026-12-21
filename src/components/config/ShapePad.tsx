@@ -112,8 +112,8 @@ const drawCrosshair = (context: CanvasRenderingContext2D, x: number, y: number, 
 
 const MANUAL_UPGRADE_REASON = 'Picking your own fractal shape is a premium feature. Lucid and Third Eye include it. The Tour stays free.'
 
-const HINT = 'Drag to pick a shape. The ring is the shape now showing and the pink dot is where it is heading. The dashed line is the Tour and the teal dots are the named shapes, also under the pad. Double-click to go back to the Tour slider.'
-const LOCKED_HINT = 'The shape follows the Tour slider, and the named shapes under the pad move it to their stop on the Tour. Picking your own shape (Manual) comes with Lucid and Third Eye. The ring is the shape now showing and the dashed line is the Tour.'
+const HINT = 'Drag to pick a shape. The ring is the shape now, the pink dot where it is heading, and the dashed line the Tour. Double-click to go back to the Tour.'
+const LOCKED_HINT = 'The shape follows the Tour (the dashed line), and the named shapes jump to their stop on it. Picking your own (Manual) comes with Lucid and Third Eye.'
 
 type ShapeModeSwitchProps = {
   manual: boolean
@@ -213,6 +213,8 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
         }
       }
     }
+    // Drawn at once, so the path is there with the pad and not a tick later.
+    tick(performance.now())
     return subscribeUiTick(tick, overlayRef.current)
   }, [])
 
