@@ -1,60 +1,54 @@
 # GPU load of the default preset, and people outlines beside it (2026-12-21)
 
-How much GPU time does the app use, and can a model that outlines people run next to it? This decides which model the live camera can use. Raw numbers: `people-mask-load.json`.
+How much GPU time does the app use, and can a model that outlines people run next to it? This decides how the live camera can use one. Every number is in `people-mask-load.json`.
 
 ## Setup
 
-- **Machine:** ROG Flow X16, RTX 4070 Laptop GPU, i9-13900H, on AC power (Turbo). Laptop screen at 240 Hz. Chrome 159.
-- **App:** www.fractaleyez.com with `?perf=1`, signed out, default preset, all four layers on, a drum loop as a fake microphone. Live camera off.
-- **Models:** RF-DETR Seg Nano (FP16) and MediaPipe Selfie from [browser-vision-bench](https://github.com/c0d3ster/browser-vision-bench).
-- One run per setting, about 8 s each for the app alone.
+- **Machine:** ROG Flow X16, RTX 4070 Laptop GPU, i9-13900H, on AC power (Turbo). Laptop screen at 240 Hz, no external monitors. Chrome 159.
+- **App:** www.fractaleyez.com with `?perf=1`, signed out, default preset, all four layers on, full screen (1707x1010), a drum loop as a fake microphone. Live camera off.
+- **Model:** RF-DETR Seg Nano (FP16) from [browser-vision-bench](https://github.com/c0d3ster/browser-vision-bench), in a small window over the app, in the same Chrome.
+- **Three rounds** with the tiers in a different order each time and nothing else in use. Tables show the median, with the lowest and highest in brackets.
 
 ## The app alone
 
-"At 60 fps" is mean GPU time per frame x drawn fps / 60. The benchmark's GPU load always draws 60 times a second, so this puts both on one scale.
+"At 60 fps" is mean GPU time per frame x drawn fps / 60. The benchmark's GPU load always draws 60 times a second, so this puts both on one scale. On this machine Light is 2.4 ms, Medium 5.2 to 5.5 ms and Heavy 8.4 ms.
 
-| Tier | Full screen, 1707x1011 | Drawn fps | At 60 fps | Window, 1036x849 | At 60 fps |
+| Tier | GPU per frame | Drawn fps | At 60 fps | Closest load |
+|---|---|---|---|---|
+| Balanced | 1.6 ms | 64 | **1.7 ms** (1.4 to 2.0) | Below Light |
+| Quality | 1.3 ms | 118 | **2.5 ms** (2.0 to 2.8) | Light |
+| Ultra | 3.0 ms | 239 | **11.8 ms** (11.2 to 11.9) | Above Heavy |
+
+- **Ultra is heavy because it has no frame cap.** Each frame is only about twice the cost of the others, but on this screen it draws 239 a second.
+- Treat this as a rough scale. The GPU changes its clock with load, and a slower clock makes each frame look more expensive.
+
+## With Seg Nano running
+
+| What else is running | Masks/s it could do | Lag | Model call | Under 100 ms old | Live score |
 |---|---|---|---|---|---|
-| Saver | not measured | 30 | | 1.82 ms | 0.9 ms |
-| Balanced | 1.62 ms | 60 | 1.6 ms | 0.82 ms | 0.8 ms |
-| Quality | 0.84 ms | 120 | 1.7 ms | 0.95 ms | 1.9 ms |
-| Ultra | 2.70 ms | 238 | **10.7 ms** | 2.32 ms | **9.2 ms** |
+| Nothing | 22 (22 to 22) | 71 ms (71 to 71) | 34.4 ms | 60% | 70.8 |
+| App, Balanced | 21 (20 to 21) | 75 ms (75 to 75) | 37.4 ms | 52% | 70.7 |
+| App, Quality | 20 (20 to 20) | 75 ms (75 to 79) | 39.6 ms | 49% | 70.4 |
+| App, Ultra | 17 (17 to 18) | 83 ms (83 to 87) | 46.2 ms | 34% | 69.0 |
+| Bench Light | 21 (21 to 21) | 75 ms (75 to 75) | 32.7 ms | 52% | 69.7 |
+| Bench Medium | 18 (18 to 18) | 87 ms (83 to 87) | 33.3 ms | 33% | 67.9 |
+| Bench Heavy | 13 (13 to 13) | 104 ms (104 to 104) | 40.0 ms | 6% | 65.7 |
 
-The benchmark's loads on this machine: Light 2.4 ms, Medium 5.2 to 5.5 ms, Heavy 8.4 ms.
-
-- **Saver, Balanced and Quality are below Light.**
-- **Ultra is above Heavy**, mostly because it has no frame cap: on this screen it draws about 238 times a second.
-- Treat this as a rough scale. The GPU changes its clock with load (390 MHz on Balanced, 1065 on Quality, 1650 on Ultra), and a slower clock makes each frame look more expensive.
-
-## With a model running
-
-The benchmark ran in a small window over the full screen app, in the same Chrome. Its own loads ran later, with the app closed.
-
-| What else is running | Seg Nano masks/s | Seg Nano lag | Seg Nano model call |
+| Tier | App fps alone | With Seg Nano | Frames over 50 ms, per run |
 |---|---|---|---|
-| Nothing | 21 | 71 ms | 37.0 ms |
-| App, Balanced | 21 | 75 ms | 39.1 ms |
-| App, Quality | 20 | 79 ms | 41.5 ms |
-| App, Ultra | 18 | 75 ms | 47.1 ms |
-| Bench Light | 20 | 75 ms | 35.9 ms |
-| Bench Medium | 16 | 92 ms | 37.5 ms |
-| Bench Heavy | 12 | 108 ms | 42.7 ms |
+| Balanced | 64 | 65 | 1 of 2048 |
+| Quality | 118 | 119 | 1 of 3753 |
+| Ultra | 239 | 237 | 1 of 7649 |
 
-| Tier | App fps alone | With Seg Nano | Frames over 50 ms with Seg Nano |
-|---|---|---|---|
-| Balanced | 66 | 61 | 13 of 2094 |
-| Quality | 118 | 117 | 2 of 3394 |
-| Ultra | 236 | 217 | 1 of 16159 |
+- **Balanced and Quality act like the Light load.** Seg Nano loses 1 or 2 masks a second.
+- **Ultra acts like the Medium load**, not Heavy, even though its GPU time is above Heavy. So GPU time at 60 fps overstates what a high frame rate costs the model. Why is not known.
+- **The app keeps its frame rate on every tier**, within 1%.
 
-- **On Balanced and Quality, Seg Nano runs almost as fast as on its own**, and the app keeps its frame rate.
-- **The two methods disagree on Ultra.** By GPU time it is as heavy as Heavy, and its model call was the slowest of all. But Seg Nano still gave 18 masks a second, against 12 under Heavy.
+## Limits
 
-## Do not rely on yet
-
-- **The Ultra run with Seg Nano.** Its live score fell to 47.5 (about 70 on the other tiers) and it ran much longer than the others, so a clip probably stalled. The laptop was also in use during these runs. It needs a clean rerun.
-- **The 13 long frames on Balanced.** Not explained.
-- **Selfie without the app.** Not measured: the benchmark window was hidden by then.
-- Not covered: the live camera, heavier presets, 4K, integrated graphics, other machines.
+- One machine and one preset. Not covered: the live camera, heavier presets, 4K, integrated graphics.
+- In round 2, the benchmark window was hidden for about 12 seconds while its own loads ran. Its numbers match the other two rounds, so they are kept.
+- These replace an earlier single run made while the laptop was in use.
 
 ## Repeat it
 
