@@ -34,11 +34,23 @@
   transition: opacity 120ms ease;
 }
 
+/* A preset's or pack's layer icons, in one spot just right of Info | Perf, centered on the strip's height. */
 .info-strip__layers {
-  display: inline-flex;
-  gap: 3px;
-  margin-right: 8px;
-  vertical-align: -3px;
+  position: absolute;
+  left: 116px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 4px;
+  transition: opacity 120ms ease;
+}
+
+.info-strip__detail {
+  color: #9aa2ad;
+}
+
+.info-strip__layers--hidden {
+  opacity: 0;
 }
 
 .info-strip__layer {
@@ -162,4 +174,9 @@
 .info-strip:has(.info-strip__modes) .info-strip__body {
   padding-left: 116px;
   padding-right: 116px;
+}
+
+/* Room for the layer icons on the left. */
+.info-strip:has(.info-strip__modes) .info-strip__body--layers {
+  padding-left: 206px;
 }

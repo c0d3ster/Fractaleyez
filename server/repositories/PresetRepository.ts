@@ -15,10 +15,16 @@ export type PresetMeta = {
 }
 
 /**
- * What the preset list reads from each config to describe a preset on hover: which layers it has, their order and on/off, and each layer's
- * type. MongoDB returns a section the preset stores as `{}` even when none of these fields are in it, so a layer's presence still shows.
+ * What the preset list reads from each config to describe a preset on hover: which layers it has, their order and on/off, each layer's
+ * type, and the few values its feel is told from. MongoDB returns a section the preset stores as `{}` even when none of these fields are in it, so a layer's presence still shows.
  */
-const OUTLINE_FIELDS = 'config.layers config.fractal.family config.orbit.kind config.particle.particles config.logo.type config.logo.zoom config.video.clips'
+const OUTLINE_FIELDS = [
+  'config.layers config.fractal.family config.orbit.kind config.particle.particles config.logo.type config.logo.zoom config.video.clips',
+  // Its feel: pace, colors and the effects that are on.
+  'config.user.speed config.user.rotationSpeed config.color.palette config.color.saturation config.color.paletteHardEdge',
+  'config.effects.kaleidoscope config.effects.kaleidoscopeCount config.effects.shockwave config.effects.glow config.effects.cyclone',
+  'config.effects.wobWob config.effects.switcheroo config.effects.colorShift',
+].join(' ')
 const LIST_FIELDS = `_id name pack sprite userId updatedAt ${OUTLINE_FIELDS}`
 
 /** `userId` is missing on a built-in preset. */

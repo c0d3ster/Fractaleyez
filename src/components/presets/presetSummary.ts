@@ -1,5 +1,6 @@
 import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
+import { CUSTOM_PALETTE, PALETTE_BY_ID } from '../../config/palettes'
 import { normalizeLoadedPreset } from '../../config/loadedPreset'
 import { isLiveClip } from '../../config/video.config'
 import { FRACTAL_FAMILIES } from '../../visualization/fractal-families'
@@ -28,6 +29,9 @@ export const toOutline = (stored: Outline): Outline => {
     orbit: pick(stored.orbit, ['kind']),
     logo: pick(stored.logo, ['type', 'zoom']),
     video: pick(stored.video, ['clips']),
+    user: pick(stored.user, ['speed', 'rotationSpeed']),
+    color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge']),
+    effects: pick(stored.effects, ['kaleidoscope', 'kaleidoscopeCount', 'shockwave', 'glow', 'cyclone', 'wobWob', 'switcheroo', 'colorShift']),
   }
   return Object.fromEntries(Object.entries(sections).filter(([, value]) => value !== undefined))
 }
@@ -62,11 +66,47 @@ export const summarizeLayers = (outline: Outline, names: TypeNames): LayerSummar
   return [...new Set(on)].map((layer) => ({ layer, detail: detail(layer) }))
 }
 
-/** One line for the strip: the name, then each layer with its type, front first. */
-export const describePreset = (label: string, layers: readonly LayerSummary[]): string => {
-  const parts = layers.map(({ layer, detail }) => (detail ? `${LAYER_REGISTRY[layer].label} (${detail})` : LAYER_REGISTRY[layer].label))
-  return parts.length > 0 ? `${label} · ${parts.join(', ')}` : label
+/** How fast it moves: Speed sets the pace (0 to 20, default 2), and a strong Rotation either way spins it. */
+const paceOf = (speed: number, rotation: number): string => {
+  const pace = speed < 1 ? 'drifting' : speed < 3.5 ? 'steady' : speed < 8 ? 'fast' : 'frantic'
+  return Math.abs(rotation) >= 6 ? `${pace} and spinning` : pace
 }
+
+/** The colors: muted or vivid by Saturation, banded with Hard Edge, and the palette's name. */
+const colorsOf = (palette: string | undefined, saturation: number, hardEdge: boolean): string => {
+  const name = palette === CUSTOM_PALETTE ? 'custom' : (palette && PALETTE_BY_ID[palette]?.label) ?? 'Rainbow'
+  const strength = saturation < 0.3 ? 'muted ' : saturation > 0.75 ? 'vivid ' : ''
+  return `${strength}${hardEdge ? 'banded ' : ''}${name} colors`
+}
+
+// The effects that are on, most telling first; only the first few are named, so the line stays two lines.
+const EFFECT_WORDS = [
+  ['shockwave', 'shockwaves on drops'],
+  ['glow', 'glowing'],
+  ['cyclone', 'swirling'],
+  ['switcheroo', 'shape-shifting'],
+  ['colorShift', 'color-shifting'],
+  ['wobWob', 'wobbly'],
+] as const
+const MOST_EFFECTS = 3
+
+/** Its feel, told from a few of its values: the pace, the effects that are on (the kaleidoscope first, with its mirror count) and the colors. */
+export const describeFeel = (outline: Outline): string => {
+  const { user, color, effects } = normalizeLoadedPreset(outline)
+  const effectWords = [
+    ...(effects.kaleidoscope.value ? [`${Math.round(effects.kaleidoscopeCount.value)}-way kaleidoscope`] : []),
+    ...EFFECT_WORDS.filter(([key]) => effects[key].value).map(([, word]) => word),
+  ].slice(0, MOST_EFFECTS)
+  return [
+    paceOf(user.speed.value, user.rotationSpeed.value),
+    ...effectWords,
+    colorsOf(color.palette.value[0], color.saturation.value, color.paletteHardEdge.value),
+  ].join(', ')
+}
+
+/** What follows the preset's name on its line: each layer with its type, front first. Its feel goes on the line below. */
+export const describeLayers = (layers: readonly LayerSummary[]): string =>
+  layers.map(({ layer, detail }) => (detail ? `${LAYER_REGISTRY[layer].label} (${detail})` : LAYER_REGISTRY[layer].label)).join(', ')
 
 /** Every layer any of the pack's presets uses, in the stack's usual order (front first). */
 export const packLayers = (presetLayers: readonly (readonly LayerSummary[])[]): LayerType[] => {
@@ -74,12 +114,12 @@ export const packLayers = (presetLayers: readonly (readonly LayerSummary[])[]): 
   return (['logo', 'orbit', 'fractal', 'video'] as const).filter((layer) => used.has(layer))
 }
 
-/** One line for a pack: its name, how many presets, the layers they use, and whether it is premium. */
-export const describePack = (name: string, presetCount: number, layers: readonly LayerType[], premium: boolean): string => {
+/** The line after a pack's name: how many presets, the layers they use, and whether it is premium. */
+export const describePack = (presetCount: number, layers: readonly LayerType[], premium: boolean): string => {
   const parts = [
     `${presetCount} preset${presetCount === 1 ? '' : 's'}`,
     ...(layers.length > 0 ? [layers.map((layer) => LAYER_REGISTRY[layer].label).join(', ')] : []),
     ...(premium ? ['Premium'] : []),
   ]
-  return `${name} · ${parts.join(' · ')}`
+  return parts.join(' · ')
 }

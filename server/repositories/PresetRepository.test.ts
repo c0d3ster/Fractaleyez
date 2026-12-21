@@ -27,12 +27,13 @@ beforeEach(async () => {
 })
 
 describe('PresetRepository.findAll', () => {
-  it('reads each preset\'s outline: its layer sections, order and types, and nothing else of the config', async () => {
+  it('reads each preset\'s outline: its layer sections, order, types and feel values, and nothing else of the config', async () => {
     await Preset.create({
       name: 'stack',
       sprite: 's.png',
       config: {
-        user: { speed: 2 },
+        user: { speed: 2, sway: 1 },
+        effects: { glow: true, kaleidoscopeSource: 'x' },
         fractal: { family: 3, tour: 50 },
         particle: { particles: 7500, sprites: ['a.png'] },
         orbit: { kind: 1, a: 5 },
@@ -43,6 +44,8 @@ describe('PresetRepository.findAll', () => {
     })
     const [found] = await presetRepository.findAll()
     expect(found?.config).toEqual({
+      user: { speed: 2 },
+      effects: { glow: true },
       fractal: { family: 3 },
       particle: { particles: 7500 },
       orbit: { kind: 1 },
@@ -53,8 +56,8 @@ describe('PresetRepository.findAll', () => {
   })
 
   it('keeps a layer section that holds none of the outline fields, so the layer still reads as present', async () => {
-    await Preset.create({ name: 'old', sprite: 's.png', config: { fractal: { tour: 50 }, user: { speed: 1 } } })
+    await Preset.create({ name: 'old', sprite: 's.png', config: { fractal: { tour: 50 }, user: { sway: 1 } } })
     const [found] = await presetRepository.findAll()
-    expect(found?.config).toEqual({ fractal: {} })
+    expect(found?.config).toEqual({ fractal: {}, user: {} })
   })
 })
