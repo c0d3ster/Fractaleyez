@@ -2,7 +2,7 @@ import { AxiosError } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { API_REQUEST_TIMEOUT_MS, UserSettings } from '../../../config/userSettings.config'
-import { dropConfirmedSettings, isRetryable, readWithRetry, timeoutForAttempt, withUnconfirmedSettings } from './readWithRetry'
+import { dropConfirmedSettings, isPermanentRejection, isRetryable, readWithRetry, timeoutForAttempt, withUnconfirmedSettings } from './readWithRetry'
 
 const httpError = (status?: number): AxiosError =>
   new AxiosError('x', undefined, undefined, undefined, status === undefined ? undefined : ({ status } as AxiosError['response']))
@@ -70,5 +70,14 @@ describe('unconfirmed settings', () => {
     const bands = [false, true]
     expect(dropConfirmedSettings({ crossfadeDurationMs: 2000, hud: { enabledFreqBands: bands } }, { crossfadeDurationMs: 2000, hud: { enabledFreqBands: bands } })).toEqual({})
     expect(dropConfirmedSettings({ crossfadeDurationMs: 3000 }, { crossfadeDurationMs: 2000 })).toEqual({ crossfadeDurationMs: 3000 })
+  })
+})
+
+describe('isPermanentRejection', () => {
+  it('counts only validation answers as permanent', () => {
+    ;[400, 403, 413, 422].forEach(status => expect(isPermanentRejection(httpError(status))).toBe(true))
+    ;[401, 408, 429, 500, 503].forEach(status => expect(isPermanentRejection(httpError(status))).toBe(false))
+    expect(isPermanentRejection(httpError())).toBe(false)
+    expect(isPermanentRejection(new Error('boom'))).toBe(false)
   })
 })

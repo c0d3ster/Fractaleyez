@@ -13,6 +13,14 @@ export const timeoutForAttempt = (attempt: number): number => API_REQUEST_TIMEOU
 export const isRetryable = (err: unknown): boolean =>
   axios.isAxiosError(err) && (!err.response || err.response.status >= 500)
 
+// The server answered that these values are invalid (400, 403, 413, 422), so resending them will not help. Other 4xx (401, 408, 429, ...)
+// say nothing about the values, so the edit stays unconfirmed.
+export const isPermanentRejection = (err: unknown): boolean => {
+  if (!axios.isAxiosError(err)) return false
+  const status = err.response?.status
+  return status === 400 || status === 403 || status === 413 || status === 422
+}
+
 export const readWithRetry = async <T,>(
   read: (attempt: number) => Promise<T>,
   apply: (data: T, attempt: number) => void,
