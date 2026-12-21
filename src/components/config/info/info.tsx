@@ -63,6 +63,26 @@ const IDLE_TEXT = 'Hover a control to see what it does.'
 const FADE_MS = 120
 
 const COLLAPSED_KEY = 'infoStripCollapsed'
+const MODE_KEY = 'infoStripMode'
+
+/** What the strip shows when no control outside it is hovered: the idle hint, or the performance readouts. */
+type StripMode = 'info' | 'perf'
+
+const readMode = (): StripMode => {
+  try {
+    return window.localStorage.getItem(MODE_KEY) === 'perf' ? 'perf' : 'info'
+  } catch {
+    return 'info'
+  }
+}
+
+const writeMode = (mode: StripMode): void => {
+  try {
+    window.localStorage.setItem(MODE_KEY, mode)
+  } catch {
+    // Storage can be blocked; the mode still holds for this visit.
+  }
+}
 
 const readCollapsed = (): boolean => {
   try {
@@ -85,9 +105,21 @@ const writeCollapsed = (collapsed: boolean): void => {
  * Moving to another control fades the text out and the new one in; the arrow at its top middle hides the strip, leaving only a
  * small arrow to bring it back, and the choice is kept.
  */
-export const InfoStrip = (): React.ReactElement => {
+type InfoStripProps = {
+  /** What Perf shows; the strip has no switch without it. */
+  perf?: React.ReactNode
+}
+
+export const InfoStrip = ({ perf }: InfoStripProps): React.ReactElement => {
   const { text, session } = useContext(InfoTextContext)
   const [collapsed, setCollapsed] = useState(readCollapsed)
+  const [mode, setMode] = useState<StripMode>(readMode)
+  // The readouts describe themselves when hovered too, which would swap them for their own text, so hovers inside the strip are left out.
+  const [inside, setInside] = useState(false)
+  const pickMode = (next: StripMode): void => {
+    setMode(next)
+    writeMode(next)
+  }
   // What is on show lags the hovered text by the fade, so the old text can fade out before the new one fades in.
   const [shown, setShown] = useState<string | null>(text)
   const [visible, setVisible] = useState(true)
@@ -130,10 +162,22 @@ export const InfoStrip = (): React.ReactElement => {
   )
   if (collapsed) return <div className='info-strip info-strip--collapsed'>{arrow}</div>
   const textClass = ['info-strip__text', shown === null ? 'info-strip__text--idle' : '', visible ? '' : 'info-strip__text--hidden'].filter(Boolean).join(' ')
+  const perfShown = perf !== undefined && mode === 'perf' && (inside || shown === null)
   return (
-    <div className='info-strip' role='status'>
+    <div className='info-strip' role='status' onPointerEnter={() => setInside(true)} onPointerLeave={() => setInside(false)}>
       {arrow}
-      <span className={textClass}>{shown ?? IDLE_TEXT}</span>
+      {perf !== undefined && (
+        <span className='info-strip__modes' role='group' aria-label='Bottom bar shows'>
+          {(['info', 'perf'] as const).map((option) => (
+            <button key={option} type='button' aria-pressed={mode === option} className={`info-strip__mode${mode === option ? ' info-strip__mode--on' : ''}`} onClick={() => pickMode(option)}>
+              {option === 'info' ? 'Info' : 'Perf'}
+            </button>
+          ))}
+        </span>
+      )}
+      <span className='info-strip__body'>
+        {perfShown ? perf : <span className={textClass}>{shown ?? IDLE_TEXT}</span>}
+      </span>
     </div>
   )
 }

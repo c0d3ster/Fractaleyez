@@ -24,7 +24,7 @@ import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 
 // The Audio column is narrow and the HUDs stack in it, so they are shorter than their defaults (90, 120 and 48 units): the Section HUD, the
 // last of them, has to end above the info strip.
-const AUDIO_HUD_HEIGHTS = { frequencyBars: 40, beatWaveform: 92, beatDrumRow: 40 }
+const AUDIO_HUD_HEIGHTS = { frequencyBars: 40, beatWaveform: 80, beatDrumRow: 40 }
 
 const ignoreToggle = (): void => undefined
 
@@ -34,7 +34,7 @@ const GlobalColumn = ({ section, onChange }: GlobalColumnProps): React.ReactElem
   const shared = { name: section, onChange, isOpen: true, toggleOpen: ignoreToggle, expanded: true, popup: true }
   switch (section) {
   case 'user':
-    return <ConfigCategory {...shared} bare><UserConfigBody /><PerfHud /></ConfigCategory>
+    return <ConfigCategory {...shared} bare><UserConfigBody /></ConfigCategory>
   case 'color':
     return <ConfigCategory {...shared} bare><ColorConfigBody /></ConfigCategory>
   case 'effects':
@@ -145,7 +145,7 @@ const ExternalWindowBridge = ({ context, upgrade }: ExternalWindowBridgeProps): 
                   <LayerColumns />
                 </div>
               </PreviewLockFrame>
-              <InfoStrip />
+              <InfoStrip perf={<PerfHud bar />} />
             </div>
           </AppHudProvider>
         </InfoProvider>

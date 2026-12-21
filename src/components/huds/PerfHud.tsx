@@ -113,7 +113,7 @@ const LagRow = ({ estimate, measurement }: LagRowProps): React.ReactElement => (
 type SoundcheckRowProps = { measuring: boolean; heardNothing: boolean; onMeasure: () => void }
 
 const SoundcheckRow = ({ measuring, heardNothing, onMeasure }: SoundcheckRowProps): React.ReactElement => (
-  <HudRow text='Sends 10 silent test clicks into the audio engine, where the microphone sound enters, and times how long each takes to come out as a beat on screen. It keeps what is left once the frame parts are taken out, the beat detector delay, for the live Lag figure. Takes about 9 seconds and makes the visuals pulse, so do it in a quiet room, and again after changing the bands or the Threshold.'>
+  <HudRow text='Times 10 silent test clicks from the audio input to a beat on screen, to make Lag exact. Takes about 9 seconds and pulses the visuals: run it somewhere quiet, and again after changing the bands or Threshold.'>
     <span className='perf-hud-key'>Lag test</span>
     <button type='button' className='perf-hud-button' disabled={measuring} onClick={onMeasure}>
       {measuring ? 'Listening…' : heardNothing ? 'No beat heard, retry' : 'Calibrate'}
@@ -146,7 +146,7 @@ const SmoothRow = ({ quality }: SmoothRowProps): React.ReactElement => {
     : 'Settling after a resize, a tab change or a tier change: frame times are not judged for a moment.'
   const title = loading
     ? loadingHint
-    : `How long frames have gone without trouble (slow frames or dropped video), green from ${SMOOTH_GOOD_MS / 1000} s. Negative is how long they have been slow: orange, then red from ${AUTO_SLOW_FOR_MS / 1000} s, where Auto steps down.${climbHint(quality.auto)}`
+    : `How long frames have run without slow frames or dropped video, green from ${SMOOTH_GOOD_MS / 1000} s. Negative is how long they have been slow; Auto steps down at ${AUTO_SLOW_FOR_MS / 1000} s.${climbHint(quality.auto)}`
   return (
     <HudRow text={title}>
       <span className='perf-hud-key'>Smooth</span>
@@ -159,7 +159,7 @@ type FramesRowProps = { frames: FrameDiagnostics }
 
 // The last half second's frame times, whatever the setting: a fixed tier is measured too, and Smooth is judged from these.
 const FramesRow = ({ frames: { frameMs, p95Ms, slowAboveMs, roughAboveMs } }: FramesRowProps): React.ReactElement => (
-  <HudRow text={`Median and 95th percentile of the display frame times in the last half second, the ones Smooth and Auto judge. A window is slow when the median is over ${oneDecimal(slowAboveMs)} ms or the 95th percentile is over ${oneDecimal(roughAboveMs)} ms.`}>
+  <HudRow text={`Typical and worst frame times over the last half second. It counts as slow above ${oneDecimal(slowAboveMs)} ms typical or ${oneDecimal(roughAboveMs)} ms worst.`}>
     <span className='perf-hud-key'>Frames</span>
     <span className='perf-hud-value'>{frameMs === null || p95Ms === null ? '—' : `${oneDecimal(frameMs)} / ${oneDecimal(p95Ms)} ms`}</span>
   </HudRow>
@@ -184,7 +184,12 @@ const AutoRows = ({ auto }: AutoRowsProps): React.ReactElement => {
   )
 }
 
-export const PerfHud = (): React.ReactElement => {
+type PerfHudProps = {
+  /** The expanded view's bottom bar: the rows in one line, and the debugging rows in a panel that opens above it. */
+  bar?: boolean
+}
+
+export const PerfHud = ({ bar = false }: PerfHudProps): React.ReactElement => {
   const info = useInfo()
   const [perf, setPerf] = useState<PerfData>({ fps: 0, frameMs: 0 })
   const [debug, setDebug] = useState(readDebug)
@@ -222,20 +227,35 @@ export const PerfHud = (): React.ReactElement => {
   }, [])
 
   const windowLabel = `${STUTTER_WINDOW_MS / 1000} s`
+  const stutterDebugRows = perf.stutters ? (
+    <>
+      <StutterRow
+        label={`Video >${STUTTER_MS}`}
+        summary={perf.stutters.video}
+        hint={`Gaps over ${STUTTER_MS} ms between video frames in the last ${windowLabel}, then the longest. A frame normally arrives every 33 to 50 ms.`}
+      />
+      <StutterRow
+        label={`Screen >${STUTTER_MS}`}
+        summary={perf.stutters.display}
+        hint={`Times the whole page froze for over ${STUTTER_MS} ms in the last ${windowLabel}, then the longest. A screen frame is 4 to 17 ms.`}
+      />
+    </>
+  ) : null
+  const soundcheck = <SoundcheckRow measuring={asking || (perf.lag?.measuring ?? false)} heardNothing={heardNothing} onMeasure={measureLag} />
 
   return (
-    <div className='perf-hud-wrapper' ref={wrapperRef}>
+    <div className={`perf-hud-wrapper${bar ? ' perf-hud-wrapper--bar' : ''}${bar && debug ? ' perf-hud-wrapper--debug' : ''}`} ref={wrapperRef}>
       <button
         type='button'
-        className='perf-hud-label perf-hud-label--toggle'
+        className={`perf-hud-label perf-hud-label--toggle${bar ? ' perf-hud-label--bar' : ''}`}
         aria-pressed={debug}
         {...info(debug ? 'Back to the short list' : 'Show the debugging rows')}
         onClick={toggleDebug}
       >
-        {debug ? 'Performance · debug' : 'Performance'}
+        {bar ? (debug ? 'Debug ▾' : 'Debug ▴') : debug ? 'Performance · debug' : 'Performance'}
       </button>
       <div className='perf-hud-panel'>
-        <HudRow text='Frames drawn per second and the time between them, the median of the last 60. With a frame cap on (the Saver, Balanced and Quality tiers) this is the cap, not the display rate.'>
+        <HudRow text='Frames drawn per second and the time between them. Saver, Balanced and Quality cap it, so it shows the cap there.'>
           <span className='perf-hud-key'>FPS</span>
           <div className='perf-hud-metric'>
             <span className='perf-hud-value'>{perf.fps}</span>
@@ -245,29 +265,16 @@ export const PerfHud = (): React.ReactElement => {
           </div>
         </HudRow>
         {perf.quality ? <QualityRow status={perf.quality} /> : null}
-        {debug && perf.quality ? <FramesRow frames={perf.quality.frames} /> : null}
-        {debug && perf.quality?.auto ? <AutoRows auto={perf.quality.auto} /> : null}
-        {perf.stutters && !debug ? (
+        {debug && !bar && perf.quality ? <FramesRow frames={perf.quality.frames} /> : null}
+        {debug && !bar && perf.quality?.auto ? <AutoRows auto={perf.quality.auto} /> : null}
+        {perf.stutters && (!debug || bar) ? (
           <StutterRow
             label={`Jumps >${STUTTER_MS}/m`}
             summary={perf.stutters.video}
-            hint={`Times the playing video went over ${STUTTER_MS} ms between frames in the last ${windowLabel}, then the worst gap. A video frame arrives every 33 to 42 ms (up to 50 on a 60 Hz screen), so a gap this long is the video visibly hanging. Click the title for the debugging rows, which add the screen count.`}
+            hint={`Times the video hung for over ${STUTTER_MS} ms in the last ${windowLabel}, then the longest. A frame normally arrives every 33 to 50 ms.`}
           />
         ) : null}
-        {perf.stutters && debug ? (
-          <>
-            <StutterRow
-              label={`Video >${STUTTER_MS}`}
-              summary={perf.stutters.video}
-              hint={`Gaps over ${STUTTER_MS} ms between frames of the playing video in the last ${windowLabel}: how many, then the worst. A video frame arrives every 33 to 42 ms (up to 50 on a 60 Hz screen), so a gap this long is the video visibly hanging.`}
-            />
-            <StutterRow
-              label={`Screen >${STUTTER_MS}`}
-              summary={perf.stutters.display}
-              hint={`Gaps over ${STUTTER_MS} ms between display frames of the whole page in the last ${windowLabel}: how many, then the worst. A display frame is 4 to 17 ms, so this is the page itself freezing.`}
-            />
-          </>
-        ) : null}
+        {perf.stutters && debug && !bar ? stutterDebugRows : null}
         {perf.quality ? <SmoothRow quality={perf.quality} /> : null}
         {perf.lag ? (
           <LagRow
@@ -275,8 +282,16 @@ export const PerfHud = (): React.ReactElement => {
             measurement={perf.lag.measurement}
           />
         ) : null}
-        {debug ? <SoundcheckRow measuring={asking || (perf.lag?.measuring ?? false)} heardNothing={heardNothing} onMeasure={measureLag} /> : null}
+        {debug && !bar ? soundcheck : null}
       </div>
+      {bar && debug && (
+        <div className='perf-hud-panel perf-hud-panel--debug'>
+          {perf.quality ? <FramesRow frames={perf.quality.frames} /> : null}
+          {perf.quality?.auto ? <AutoRows auto={perf.quality.auto} /> : null}
+          {perf.stutters ? stutterDebugRows : null}
+          {soundcheck}
+        </div>
+      )}
     </div>
   )
 }
