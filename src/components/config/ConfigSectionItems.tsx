@@ -224,7 +224,7 @@ const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSign
         </ConfirmModal>
       )}
       {dial && <KaleidoscopeDial {...dial} />}
-      {Object.keys(categoryConfig).filter((configItem) => !only || only.includes(configItem)).map((configItem) => {
+      {(only ?? Object.keys(categoryConfig)).filter((configItem) => configItem in categoryConfig).map((configItem) => {
         if (STEPPER_AMOUNT_ITEMS.includes(configItem)) return null
         if (PAD_ITEMS[name]?.includes(configItem)) return null
         // The effect switches, the kaleidoscope's included, live under the dial as chips, so they get no row of their own.

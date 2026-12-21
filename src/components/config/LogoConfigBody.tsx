@@ -17,12 +17,12 @@ type ActionsProps = {
   updateConfigItem: ConfigContextValue['updateConfigItem']
 }
 
-/** Two pills on one row: 3D and Lean for Single and Zoom; Lean and Cycle for a Bloom shape, which is flat, so 3D would do nothing. */
+/** Two pills on one row: 3D and Lean for Single and Zoom; Cycle and Lean for a Bloom shape, which is flat, so 3D would do nothing. Lean stays second either way. */
 export const LogoMotionChips = connectConfigActions(({ updateConfigItem }: ActionsProps): React.ReactElement => {
   const bloom = useConfigSelector((config) => getBloomShape(config.logo.type.value) !== undefined)
   return (
     <div className='config-checkbox-row'>
-      <ConfigSectionItems name='logo' only={bloom ? ['lean', 'bloomCycle'] : ['threeD', 'lean']} onChange={updateConfigItem} />
+      <ConfigSectionItems name='logo' only={bloom ? ['bloomCycle', 'lean'] : ['threeD', 'lean']} onChange={updateConfigItem} />
     </div>
   )
 })
