@@ -132,6 +132,7 @@ const TOUR: readonly (readonly [number, number])[] = [
 export const exponentialFamily: FractalFamily = {
   key: 'exponential',
   label: 'Bouquet',
+  pickerRow: 2,
   mathName: 'Exponential family',
   formula: 'c·eᶻ',
   description: 'Plumes, feathers and hairs that reach out forever.',
@@ -145,7 +146,7 @@ export const exponentialFamily: FractalFamily = {
     { name: 'Feathers', re: -1, im: -0.5, tourStop: 37 },
     { name: 'Peacock', re: -2.6, im: 1.5, tourStop: 55 },
   ],
-  mapHint: 'Bouquet is never fully solid. Dark spots give solid areas edged with plumes, and bright spots fill the picture with plumes. The zoom dives into the plumes, so lower Scale to see the solid areas.',
+  mapHint: 'Dark spots give solid areas edged with plumes, bright spots all plumes. Lower Scale to see the solid areas.',
   mapView: { reMin: -4.75, reMax: 4.25, imMin: -3, imMax: 3 },
   wholeSetRadius: 4,
   parameterScale: 3,

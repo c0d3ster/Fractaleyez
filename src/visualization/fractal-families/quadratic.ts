@@ -111,6 +111,7 @@ const mandelbrotIterations = ({ re: cRe, im: cIm }: Complex, maxIterations: numb
 export const quadraticFamily: FractalFamily = {
   key: 'quadratic',
   label: 'Classic',
+  pickerRow: 1,
   mathName: 'Quadratic Julia set',
   formula: 'z² + c',
   description: 'Spirals, seahorses and lightning, mapped by the Mandelbrot set.',

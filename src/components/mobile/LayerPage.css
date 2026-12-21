@@ -162,7 +162,7 @@
 }
 
 .menu-layer-page .fractal-types__row {
-  gap: 8px;
+  --types-gap: 8px;
 }
 
 .menu-layer-page .fractal-type {
