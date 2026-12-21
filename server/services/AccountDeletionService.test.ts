@@ -14,7 +14,10 @@ import { Upload } from '../models/Upload.js'
 vi.mock('../stripe.js', () => ({ getStripe: vi.fn(), isStripeConfigured: vi.fn(() => true) }))
 vi.mock('./BillingService.js', () => ({ billingService: { cancelSubscriptionsNow: vi.fn() } }))
 vi.mock('./StorageService.js', () => ({ storageService: { deleteObject: vi.fn() } }))
-vi.mock('./visibility.js', () => ({ isPublic: vi.fn(() => false) }))
+vi.mock('./visibility.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./visibility.js')>()),
+  isPublic: vi.fn(() => false),
+}))
 
 // Same as UserRepository.test.ts: seed connectDB()'s cache with the in-memory server's connection.
 const globalForMongoose = globalThis as unknown as {

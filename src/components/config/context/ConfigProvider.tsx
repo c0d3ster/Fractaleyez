@@ -932,8 +932,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         return
       }
       try {
-        const result = await axios.get<{ config: Record<string, unknown>; updatedAt?: string }>('/api/preset', {
+        // Only the viewer's own preset needs them signed in; the rest load without waiting for a token.
+        const authToken = listed?.isOwn ? await getToken() : null
+        const result = await axios.get<{ config: Record<string, unknown>; updatedAt?: string | null }>('/api/preset', {
           params: { id },
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
           timeout: API_REQUEST_TIMEOUT_MS,
         })
         cfg = result.data.config
@@ -980,7 +983,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (!sameClips) {
       window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: nextClips } }))
     }
-  }, [])
+  }, [getToken])
 
   // A shared link (`?preset=<pack slug>/<preset name>`) loads its preset once, as soon as the lists can resolve it: the cached
   // lists first, then the live ones. Any preset load the viewer starts before then (default included) wins, and the link is dropped.

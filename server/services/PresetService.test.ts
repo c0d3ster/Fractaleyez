@@ -12,12 +12,12 @@ import { IUser, PlanId } from '../models/User.js'
 // The real EntitlementService runs against these, so the tests cover the quota rules end to end down to the counts.
 vi.mock('../repositories/PresetRepository.js', () => ({
   presetRepository: {
-    create: vi.fn(), upsert: vi.fn(), findAll: vi.fn(), findById: vi.fn(), countByUserId: vi.fn(), existsForUser: vi.fn(),
+    create: vi.fn(), upsert: vi.fn(), findById: vi.fn(), countByUserId: vi.fn(), existsForUser: vi.fn(),
     existsBuiltIn: vi.fn(), createBuiltIn: vi.fn(), upsertBuiltIn: vi.fn(), findVisibleTo: vi.fn(), findAllNames: vi.fn(),
   },
 }))
 vi.mock('../repositories/PackRepository.js', () => ({
-  packRepository: { findAll: vi.fn(), countByUserId: vi.fn(), findByPresetId: vi.fn(), findByName: vi.fn(), findBySlug: vi.fn(), create: vi.fn(), addPreset: vi.fn() },
+  packRepository: { findVisibleTo: vi.fn(), countByUserId: vi.fn(), findByPresetId: vi.fn(), findByName: vi.fn(), findBySlug: vi.fn(), create: vi.fn(), addPreset: vi.fn() },
 }))
 vi.mock('../repositories/UploadRepository.js', () => ({
   uploadRepository: { countByUserId: vi.fn() },
@@ -29,6 +29,7 @@ vi.mock('../repositories/UserRepository.js', () => ({
 beforeEach(() => {
   vi.mocked(presetRepository.findVisibleTo).mockReset().mockResolvedValue([])
   vi.mocked(presetRepository.findAllNames).mockReset().mockResolvedValue([])
+  vi.mocked(packRepository.findVisibleTo).mockReset().mockResolvedValue([])
 })
 
 const asUser = (plan: PlanId, isAdmin = false): void => {
@@ -76,8 +77,8 @@ describe('updatedAt', () => {
 
   it('is listed for every preset, so a client can tell which cached copies are out of date', async () => {
     const stamped = { ...row('pointerz'), updatedAt: new Date('2026-10-19T12:30:00.000Z') }
-    vi.mocked(presetRepository.findAll).mockResolvedValue([row('default'), stamped])
-    vi.mocked(packRepository.findAll).mockResolvedValue([])
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([row('default'), stamped])
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([])
     const list = await new PresetService().listPresetsForViewer(null)
     expect(list.map((p) => [p.name, p.updatedAt])).toEqual([['default', null], ['pointerz', '2026-10-19T12:30:00.000Z']])
   })
@@ -99,10 +100,56 @@ describe('pack membership', () => {
   it('lists a preset under every pack that references it, and falls back to the legacy pack string', async () => {
     const shared = { ...row('@userSpin'), pack: '@user' }
     const legacy = { ...row('fire'), pack: 'Elemental' }
-    vi.mocked(presetRepository.findAll).mockResolvedValue([shared, legacy])
-    vi.mocked(packRepository.findAll).mockResolvedValue([pack('Essentials', [shared._id]), pack('@user', [shared._id])])
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([shared, legacy])
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([pack('Essentials', [shared._id]), pack('@user', [shared._id])])
     const list = await new PresetService().listPresetsForViewer(null)
     expect(list.map((p) => [p.name, p.packs])).toEqual([['@userSpin', ['Essentials', '@user']], ['fire', ['Elemental']]])
+  })
+})
+
+describe('what a viewer may see', () => {
+  const service = new PresetService()
+  const pack = (origin: PackMeta['origin'], presetIds: Types.ObjectId[] = []): PackMeta =>
+    ({ _id: new Types.ObjectId(), name: 'P', slug: 'p', userId: 'admin', isPremium: false, origin, presetIds })
+  const found = (userId?: string): void => {
+    vi.mocked(presetRepository.findById).mockResolvedValue({ _id: new Types.ObjectId(), name: 'look', userId } as unknown as IPreset)
+  }
+
+  beforeEach(() => {
+    vi.mocked(packRepository.findByPresetId).mockReset().mockResolvedValue([])
+  })
+
+  it('asks the database for the presets of built-in packs only, not those of a creator pack', async () => {
+    const listed = new Types.ObjectId()
+    const legacy = new Types.ObjectId()
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([pack('builtIn', [listed]), pack(undefined, [legacy]), pack('creator', [new Types.ObjectId()])])
+    await service.listPresetsForViewer('user_1')
+    expect(packRepository.findVisibleTo).toHaveBeenCalledWith('user_1')
+    expect(presetRepository.findVisibleTo).toHaveBeenCalledWith('user_1', [listed, legacy])
+  })
+
+  it("answers 404 for another user's preset, signed in or out, like one that does not exist", async () => {
+    const missing = { status: 404, message: 'Preset not found' }
+    found('user_2')
+    await expect(service.getPresetById('p1', 'user_1')).rejects.toMatchObject(missing)
+    await expect(service.getPresetById('p1', null)).rejects.toMatchObject(missing)
+    vi.mocked(packRepository.findByPresetId).mockResolvedValue([pack('creator')])
+    await expect(service.getPresetById('p1', 'user_1')).rejects.toMatchObject(missing)
+    vi.mocked(presetRepository.findById).mockResolvedValue(null)
+    await expect(service.getPresetById('p1', 'user_1')).rejects.toMatchObject(missing)
+  })
+
+  it('returns built-in and kept presets to anyone, and their own to a user', async () => {
+    for (const [owner, viewer] of [[undefined, null], ['deleted-user', null], ['user_1', 'user_1']] as const) {
+      found(owner)
+      await expect(service.getPresetById('p1', viewer)).resolves.toMatchObject({ name: 'look' })
+    }
+  })
+
+  it("returns an admin's preset to anyone when a built-in pack lists it", async () => {
+    found('admin')
+    vi.mocked(packRepository.findByPresetId).mockResolvedValue([pack('builtIn')])
+    await expect(service.getPresetById('p1', null)).resolves.toMatchObject({ name: 'look' })
   })
 })
 
@@ -205,7 +252,7 @@ describe('PresetService#savePreset quota', () => {
 
   it('always lets an existing preset be overwritten, even over the limit after a downgrade', async () => {
     vi.mocked(presetRepository.countByUserId).mockResolvedValue(9)
-    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([{ name: 'x', userId: 'user_1' }])
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([row('x', 'user_1')])
     await expect(save(true)).resolves.toBe(saved)
     expect(presetRepository.countByUserId).not.toHaveBeenCalled()
   })
@@ -458,7 +505,7 @@ describe('PresetService#savePreset name normalization and conflicts', () => {
   const save = (name: string, { force = false, pack = '' } = {}): Promise<IPreset> =>
     service.savePreset({ name, pack, config: { particle: { sprites: ['a.png'] } }, userId: 'user_1', force })
   const visible = (...rows: PresetNameRow[]): void => {
-    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue(rows)
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue(rows.map(({ name, userId }) => row(name, userId)))
   }
   const expectNothingWritten = (): void => {
     for (const write of [presetRepository.create, presetRepository.upsert, presetRepository.createBuiltIn, presetRepository.upsertBuiltIn, packRepository.create, packRepository.addPreset]) {

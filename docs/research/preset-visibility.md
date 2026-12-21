@@ -2,6 +2,8 @@
 
 Research and proposal only. No code or data changed. Everything under "Proposed model" is a recommendation, not a decision.
 
+> Update, 2026-12-21: reads are filtered now. Every user-owned preset and pack is private to its owner (built-in content stays visible to all), without the `visibility` field: "Current behavior" below describes the code before that. Publishing (phases 1 and 3 on) is still open.
+
 ## Summary
 
 Today every preset and pack is returned to every viewer: the list endpoints apply no viewer filter, and `userId` only drives the `isOwn` flag. There is also no way to mark something as public, so "public" and "private" do not exist as states. Recommended: add one explicit `visibility` field (`private | public`) on both `Preset` and `Pack`, keep "built-in" as an origin concept (`userId` absent on presets, `Pack.origin` from the monetization plan), and add an admin-only publish action that flips `visibility` with a small audit record.

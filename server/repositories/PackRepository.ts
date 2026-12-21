@@ -27,9 +27,13 @@ export type CreatePackData = {
 }
 
 export class PackRepository {
-  async findAll(): Promise<PackMeta[]> {
+  /** The packs a viewer (null is signed out) may know about: the built-in ones, those kept after an account deletion, and their own. */
+  async findVisibleTo(viewerId: string | null): Promise<PackMeta[]> {
     await connectDB()
-    return Pack.find({}).lean<PackMeta[]>()
+    const creator: PackOrigin = 'creator'
+    // `$ne` also matches packs stored before `origin` existed, which are built-in.
+    const everyones = [{ origin: { $ne: creator } }, { userId: DELETED_USER_ID }]
+    return Pack.find({ $or: viewerId ? [...everyones, { userId: viewerId }] : everyones }).lean<PackMeta[]>()
   }
 
   async findByUserId(userId: string): Promise<PackMeta[]> {

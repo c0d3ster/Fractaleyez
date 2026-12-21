@@ -56,9 +56,19 @@ export type UpsertData = {
 export type BuiltInPresetData = Omit<UpsertData, 'userId'>
 
 export class PresetRepository {
-  async findAll(): Promise<PresetMeta[]> {
+  /**
+   * Every preset a viewer (null is signed out) may know about: the built-in and kept ones, those a built-in pack lists
+   * (`builtInPackPresetIds`), and their own. Never another user's.
+   */
+  async findVisibleTo(viewerId: string | null, builtInPackPresetIds: Types.ObjectId[] = []): Promise<PresetMeta[]> {
     await connectDB()
-    return Preset.find({}, LIST_FIELDS).lean<PresetMeta[]>()
+    const everyones = [...kept.$or, { _id: { $in: builtInPackPresetIds } }]
+    return Preset.find({ $or: viewerId ? [...everyones, { userId: viewerId }] : everyones }, LIST_FIELDS).lean<PresetMeta[]>()
+  }
+
+  async findBuiltInByName(name: string): Promise<IPreset | null> {
+    await connectDB()
+    return Preset.findOne({ name, ...builtInOnly })
   }
 
   async findById(id: string): Promise<IPreset | null> {
@@ -115,12 +125,6 @@ export class PresetRepository {
       { 'config.logo.sprite.value': url },
     ]
     return (await Preset.exists({ $and: [kept, { $or: usesUrl }] })) !== null
-  }
-
-  /** Name and owner of every preset the user can see, as the preset list shows them: the built-in and kept ones and their own, never another user's. */
-  async findVisibleTo(userId: string): Promise<PresetNameRow[]> {
-    await connectDB()
-    return Preset.find({ $or: [...kept.$or, { userId }] }, '-_id name userId').lean<PresetNameRow[]>()
   }
 
   /** Name and owner of every preset, for the checks of a save that every user will see (an admin's built-in preset). */

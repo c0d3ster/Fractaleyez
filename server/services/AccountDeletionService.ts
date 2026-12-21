@@ -6,7 +6,7 @@ import { packRepository, PackMeta } from '../repositories/PackRepository.js'
 import { uploadRepository } from '../repositories/UploadRepository.js'
 import { billingService } from './BillingService.js'
 import { storageService } from './StorageService.js'
-import { isPublic } from './visibility.js'
+import { isBuiltInPack, isPublic } from './visibility.js'
 
 export type AccountDeletionResult = {
   /** Whether a User document existed (false on a redelivered user.deleted). */
@@ -22,10 +22,8 @@ export type AccountDeletionResult = {
   keptUploads: number
 }
 
-/** Built-in packs (origin builtIn, or none: packs stored before origin existed were all the owner's) are never deleted. */
-const isBuiltIn = (pack: PackMeta): boolean => (pack.origin ?? 'builtIn') === 'builtIn'
-
-const isKeptPack = (pack: PackMeta): boolean => isBuiltIn(pack) || isPublic(pack)
+/** Built-in packs are never deleted. */
+const isKeptPack = (pack: PackMeta): boolean => isBuiltInPack(pack) || isPublic(pack)
 
 const idsOf = (rows: { _id: Types.ObjectId }[]): Types.ObjectId[] => rows.map((row) => row._id)
 

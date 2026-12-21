@@ -8,7 +8,7 @@ import { PackService } from './PackService.js'
 
 // The real EntitlementService runs against these mocks.
 vi.mock('../repositories/PackRepository.js', () => ({
-  packRepository: { findAll: vi.fn(), findByUserId: vi.fn(), countByUserId: vi.fn(), create: vi.fn() },
+  packRepository: { findVisibleTo: vi.fn(), findByUserId: vi.fn(), countByUserId: vi.fn(), create: vi.fn() },
 }))
 vi.mock('../repositories/PresetRepository.js', () => ({
   presetRepository: { countByUserId: vi.fn() },
@@ -37,7 +37,7 @@ describe('PackService.listPacks entitlement', () => {
   const service = new PackService()
 
   beforeEach(() => {
-    vi.mocked(packRepository.findAll).mockResolvedValue([pack('Galaxy', 'creator', true), pack('Sacred', 'creator', true)])
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([pack('Galaxy', 'creator', true), pack('Sacred', 'creator', true)])
     vi.mocked(userRepository.findByClerkId).mockReset()
     asUser('free')
   })
@@ -64,13 +64,13 @@ describe('PackService.listPacks entitlement', () => {
   })
 
   it('entitles everyone, signed out too, to a free pack', async () => {
-    vi.mocked(packRepository.findAll).mockResolvedValue([pack('Free', 'owner', false)])
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([pack('Free', 'owner', false)])
     expect((await service.listPacks(null))[0]?.isEntitled).toBe(true)
     expect((await service.listPacks('someone'))[0]?.isEntitled).toBe(true)
   })
 
   it('includes built-in premium packs (and older packs without an origin) for Lucid, but not creator packs', async () => {
-    vi.mocked(packRepository.findAll).mockResolvedValue([
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([
       pack('Legacy', 'owner', true),
       pack('BuiltIn', 'owner', true, 'builtIn'),
       pack('Creator', 'creator', true, 'creator'),
@@ -80,7 +80,7 @@ describe('PackService.listPacks entitlement', () => {
   })
 
   it('includes every pack for Third Eye', async () => {
-    vi.mocked(packRepository.findAll).mockResolvedValue([pack('BuiltIn', 'owner', true, 'builtIn'), pack('Creator', 'creator', true, 'creator')])
+    vi.mocked(packRepository.findVisibleTo).mockResolvedValue([pack('BuiltIn', 'owner', true, 'builtIn'), pack('Creator', 'creator', true, 'creator')])
     asUser('tier2')
     expect((await service.listPacks('someone')).map((p) => p.isEntitled)).toEqual([true, true])
   })
