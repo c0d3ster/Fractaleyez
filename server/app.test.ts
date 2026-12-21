@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createApp } from './app.js'
 import * as presets from './routes/presetsHandler.js'
 import * as preset from './routes/presetHandler.js'
+import * as presetLink from './routes/presetLinkHandler.js'
 import * as savePreset from './routes/savePresetHandler.js'
 import * as packs from './routes/packsHandler.js'
 import * as myPacks from './routes/myPacksHandler.js'
@@ -27,6 +28,7 @@ const { stub } = vi.hoisted(() => ({
 
 vi.mock('./routes/presetsHandler.js', () => ({ presetsHandler: stub('presets') }))
 vi.mock('./routes/presetHandler.js', () => ({ presetHandler: stub('preset') }))
+vi.mock('./routes/presetLinkHandler.js', () => ({ presetLinkHandler: stub('presetLink') }))
 vi.mock('./routes/savePresetHandler.js', () => ({ savePresetHandler: stub('savePreset') }))
 vi.mock('./routes/packsHandler.js', () => ({ packsHandler: stub('packs') }))
 vi.mock('./routes/myPacksHandler.js', () => ({ myPacksHandler: stub('myPacks') }))
@@ -44,7 +46,7 @@ const app = createApp()
 
 describe('createApp routing', () => {
   beforeEach(() => {
-    for (const mod of [presets, preset, savePreset, packs, myPacks, createPack, upload, uploads, me, clerk, stripe, billing, ping, getConfig]) {
+    for (const mod of [presets, preset, presetLink, savePreset, packs, myPacks, createPack, upload, uploads, me, clerk, stripe, billing, ping, getConfig]) {
       for (const fn of Object.values(mod)) if (vi.isMockFunction(fn)) fn.mockClear()
     }
   })
@@ -56,6 +58,7 @@ describe('createApp routing', () => {
     ['post', '/api/billing', 'billingAction'],
     ['get', '/api/presets', 'presets'],
     ['get', '/api/preset?id=x', 'preset'],
+    ['get', '/api/presetLink?pack=a&preset=b', 'presetLink'],
     ['post', '/api/savePreset', 'savePreset'],
     ['get', '/api/packs', 'packs'],
     ['get', '/api/packs/mine', 'myPacks'],

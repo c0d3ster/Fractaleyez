@@ -3,6 +3,7 @@ import express from 'express'
 import mongoose from 'mongoose'
 import request from 'supertest'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
+import { presetLinkHandler } from './presetLinkHandler.js'
 import { verifyAuth, AuthUnauthorizedError } from '../auth.js'
 import { Pack } from '../models/Pack.js'
 import { Preset } from '../models/Preset.js'
@@ -12,7 +13,7 @@ import { packsHandler } from '../routes/packsHandler.js'
 import { presetHandler } from '../routes/presetHandler.js'
 import { presetsHandler } from '../routes/presetsHandler.js'
 
-// Every endpoint that returns presets or packs, against a real database: nobody may get another user's.
+// Every endpoint that returns presets or packs, against a real database: nobody is listed another user's, but a shared link opens it.
 vi.mock('../auth.js', () => ({
   AuthUnauthorizedError: class AuthUnauthorizedError extends Error {},
   verifyAuth: vi.fn(),
@@ -29,6 +30,7 @@ const app = express()
 app.get('/api/presets', presetsHandler)
 app.get('/api/preset', presetHandler)
 app.get('/api/packs', packsHandler)
+app.get('/api/presetLink', presetLinkHandler)
 app.get('/api/getConfig/:name', getConfigHandler)
 
 /** The token is the user id here. */
@@ -66,12 +68,14 @@ beforeEach(async () => {
   const secret1 = await make('secret1', 'user_1')
   const secret2 = await make('secret2', 'user_2')
   await Pack.create({ name: 'Essentials', slug: 'essentials', userId: 'admin', origin: 'builtIn', presetIds: [listed._id] })
+  const premium = await make('premium')
+  await Pack.create({ name: 'Galaxy', slug: 'galaxy', userId: 'admin', origin: 'builtIn', isPremium: true, presetIds: [premium._id] })
   await Pack.create({ name: 'Legacy', slug: 'legacy', userId: 'admin' })
   await Pack.create({ name: 'Mine1', slug: 'mine1', userId: 'user_1', origin: 'creator', presetIds: [secret1._id] })
   await Pack.create({ name: 'Mine2', slug: 'mine2', userId: 'user_2', origin: 'creator', presetIds: [secret2._id] })
 })
 
-const EVERYONES = ['adminListed', 'builtIn', 'kept']
+const EVERYONES = ['adminListed', 'builtIn', 'kept', 'premium']
 
 describe('what each viewer is sent', () => {
   it("lists the built-in, kept and own presets, never another user's", async () => {
@@ -81,19 +85,23 @@ describe('what each viewer is sent', () => {
   })
 
   it("lists the built-in and own packs, never another user's", async () => {
-    expect(namesOf((await get('/api/packs')).body)).toEqual(['Essentials', 'Legacy'])
-    expect(namesOf((await get('/api/packs', 'user_1')).body)).toEqual(['Essentials', 'Legacy', 'Mine1'])
+    expect(namesOf((await get('/api/packs')).body)).toEqual(['Essentials', 'Galaxy', 'Legacy'])
+    expect(namesOf((await get('/api/packs', 'user_1')).body)).toEqual(['Essentials', 'Galaxy', 'Legacy', 'Mine1'])
   })
 
-  it('opens a private preset by id for its owner only, without the owner id in the answer', async () => {
-    const path = `/api/preset?id=${String((await Preset.findOne({ name: 'secret1' }))?._id)}`
-    const own = await get(path, 'user_1')
-    expect(own.status).toBe(200)
-    expect(own.body).toMatchObject({ name: 'secret1', config: { from: 'secret1' } })
-    expect(own.body).not.toHaveProperty('userId')
-    expect((await get(path, 'user_2')).status).toBe(404)
-    expect((await get(path)).status).toBe(404)
-    expect((await get(path, 'bad')).status).toBe(401)
+  it("opens another user's preset from its shared link, signed out too, without the owner id in either answer", async () => {
+    const link = await get('/api/presetLink?pack=mine1&preset=secret1')
+    expect(link.body).toMatchObject({ name: 'secret1', pack: 'Mine1', packs: ['Mine1'], isOwn: false, isBuiltIn: false })
+    const opened = await get(`/api/preset?id=${link.body.id}`)
+    expect(opened.body).toMatchObject({ name: 'secret1', config: { from: 'secret1' } })
+    for (const { body } of [link, opened]) expect(JSON.stringify(body)).not.toContain('user_1')
+  })
+
+  it('answers 404 for a link that names nothing, or a preset of another pack or a premium one', async () => {
+    for (const query of ['pack=mine1&preset=nope', 'pack=nope&preset=secret1', 'pack=mine1&preset=secret2', 'pack=galaxy&preset=premium']) {
+      expect((await get(`/api/presetLink?${query}`)).status).toBe(404)
+    }
+    expect((await get('/api/presetLink?pack=mine1')).status).toBe(400)
   })
 
   it('opens every preset it lists', async () => {

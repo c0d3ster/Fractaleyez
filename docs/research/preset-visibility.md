@@ -2,7 +2,7 @@
 
 Research and proposal only. No code or data changed. Everything under "Proposed model" is a recommendation, not a decision.
 
-> Update, 2026-12-21: reads are filtered now. Every user-owned preset and pack is private to its owner (built-in content stays visible to all), without the `visibility` field: "Current behavior" below describes the code before that. Publishing (phases 1 and 3 on) is still open.
+> Update, 2026-12-21: reads are filtered now. A user's presets and packs are unlisted: only their owner sees them in the lists, but a shared link opens for anyone (built-in content stays visible to all). There is still no `visibility` field or private setting: "Current behavior" below describes the code before that. Publishing (phases 1 and 3 on) is still open.
 
 ## Summary
 

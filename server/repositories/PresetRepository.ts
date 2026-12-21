@@ -57,13 +57,19 @@ export type BuiltInPresetData = Omit<UpsertData, 'userId'>
 
 export class PresetRepository {
   /**
-   * Every preset a viewer (null is signed out) may know about: the built-in and kept ones, those a built-in pack lists
+   * Every preset a viewer (null is signed out) is listed: the built-in and kept ones, those a built-in pack lists
    * (`builtInPackPresetIds`), and their own. Never another user's.
    */
   async findVisibleTo(viewerId: string | null, builtInPackPresetIds: Types.ObjectId[] = []): Promise<PresetMeta[]> {
     await connectDB()
     const everyones = [...kept.$or, { _id: { $in: builtInPackPresetIds } }]
     return Preset.find({ $or: viewerId ? [...everyones, { userId: viewerId }] : everyones }, LIST_FIELDS).lean<PresetMeta[]>()
+  }
+
+  async findByIds(ids: Types.ObjectId[]): Promise<PresetMeta[]> {
+    await connectDB()
+    if (ids.length === 0) return []
+    return Preset.find({ _id: { $in: ids } }, '_id name pack sprite userId updatedAt').lean<PresetMeta[]>()
   }
 
   async findBuiltInByName(name: string): Promise<IPreset | null> {

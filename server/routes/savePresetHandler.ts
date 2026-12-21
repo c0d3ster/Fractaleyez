@@ -49,6 +49,8 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
       res.status(err.status).json(err.toJSON())
     } else if (e.status === 403) {
       res.status(403).json({ error: e.message })
+    } else if (e.status === 422) {
+      res.status(422).json({ error: e.message })
     } else if (e.status === 409) {
       res.status(409).json({ error: 'Preset already exists', name: e.presetName })
     } else {

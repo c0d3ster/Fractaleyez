@@ -1,7 +1,6 @@
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
 import { presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
 import { IPreset } from '../models/Preset.js'
-import { DELETED_USER_ID } from '../models/User.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
 import { NameConflictError } from './NameConflictError.js'
@@ -81,7 +80,7 @@ export const defaultFirst = (rows: PresetMeta[]): PresetMeta[] => [
 ]
 
 export class PresetService {
-  /** What the viewer (null is signed out) may see. The list, the name check of a save and getPresetById all follow this rule. */
+  /** What the viewer (null is signed out) is listed. The preset list and the name check of a save both follow this rule. */
   private async findVisible(viewerId: string | null): Promise<{ presets: PresetMeta[]; packs: PackMeta[] }> {
     const packs = await packRepository.findVisibleTo(viewerId)
     const listed = packs.filter(isBuiltInPack).flatMap((pack) => pack.presetIds ?? [])
@@ -110,16 +109,34 @@ export class PresetService {
     }))
   }
 
-  /** Another user's preset is a 404, the same as a missing one, so an id never confirms that it exists. */
-  async getPresetById(id: string, viewerId: string | null): Promise<IPreset> {
+  /** Any preset, for whoever has its id: the lists and shared links decide which ids a viewer learns. */
+  async getPresetById(id: string): Promise<IPreset> {
     const preset = await presetRepository.findById(id)
-    if (!preset || !(await this.isVisible(preset, viewerId))) throw serviceError('Preset not found', 404)
+    if (!preset) throw serviceError('Preset not found', 404)
     return preset
   }
 
-  private async isVisible(preset: IPreset, viewerId: string | null): Promise<boolean> {
-    if (!preset.userId || preset.userId === DELETED_USER_ID || preset.userId === viewerId) return true
-    return (await packRepository.findByPresetId(String(preset._id))).some(isBuiltInPack)
+  /**
+   * The preset a shared link (`?preset=<pack slug>/<preset name>`) names, whoever made it: a user's preset is not in anyone else's list,
+   * but its link opens for everyone. Null when there is none, or when the pack is premium: those are built-in, so they are in every
+   * viewer's list, which knows whether this one may open them.
+   */
+  async findByLink(packName: string, presetName: string): Promise<PublicPresetMeta | null> {
+    const pack = await packRepository.findBySlug(toSlug(packName))
+    if (!pack || !canUsePack(pack, null, null)) return null
+    const presetSlug = toSlug(presetName)
+    const preset = (await presetRepository.findByIds(pack.presetIds ?? [])).find((row) => toSlug(row.name) === presetSlug)
+    if (!preset) return null
+    return {
+      id: String(preset._id),
+      name: preset.name,
+      pack: pack.name,
+      packs: [pack.name],
+      sprite: preset.sprite,
+      isOwn: false,
+      isBuiltIn: !preset.userId,
+      updatedAt: toUpdatedAt(preset.updatedAt),
+    }
   }
 
   /** Names of the user's own saved presets that draw `url` (particle sprites or logo), in either stored shape. */
@@ -160,6 +177,8 @@ export class PresetService {
     // A pack name with no pack behind it becomes a new pack of the user's, so check its quota before anything is written.
     const slug = toSlug(pack)
     const existingPack = slug ? await packRepository.findBySlug(slug) : null
+    // Pack names are unique across users, and another user's pack is not listed, so say so instead of saving outside any pack.
+    if (existingPack && !isBuiltInPack(existingPack) && existingPack.userId !== userId) throw serviceError('That pack name is taken', 422)
     if (slug && !existingPack) await entitlementService.assertRoomFor(userId, 'privatePacks', viewer)
 
     const fields = { name, pack, sprite: firstSprite(config), config }
@@ -175,7 +194,7 @@ export class PresetService {
 
     if (!slug) return saved
     const target: Pick<PackMeta, '_id' | 'userId'> = existingPack ?? await packService.createPack({ name: pack, userId })
-    // Only the pack's owner (or an admin) adds to it; naming someone else's pack keeps just the legacy `pack` string.
+    // Only the pack's owner (or an admin) adds to it; anyone else naming a built-in pack keeps just the legacy `pack` string.
     if (target.userId === userId || viewer.isAdmin) await packRepository.addPreset(target._id, saved._id)
     return saved
   }
