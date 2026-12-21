@@ -1,7 +1,7 @@
 # PRD: People Regions
 
 Status: active, 2026-12-21. Owner: Dakota.
-Inputs: [browser-vision-bench](https://github.com/c0d3ster/browser-vision-bench) (model results, street and close up), `docs/experiments/people-mask-load.md` (GPU load beside the app), `docs/implementation-plans/site-roadmap.md` (exhibit mode)
+Inputs: [browser-vision-bench](https://github.com/c0d3ster/browser-vision-bench) (model results, street and close up, and a blind test of how much lag people notice), `docs/experiments/people-mask-load.md` (GPU load beside the app), `docs/implementation-plans/site-roadmap.md` (exhibit mode)
 
 ## Summary
 
@@ -53,11 +53,13 @@ Measured with every layer of the default preset on, on the Quality tier.
 
 | Metric | Target | X16, RTX 4070 Laptop | MacBook Pro, M2 Max |
 |---|---|---|---|
-| Median lag, frame arriving to mask on screen | Under 100 ms. Decides ties | 75 ms | 67 ms |
-| Masks a second | At least 15. Below 10 is too slow | 20 | 30 |
+| Median lag, camera frame arriving to that frame and its mask on screen | Under 150 ms, and 200 ms at most | 75 ms | 67 ms |
+| Masks a second | At least 12. Below 10 lowers the quality tier | 20 | 30 |
 | App frame rate against the same look without regions | Within 10% | 118 to 119 fps | About 120 fps |
 | Share of time the mask is under 100 ms old | Report only | 49% | 77 to 80% |
 
+- **Where the limits come from:** a blind test in the bench, one person with three tries at each setting. With the camera picture held (see Region behavior), lag up to 231 ms never bothered them and 281 ms always did, but the picture slipped behind the beat from about 150 ms. 12 masks a second never bothered them, 10 did once in three, and 8 twice in three.
+- The two limits were tested one at a time, not together. A slow machine will hit both at once.
 - On Ultra the X16 still passes, at 17 masks a second and 83 ms.
 - These runs had the model in a second window on test clips, not in the app on a live camera. M2.3 repeats them in the app.
 - Lag leaves out the camera and the screen, which add their own.
@@ -77,6 +79,8 @@ The region gives each pixel a weight from 0 to 1. It multiplies the layer's colo
 - The default is Everywhere, which looks exactly as it does today.
 - **Camera on, nobody in frame:** People layers are empty and Background layers fill the frame. The mask fades in and out, so walking in is a reveal.
 - **No mask available** (camera off or blocked, no WebGPU, model failed to load): every region draws as Everywhere, so shared presets still look right.
+- **The camera picture waits for its mask.** While a region is in use, each camera frame is shown together with the mask made from it, so the outline always fits the person. The camera then updates only as often as the mask and is late by the lag above. Everything else keeps its own frame rate. In the blind test, a mask trailing a live picture was noticed from about 106 ms, and always at 155.
+- With no region in use, or no mask available, the camera picture is live, as it is today.
 - The mask uses the same crop and mirroring as the camera picture.
 - Regions also work over a video clip. The camera is then on without being shown, so the camera-on indicator must say so.
 - Post effects run after the regions, as they do now.
@@ -115,10 +119,16 @@ What this PRD does for them: the mask is one shared texture that any layer or ef
 
 ## Slow machines
 
-When the mask falls below 10 a second for 5 seconds:
+On Auto quality, the mask rate moves the tier as well as the frame rate does:
 
-1. On Auto quality, drop one tier. Repeat if it is still slow, down to Auto's lowest tier. Auto doesn't climb back while that would make the mask slow again.
-2. At the lowest tier, or when the user picked the tier, nothing else changes. Regions stay on with a slower mask.
+| Masks a second | What Auto does |
+|---|---|
+| Below 10 for 3 seconds | Drops one tier, and repeats down to Saver if it is still slow |
+| 10 to 12 | Nothing, so it doesn't bounce between two tiers |
+| 12 or more for 10 seconds | May climb again, if the frame rate allows it too |
+
+- If a climb makes the mask slow again, Auto drops back and waits longer before the next try, as it already does for Ultra.
+- On Saver, or when the user picked the tier, nothing else changes. Regions stay on with a slower mask and a choppier camera picture, even past 200 ms of lag.
 
 Regions are never switched off for being slow, because a People layer would then cover the whole frame mid-show.
 
@@ -128,9 +138,10 @@ Regions are never switched off for being slow, because a People layer would then
 
 ## Mask pipeline
 
-- `PersonMask` shares the existing `cameraSource`, runs the model in a worker and publishes the newest mask as one shared texture, which `LayerCompositor` reads.
+- `PersonMask` shares the existing `cameraSource`, runs the model in a worker and publishes the newest mask as one shared texture, which `LayerCompositor` reads, together with the camera frame it was made from, which the camera picture shows.
 - The model sits behind one interface, frame in and mask out, with a fake version for tests and for M1.
-- Drawing never waits for the model. The worker takes only the newest frame, with no queue.
+- Drawing never waits for the model: only the camera picture is held, and the visuals keep drawing. The worker takes only the newest frame, with no queue. At most two camera frames are kept, the one on screen and the one being worked on, and each is released once replaced.
+- If the worker fails or stops answering, the camera picture goes back to live and every region draws as Everywhere, so the picture never freezes.
 - It runs only while an enabled layer uses People or Background, and releases the camera when none does.
 - `browser-vision-bench` has working code to port: `src/worker/onnx.ts`, `src/lib/preprocess.ts`, `src/lib/decode.ts` and `src/lib/masks.ts`.
 
@@ -182,12 +193,12 @@ Open decision: none
 
 ## Proposed issues
 
-- **M1.1 Region data and compositor.** Add the flag, `region` on `LayerMeta`, and a mask texture and per-layer region in `composite.glsl.ts`, with a fake moving mask behind the mask interface. Acceptance: with every region on Everywhere, `scripts/bench/parity.js` shows pictures identical to main; tests cover saving and loading `region`, an unknown value and an old preset; with the fake mask, each blend matches the Region behavior table in screenshots attached to the PR; with no mask, every region draws as Everywhere; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Depends on: none.
+- **M1.1 Region data and compositor.** Add the flag, `region` on `LayerMeta`, and a mask texture and per-layer region in `composite.glsl.ts`, with a fake moving mask behind the mask interface. Acceptance: with every region on Everywhere, `scripts/bench/parity.js` shows pictures identical to main; tests cover saving and loading `region`, an unknown value and an old preset; with the fake mask, each blend matches the Region behavior table in screenshots attached to the PR; with no mask, every region draws as Everywhere; the mask interface hands back the camera frame with its mask; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Depends on: none.
 - **M1.2 Region button.** Add the button to the sidebar, the expanded view and the mobile layer page. Acceptance: a click cycles the three regions and the picture follows; it works by keyboard and names its state to a screen reader; it is hidden with the flag off, and with the camera off unless the preset uses a region; loading a preset that uses a region opens no camera prompt; guests can use it; a test shows Auto mode never changes a region. Depends on: M1.1.
 - **M2.1 Host the model.** A script uploads the FP16 model and the ONNX Runtime files to R2 under versioned names with a long cache life, and the Apache 2.0 notice is added. Needs Dakota to run the upload with the R2 keys. Acceptance: the script has a dry run that lists each file with its size and hash; a second run uploads nothing; after the upload, the app's origin can fetch every file. Depends on: none.
 - **M2.2 Mask worker.** Port the model code into a worker behind the mask interface, with cutoff 0.3 and newest-frame-only. Acceptance: decoding tests ported from the bench pass; a test shows frames arriving while the model is busy are skipped, not queued; a failed download or missing WebGPU reports a reason and leaves the visuals running. **Owner check:** the mask on a still photo matches the bench's. Depends on: M1.1, M2.1.
-- **M2.3 Live camera regions.** Connect the worker to `cameraSource` and the compositor, add download progress and the camera-on indicator, and report mask lag and masks a second in `?perf=1`. Acceptance: with no region in use, no model file is requested and the camera is released; blocking the camera draws every region as Everywhere. **Owner check:** with Video in front on Over and set to People, and Fractal behind it, the person appears over the fractal with no camera background; the mask lines up with a moving person and is mirrored correctly; edges look at least as good as Nano in the bench's live preview; the Targets are met on both laptops, with results added to `docs/experiments/`. Depends on: M1.2, M2.2.
-- **M3.1 Slow machines.** Feed the mask rate into Auto quality (`src/visualization/quality-controller.ts`, `quality-governor.ts`) as in Slow machines. Acceptance: tests with a fake slow model show Auto drops one tier at a time, stops at its lowest, and doesn't bounce between two tiers; a tier the user picked never changes; regions stay on throughout; with no region in use, Auto behaves as on main. Depends on: M2.3.
+- **M2.3 Live camera regions.** Connect the worker to `cameraSource` and the compositor, add download progress and the camera-on indicator, and report mask lag and masks a second in `?perf=1`. Acceptance: with no region in use, no model file is requested and the camera is released; blocking the camera draws every region as Everywhere; a test shows the camera picture changes only together with its mask while a region is in use, is live otherwise, and goes back to live if the worker stops answering; replaced camera frames are released. **Owner check:** with Video in front on Over and set to People, and Fractal behind it, the person appears over the fractal with no camera background; the outline stays on a fast moving person, with no trailing, and is mirrored correctly; edges look at least as good as Nano in the bench's live preview; the Targets are met on both laptops, with results added to `docs/experiments/`. Depends on: M1.2, M2.2.
+- **M3.1 Slow machines.** Feed the mask rate into Auto quality (`src/visualization/quality-controller.ts`, `quality-governor.ts`) as in Slow machines. Acceptance: tests with a fake slow model show Auto drops one tier at a time, stops at Saver, leaves the tier alone between 10 and 12 masks a second, and doesn't bounce between two tiers; a tier the user picked never changes; regions stay on throughout, Saver included; with no region in use, Auto behaves as on main. Depends on: M2.3.
 - **M3.2 Offline and long runs.** Keep the model cached for use with no network, and soften the mask's edge. Acceptance: with the app already open, turning a region on works offline once the model was downloaded before. **Owner check:** a two hour run on the X16 shows no steady memory growth and no drop in mask rate; one person at 1 to 3 m and a group at 3 to 8 m are found in show lighting. Depends on: M3.1.
 
 ## Open questions
