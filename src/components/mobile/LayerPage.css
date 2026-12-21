@@ -73,6 +73,20 @@
   display: none;
 }
 
+/* Fades on the edges with more knobs past them, as on the fractal Types. The row runs 16px past the sheet's clip on the right (its
+   padding, so the last knob can scroll clear), so the right fade ends there, where it can be seen. */
+.one-slider__row[data-fade-right='on'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 16px));
+}
+
+.one-slider__row[data-fade-left='on'] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+}
+
+.one-slider__row[data-fade-left='on'][data-fade-right='on'] {
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 56px), transparent calc(100% - 16px));
+}
+
 .one-slider__button {
   flex: none;
   display: flex;
@@ -156,7 +170,7 @@
   color: #999;
 }
 
-/* Fractal Type: the picker's thumbnails, three per row, recolored for the dark sheet. */
+/* Fractal Type: the picker's thumbnails, recolored for the dark sheet. */
 .menu-layer-page .fractal-types {
   margin: 0;
 }
@@ -342,30 +356,6 @@
   gap: 8px;
 }
 
-.video-camera__switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 48px;
-  padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid #2A2A2A;
-  background: #181818;
-  color: #EDEDED;
-  font: 600 15px Inter, sans-serif;
-}
-
-.video-camera__switch[aria-pressed='true'] {
-  border-color: #005500;
-  background: #005500;
-  color: #fff;
-}
-
-.video-camera__state {
-  font-weight: 500;
-  font-size: 13px;
-}
-
 .video-camera__facing {
   flex: none;
 }
@@ -380,6 +370,18 @@
 
 .video-camera[data-camera='error'] .video-camera__info {
   color: #e08080;
+}
+
+/* The Video cards on the dark sheet: light text and outlines, the teal the fractal Types use when picked. */
+.menu-layer-page .config-checkbox-container .clip-card {
+  border-color: #555;
+  color: #DDD;
+}
+
+.menu-layer-page .config-checkbox-container input:checked + .clip-card {
+  border-color: #46e6c8;
+  box-shadow: 0 0 0 1px #46e6c8;
+  color: #46e6c8;
 }
 
 .video-clips .config-checkbox-container {

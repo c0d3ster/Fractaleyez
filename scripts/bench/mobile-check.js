@@ -885,7 +885,7 @@ function layerPageScenarios() {
   const read = (page) => page.evaluate(READ)
   const fits = (sheet) => sheet?.state === 'open' && sheet.height === sheetHeight() && sheet.bottom === H
   const sliderSelector = '[data-layer-page] .sheet-slider .slider-input'
-  // The Fractal page opens on Type: back, Type | Shape, the header row, six types three across. A tap picks a type.
+  // The Fractal page opens on Type: back, Type | Shape, the header row, the seven types four across. A tap picks a type.
   scenarios['page-fractal-type'] = {
     changes: [],
     prepare: wake,
@@ -898,7 +898,7 @@ function layerPageScenarios() {
     expect: (before, after, mid) => {
       const lp = mid.shown.sheet?.layerPage
       return fits(mid.shown.sheet) && lp?.layer === 'fractal' && lp.subTab === 'type' && lp.segments.join() === 'type,shape' && lp.segment === 'type'
-        && lp.headerRow && lp.types === 6 && lp.typeColumns === 3 && mid.picked.config.family !== before.config.family
+        && lp.headerRow && lp.types === 7 && lp.typeColumns === 4 && mid.picked.config.family !== before.config.family
     },
   }
   // Shape: the Tour slider on top, the pad about 140px wide beside Tour | Manual, the named shapes two across. A named shape moves the Tour.
@@ -1041,7 +1041,7 @@ function layerPageScenarios() {
     },
     expect: (before, after, mid) => fits(mid.sheet) && mid.sheet.layerPage?.subTab === 'pad' && mid.sheet.layerPage.padWidth > 0 && mid.sheet.layerPage.padWidth <= 172,
   }
-  // Video (no design): one page, no sub-tabs; the camera switch turns the live feed on (the fake camera) and back off, and the clips stay listed.
+  // Video: one page of cards, no sub-tabs; the live card turns the camera on (the fake camera) and back off, and the clips stay listed.
   scenarios['page-video'] = {
     changes: [],
     init: (ctx) => ctx.grantPermissions(['microphone', 'camera']),
@@ -1049,20 +1049,20 @@ function layerPageScenarios() {
     run: async (cdp, page) => {
       await openLayerPage(cdp, page, 'video')
       const shown = await snap(cdp, page, 'page-video')
-      await tapVisible(cdp, page, '.video-camera__switch')
+      await tapVisible(cdp, page, '.clip-card--live')
       await sleep(1500)
       const on = await snap(cdp, page, 'page-video-live')
-      await tapVisible(cdp, page, '.video-camera__switch')
+      await tapVisible(cdp, page, '.clip-card--live')
       return { shown, on, off: await read(page) }
     },
     expect: (before, after, mid) => {
       const lp = mid.shown.sheet?.layerPage
-      return fits(mid.shown.sheet) && lp?.layer === 'video' && lp.segments.length === 0 && lp.title === 'Video' && lp.camera === 'off' && lp.clips > 0
+      return fits(mid.shown.sheet) && lp?.layer === 'video' && lp.segments.length === 0 && lp.title === 'Video' && lp.camera === null && lp.clips > 0
         && mid.on.config.clips.includes('realtime') && mid.on.sheet.layerPage.camera === 'live'
-        && !mid.off.config.clips.includes('realtime') && mid.off.sheet.layerPage.camera === 'off'
+        && !mid.off.config.clips.includes('realtime') && mid.off.sheet.layerPage.camera === null
     },
   }
-  // A blocked camera turns the switch back off and the info line says why.
+  // A blocked camera turns the live card back off and the info line says why.
   scenarios['page-video-blocked'] = {
     changes: [],
     prepare: async (page) => {
@@ -1073,7 +1073,7 @@ function layerPageScenarios() {
     },
     run: async (cdp, page) => {
       await openLayerPage(cdp, page, 'video')
-      await tapVisible(cdp, page, '.video-camera__switch')
+      await tapVisible(cdp, page, '.clip-card--live')
       await sleep(800)
       return snap(cdp, page, 'page-video-blocked')
     },

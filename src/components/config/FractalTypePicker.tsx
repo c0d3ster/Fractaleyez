@@ -52,10 +52,12 @@ type TypeButtonProps = {
   family: FractalFamily
   index: number
   selected: boolean
+  /** Placed in its kind's row (the two-row picker), not in order. */
+  inRow: boolean
   onPick: (index: number) => void
 }
 
-const TypeButton = ({ family, index, selected, onPick }: TypeButtonProps): React.ReactElement => {
+const TypeButton = ({ family, index, selected, inRow, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The picture waits until startup has settled (it is in a closed category then anyway); the button shows without it until then.
@@ -88,7 +90,7 @@ const TypeButton = ({ family, index, selected, onPick }: TypeButtonProps): React
     <button
       type='button'
       className={`fractal-type${selected ? ' fractal-type--active' : ''}`}
-      style={{ gridRow: family.pickerRow }}
+      style={inRow ? { gridRow: family.pickerRow } : undefined}
       aria-pressed={selected}
       {...info(`${family.label} · ${family.mathName}, ${family.formula}. ${family.description}`)}
       onClick={() => onPick(index)}
@@ -102,6 +104,8 @@ const TypeButton = ({ family, index, selected, onPick }: TypeButtonProps): React
 type FractalTypePickerProps = {
   /** The expanded config window: three per row, so the pictures are big enough to read. */
   expanded?: boolean
+  /** Every Type in order, four to a row with nothing to scroll (the mobile Type tab), instead of a scrolling row per kind. */
+  grid?: boolean
 }
 
 /**
@@ -109,7 +113,7 @@ type FractalTypePickerProps = {
  * what it is in the info strip (a tooltip in the sidebar, which has none): the friendly name, then the math name and the map for anyone
  * who knows it, then a plain description.
  */
-const FractalTypePickerInner = ({ expanded = false }: FractalTypePickerProps): React.ReactElement => {
+const FractalTypePickerInner = ({ expanded = false, grid = false }: FractalTypePickerProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.fractal.family.value))
   const handlePick = useCallback((index: number): void => updateConfigItem('fractal', 'family', index), [updateConfigItem])
@@ -141,14 +145,14 @@ const FractalTypePickerInner = ({ expanded = false }: FractalTypePickerProps): R
     <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}`}>
       <div
         ref={rowRef}
-        className='fractal-types__row fractal-types__row--rows'
+        className={`fractal-types__row ${grid ? 'fractal-types__row--grid' : 'fractal-types__row--rows'}`}
         role='group'
         aria-label='Fractal type'
         data-fade-left={fades.left ? 'on' : 'off'}
         data-fade-right={fades.right ? 'on' : 'off'}
       >
         {FRACTAL_FAMILIES.map((each, index) => (
-          <TypeButton key={each.key} family={each} index={index} selected={index === current} onPick={handlePick} />
+          <TypeButton key={each.key} family={each} index={index} selected={index === current} inRow={!grid} onPick={handlePick} />
         ))}
       </div>
     </div>

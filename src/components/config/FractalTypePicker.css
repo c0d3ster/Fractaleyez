@@ -33,6 +33,11 @@
   scroll-snap-align: start;
 }
 
+/* The mobile Type tab: every Type in order, four to a row. */
+.fractal-types__row--grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 /* Fades on the edges with more Types past them. */
 .fractal-types__row--rows[data-fade-right='on'] {
   mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
