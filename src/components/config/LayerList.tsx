@@ -3,55 +3,15 @@ import './LayerList.css'
 
 import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
-import { ParticleSpriteHud } from '../huds'
 import { usePreviewLocked } from '../presets/previewLock'
 import { AddLayerList } from './AddLayerList'
 import { ConfigCategory } from './ConfigCategory'
-import { ConfigSectionItems } from './ConfigSectionItems'
-import { ConfigSubAccordion } from './ConfigSubAccordion'
-import { ConfigVideoBody } from './ConfigVideoBody'
-import { ConfigContextValue, useConfigContext } from './context/ConfigProvider'
-import { FractalTypePicker } from './FractalTypePicker'
+import { useConfigContext } from './context/ConfigProvider'
+import { LayerBody } from './LayerBody'
 import { LayerDragHandle } from './LayerDragHandle'
-import { LogoConfigBody } from './LogoConfigBody'
-import { OrbitTypePicker } from './OrbitTypePicker'
-import { ShapePad } from './ShapePad'
 import type { OpenCategories } from './useOpenCategories'
 import { useLayerStack } from './useLayerStack'
 import { useRowReorder } from './useRowReorder'
-
-type LayerBodyProps = { type: LayerType; onChange: ConfigContextValue['updateConfigItem'] }
-
-const LayerBody = ({ type, onChange }: LayerBodyProps): React.ReactElement => {
-  switch (type) {
-  case 'video':
-    return <ConfigVideoBody />
-  case 'fractal':
-    // The Type picker comes before the sliders (Tour first among them), then the shape pad.
-    return (
-      <>
-        <FractalTypePicker />
-        <ConfigSectionItems name='fractal' onChange={onChange} />
-        <ShapePad />
-      </>
-    )
-  case 'orbit':
-    return (
-      <>
-        <OrbitTypePicker />
-        <ConfigSubAccordion title='orbit config'>
-          <ConfigSectionItems name='orbit' onChange={onChange} />
-        </ConfigSubAccordion>
-        <ConfigSubAccordion title='particle config'>
-          <ConfigSectionItems name='particle' onChange={onChange} />
-          <ParticleSpriteHud />
-        </ConfigSubAccordion>
-      </>
-    )
-  case 'logo':
-    return <LogoConfigBody />
-  }
-}
 
 type LayerListProps = OpenCategories & {
   /** How many of the rows to mount, front first (the sidebar mounts its hidden copy a piece at a time). */
