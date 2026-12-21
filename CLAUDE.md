@@ -12,6 +12,7 @@ pnpm build            # production webpack build -> public/app.js
 pnpm lint             # eslint src --fix
 pnpm typecheck        # tsc --noEmit (src/** only, see tsconfig.json), then each package's
 pnpm test             # vitest run (vitest.config.ts), then each package's tests
+pnpm clip-thumbs      # remake the Video picker's clip screenshots (public/clip-thumbs/) and src/config/clipThumbs.json after adding or replacing a clip in public/ (needs ffmpeg)
 pnpm seed             # seed `default` (generated from configDefaults) into MongoDB; `pnpm seed --file presets.json` adds presets from a file
 pnpm export-presets   # write the global presets from MongoDB to scripts/presets.local.json (git-ignored), for seeding another database
 pnpm seed-packs       # seed pack documents, @user presets and pack membership into MongoDB; needs SEED_OWNER_ID (the Clerk user id of that database's admin, different for dev and prod)

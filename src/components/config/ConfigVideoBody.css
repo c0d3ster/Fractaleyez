@@ -1,0 +1,118 @@
+/* The Video picker: three cards to a row in the sidebar and on mobile, and two in the expanded window's narrower column, each with the clip's name above its
+   screenshot and its length below (the camera has a camera icon and its status). Styled like the Type tiles: a gray outline,
+   teal when the clip plays, and a dimmed picture when it doesn't. */
+.clip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: .75rem 1rem;
+}
+
+.config-window-root .clip-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.clip-grid .config-checkbox-container.clip-card-container {
+  min-width: 0;
+  margin: 0;
+}
+
+.config-checkbox-container .clip-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  padding: 4px 4px 3px;
+  box-sizing: border-box;
+  background: transparent;
+  border: 1px solid #888;
+  border-radius: 6px;
+  color: #333;
+  cursor: pointer;
+}
+
+.config-checkbox-container input:checked + .clip-card {
+  background: transparent;
+  border-color: #0a8f78;
+  box-shadow: 0 0 0 1px #0a8f78;
+  color: #0a8f78;
+}
+
+.clip-card__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.clip-card__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #0b0e13;
+  border-radius: 3px;
+  opacity: .5;
+  filter: saturate(.5);
+  transition: opacity .15s, filter .15s;
+}
+
+.config-checkbox-container input:checked + .clip-card .clip-card__thumb {
+  opacity: 1;
+  filter: none;
+}
+
+.clip-card__thumb--blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c8ccd4;
+}
+
+.clip-card__icon {
+  display: block;
+}
+
+.clip-card__info {
+  min-height: 1.1em;
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: center;
+  opacity: .75;
+  font-variant-numeric: tabular-nums;
+}
+
+.clip-card__info.clip-live {
+  opacity: 1;
+  color: #d94848;
+}
+
+/* Hovering brightens the picture instead of the green fill the pills get (Checkbox.css). */
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .category-container--video .config-checkbox-container .clip-card:hover,
+  :where(html:not([data-input='touch'])) .category-container--video .config-checkbox-container input:checked + .clip-card:hover {
+    background: transparent;
+    color: #333;
+  }
+
+  :where(html:not([data-input='touch'])) .category-container--video .config-checkbox-container .clip-card:hover {
+    border-color: #555;
+  }
+
+  :where(html:not([data-input='touch'])) .category-container--video .config-checkbox-container input:checked + .clip-card:hover {
+    border-color: #0a8f78;
+    color: #0a8f78;
+  }
+
+  :where(html:not([data-input='touch'])) .clip-card:hover .clip-card__thumb {
+    opacity: .8;
+  }
+}
+
+/* The mobile Video page sets its own margins. */
+.video-clips .clip-grid {
+  margin: 0 0 8px;
+}

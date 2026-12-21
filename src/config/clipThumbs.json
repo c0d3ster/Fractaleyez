@@ -1,0 +1,10 @@
+{
+  "earth.mp4": {
+    "thumb": "clip-thumbs/earth.jpg",
+    "duration": 15
+  },
+  "galaxy.mp4": {
+    "thumb": "clip-thumbs/galaxy.jpg",
+    "duration": 15
+  }
+}
