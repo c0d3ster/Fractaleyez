@@ -53,14 +53,15 @@ Measured with every layer of the default preset on, on the Quality tier.
 
 | Metric | Target | X16, RTX 4070 Laptop | MacBook Pro, M2 Max |
 |---|---|---|---|
-| Median lag, camera frame arriving to that frame and its mask on screen | Under 150 ms, and 200 ms at most | 75 ms | 68 ms |
+| Median lag, camera frame arriving to that frame and its mask on screen | Under 150 ms, and 200 ms at most | 83 ms | 68 ms |
 | Masks a second | At least 12. Below 10 lowers the quality tier | 20 | 30 |
-| App frame rate against the same look without regions | Within 10% | 118 to 119 fps | 119 to 120 fps |
-| Share of time the mask is under 100 ms old | Report only | 49% | 71% |
+| App frame rate against the same look without regions | Within 10% | 119 fps | 119 to 120 fps |
+| Share of time the mask is under 100 ms old | Report only | 29% | 71% |
 
 - **Where the limits come from:** a blind test in the bench, one person with three tries at each setting. With the camera picture held (see Region behavior), lag up to 231 ms never bothered them and 281 ms always did, but the picture slipped behind the beat from about 150 ms. 12 masks a second never bothered them, 10 did once in three, and 8 twice in three.
 - The two limits were tested one at a time, not together. A slow machine will hit both at once.
-- On Ultra the X16 still passes, at 17 masks a second and 83 ms. The MacBook Pro keeps 29 and 67 ms.
+- On Ultra the X16 still passes, at 19 masks a second and 84 ms. The MacBook Pro keeps 29 and 67 ms. On a 240 Hz screen Ultra draws twice as many frames, and the X16 had 17 masks a second at 83 ms.
+- Both machines ran at 120 Hz with one external monitor, and the 0.3 cutoff.
 - Medians of three rounds on each machine, in `docs/experiments/people-mask-load.md`.
 - These runs had the model in a second window on test clips, not in the app on a live camera. M2.3 repeats them in the app.
 - Lag leaves out the camera and the screen, which add their own.
