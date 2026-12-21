@@ -1,0 +1,680 @@
+{
+  "date": "2026-12-21",
+  "machine": {
+    "model": "MacBook Pro 16-inch, Apple M2 Max (38-core GPU), 64 GB",
+    "os": "macOS 15.5",
+    "browser": "Google Chrome 159.0.8154.113",
+    "screenHz": 120,
+    "power": "AC",
+    "externalMonitors": 1
+  },
+  "model": "RF-DETR Seg Nano, FP16, cutoff 0.3",
+  "benchLoadMsPerFrameAt60Fps": {
+    "light": 3.5,
+    "medium": 7.3,
+    "heavy": 14.0
+  },
+  "notes": "benchOnTop counts checks every 5 s that the benchmark window was in front of the app. The app ran as a Chrome app window (no address bar), so its view is 1728x995.",
+  "runs": [
+    {
+      "round": 1,
+      "tier": "none",
+      "alone": null,
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 31,
+          "lagMs": 58.2,
+          "under100msPercent": 85,
+          "modelMs": 27.1,
+          "liveScore": 74.1
+        }
+      ],
+      "app": null
+    },
+    {
+      "round": 1,
+      "tier": "quality",
+      "alone": {
+        "fps": 118.76662545144393,
+        "frames": 951,
+        "gpuFrame": {
+          "n": 950,
+          "mean": 3.381,
+          "p50": 3.172,
+          "p95": 4.983,
+          "p99": 5.782,
+          "max": 7.604
+        },
+        "gap": {
+          "n": 950,
+          "mean": 8.412,
+          "p50": 8.3,
+          "p95": 9.2,
+          "p99": 9.5,
+          "max": 34.2
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "quality",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 66.6,
+          "under100msPercent": 77,
+          "modelMs": 28.6,
+          "liveScore": 72.5
+        }
+      ],
+      "app": {
+        "fps": 119.53777107974149,
+        "frames": 3934,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 1.832,
+          "p50": 1.729,
+          "p95": 2.875,
+          "p99": 3.589,
+          "max": 4.151
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 8.333,
+          "p50": 8.3,
+          "p95": 9.1,
+          "p99": 9.4,
+          "max": 9.6
+        },
+        "over25": 5,
+        "over50": 0,
+        "tier": "quality",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 1,
+      "tier": "ultra",
+      "alone": {
+        "fps": 119.26170138510585,
+        "frames": 955,
+        "gpuFrame": {
+          "n": 954,
+          "mean": 6.035,
+          "p50": 5.856,
+          "p95": 9.243,
+          "p99": 11.551,
+          "max": 12.991
+        },
+        "gap": {
+          "n": 954,
+          "mean": 8.386,
+          "p50": 8.3,
+          "p95": 9.2,
+          "p99": 9.6,
+          "max": 33.5
+        },
+        "over25": 2,
+        "over50": 0,
+        "tier": "ultra",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 67.1,
+          "under100msPercent": 73,
+          "modelMs": 28.6,
+          "liveScore": 72.9
+        }
+      ],
+      "app": {
+        "fps": 119.70469806838237,
+        "frames": 3945,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 2.628,
+          "p50": 2.398,
+          "p95": 4.525,
+          "p99": 6.692,
+          "max": 9.59
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 8.333,
+          "p50": 8.3,
+          "p95": 9.3,
+          "p99": 9.4,
+          "max": 9.5
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "ultra",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 1,
+      "tier": "balanced",
+      "alone": {
+        "fps": 59.569153918201685,
+        "frames": 477,
+        "gpuFrame": {
+          "n": 476,
+          "mean": 2.686,
+          "p50": 2.502,
+          "p95": 3.961,
+          "p99": 4.389,
+          "max": 4.75
+        },
+        "gap": {
+          "n": 476,
+          "mean": 16.772,
+          "p50": 16.7,
+          "p95": 17.7,
+          "p99": 19.3,
+          "max": 33.5
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "balanced",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 58.3,
+          "under100msPercent": 84,
+          "modelMs": 28,
+          "liveScore": 74.1
+        }
+      ],
+      "app": {
+        "fps": 59.86147907720522,
+        "frames": 1968,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 1.433,
+          "p50": 1.289,
+          "p95": 2.414,
+          "p99": 3.048,
+          "max": 3.644
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 16.722,
+          "p50": 16.7,
+          "p95": 17.6,
+          "p99": 18.4,
+          "max": 34.3
+        },
+        "over25": 4,
+        "over50": 0,
+        "tier": "balanced",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 2,
+      "tier": "balanced",
+      "alone": {
+        "fps": 59.571385750693935,
+        "frames": 477,
+        "gpuFrame": {
+          "n": 476,
+          "mean": 2.89,
+          "p50": 2.685,
+          "p95": 4.216,
+          "p99": 4.685,
+          "max": 4.826
+        },
+        "gap": {
+          "n": 476,
+          "mean": 16.772,
+          "p50": 16.7,
+          "p95": 17.7,
+          "p99": 20.3,
+          "max": 34
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "balanced",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 58.3,
+          "under100msPercent": 83,
+          "modelMs": 28.3,
+          "liveScore": 74.1
+        }
+      ],
+      "app": {
+        "fps": 59.88678603497782,
+        "frames": 1972,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 1.321,
+          "p50": 1.182,
+          "p95": 2.331,
+          "p99": 3.094,
+          "max": 4.612
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 16.715,
+          "p50": 16.7,
+          "p95": 17.7,
+          "p99": 18.6,
+          "max": 42.8
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "balanced",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 2,
+      "tier": "none",
+      "alone": null,
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 24,
+          "lagMs": 66.5,
+          "under100msPercent": 57,
+          "modelMs": 35.6,
+          "liveScore": 71.2
+        }
+      ],
+      "app": null
+    },
+    {
+      "round": 2,
+      "tier": "quality",
+      "alone": {
+        "fps": 118.61507535319973,
+        "frames": 950,
+        "gpuFrame": {
+          "n": 949,
+          "mean": 3.524,
+          "p50": 3.381,
+          "p95": 5.175,
+          "p99": 5.943,
+          "max": 6.519
+        },
+        "gap": {
+          "n": 949,
+          "mean": 8.423,
+          "p50": 8.3,
+          "p95": 9.3,
+          "p99": 10,
+          "max": 33.7
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "quality",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 74.3,
+          "under100msPercent": 71,
+          "modelMs": 28.6,
+          "liveScore": 72.8
+        }
+      ],
+      "app": {
+        "fps": 119.55614250800735,
+        "frames": 3938,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 1.73,
+          "p50": 1.569,
+          "p95": 3.216,
+          "p99": 4.075,
+          "max": 6.107
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 8.333,
+          "p50": 8.3,
+          "p95": 10,
+          "p99": 10.3,
+          "max": 10.4
+        },
+        "over25": 4,
+        "over50": 0,
+        "tier": "quality",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 2,
+      "tier": "ultra",
+      "alone": {
+        "fps": 119.24829868264969,
+        "frames": 955,
+        "gpuFrame": {
+          "n": 954,
+          "mean": 5.05,
+          "p50": 4.549,
+          "p95": 8.523,
+          "p99": 10.24,
+          "max": 11.677
+        },
+        "gap": {
+          "n": 954,
+          "mean": 8.385,
+          "p50": 8.3,
+          "p95": 10.3,
+          "p99": 10.7,
+          "max": 34.6
+        },
+        "over25": 2,
+        "over50": 0,
+        "tier": "ultra",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 29,
+          "lagMs": 67.9,
+          "under100msPercent": 71,
+          "modelMs": 29.2,
+          "liveScore": 72.8
+        }
+      ],
+      "app": {
+        "fps": 119.70156595849569,
+        "frames": 3942,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 3.046,
+          "p50": 2.762,
+          "p95": 5.542,
+          "p99": 8.977,
+          "max": 14.122
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 8.333,
+          "p50": 8.3,
+          "p95": 10.1,
+          "p99": 10.4,
+          "max": 13.2
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "ultra",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 3,
+      "tier": "ultra",
+      "alone": {
+        "fps": 119.18728003536513,
+        "frames": 955,
+        "gpuFrame": {
+          "n": 954,
+          "mean": 7.11,
+          "p50": 6.471,
+          "p95": 11.673,
+          "p99": 13.777,
+          "max": 15.223
+        },
+        "gap": {
+          "n": 954,
+          "mean": 8.385,
+          "p50": 8.3,
+          "p95": 10.3,
+          "p99": 10.4,
+          "max": 33
+        },
+        "over25": 2,
+        "over50": 0,
+        "tier": "ultra",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 29,
+          "lagMs": 66.8,
+          "under100msPercent": 76,
+          "modelMs": 29.2,
+          "liveScore": 72.6
+        }
+      ],
+      "app": {
+        "fps": 119.69380231897762,
+        "frames": 3945,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 2.99,
+          "p50": 2.658,
+          "p95": 5.375,
+          "p99": 8.916,
+          "max": 14.26
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 8.333,
+          "p50": 8.3,
+          "p95": 10.1,
+          "p99": 10.3,
+          "max": 10.5
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "ultra",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 3,
+      "tier": "balanced",
+      "alone": {
+        "fps": 59.69403684046206,
+        "frames": 478,
+        "gpuFrame": {
+          "n": 477,
+          "mean": 2.995,
+          "p50": 2.794,
+          "p95": 4.382,
+          "p99": 4.664,
+          "max": 5.209
+        },
+        "gap": {
+          "n": 477,
+          "mean": 16.751,
+          "p50": 16.7,
+          "p95": 18.7,
+          "p99": 21.1,
+          "max": 41.4
+        },
+        "over25": 2,
+        "over50": 0,
+        "tier": "balanced",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 58.6,
+          "under100msPercent": 82,
+          "modelMs": 27.9,
+          "liveScore": 73.5
+        }
+      ],
+      "app": {
+        "fps": 59.84565959451821,
+        "frames": 1969,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 1.371,
+          "p50": 1.225,
+          "p95": 2.35,
+          "p99": 3.342,
+          "max": 4.593
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 16.723,
+          "p50": 16.7,
+          "p95": 18.6,
+          "p99": 19.4,
+          "max": 34.9
+        },
+        "over25": 4,
+        "over50": 0,
+        "tier": "balanced",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 3,
+      "tier": "quality",
+      "alone": {
+        "fps": 119.10112359550563,
+        "frames": 954,
+        "gpuFrame": {
+          "n": 953,
+          "mean": 4.068,
+          "p50": 3.769,
+          "p95": 6.375,
+          "p99": 6.993,
+          "max": 7.773
+        },
+        "gap": {
+          "n": 953,
+          "mean": 8.386,
+          "p50": 8.3,
+          "p95": 10,
+          "p99": 10.5,
+          "max": 33.9
+        },
+        "over25": 2,
+        "over50": 0,
+        "tier": "quality",
+        "view": "1728x995",
+        "hidden": false
+      },
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 68.2,
+          "under100msPercent": 71,
+          "modelMs": 28.6,
+          "liveScore": 72.6
+        }
+      ],
+      "app": {
+        "fps": 119.71450593834274,
+        "frames": 3945,
+        "gpuFrame": {
+          "n": 1200,
+          "mean": 1.713,
+          "p50": 1.576,
+          "p95": 2.801,
+          "p99": 3.878,
+          "max": 6.252
+        },
+        "gap": {
+          "n": 1200,
+          "mean": 8.333,
+          "p50": 8.3,
+          "p95": 10.3,
+          "p99": 10.4,
+          "max": 10.5
+        },
+        "over25": 3,
+        "over50": 0,
+        "tier": "quality",
+        "view": "1728x995",
+        "hidden": false
+      }
+    },
+    {
+      "round": 3,
+      "tier": "none",
+      "alone": null,
+      "benchOnTop": "6 of 6 checks",
+      "status": "Finished",
+      "seconds": 33,
+      "rows": [
+        {
+          "benchLoad": "off",
+          "couldDoPerSecond": 30,
+          "lagMs": 58.6,
+          "under100msPercent": 75,
+          "modelMs": 28.1,
+          "liveScore": 73.2
+        }
+      ],
+      "app": null
+    }
+  ]
+}
