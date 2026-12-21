@@ -1,0 +1,195 @@
+# PRD: People Regions
+
+Status: active, 2026-12-21. Owner: Dakota.
+Inputs: [browser-vision-bench](https://github.com/c0d3ster/browser-vision-bench) (model results, street and close up), `docs/experiments/people-mask-load.md` (GPU load beside the app), `docs/implementation-plans/site-roadmap.md` (exhibit mode)
+
+## Summary
+
+Each layer gets a region: Everywhere, People or Background. A fractal can fill the people on camera while the rest of the picture stays as it was, or fill everything except them. RF-DETR Seg Nano finds the people, in the browser, on the viewer's own machine.
+
+## Problem
+
+The live camera is only a picture. Every layer covers the whole frame, so nothing reacts to the people in it. At an exhibit or on a stream, people are the most interesting thing in view, and today the visuals can't tell them from the wall.
+
+## Goals
+
+1. Any layer can be limited to people or to the background, and all four blend modes keep working.
+2. Someone who walks into frame sees the visuals respond without instructions.
+3. The mask keeps up with movement and the visuals keep their frame rate (see Targets).
+4. Camera frames never leave the device, and no frame, mask or count is stored.
+5. Anyone not using it pays nothing: no download, no extra GPU work, no camera prompt.
+
+## Non-goals
+
+- A second model. MediaPipe Selfie is ruled out, including as a fallback (see Model).
+- Telling people apart, or guessing age, gender or mood.
+- Recording frames or masks, or running the model on a server.
+- Trailing, glow, presence, eyes and the other ideas under Later. Each gets its own PRD.
+
+## Users
+
+- **Streamers:** one person filling the frame, close to a webcam.
+- **Exhibit visitors:** one to ten people walking past, often in the dark or in stage light.
+- **Performers:** need it to never hurt the frame rate mid-show.
+
+## Model
+
+**RF-DETR Seg Nano, FP16, WebGPU, score cutoff 0.3.** Apache 2.0, 62 MB.
+
+| Model | Why or why not |
+|---|---|
+| RF-DETR Seg Nano | Best mix of accuracy, speed and license. Holds up on movement and stage light |
+| YOLO26n-seg | Similar accuracy and speed, but AGPL or a paid license, and this is a paid hosted app |
+| Sparrow Seg | Similar street accuracy, but much slower: 92 ms on the M2 Max with nothing else running, against 50 for Nano |
+| MediaPipe Selfie | Fastest, but lost the dancer's legs (56 against 90), scored about 53 on street clips against 80, and its edges look jagged in motion |
+
+- **Cutoff 0.3, not the 0.55 first used.** It scored as well or better on all eight outline clips and finds more people in the dark (DJ clip: 75 to 90). It marked 4 of 242 photos without people, up from 1, and nothing in an empty room.
+- **FP16 over FP32:** half the download. FP32 is slightly faster on the X16 when the GPU is idle, but not under load.
+- **Known limits:** the close up test is four clips. Both webcam clips show one person barely moving.
+
+## Targets
+
+Measured with every layer of the default preset on, on the Quality tier.
+
+| Metric | Target | X16, RTX 4070 Laptop | MacBook Pro, M2 Max |
+|---|---|---|---|
+| Median lag, frame arriving to mask on screen | Under 100 ms. Decides ties | 75 ms | 67 ms |
+| Masks a second | At least 15. Below 10 is too slow | 20 | 30 |
+| App frame rate against the same look without regions | Within 10% | 118 to 119 fps | About 120 fps |
+| Share of time the mask is under 100 ms old | Report only | 49% | 77 to 80% |
+
+- On Ultra the X16 still passes, at 17 masks a second and 83 ms.
+- These runs had the model in a second window on test clips, not in the app on a live camera. M2.3 repeats them in the app.
+- Lag leaves out the camera and the screen, which add their own.
+- Not measured: integrated graphics, 4K, heavy presets, phones.
+
+## Region behavior
+
+The region gives each pixel a weight from 0 to 1. It multiplies the layer's color and its coverage, so the four blends keep their math. With the camera at the back and a People layer in front:
+
+| Blend | On people |
+|---|---|
+| Over | The layer replaces the person, a solid silhouette |
+| Mask | The person shows through the layer's dark parts |
+| Screen | A glow over the person, who stays visible |
+| Difference | Inverted colors, only on the person |
+
+- The default is Everywhere, which looks exactly as it does today.
+- **Camera on, nobody in frame:** People layers are empty and Background layers fill the frame. The mask fades in and out, so walking in is a reveal.
+- **No mask available** (camera off or blocked, no WebGPU, model failed to load): every region draws as Everywhere, so shared presets still look right.
+- The mask uses the same crop and mirroring as the camera picture.
+- Regions also work over a video clip. The camera is then on without being shown, so the camera-on indicator must say so.
+- Post effects run after the regions, as they do now.
+- **Cutting out the background needs no control of its own:** set Video to People. What replaces the background is whatever is behind Video in the stack, or black. To put visuals behind a person, Video goes in front with the Over blend.
+
+## Plans
+
+Regions are free on every plan, guests included. The people effects that come later are premium.
+
+## Later: ideas that build on this
+
+None of these are in this PRD, and none are tasks yet. Each needs its own PRD. They are kept here so they aren't lost.
+
+**Effects on the people mask, planned as premium.** Their controls are still being designed.
+
+| Idea | What people see |
+|---|---|
+| Trailing | A person leaves echoes of themselves behind |
+| Glow | Light around their outline |
+| Frequency outline | Their outline moves with the music |
+
+**Other ideas.** Free or premium is not decided.
+
+| Idea | What people see | Also needs |
+|---|---|---|
+| Visuals behind me | One click sets up Video in front, on Over, set to People | Nothing new |
+| Presence | More movement or more people means more energy, alongside the music | Frame difference, or a count of people |
+| Eyes | The eye logo sits over people's eyes | A face model, a lit face, and a camera facing the crowd |
+| Body pose | Hands up on a drop fires Shockwave | A body keypoint model |
+| Hand gestures | A palm or a fist changes the look | A hand model, close up only |
+| Objects | A prop or totem triggers its own effect | A detector, custom trained for unusual props |
+| Screen feedback | The camera films its own screen, an endless tunnel | A camera behind the crowd |
+| Auto regions | Auto mode picks regions by itself | Rules for when it should |
+
+What this PRD does for them: the mask is one shared texture that any layer or effect can read, not something private to the compositor.
+
+## Slow machines
+
+When the mask falls below 10 a second for 5 seconds:
+
+1. On Auto quality, drop one tier. Repeat if it is still slow, down to Auto's lowest tier. Auto doesn't climb back while that would make the mask slow again.
+2. At the lowest tier, or when the user picked the tier, nothing else changes. Regions stay on with a slower mask.
+
+Regions are never switched off for being slow, because a People layer would then cover the whole frame mid-show.
+
+## Data
+
+`LayerMeta` (`src/config/configDefaults.ts`) gains `region: 'everywhere' | 'people' | 'background'`. It is a bare value like `blendMode`, stored only when it isn't Everywhere. Unknown values load as Everywhere, and old presets load unchanged. Which camera to use stays per browser, never in a preset.
+
+## Mask pipeline
+
+- `PersonMask` shares the existing `cameraSource`, runs the model in a worker and publishes the newest mask as one shared texture, which `LayerCompositor` reads.
+- The model sits behind one interface, frame in and mask out, with a fake version for tests and for M1.
+- Drawing never waits for the model. The worker takes only the newest frame, with no queue.
+- It runs only while an enabled layer uses People or Background, and releases the camera when none does.
+- `browser-vision-bench` has working code to port: `src/worker/onnx.ts`, `src/lib/preprocess.ts`, `src/lib/decode.ts` and `src/lib/masks.ts`.
+
+## Download
+
+- The model and the ONNX Runtime files are served from our own storage (the public R2 bucket) under a versioned name, and cached in the browser after the first load.
+- The download starts when someone picks People or Background, with progress shown. Loading a preset never starts it and never opens the camera prompt. Instead the region button shows that a click is needed.
+
+## Controls
+
+- One icon button beside each layer's blend picker (`LayerBlendPicker`) cycles Everywhere, People and Background, on desktop and on the mobile layer page. It has an info line and an accessible label.
+- It shows while the camera is on, or when the loaded preset already uses a region.
+- A camera-on indicator shows whenever the mask is using the camera.
+- Only a person changes a region. Auto mode leaves regions alone for now.
+
+## Rollout
+
+Everything sits behind a `peopleRegions` flag in `src/config/featureFlags.ts` until M3 is accepted.
+
+Unattended sessions have no camera or real GPU. Criteria marked **Owner check** are run by Dakota on the X16 and the Mac before that PR merges, and the PR must list them as not yet run.
+
+## Milestones
+
+Stacks: `regions: M1.1 -> M1.2 -> M2.2 -> M2.3 -> M3.1 -> M3.2`, `solo: M2.1`
+
+### M1: Regions with a fake mask
+
+Status: todo
+The data, the shader and the control, driven by a fake mask. Needs no model.
+Acceptance: M1.1 and M1.2 are done.
+Depends on: none
+Open decision: none
+
+### M2: Live mask
+
+Status: todo
+Nano runs in a worker on the camera and drives the regions.
+Acceptance: M2.1, M2.2 and M2.3 are done, and the Targets are met on both laptops.
+Depends on: M1
+Open decision: none
+
+### M3: Show ready
+
+Status: todo
+Slow machines, offline use and long runs.
+Acceptance: M3.1 and M3.2 are done, and the flag can be turned on for everyone.
+Depends on: M2
+Open decision: none
+
+## Proposed issues
+
+- **M1.1 Region data and compositor.** Add the flag, `region` on `LayerMeta`, and a mask texture and per-layer region in `composite.glsl.ts`, with a fake moving mask behind the mask interface. Acceptance: with every region on Everywhere, `scripts/bench/parity.js` shows pictures identical to main; tests cover saving and loading `region`, an unknown value and an old preset; with the fake mask, each blend matches the Region behavior table in screenshots attached to the PR; with no mask, every region draws as Everywhere; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Depends on: none.
+- **M1.2 Region button.** Add the button to the sidebar, the expanded view and the mobile layer page. Acceptance: a click cycles the three regions and the picture follows; it works by keyboard and names its state to a screen reader; it is hidden with the flag off, and with the camera off unless the preset uses a region; loading a preset that uses a region opens no camera prompt; guests can use it; a test shows Auto mode never changes a region. Depends on: M1.1.
+- **M2.1 Host the model.** A script uploads the FP16 model and the ONNX Runtime files to R2 under versioned names with a long cache life, and the Apache 2.0 notice is added. Needs Dakota to run the upload with the R2 keys. Acceptance: the script has a dry run that lists each file with its size and hash; a second run uploads nothing; after the upload, the app's origin can fetch every file. Depends on: none.
+- **M2.2 Mask worker.** Port the model code into a worker behind the mask interface, with cutoff 0.3 and newest-frame-only. Acceptance: decoding tests ported from the bench pass; a test shows frames arriving while the model is busy are skipped, not queued; a failed download or missing WebGPU reports a reason and leaves the visuals running. **Owner check:** the mask on a still photo matches the bench's. Depends on: M1.1, M2.1.
+- **M2.3 Live camera regions.** Connect the worker to `cameraSource` and the compositor, add download progress and the camera-on indicator, and report mask lag and masks a second in `?perf=1`. Acceptance: with no region in use, no model file is requested and the camera is released; blocking the camera draws every region as Everywhere. **Owner check:** with Video in front on Over and set to People, and Fractal behind it, the person appears over the fractal with no camera background; the mask lines up with a moving person and is mirrored correctly; edges look at least as good as Nano in the bench's live preview; the Targets are met on both laptops, with results added to `docs/experiments/`. Depends on: M1.2, M2.2.
+- **M3.1 Slow machines.** Feed the mask rate into Auto quality (`src/visualization/quality-controller.ts`, `quality-governor.ts`) as in Slow machines. Acceptance: tests with a fake slow model show Auto drops one tier at a time, stops at its lowest, and doesn't bounce between two tiers; a tier the user picked never changes; regions stay on throughout; with no region in use, Auto behaves as on main. Depends on: M2.3.
+- **M3.2 Offline and long runs.** Keep the model cached for use with no network, and soften the mask's edge. Acceptance: with the app already open, turning a region on works offline once the model was downloaded before. **Owner check:** a two hour run on the X16 shows no steady memory growth and no drop in mask rate; one person at 1 to 3 m and a group at 3 to 8 m are found in show lighting. Depends on: M3.1.
+
+## Open questions
+
+1. (deferred) Will the first exhibit's camera face the crowd or sit behind it? Dakota decides before M3.2, whose show lighting check depends on it.
