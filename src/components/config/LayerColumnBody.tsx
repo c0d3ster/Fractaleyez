@@ -10,24 +10,18 @@ import { LayerTabs, useLayerSubTabs } from './LayerTabs'
 import { LogoConfigBody } from './LogoConfigBody'
 import { OrbitTypePicker } from './OrbitTypePicker'
 import { ShapePad } from './ShapePad'
-import { type LayerSubTab, showsSubTabs } from './subTabs'
+import type { LayerSubTab } from './subTabs'
 
 type BodyProps = { onChange: ConfigContextValue['updateConfigItem'] }
 
-/** The Types stay on top; under them Type holds how the picked one plays and Shape its pad. Without the Types it is all one page. */
-const FractalBody = ({ onChange }: BodyProps): React.ReactElement => {
-  const [picked, setPicked] = useState<LayerSubTab | null>(null)
-  const { tabs, current } = useLayerSubTabs('fractal', picked)
-  const onePage = !showsSubTabs(tabs)
-  return (
-    <>
-      <FractalTypePicker expanded />
-      <LayerTabs layer='fractal' tabs={tabs} current={current} onPick={setPicked} />
-      {(onePage || current === 'type') && <ConfigSectionItems name='fractal' onChange={onChange} />}
-      {(onePage || current === 'shape') && <ShapePad />}
-    </>
-  )
-}
+/** One page, as in the sidebar: the Types, the pad with the path the Tour follows, then the Tour itself. */
+const FractalBody = ({ onChange }: BodyProps): React.ReactElement => (
+  <>
+    <FractalTypePicker expanded />
+    <ConfigSectionItems name='fractal' onChange={onChange} />
+    <ShapePad />
+  </>
+)
 
 const OrbitBody = ({ onChange }: BodyProps): React.ReactElement => {
   const [picked, setPicked] = useState<LayerSubTab | null>(null)
