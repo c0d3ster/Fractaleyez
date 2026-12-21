@@ -80,3 +80,75 @@
 .info-strip__toggle:focus-visible {
   color: #e0e4ea;
 }
+
+/* A fixed height of two lines, so the columns above never move and the window never scrolls. Descriptions are kept short enough
+   to fit in two lines. */
+.info-strip {
+  height: 4.4em;
+  min-height: 0;
+}
+
+.info-strip__body {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: 0;
+  box-sizing: border-box;
+  min-height: calc(100% + 1px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  background: rgba(8, 12, 18, 0.96);
+  border: 1px solid #2a2a2a;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.info-strip__toggle,
+.info-strip__modes {
+  z-index: 1;
+}
+
+.info-strip__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Info | Perf at the strip's left end. */
+.info-strip__modes {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: #1a2029;
+  border: 1px solid #2f3742;
+}
+
+.info-strip__mode {
+  appearance: none;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #9aa2ad;
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.info-strip__mode--on {
+  background: #e8e8e8;
+  color: #111;
+}
+
+.info-strip:has(.info-strip__modes) .info-strip__body {
+  padding-left: 116px;
+  padding-right: 116px;
+}

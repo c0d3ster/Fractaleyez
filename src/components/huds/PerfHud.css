@@ -153,3 +153,63 @@
   color: #e85a4a;
 }
 
+
+/* The expanded view's bottom bar: one line of readouts, Debug at the end, and the debugging rows in a panel above the bar. */
+.perf-hud-wrapper--bar {
+  flex-direction: row-reverse;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+}
+
+.perf-hud-wrapper--bar .perf-hud-panel {
+  width: auto;
+  flex-direction: row;
+  background: none;
+  border: 0;
+  overflow: visible;
+}
+
+.perf-hud-wrapper--bar .perf-hud-row {
+  gap: 6px;
+  padding: 0 9px;
+}
+
+.perf-hud-wrapper--bar .perf-hud-row + .perf-hud-row {
+  border-top: 0;
+}
+
+.perf-hud-label--bar {
+  padding: 3px 10px;
+  border: 1px solid #3a4350;
+  border-radius: 999px;
+  color: #c4c8d0;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.perf-hud-wrapper--bar .perf-hud-panel--debug {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  right: -1px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 0;
+  padding: 10px 12px;
+  background: #080c12;
+  border: 1px solid #2a2a2a;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+
+.perf-hud-wrapper--bar .perf-hud-panel--debug .perf-hud-row {
+  padding: 4px 9px;
+}
+
+/* The strip's hide arrow sits where the debugging panel opens. */
+.info-strip:has(.perf-hud-wrapper--debug) .info-strip__toggle {
+  display: none;
+}
