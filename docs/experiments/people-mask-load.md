@@ -4,7 +4,7 @@ How much GPU time does the app use, and can a model that outlines people run nex
 
 ## Setup
 
-- **Machine:** ROG Flow X16, RTX 4070 Laptop GPU, i9-13900H, on AC power (Turbo). Laptop screen at 240 Hz, no external monitors. Chrome 159.
+- **Machine:** ROG Flow X16, RTX 4070 Laptop GPU, i9-13900H, on AC power (Turbo). Laptop screen at 240 Hz, with two external monitors connected. Chrome 159.
 - **App:** www.fractaleyez.com with `?perf=1`, signed out, default preset, all four layers on, full screen (1707x1010), a drum loop as a fake microphone. Live camera off.
 - **Model:** RF-DETR Seg Nano (FP16) from [browser-vision-bench](https://github.com/c0d3ster/browser-vision-bench), in a small window over the app, in the same Chrome.
 - **Three rounds** with the tiers in a different order each time and nothing else in use. Tables show the median, with the lowest and highest in brackets.
