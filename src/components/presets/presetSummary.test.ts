@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { describePack, describePreset, packLayers, summarizeLayers, toOutline } from './presetSummary'
+import { describeFeel, describeLayers, describePack, packLayers, summarizeLayers, toOutline } from './presetSummary'
 
 const ALL_TYPES = { fractalTypes: true, orbitTypes: true }
 
@@ -57,8 +57,14 @@ describe('toOutline', () => {
       orbit: { kind: 0, a: 5 },
       logo: { type: 'ring', size: 1 },
       layers: { order: ['logo'] },
+      color: { palette: ['ember'], saturation: 0.9, rangeStart: 0 },
+      effects: { glow: true, kaleidoscopeSource: 'fractal' },
+      audio: { soundThreshold: 1 },
     }
     expect(toOutline(stored)).toEqual({
+      user: { speed: 2 },
+      color: { palette: ['ember'], saturation: 0.9 },
+      effects: { glow: true },
       layers: { order: ['logo'] },
       fractal: { family: 4 },
       particle: { particles: 7500 },
@@ -68,16 +74,39 @@ describe('toOutline', () => {
   })
 })
 
-describe('describePreset and describePack', () => {
-  it('puts the name before each layer and its type', () => {
-    expect(describePreset('Glow', [{ layer: 'logo', detail: 'Zoom' }, { layer: 'fractal', detail: null }])).toBe('Glow · Logo (Zoom), Fractal')
-    expect(describePreset('Empty', [])).toBe('Empty')
+describe('describeFeel', () => {
+  it('tells the pace, the effects that are on and the colors', () => {
+    const outline = {
+      user: { speed: 5, rotationSpeed: -8 },
+      color: { palette: ['ember'], saturation: 0.9, paletteHardEdge: true },
+      effects: { kaleidoscope: true, kaleidoscopeCount: 6, shockwave: true, glow: true, cyclone: true },
+    }
+    expect(describeFeel(outline)).toBe('fast and spinning, 6-way kaleidoscope, shockwaves on drops, glowing, vivid banded Ember colors')
+  })
+
+  it('reads the defaults for what a preset does not store', () => {
+    expect(describeFeel({})).toBe('steady, glowing, swirling, shape-shifting, Rainbow colors')
+  })
+
+  it('names a slow, muted preset with no effects as such', () => {
+    const outline = {
+      user: { speed: 0.5 },
+      color: { palette: ['custom'], saturation: 0.1 },
+      effects: { glow: false, cyclone: false, switcheroo: false, colorShift: false, wobWob: false },
+    }
+    expect(describeFeel(outline)).toBe('drifting, muted custom colors')
+  })
+})
+
+describe('describeLayers and describePack', () => {
+  it('lists each layer with its type, front first', () => {
+    expect(describeLayers([{ layer: 'logo', detail: 'Zoom' }, { layer: 'fractal', detail: null }])).toBe('Logo (Zoom), Fractal')
   })
 
   it('says how many presets a pack has, which layers they use and whether it is premium', () => {
     const layers = packLayers([[{ layer: 'fractal', detail: null }], [{ layer: 'logo', detail: 'Zoom' }, { layer: 'fractal', detail: null }]])
     expect(layers).toEqual(['logo', 'fractal'])
-    expect(describePack('Ambient', 12, layers, true)).toBe('Ambient · 12 presets · Logo, Fractal · Premium')
-    expect(describePack('Solo', 1, [], false)).toBe('Solo · 1 preset')
+    expect(describePack(12, layers, true)).toBe('12 presets · Logo, Fractal · Premium')
+    expect(describePack(1, [], false)).toBe('1 preset')
   })
 })

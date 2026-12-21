@@ -3,7 +3,7 @@ import './info.css'
 import type { LayerType } from '../../../config/configDefaults'
 import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY } from '../../../config/layers'
 import { LayerIcon } from '../LayerIcon'
-import { enterInfo, hideInfo, IDLE_INFO, InfoState, updateInfo } from './infoState'
+import { enterInfo, hideInfo, IDLE_INFO, InfoExtras, InfoState, updateInfo } from './infoState'
 
 // What a hovered or focused control says about itself shows in one strip at the bottom of the expanded config, always in the
 // same place, instead of in the browser's own tooltip (slow, unstyled, in a different place each time and clipped by the window).
@@ -12,9 +12,9 @@ import { enterInfo, hideInfo, IDLE_INFO, InfoState, updateInfo } from './infoSta
 
 type InfoActions = {
   /** A pointer or focus arrived on a control: a new hover, which the strip fades to. */
-  enter: (text: string, layers?: readonly LayerType[]) => void
+  enter: (text: string, extras?: InfoExtras) => void
   /** The pointer moved over the control it is already on: the text may have changed, and is swapped in place. */
-  update: (text: string, layers?: readonly LayerType[]) => void
+  update: (text: string, extras?: InfoExtras) => void
   hide: () => void
 }
 
@@ -29,8 +29,8 @@ type InfoProviderProps = { children: React.ReactNode }
 export const InfoProvider = ({ children }: InfoProviderProps): React.ReactElement => {
   const [state, setState] = useState<InfoState>(IDLE_INFO)
   const actions = useMemo<InfoActions>(() => ({
-    enter: (text, layers) => setState((previous) => enterInfo(previous, text, layers)),
-    update: (text, layers) => setState((previous) => updateInfo(previous, text, layers)),
+    enter: (text, extras) => setState((previous) => enterInfo(previous, text, extras)),
+    update: (text, extras) => setState((previous) => updateInfo(previous, text, extras)),
     hide: () => setState(hideInfo),
   }), [])
   return (
@@ -43,27 +43,28 @@ export const InfoProvider = ({ children }: InfoProviderProps): React.ReactElemen
 /**
  * Returns a function that turns a description into the props for the element it describes. Where there is no strip (the
  * sidebar in the main window) the description is the element's own `title`, so it still shows. No text means no props.
- * `layers` adds their icons before the text in the strip (a preset's or pack's layers); a `title` has the text alone.
+ * `extras.layers` adds their icons in the strip (a preset's or pack's layers), `extras.lead` a name in bold before the text and
+ * `extras.detail` a second line in italics; a `title` has the words alone.
  */
-export const useInfo = (): ((text: string | undefined, layers?: readonly LayerType[]) => InfoProps) => {
+export const useInfo = (): ((text: string | undefined, extras?: InfoExtras) => InfoProps) => {
   const actions = useContext(InfoActionsContext)
-  return useCallback((text, layers) => {
+  return useCallback((text, extras) => {
     if (!text) return {}
-    if (!actions) return { title: text }
+    if (!actions) return { title: [extras?.lead ? `${extras.lead} · ${text}` : text, extras?.detail].filter(Boolean).join('\n') }
     // Moving over the element updates the text in place, so a description that changes while it is hovered (the live numbers in the Performance panel) keeps up.
     return {
-      onPointerEnter: () => actions.enter(text, layers),
-      onPointerMove: () => actions.update(text, layers),
+      onPointerEnter: () => actions.enter(text, extras),
+      onPointerMove: () => actions.update(text, extras),
       onPointerLeave: actions.hide,
-      onFocus: () => actions.enter(text, layers),
+      onFocus: () => actions.enter(text, extras),
       onBlur: actions.hide,
     }
   }, [actions])
 }
 
-/** A preset's or pack's layers as their icons, front first, in their colors. */
-const InfoLayers = ({ layers }: { layers: readonly LayerType[] }): React.ReactElement => (
-  <span className='info-strip__layers' aria-hidden='true'>
+/** A preset's or pack's layers as their icons, front first, in their colors, always in the same spot at the strip's left. */
+const InfoLayers = ({ layers = [], hidden }: { layers?: readonly LayerType[]; hidden: boolean }): React.ReactElement => (
+  <span className={`info-strip__layers${hidden ? ' info-strip__layers--hidden' : ''}`} aria-hidden='true'>
     {layers.map((key) => (
       <span key={key} className='info-strip__layer' style={{ color: LAYER_CATEGORY_COLORS[LAYER_REGISTRY[key].category] }}>
         <LayerIcon icon={LAYER_REGISTRY[key].icon} size={16} />
@@ -126,7 +127,7 @@ type InfoStripProps = {
 }
 
 export const InfoStrip = ({ perf }: InfoStripProps): React.ReactElement => {
-  const { text, session, layers } = useContext(InfoTextContext)
+  const { text, session, layers, lead, detail } = useContext(InfoTextContext)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [mode, setMode] = useState<StripMode>(readMode)
   // The readouts describe themselves when hovered too, which would swap them for their own text, so hovers inside the strip are left out.
@@ -138,9 +139,11 @@ export const InfoStrip = ({ perf }: InfoStripProps): React.ReactElement => {
   // What is on show lags the hovered text by the fade, so the old text can fade out before the new one fades in.
   const [shown, setShown] = useState<string | null>(text)
   const [shownLayers, setShownLayers] = useState(layers)
+  const [shownLead, setShownLead] = useState(lead)
+  const [shownDetail, setShownDetail] = useState(detail)
   const [visible, setVisible] = useState(true)
-  const latest = useRef({ text, layers })
-  latest.current = { text, layers }
+  const latest = useRef({ text, layers, lead, detail })
+  latest.current = { text, layers, lead, detail }
   const fading = useRef(false)
   const firstSession = useRef(true)
 
@@ -155,6 +158,8 @@ export const InfoStrip = ({ perf }: InfoStripProps): React.ReactElement => {
       fading.current = false
       setShown(latest.current.text)
       setShownLayers(latest.current.layers)
+      setShownLead(latest.current.lead)
+      setShownDetail(latest.current.detail)
       setVisible(true)
     }, FADE_MS)
     return () => window.clearTimeout(timer)
@@ -164,7 +169,9 @@ export const InfoStrip = ({ perf }: InfoStripProps): React.ReactElement => {
     if (fading.current) return
     setShown(text)
     setShownLayers(layers)
-  }, [text, layers])
+    setShownLead(lead)
+    setShownDetail(detail)
+  }, [text, layers, lead, detail])
 
   const toggle = (): void => {
     setCollapsed((hidden) => {
@@ -180,6 +187,7 @@ export const InfoStrip = ({ perf }: InfoStripProps): React.ReactElement => {
     </button>
   )
   if (collapsed) return <div className='info-strip info-strip--collapsed'>{arrow}</div>
+  const withLayers = shown !== null && shownLayers !== undefined && shownLayers.length > 0
   const textClass = ['info-strip__text', shown === null ? 'info-strip__text--idle' : '', visible ? '' : 'info-strip__text--hidden'].filter(Boolean).join(' ')
   const perfShown = perf !== undefined && mode === 'perf' && (inside || shown === null)
   return (
@@ -194,11 +202,13 @@ export const InfoStrip = ({ perf }: InfoStripProps): React.ReactElement => {
           ))}
         </span>
       )}
-      <span className='info-strip__body'>
+      <span className={`info-strip__body${!perfShown && withLayers ? ' info-strip__body--layers' : ''}`}>
+        {!perfShown && withLayers && <InfoLayers layers={shownLayers} hidden={!visible} />}
         {perfShown ? perf : (
           <span className={textClass}>
-            {shown !== null && shownLayers && shownLayers.length > 0 && <InfoLayers layers={shownLayers} />}
+            {shown !== null && shownLead && <><strong className='info-strip__lead'>{shownLead}</strong>{' · '}</>}
             {shown ?? IDLE_TEXT}
+            {shown !== null && shownDetail && <><br /><em className='info-strip__detail'>{shownDetail}</em></>}
           </span>
         )}
       </span>
