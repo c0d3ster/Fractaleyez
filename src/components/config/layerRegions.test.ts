@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../config/configDefaults'
 import { removeFromStack } from '../../config/layerStack'
-import { nextRegion, regionButtonLabel, showsRegionButton, stackUsesRegion } from './layerRegions'
+import { nextRegion, regionButtonLabel, regionClick, regionNotice, showsRegionButton, stackUsesRegion } from './layerRegions'
 
 const plain = configDefaults.layers
 
@@ -20,6 +20,21 @@ describe('region button', () => {
     expect(regionButtonLabel('Fractal', 'everywhere')).toBe('Fractal region: Everywhere')
     expect(regionButtonLabel('Fractal', 'people')).toBe('Fractal region: People')
     expect(regionButtonLabel('Video', 'background')).toBe('Video region: Background')
+  })
+
+  it('starts a waiting region with the first click, without changing it', () => {
+    expect(regionClick('people', 'waiting')).toEqual({ region: 'people', starts: true })
+    expect(regionClick('everywhere', 'waiting')).toEqual({ region: 'people', starts: true })
+    expect(regionClick('people', 'on')).toEqual({ region: 'background', starts: true })
+    expect(regionClick('background', 'failed')).toEqual({ region: 'everywhere', starts: false })
+  })
+
+  it('says a click is needed, how far the download is, and what failed, only on a layer with a region', () => {
+    const state = { phase: 'waiting', percent: 40, message: null, usesCamera: false } as const
+    expect(regionNotice('people', state)).toContain('Click to start')
+    expect(regionNotice('people', { ...state, phase: 'downloading' })).toContain('40%')
+    expect(regionNotice('background', { ...state, phase: 'failed', message: 'Camera access was blocked' })).toContain('Camera access was blocked')
+    expect([regionNotice('people', { ...state, phase: 'on' }), regionNotice('everywhere', state)]).toEqual([null, null])
   })
 
   it('counts only the regions of layers in the stack', () => {

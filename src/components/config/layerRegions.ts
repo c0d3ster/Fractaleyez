@@ -1,6 +1,7 @@
 import { LAYER_REGIONS, LayerRegion, LayersConfigSection } from '../../config/configDefaults'
 import { layerMeta } from '../../config/layerStack'
 import type { CameraStatus } from '../../visualization/camera-source'
+import type { RegionsPhase, RegionsState } from '../../visualization/person-mask'
 
 // What the region button says and when it shows, kept apart from the component (LayerRegionButton.tsx) so it can be tested without a page.
 
@@ -24,6 +25,33 @@ export const nextRegion = (region: LayerRegion): LayerRegion =>
 export const regionButtonLabel = (layerLabel: string, region: LayerRegion): string => `${layerLabel} region: ${REGION_LABELS[region]}`
 
 export const regionInfo = (region: LayerRegion): string => REGION_INFO[region]
+
+/**
+ * What a click does. While a preset's regions wait for one, a click on a layer that has a region starts them and changes nothing else.
+ * Otherwise it moves the layer to its next region. `starts` is whether it asks for the model and the camera.
+ */
+export const regionClick = (region: LayerRegion, phase: RegionsPhase): { region: LayerRegion; starts: boolean } => {
+  if (phase === 'waiting' && region !== 'everywhere') return { region, starts: true }
+  const next = nextRegion(region)
+  return { region: next, starts: next !== 'everywhere' }
+}
+
+/** What keeps a layer's region from showing right now, or null when nothing does. */
+export const regionNotice = (region: LayerRegion, { phase, percent, message }: RegionsState): string | null => {
+  if (region === 'everywhere') return null
+  switch (phase) {
+  case 'waiting':
+    return 'Click to start the camera and find people. Until then this layer fills the whole frame'
+  case 'downloading':
+    return `Downloading the people model, ${percent}%`
+  case 'starting':
+    return 'Starting to find people'
+  case 'failed':
+    return `${message ?? 'People regions are off'}, so this layer fills the whole frame. Click to try again`
+  default:
+    return null
+  }
+}
 
 /** Whether any layer in the stack is limited to a region. One out of the stack keeps its region but doesn't count. */
 export const stackUsesRegion = (layers: LayersConfigSection): boolean =>

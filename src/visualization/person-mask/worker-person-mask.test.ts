@@ -151,12 +151,25 @@ describe('WorkerPersonMask', () => {
     expect(noWorker.getState()).toMatchObject({ status: 'failed', reason: 'worker' })
   })
 
-  it('reports a worker that stops answering a frame', () => {
+  it('reports a worker that stops answering, after two seconds once there has been a mask', () => {
     const source = startReady()
-    for (let ms = 0; ms <= 2900; ms += 100) source.update(video(), 100)
+    for (let ms = 0; ms < 10_000; ms += 100) source.update(video(), 100)
+    expect(source.getState().status).toBe('ready')
+    answerFrame(0)
+    for (let ms = 0; ms < 2000; ms += 100) source.update(video(), 100)
     expect(source.getState().status).toBe('ready')
     source.update(video(), 100)
     expect(source.getState()).toMatchObject({ status: 'failed', reason: 'timeout' })
+  })
+
+  it('makes no second mask of the same picture, and does not count waiting for the next one', () => {
+    const source = startReady()
+    source.update(video(), FRAME_MS, 5)
+    answerFrame(0)
+    for (let ms = 0; ms < 5000; ms += 100) source.update(video(), 100, 5)
+    expect([sentFrames().length, source.getState().status, source.getLatest()?.arrivedAt]).toEqual([1, 'ready', 5])
+    source.update(video(), FRAME_MS, 21)
+    expect(sentFrames()).toHaveLength(2)
   })
 
   it('does not take a long pause between frames, or a slow download that still moves, for a stuck worker', () => {

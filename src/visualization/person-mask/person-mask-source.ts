@@ -16,12 +16,19 @@ export type MaskedFrame<Frame extends CameraFrame = CameraFrame> = {
    * it applies what the camera picture gets.
    */
   mask: THREE.Texture
+  /** Whether anyone is in the frame. With nobody there `mask` keeps the last person's, so they can be faded out: draw it only as far as that fade. */
+  hasPeople: boolean
+  /** When the camera's picture came (`performance.now()`). */
+  arrivedAt: number
 }
 
 /** Finds the people in the camera's picture: frames in, masks out. The compositor reads the newest mask, and any layer or effect can. */
 export type PersonMaskSource = {
-  /** Hands over the camera's newest frame (null while there is none), once per drawn frame while a region is in use. Never waits for a mask. */
-  update: (frame: CameraFrame | null, deltaTime: number) => void
+  /**
+   * Hands over the camera's newest frame (null while there is none), once per drawn frame while a region is in use. Never waits for a mask.
+   * `arrivedAt` is when that frame came: the same time again means the same frame, which needs no second mask. Left out, it is a new one.
+   */
+  update: (frame: CameraFrame | null, deltaTime: number, arrivedAt?: number) => void
   /** The newest mask with the frame it was made from, or null when there is none and every region should draw as Everywhere. */
   getLatest: () => MaskedFrame | null
   dispose: () => void

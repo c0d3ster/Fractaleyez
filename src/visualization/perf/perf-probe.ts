@@ -25,6 +25,8 @@ export type ProbeSummary = {
   gauges: Record<string, number>
   /** Time from one named stamp to another, e.g. a config change to the pop-out window showing it. */
   latencies: Record<string, SampleStats | null>
+  /** How much of the time something was so, from 0 to 1 (see `share`). */
+  shares: Record<string, number>
   longFrames: Record<string, LongFrameSummary>
 }
 
@@ -53,6 +55,7 @@ export class PerfProbe {
   private readonly stamps = new Map<string, number>()
   private readonly gauges = new Map<string, () => number>()
   private readonly latencies = new Map<string, Samples>()
+  private readonly shareTimes = new Map<string, { inMs: number; totalMs: number }>()
   private readonly windows = new Map<string, LongFrameRecorder>()
   private readonly gap = new Samples()
   private readonly cpu = new Samples()
@@ -173,12 +176,25 @@ export class PerfProbe {
     const started = this.stamps.get(from)
     if (started === undefined) return
     this.stamps.delete(from)
+    this.record(label, this.now() - started)
+  }
+
+  /** Adds a latency measured elsewhere. */
+  record = (label: string, ms: number): void => {
+    if (!this.enabled) return
     let samples = this.latencies.get(label)
     if (!samples) {
       samples = new Samples()
       this.latencies.set(label, samples)
     }
-    samples.push(this.now() - started)
+    samples.push(ms)
+  }
+
+  /** Adds `ms` of time in which something was so, or was not, to the share of the time it was. */
+  share = (name: string, isSo: boolean, ms: number): void => {
+    if (!this.enabled) return
+    const { inMs, totalMs } = this.shareTimes.get(name) ?? { inMs: 0, totalMs: 0 }
+    this.shareTimes.set(name, { inMs: inMs + (isSo ? ms : 0), totalMs: totalMs + ms })
   }
 
   /** Forgets everything recorded so far (not which windows are watched). Call it after warm-up, before the measured stretch. */
@@ -190,6 +206,7 @@ export class PerfProbe {
     this.counters.clear()
     this.stamps.clear()
     this.latencies.forEach((samples) => samples.clear())
+    this.shareTimes.clear()
     this.windows.forEach((recorder) => recorder.clear())
     this.gap.clear()
     this.cpu.clear()
@@ -225,6 +242,7 @@ export class PerfProbe {
       counters: Object.fromEntries(this.counters),
       gauges: Object.fromEntries([...this.gauges].map(([name, read]) => [name, read()])),
       latencies,
+      shares: Object.fromEntries([...this.shareTimes].map(([name, { inMs, totalMs }]) => [name, totalMs > 0 ? inMs / totalMs : 0])),
       longFrames,
     }
   }

@@ -1,0 +1,47 @@
+/* Top middle, clear of the sidebar, the top bar's buttons, the phone's dock and the sound hint. */
+.people-status {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 50%;
+  z-index: 860;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, .7);
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.people-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4d;
+}
+
+.people-status__spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.people-status--failed {
+  animation: people-status-leave .5s 8s forwards;
+}
+
+@keyframes people-status-leave {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}

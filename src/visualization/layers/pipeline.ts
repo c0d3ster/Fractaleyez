@@ -2,14 +2,13 @@ import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import type { LayerId, LayerType } from '../../config/configDefaults'
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { layerSections } from '../../config/layerSections'
 import { isLayerOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
 import { perfProbe, startupTimeline } from '../perf'
-import { FakePersonMask, PersonMaskSource } from '../person-mask'
+import { peopleRegions, PeopleView } from '../person-mask'
 import { ProfileRamp, RampedValues } from '../profile-ramp'
 import { QualityController } from '../quality-controller'
 import { SteeredCamera } from '../steered-camera'
@@ -22,7 +21,7 @@ import { LayerSet } from './layer-set'
 import { FractalLayer } from './fractal-layer'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
-import { targetOpacity } from './plan'
+import { targetOpacity, wantsRegions } from './plan'
 import { PostEffects } from './post-effects'
 import { VideoLayer } from './video-layer'
 
@@ -157,14 +156,19 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     // isLoaded first: asking is what starts a layer's own loading work (the logo's tracing), which must not wait for the base compile.
     return isLoaded(id) && baseCompiled && compiled.get(id) === true ? 'ready' : 'waiting'
   })
-  // Where the people on camera are, for the layers with a region. With the flag off there is none, so a saved region draws as Everywhere.
-  const personMask: PersonMaskSource | null = isFeatureEnabled('peopleRegions') ? new FakePersonMask() : null
-  const getPersonMask = (deltaTime: number): THREE.Texture | null => {
-    if (!personMask) return null
-    personMask.update(stack.frontMost(VideoLayer, isOn)?.getCameraFrame() ?? null, deltaTime)
-    return personMask.getLatest()?.mask ?? null
+  // Where the people on camera are, with the camera picture that goes with them. Null with the flag off, so a saved region draws as Everywhere.
+  let people: PeopleView | null = null
+  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people })
+  // Taken once, before anything draws, so the camera picture and its mask always change in the same frame. A layer that was switched off
+  // keeps its region in use until it has faded out, or it would fill the frame on its way.
+  const stepPeople = (deltaTime: number): void => {
+    const { order, meta } = window.config.layers
+    people = peopleRegions.step(wantsRegions(order, meta) || compositor.drawsRegions(), deltaTime, renderer.initTexture)
+    stack.layers.forEach((layer) => {
+      if (layer instanceof VideoLayer) layer.setCameraPicture(people?.picture ?? null)
+    })
   }
-  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask })
+  perfProbe.addGauge('people.masksPerSecond', () => peopleRegions.getMaskRate() ?? 0)
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
   const getVisualCenter = (): { x: number; y: number } => steeringFractal()?.getSteerPosition() ?? camera.getTrailPosition()
@@ -259,6 +263,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     render: (deltaTime, audio) => {
       const { order, meta } = window.config.layers
       stack.sync(order)
+      stepPeople(deltaTime)
       startCompiles()
       join.beginFrame()
       if (!firstLayerShown && stack.joinOrder.some(join.has)) {
@@ -296,7 +301,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       quality.setVideoDropProvider(null)
       effects.dispose()
       compositor.dispose()
-      personMask?.dispose()
+      peopleRegions.stop()
       camera.dispose()
       renderer.dispose()
       renderer.domElement.remove()

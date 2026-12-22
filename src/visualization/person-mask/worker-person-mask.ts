@@ -1,13 +1,15 @@
 import * as THREE from 'three'
 
+import { videoFrameSignal } from '../video-frame-signal'
 import type { MaskFailure } from './mask-error'
-import type { Mask } from './masks'
+import { hasPeople, Mask } from './masks'
 import { isMaskResponse, MaskRequest, MaskResponse } from './messages'
 import type { CameraFrame, MaskedFrame, PersonMaskSource } from './person-mask-source'
 
-// How long the worker may go without a sign of life. Loading includes starting the model, which reports nothing while it compiles.
+// How long the worker may go without a sign of life. Loading includes starting the model, which reports nothing while it compiles, and
+// lasts until the first mask.
 const LOADING_TIMEOUT_MS = 60_000
-const FRAME_TIMEOUT_MS = 3000
+const FRAME_TIMEOUT_MS = 2000
 // Time is counted per drawn frame, at most this much each, so a hidden tab or a laptop that slept is not taken for a stuck worker.
 const MAX_STEP_MS = 100
 
@@ -43,6 +45,10 @@ export class WorkerPersonMask implements PersonMaskSource {
   // Off once the camera has gone, so the mask still being made for its last frame is thrown away.
   private isWanted = false
   private silentMs = 0
+  // The camera picture is held only once there is a mask, so until the first one a slow worker freezes nothing and gets longer.
+  private hasAnswered = false
+  // When the frame sent last came from the camera.
+  private sentArrival: number | null = null
 
   /** `filesUrl` is where the hosted model files are: the R2 bucket's public URL. */
   constructor(private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '') {}
@@ -85,22 +91,24 @@ export class WorkerPersonMask implements PersonMaskSource {
     }
   }
 
-  update = (frame: CameraFrame | null, deltaTime: number): void => {
+  update = (frame: CameraFrame | null, deltaTime: number, arrivedAt = performance.now()): void => {
     if (!this.worker) return
     if (!frame) {
       this.isWanted = false
       this.dropLatest()
     }
-    if (this.isStuck(frame !== null, deltaTime)) return this.fail('timeout', 'The mask worker stopped answering')
-    if (!frame || this.isBusy || this.state.status !== 'ready') return
+    const isNew = frame !== null && arrivedAt !== this.sentArrival
+    if (this.isStuck(isNew, deltaTime)) return this.fail('timeout', 'The mask worker stopped answering')
+    if (!isNew || this.isBusy || this.state.status !== 'ready') return
     const copy = captureFrame(frame)
     if (!copy) return
     this.isBusy = true
     this.isWanted = true
+    this.sentArrival = arrivedAt
     this.send({ type: 'frame', frame: copy }, [copy])
   }
 
-  getLatest = (): MaskedFrame | null => this.latest
+  getLatest = (): MaskedFrame<VideoFrame> | null => this.latest
 
   dispose = (): void => {
     this.stop()
@@ -109,15 +117,15 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.texture = null
   }
 
-  private isStuck = (hasFrame: boolean, deltaTime: number): boolean => {
+  private isStuck = (hasNewFrame: boolean, deltaTime: number): boolean => {
     const isLoading = this.state.status === 'loading'
     // Nothing to wait for. A camera that only gives frames that cannot be copied does count, or its picture would stay frozen.
-    if (!isLoading && !this.isBusy && !hasFrame) {
+    if (!isLoading && !this.isBusy && !hasNewFrame) {
       this.silentMs = 0
       return false
     }
     this.silentMs += Math.min(deltaTime, MAX_STEP_MS)
-    return this.silentMs > (isLoading ? LOADING_TIMEOUT_MS : FRAME_TIMEOUT_MS)
+    return this.silentMs > (this.hasAnswered ? FRAME_TIMEOUT_MS : LOADING_TIMEOUT_MS)
   }
 
   private receive = (response: MaskResponse): void => {
@@ -126,9 +134,15 @@ export class WorkerPersonMask implements PersonMaskSource {
     if (response.type === 'ready') return this.setState({ status: 'ready' })
     if (response.type === 'progress') return this.setState({ status: 'loading', loaded: response.loaded, total: response.total })
     this.isBusy = false
-    if (!this.isWanted) return response.frame.close()
+    this.hasAnswered = true
+    if (!this.isWanted || this.sentArrival === null) return response.frame.close()
+    const isAnyone = hasPeople(response.mask)
+    // An empty mask leaves the last person's in the texture for their fade out, unless that one is from before the camera was away.
+    const mask = this.texture && this.latest && !isAnyone ? this.texture : this.show(response.mask)
     this.dropLatest()
-    this.latest = { frame: response.frame, mask: this.show(response.mask) }
+    this.latest = { frame: response.frame, mask, hasPeople: isAnyone, arrivedAt: this.sentArrival }
+    // The camera picture changes with it, so the draw loop may draw it ahead of the frame cap like a clip's new frame.
+    videoFrameSignal.mark()
   }
 
   /** Puts a mask in the texture, which is replaced only when the size changes. */
@@ -157,6 +171,8 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.worker = null
     this.isBusy = false
     this.isWanted = false
+    this.hasAnswered = false
+    this.sentArrival = null
     this.dropLatest()
   }
 

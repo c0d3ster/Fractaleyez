@@ -41,6 +41,19 @@ describe('PerfProbe', () => {
     expect(summary.gpuTimer).toBe('not attached')
   })
 
+  it('takes latencies measured elsewhere, and the share of time something was so', () => {
+    const { probe } = makeProbe()
+    probe.record('lag', 1)
+    probe.share('fresh', true, 10)
+    probe.enable()
+    probe.record('lag', 80)
+    probe.share('fresh', true, 30)
+    probe.share('fresh', false, 10)
+    expect(probe.summary()).toMatchObject({ latencies: { lag: { n: 1, p50: 80 } }, shares: { fresh: 0.75 } })
+    probe.reset()
+    expect(probe.summary().shares).toEqual({})
+  })
+
   it('counts frame gaps that run long', () => {
     const { probe, advance } = makeProbe()
     probe.enable()

@@ -8,6 +8,7 @@ import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { SUPERSAMPLE_MAX_SIDE_PX } from '../../config/quality.config'
 import { stepOpacity } from './fade'
 import { perfProbe } from '../perf'
+import type { PeopleView } from '../person-mask'
 import { planLayers, targetOpacity, usesRegions } from './plan'
 
 export type LayerCompositorOptions = {
@@ -18,8 +19,8 @@ export type LayerCompositorOptions = {
    * time fades in from black instead of starting at full opacity, since the layers come in one by one.
    */
   isJoined?: (key: LayerId) => boolean
-  /** Where the people are (see PersonMaskSource), or null when unknown: every region then draws as Everywhere. Asked only on frames that draw a layer with a region. */
-  getPersonMask?: (deltaTime: number) => THREE.Texture | null
+  /** Where the people are and how far they are faded in, or null when unknown: every region then draws as Everywhere. Asked only on frames that draw a layer with a region. */
+  getPersonMask?: () => Pick<PeopleView, 'mask' | 'strength'> | null
 }
 
 /**
@@ -35,6 +36,7 @@ export class LayerCompositor {
   private readonly effectiveOpacity: Partial<Record<LayerId, number>> = {}
   private readonly wasActive: Partial<Record<LayerId, boolean>> = {}
   private readonly blank: THREE.DataTexture
+  private drewRegions = false
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly material: THREE.ShaderMaterial
@@ -55,6 +57,7 @@ export class LayerCompositor {
       uBlend: { value: new Array<number>(MAX_COMPOSITE_LAYERS).fill(BLEND_CODES.mask) },
       uRegion: { value: Array.from({ length: MAX_COMPOSITE_LAYERS }, () => new THREE.Vector2(...regionWeights('everywhere', false))) },
       uPersonMask: { value: this.blank },
+      uPersonStrength: { value: 0 },
       uCount: { value: 0 },
     }
     for (let i = 0; i < MAX_COMPOSITE_LAYERS; i++) uniforms[`uLayer${i}`] = { value: this.blank }
@@ -73,6 +76,9 @@ export class LayerCompositor {
 
   getCamera = (): THREE.OrthographicCamera => this.camera
 
+  /** Whether the last frame had a layer with a region in it, one fading out included. */
+  drawsRegions = (): boolean => this.drewRegions
+
   /** Draws every planned layer into its target and points the composite pass at them. `order` (back to front) may hold layers that left the stack, which fade out. */
   renderLayers = (deltaTime: number, audio: AudioSnapshot, order: readonly LayerId[], meta: LayersConfigSection['meta']): void => {
     perfProbe.begin('layers.plan')
@@ -83,8 +89,10 @@ export class LayerCompositor {
     const opacities: number[] = this.material.uniforms.uOpacity!.value
     const blends: number[] = this.material.uniforms.uBlend!.value
     const regions: THREE.Vector2[] = this.material.uniforms.uRegion!.value
-    const personMask = usesRegions(planned) ? this.getPersonMask?.(deltaTime) ?? null : null
-    this.material.uniforms.uPersonMask!.value = personMask ?? this.blank
+    this.drewRegions = usesRegions(planned)
+    const people = this.drewRegions ? this.getPersonMask?.() ?? null : null
+    this.material.uniforms.uPersonMask!.value = people?.mask ?? this.blank
+    this.material.uniforms.uPersonStrength!.value = people?.strength ?? 0
     planned.forEach(({ key, opacity, blendMode, region }, slot) => {
       const target = this.getTarget(key)
       perfProbe.begin(`layer.${key}`, true)
@@ -93,7 +101,7 @@ export class LayerCompositor {
       this.material.uniforms[`uLayer${slot}`]!.value = target.texture
       opacities[slot] = opacity
       blends[slot] = BLEND_CODES[blendMode]
-      regions[slot]?.set(...regionWeights(region, personMask !== null))
+      regions[slot]?.set(...regionWeights(region, people !== null))
     })
     for (let slot = planned.length; slot < MAX_COMPOSITE_LAYERS; slot++) {
       this.material.uniforms[`uLayer${slot}`]!.value = this.blank

@@ -143,6 +143,9 @@ export class CameraSource {
     this.restart()
   }
 
+  /** Tries a camera that is wanted but down now, a blocked one included, for everything that shows it. */
+  retry = (): void => this.reconnectNow()
+
   /** Lists the cameras. Their names are only filled in once the page has been allowed to use one. */
   refreshDevices = async (): Promise<void> => {
     if (!navigator.mediaDevices?.enumerateDevices) return

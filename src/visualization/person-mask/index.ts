@@ -1,4 +1,5 @@
 export * from './fake-person-mask'
+export * from './people-regions'
 export type { MaskFailure } from './mask-error'
 export * from './person-mask-source'
 export * from './worker-person-mask'

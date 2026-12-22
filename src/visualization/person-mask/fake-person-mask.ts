@@ -31,14 +31,14 @@ export class FakePersonMask implements PersonMaskSource {
     this.mask.magFilter = THREE.LinearFilter
   }
 
-  update = (frame: CameraFrame | null, deltaTime: number): void => {
+  update = (frame: CameraFrame | null, deltaTime: number, arrivedAt = performance.now()): void => {
     this.elapsedMs += deltaTime
     if (!frame) {
       this.latest = null
       return
     }
     this.draw()
-    this.latest = { frame, mask: this.mask }
+    this.latest = { frame, mask: this.mask, hasPeople: true, arrivedAt }
   }
 
   getLatest = (): MaskedFrame | null => this.latest

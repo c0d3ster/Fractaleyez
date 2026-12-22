@@ -42,6 +42,12 @@ const UPLOAD_INTERVAL_SLACK = 0.9
 const isClipsDetail = (detail: unknown): detail is { clips: string[] } =>
   typeof detail === 'object' && detail !== null && 'clips' in detail && Array.isArray(detail.clips)
 
+/** The camera faces the DJ, so its picture is mirrored: moving left moves the picture left, like a mirror. */
+const mirror = (texture: THREE.Texture): void => {
+  texture.repeat.x = -1
+  texture.offset.x = 1
+}
+
 /** One playing clip: its <video> element, the texture sampling it, and its own resume-after-pause bookkeeping. */
 type VideoSlot = {
   video: HTMLVideoElement
@@ -107,6 +113,9 @@ export class VideoLayer implements Layer {
   private uploadIntervalMs = 0
   // The target keeps its pixels, so a frame with no new decoded frame and no crossfade running does not redraw it.
   private readonly redrawGate = new RedrawGate()
+  // The camera frame to show in place of the live one, and which upload of it was drawn last (see setCameraPicture).
+  private cameraPicture: THREE.Texture | null = null
+  private cameraPictureVersion = 0
   private lastPlayback: { slot: VideoSlot; counts: PlaybackCounts } | null = null
   // Ends the load Auto is told about from a new current clip being created until its first frame arrives (null when none is going on).
   private endLoad: (() => void) | null = null
@@ -142,11 +151,26 @@ export class VideoLayer implements Layer {
     return dropShare(previous, counts)
   }
 
-  /** The live camera's picture as it is now, or null while the layer is not showing the camera or it has no frame yet. */
-  getCameraFrame = (): HTMLVideoElement | null => {
-    const live = [this.current, this.incoming].find((slot) => slot?.releaseLive)
-    return live && live.video.readyState >= HAVE_CURRENT_DATA ? live.video : null
+  /**
+   * Shows this camera frame wherever the layer shows the camera, instead of the live picture, or the live picture again with null. While a
+   * region is in use the camera waits for the mask made from each frame, so the outline fits the person (see PeopleRegions). Called every frame.
+   */
+  setCameraPicture = (picture: THREE.Texture | null): void => {
+    const version = picture?.version ?? 0
+    if (picture === this.cameraPicture && version === this.cameraPictureVersion) return
+    this.cameraPicture = picture
+    this.cameraPictureVersion = version
+    if (picture) mirror(picture)
+    const live = [this.current, this.incoming].filter((slot) => slot !== null).filter(({ src }) => isLiveClip(src))
+    if (!live.length) return
+    this.redrawGate.markDirty()
+    // The live texture was left alone meanwhile, so it takes the newest frame.
+    if (!picture) live.forEach((slot) => { slot.texture.needsUpdate = true })
+    if (this.current) this.currentMaterial.map = this.pictureOf(this.current)
+    if (this.incoming) this.incomingMaterial.map = this.pictureOf(this.incoming)
   }
+
+  private pictureOf = ({ src, texture }: VideoSlot): THREE.Texture => (isLiveClip(src) && this.cameraPicture) || texture
 
   /** Only has something to draw while a clip is loaded (the layer gate is `video.enabled && clips.length`). */
   isActive = (): boolean => this.current !== null
@@ -258,7 +282,7 @@ export class VideoLayer implements Layer {
     this.sections.video.index = 0
     this.current = this.createSlot(first)
     this.endLoad = loadTracker.begin('video')
-    this.currentMaterial.map = this.current.texture
+    this.currentMaterial.map = this.pictureOf(this.current)
     this.currentMaterial.needsUpdate = true
   }
 
@@ -296,11 +320,7 @@ export class VideoLayer implements Layer {
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
     texture.generateMipmaps = false
-    // The camera faces the DJ, so the feed is mirrored: moving left moves the picture left, like a mirror.
-    if (live) {
-      texture.repeat.x = -1
-      texture.offset.x = 1
-    }
+    if (live) mirror(texture)
     texture.needsUpdate = true
 
     const slot: VideoSlot = {
@@ -343,8 +363,11 @@ export class VideoLayer implements Layer {
       if (mediaMs < slot.lastUploadedMediaMs || mediaMs - slot.lastUploadedMediaMs >= this.uploadIntervalMs) {
         slot.lastUploadedMediaMs = mediaMs
         texture.needsUpdate = true
-        this.redrawGate.markDirty()
-        videoFrameSignal.mark()
+        // While the camera waits for its mask, its newest frame is not what shows.
+        if (!live || !this.cameraPicture) {
+          this.redrawGate.markDirty()
+          videoFrameSignal.mark()
+        }
       }
       slot.frameHandle = video.requestVideoFrameCallback(onFrame)
     }
@@ -481,7 +504,7 @@ export class VideoLayer implements Layer {
     this.incomingStepMs = 0
     this.incomingHasFrame = false
     this.fade = 0
-    this.incomingMaterial.map = this.incoming.texture
+    this.incomingMaterial.map = this.pictureOf(this.incoming)
     this.incomingMaterial.opacity = 0
     this.incomingMaterial.needsUpdate = true
     this.incomingQuad.visible = true
@@ -500,7 +523,7 @@ export class VideoLayer implements Layer {
     this.incoming = null
     this.fade = 0
     this.sections.video.index = this.incomingIndex
-    this.currentMaterial.map = this.current.texture
+    this.currentMaterial.map = this.pictureOf(this.current)
     this.currentMaterial.needsUpdate = true
     this.incomingMaterial.map = null
     this.incomingMaterial.needsUpdate = true

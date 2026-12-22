@@ -1,5 +1,6 @@
 /* Beside the layer's blend picker: in the header bar in the sidebar and on phones, above the header in the pop-out. */
 .layer-region {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -17,6 +18,25 @@
 .layer-region:focus-visible {
   outline: 2px solid white;
   outline-offset: -1px;
+}
+
+/* A dot in the corner: a click is needed (amber), the model is on its way (white), or it failed (red). */
+.layer-region__mark {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: white;
+}
+
+.layer-region__mark--waiting {
+  background: #ffb020;
+}
+
+.layer-region__mark--failed {
+  background: #ff5a5a;
 }
 
 .layer-region--off {
