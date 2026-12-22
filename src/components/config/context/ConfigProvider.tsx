@@ -11,7 +11,7 @@ import { userHeading } from '../../../config/heading'
 import { applyPresetStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
-import { AppConfig, BlendMode, ConfigItem, LayerId, LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
+import { AppConfig, BlendMode, ConfigItem, LayerId, LayerMeta, LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
 import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
@@ -805,51 +805,30 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
   }, [setLayerEnabled, updateConfigItem])
 
-  const setLayerOpacity = useCallback((id: LayerId, opacity: number) => {
-    setConfig((prev) => {
-      const layer = prev.layers.meta[id]
-      if (!layer) return prev
-      const value = Math.min(Math.max(opacity, layer.opacity.min), layer.opacity.max)
-      const n: AppConfig = {
-        ...prev,
-        layers: {
-          ...prev.layers,
-          meta: {
-            ...prev.layers.meta,
-            [id]: { ...layer, opacity: { ...layer.opacity, value } },
-          },
-        },
-      }
-      window.config = n
-      return n
+  // Committed as values through changeLayers, not queued updaters, so window.config holds each change before the next one reads it.
+  const changeLayerMeta = useCallback((id: LayerId, change: (layer: LayerMeta) => LayerMeta): void => {
+    changeLayers((layers) => {
+      const layer = layers.meta[id]
+      if (!layer) return layers
+      const next = change(layer)
+      return next === layer ? layers : { ...layers, meta: { ...layers.meta, [id]: next } }
     })
-  }, [])
+  }, [changeLayers])
+
+  const setLayerOpacity = useCallback((id: LayerId, opacity: number) => {
+    changeLayerMeta(id, (layer) => {
+      const value = Math.min(Math.max(opacity, layer.opacity.min), layer.opacity.max)
+      return { ...layer, opacity: { ...layer.opacity, value } }
+    })
+  }, [changeLayerMeta])
 
   const setLayerBlendMode = useCallback((id: LayerId, blendMode: BlendMode) => {
-    setConfig((prev) => {
-      const layer = prev.layers.meta[id]
-      if (!layer || layer.blendMode === blendMode) return prev
-      const n: AppConfig = {
-        ...prev,
-        layers: { ...prev.layers, meta: { ...prev.layers.meta, [id]: { ...layer, blendMode } } },
-      }
-      window.config = n
-      return n
-    })
-  }, [])
+    changeLayerMeta(id, (layer) => (layer.blendMode === blendMode ? layer : { ...layer, blendMode }))
+  }, [changeLayerMeta])
 
   const setLayerRegion = useCallback((id: LayerId, region: LayerRegion) => {
-    setConfig((prev) => {
-      const layer = prev.layers.meta[id]
-      if (!layer || layer.region === region) return prev
-      const n: AppConfig = {
-        ...prev,
-        layers: { ...prev.layers, meta: { ...prev.layers.meta, [id]: { ...layer, region } } },
-      }
-      window.config = n
-      return n
-    })
-  }, [])
+    changeLayerMeta(id, (layer) => (layer.region === region ? layer : { ...layer, region }))
+  }, [changeLayerMeta])
 
   // Bridge for setting regions from a script, until the region button exists.
   useEffect(() => {
@@ -1089,6 +1068,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const baseline = baselineRef.current
     // Same reasoning as retrieveConfigPreset: warm the sprites before the write triggers a particle rebuild.
     if (category === 'particle') await warmSpriteCache(baseline.particle.sprites.value)
+    // A layer's own section also owns its opacity, blend mode and region, so its reset restores the preset's too. First, since those are
+    // committed as values, which would replace a section reset still queued.
+    const layer = SECTION_LAYER[category]
+    if (layer) restoreLayerLook(layer)
     setConfig((prev) => {
       const reset: AppConfig = { ...prev, [category]: baseline[category] }
       // Resetting a section puts back the items its Auto area steers, so that area steps back (as changing one of them does).
@@ -1096,16 +1079,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = next
       return next
     })
-    // A layer's own section also owns its opacity, blend mode and region, so its reset restores the preset's too.
-    const layer = SECTION_LAYER[category]
-    if (layer) restoreLayerLook(layer)
     // A shape picked on the Shape pad is not config: it lasts until the Tour value changes, which a reset to the same value does not do.
     if (category === 'fractal') window.clearJuliaShape?.()
   }, [restoreLayerLook])
 
   const resetVideoClips = useCallback(() => {
-    updateVideoClips(baselineRef.current.video.clips)
     restoreLayerLook('video')
+    updateVideoClips(baselineRef.current.video.clips)
   }, [updateVideoClips, restoreLayerLook])
 
   // Swaps the active preset's resolved `@user` stand-in back to the sentinel, so a saved preset never stores one user's logo.
