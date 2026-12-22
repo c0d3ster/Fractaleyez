@@ -39,6 +39,22 @@ If production uses another bucket, repeat steps 2 and 4 with `--env=production`,
 
 The script stops before uploading anything if a file's size or hash is not the pinned one.
 
+## How the app loads them
+
+`WorkerPersonMask` (`src/visualization/person-mask/`) downloads the files in a worker when it is started, never before. The address comes from `R2_PUBLIC_URL` when the client is built, so Vercel builds need it set. Without it the mask fails with `no-address` and every region draws as Everywhere.
+
+## Checking the mask on a photo
+
+The dev server has a page that runs one photo through the worker and tints the people. It is not part of a build. It works before the upload, with the model from a `browser-vision-bench` checkout:
+
+```sh
+PEOPLE_MODEL_PATH=<path to seg-nano-fp16.onnx> pnpm client-dev
+```
+
+Open `http://localhost:3000/person-mask-check` and choose a photo, or add `?photo=<address>`. Add `?hosted` to use the files in the bucket instead.
+
+To compare with the bench, run Seg Nano FP16 at cutoff 0.3 on the same photo. The bench's photo test page shrinks the picture its own way, which can change which unsure parts are marked. Its video pages shrink frames like the app does: given the same `VideoFrame`, the two masks were identical on `sample.jpg`.
+
 ## How the model is made
 
 `browser-vision-bench`'s `scripts/setup.py` exports RF-DETR Seg Nano's released weights to ONNX with `rfdetr[onnx]==1.13.2`, then converts them with `onnxruntime.transformers.float16.convert_float_to_float16(..., keep_io_types=True)`, so the model still takes and returns 32-bit floats. The bench's README has the setup steps.

@@ -81,9 +81,31 @@ const workletConfig = {
   devServer: false,
 }
 
-const createConfig = (devPort) => ({
+// The people mask on a photo, at /person-mask-check (docs/people-model.md): a page of the dev server only, never in a build. The server also
+// has the model files at the addresses they have in the bucket, under /people-model-files/, so it works before they are uploaded: the
+// runtime from node_modules, and the model from the PEOPLE_MODEL_PATH in the environment.
+const CHECK_PAGE = '<!doctype html><meta charset="utf-8"><title>People mask check</title><script defer src="/person-mask-check.js"></script>'
+const ORT_DIST = path.join( import.meta.dirname, 'node_modules/onnxruntime-web/dist' )
+
+const addMaskCheck = (middlewares, { app }) => {
+  app.get('/person-mask-check', (_req, res) => {
+    res.type('html').send(CHECK_PAGE)
+  })
+  app.get(/^\/people-model-files\/.*?([^/]+)$/, (req, res) => {
+    const name = req.params[0]
+    const file = name.endsWith('.onnx') ? process.env.PEOPLE_MODEL_PATH : /^ort-wasm[\w.-]+$/.test(name) && path.join(ORT_DIST, name)
+    if (!file) return res.sendStatus(404)
+    res.sendFile(path.resolve(file), (error) => {
+      if (error && !res.headersSent) res.sendStatus(404)
+    })
+  })
+  return middlewares
+}
+
+const createConfig = (devPort, isServing) => ({
   entry: {
     app: APP_DIR + '/index.tsx',
+    ...(isServing && { 'person-mask-check': APP_DIR + '/visualization/person-mask/check-page.ts' }),
   },
   output:
   {
@@ -134,6 +156,7 @@ const createConfig = (devPort) => ({
   devServer: {
     port: devPort,
     open: false,
+    setupMiddlewares: addMaskCheck,
     proxy: [
       {
         context: ['/api'],
@@ -149,4 +172,7 @@ const createConfig = (devPort) => ({
 })
 
 // Only a dev-server run needs a port; a plain build skips the probe.
-export default async (env) => [createConfig(env && env.WEBPACK_SERVE ? await findDevPort() : DEV_PORT), workletConfig]
+export default async (env) => {
+  const isServing = Boolean(env && env.WEBPACK_SERVE)
+  return [createConfig(isServing ? await findDevPort() : DEV_PORT, isServing), workletConfig]
+}
