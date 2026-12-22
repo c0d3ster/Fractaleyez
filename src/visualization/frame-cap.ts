@@ -20,3 +20,14 @@ export const shouldDrawForVideoFrame = (sinceLastDrawMs: number, capFps: number,
   const untilCapDrawMs = 1000 / capFps - displayFrameMs / 2 - sinceLastDrawMs
   return sinceLastDrawMs >= displayFrameMs * 1.5 && untilCapDrawMs > VIDEO_FRAME_MAX_WAIT_MS
 }
+
+/** A gap between frames this long is a hidden tab or a stall, not a slow frame. */
+export const FRAME_GAP_MS = 250
+const RESUME_STEP_MS = 1000 / 60
+
+/**
+ * How far the visuals move for a frame this long after the last one. A hidden tab gets no frames, so its first frame back would play the
+ * whole time away in one step: a shape gliding along the Tour lands somewhere far off, and the fractal pulls out and dives back in to get
+ * there (DiveTransit). After a gap the visuals carry on from where they were instead.
+ */
+export const motionStepMs = (sinceLastDrawMs: number): number => (sinceLastDrawMs < FRAME_GAP_MS ? sinceLastDrawMs : RESUME_STEP_MS)
