@@ -116,6 +116,31 @@ Lag runs from the camera frame reaching the page to the start of the app frame t
 | App frame rate, regions off and on | Within 10% | | |
 | Mask under 100 ms old | Report only | | |
 
+## Two hour run
+
+**Not run yet.** For the X16 (`docs/prd/people-regions.md`, M3.2).
+
+1. Open the app with `?flags=peopleRegions&perf=1`, press C for the camera, pick Quality in Settings and set Video to People.
+2. Once "Camera on" shows, reload the page and set Video to People again, so the log starts with the masks.
+3. Note the memory of the tab and of the GPU process in Chrome's Task Manager (Shift+Esc) at 10 and at 120 minutes. The log only sees the page's own JS heap, not the worker's memory or the GPU's.
+4. Keep the tab visible for two hours, with someone in frame now and then, then run:
+
+```js
+const { rows, heapChange, maskRateChange } = window.perfProbe.longRun()
+console.table(rows.map(({ gauges, ...row }) => ({ ...row, ...gauges })))
+console.log({ heapChange, maskRateChange })
+```
+
+There is a row a minute. `heapChange` compares the last minute with minute 10, and `maskRateChange` the last 10 minutes with the first 10. Both are shares, so 0.1 is 10% more.
+
+| | Target | X16 |
+|---|---|---|
+| JS heap, 120 minutes against 10 | Within 10% | |
+| Tab memory, 120 minutes against 10 | Within 10% | |
+| GPU process memory, 120 minutes against 10 | Within 10% | |
+| Mask rate, last 10 minutes against first 10 | Within 10% | |
+| three.js geometries, textures and programs | Do not climb | |
+
 ## Limits
 
 - Two machines and one preset. Not covered: the live camera, heavier presets, 4K, integrated graphics.

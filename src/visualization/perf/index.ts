@@ -1,5 +1,6 @@
 export * from './gpu-timer'
 export * from './long-frames'
+export * from './long-run'
 export * from './perf-probe'
 export * from './probe'
 export * from './samples'

@@ -106,6 +106,11 @@ declare global {
     getScreenDetails?: () => Promise<ScreenDetails>
   }
 
+  interface Performance {
+    /** Chromium only. */
+    readonly memory?: { readonly usedJSHeapSize: number }
+  }
+
   interface Screen {
     readonly isExtended?: boolean
   }
