@@ -62,6 +62,15 @@ export const useInfo = (): ((text: string | undefined, extras?: InfoExtras) => I
   }, [actions])
 }
 
+/**
+ * For a control whose own click changes its description: shows the new text at once, where the pointer or focus would otherwise have to
+ * move first. Does nothing while the strip shows no control, or where there is no strip (a `title` updates by itself).
+ */
+export const useInfoUpdate = (): ((text: string) => void) => {
+  const actions = useContext(InfoActionsContext)
+  return useCallback((text) => actions?.update(text), [actions])
+}
+
 /** A preset's or pack's layers as their icons, front first, in their colors, always in the same spot at the strip's left. */
 const InfoLayers = ({ layers = [], hidden }: { layers?: readonly LayerType[]; hidden: boolean }): React.ReactElement => (
   <span className={`info-strip__layers${hidden ? ' info-strip__layers--hidden' : ''}`} aria-hidden='true'>

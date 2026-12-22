@@ -1,10 +1,7 @@
-/* Pop-out: in the margin above the layer header, at its left, across from the reset button.
-   em, not rem, so it scales with the pop-out's bigger container font. */
+/* em, not rem, so it scales with the pop-out's bigger container font. LayerHeader.css places it. */
 .layer-blend {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  margin-bottom: 13px; /* centers it on the opacity readout and reset button beside it */
+  position: relative;
+  margin: 0; /* the config's labels have a bottom margin, which would push it off center */
   display: inline-flex;
   align-items: center;
   color: rgba(220, 220, 220, .7);
@@ -54,16 +51,9 @@
   }
 }
 
-/* Sidebar: inside the header bar, left of the opacity readout. */
-.layer-blend--inline {
-  position: relative;
-  bottom: auto;
-  left: auto;
-  margin-bottom: 0;
-}
-
+/* Sidebar: inside the header bar. */
 .layer-blend--inline .layer-blend__select {
-  font-size: .9rem; /* the same size as the opacity readout beside it */
+  font-size: .9rem;
   padding: .1em 1.5em .1em .6em;
   background: rgba(255, 255, 255, .15);
 }

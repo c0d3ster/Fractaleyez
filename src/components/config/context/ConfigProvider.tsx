@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react'
 import { perfProbe } from '../../../visualization/perf'
 import { autoAreaOf, autoAreaValues, autoMode, withAllAutoAreas, withAutoArea } from '../../../automode'
-import { configStore } from './useConfigSelector'
+import { configStore, presetBaselineStore } from './useConfigSelector'
 import { layerUndoStore } from './layerUndoStore'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
@@ -276,6 +276,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const initial = bootConfig()
     window.config = initial
     configStore.set(initial)
+    presetBaselineStore.set(initial)
     return initial
   })
   // The store the config UI reads follows what has been committed. The provider itself still re-renders on a change, but its children are the same
@@ -288,8 +289,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     autoMode.setAreas(autoAreaValues(config.auto))
   }, [config.auto])
 
-  // Values the active preset had when it loaded (or was last saved); the target of per-item and per-section reset.
-  const baselineRef = useRef<AppConfig>(config)
   // The preset the live config was loaded from (null for the default look). Sent with a save so the server can refuse one from a premium preview.
   // A shared link's preset the visuals already booted on (main.ts) counts as loaded.
   const activePresetIdRef = useRef<string | null>(bootPresetId())
@@ -830,7 +829,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     changeLayerMeta(id, (layer) => (layer.region === region ? layer : { ...layer, region }))
   }, [changeLayerMeta])
 
-  // Bridge for setting regions from a script, until the region button exists.
+  // Bridge for setting regions from a script (scripts/bench).
   useEffect(() => {
     window.setLayerRegion = setLayerRegion
     return () => {
@@ -972,7 +971,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     await warmSpriteCache([...next.particle.sprites.value, ...next.logo.sprite.value])
     if (overtaken()) return
     activeUserReferenceRef.current = active
-    baselineRef.current = next
+    presetBaselineStore.set(next)
     activePresetIdRef.current = id || null
     // The removed layer belonged to the look this one replaces.
     layerUndoStore.clear()
@@ -1032,12 +1031,12 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
   const snapshotConfig = useCallback((): ConfigSnapshot => ({
     config: window.config,
-    baseline: baselineRef.current,
+    baseline: presetBaselineStore.get(),
     presetId: activePresetIdRef.current,
   }), [])
 
   const revertConfig = useCallback(({ config: snapshot, baseline, presetId }: ConfigSnapshot) => {
-    baselineRef.current = baseline
+    presetBaselineStore.set(baseline)
     activePresetIdRef.current = presetId
     layerUndoStore.clear()
     setConfig(snapshot)
@@ -1050,7 +1049,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   )
 
   const resetConfigItem = useCallback((category: ConfigSectionKey, item: string) => {
-    const baseItem = Object.entries<ConfigItem>(baselineRef.current[category]).find(([key]) => key === item)?.[1]
+    const baseItem = Object.entries<ConfigItem>(presetBaselineStore.get()[category]).find(([key]) => key === item)?.[1]
     if (!baseItem || Array.isArray(baseItem.value)) return
     updateConfigItem(category, item, baseItem.value)
   }, [updateConfigItem])
@@ -1065,14 +1064,14 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
   // The layer's opacity, blend mode and region as the active preset had them. Whether it is on is left alone: that is the icon's.
   const restoreLayerLook = useCallback((key: LayerType): void => {
-    const { opacity, blendMode, region } = baselineRef.current.layers.meta[key]
+    const { opacity, blendMode, region } = presetBaselineStore.get().layers.meta[key]
     setLayerOpacity(key, opacity.value)
     setLayerBlendMode(key, blendMode)
     setLayerRegion(key, region)
   }, [setLayerOpacity, setLayerBlendMode, setLayerRegion])
 
   const resetConfigSection = useCallback(async (category: ConfigSectionKey) => {
-    const baseline = baselineRef.current
+    const baseline = presetBaselineStore.get()
     // Same reasoning as retrieveConfigPreset: warm the sprites before the write triggers a particle rebuild.
     if (category === 'particle') await warmSpriteCache(baseline.particle.sprites.value)
     // A layer's own section also owns its opacity, blend mode and region, so its reset restores the preset's too. First, since those are
@@ -1091,7 +1090,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [restoreLayerLook])
 
   const resetVideoClips = useCallback(() => {
-    updateVideoClips(baselineRef.current.video.clips)
+    updateVideoClips(presetBaselineStore.get().video.clips)
     restoreLayerLook('video')
   }, [updateVideoClips, restoreLayerLook])
 
@@ -1121,7 +1120,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         updated[slot] = reference
         continue
       }
-      updated[slot] = { ...reference, ...swapUserReference(slotSprites(baselineRef.current, slot), reference, next).reference }
+      updated[slot] = { ...reference, ...swapUserReference(slotSprites(presetBaselineStore.get(), slot), reference, next).reference }
       changed.push({ slot, reference, next })
     }
     if (changed.length === 0) return
@@ -1131,12 +1130,12 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
         cfg,
       )
     activeUserReferenceRef.current = updated
-    baselineRef.current = swap(baselineRef.current)
+    presetBaselineStore.set(swap(presetBaselineStore.get()))
     const logoNext = changed.find(c => c.slot === 'logo')?.next
     void warmSpriteCache(changed.map(c => c.next)).then(async () => {
       // The viewer's logo just landed (or changed): aim the zoom at the point it suggests, as at preset load.
       const focus = logoNext === undefined ? undefined : await loadZoomFocus(getResolvedSpriteUrl(logoNext))
-      if (focus) baselineRef.current = withLogoFocus(baselineRef.current, focus)
+      if (focus) presetBaselineStore.set(withLogoFocus(presetBaselineStore.get(), focus))
       setConfig(prev => {
         const swapped = swap(prev)
         const n = focus ? withLogoFocus(swapped, focus) : swapped
@@ -1161,7 +1160,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }, {
       headers: { Authorization: `Bearer ${token}` },
     })
-    baselineRef.current = live
+    presetBaselineStore.set(live)
     // The live config is now the viewer's own preset.
     activePresetIdRef.current = data.id
     const sprite = live.particle.sprites.value[0] ?? 'fractaleye.png'

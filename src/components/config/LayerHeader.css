@@ -21,8 +21,7 @@
   will-change: transform;
 }
 
-.layer-header--off .layer-header__name,
-.layer-header--off .layer-header__percent {
+.layer-header--off .layer-header__name {
   opacity: .6;
 }
 
@@ -85,11 +84,6 @@
   text-transform: uppercase;
 }
 
-.layer-header__percent {
-  font-variant-numeric: tabular-nums;
-  font-size: .9rem;
-}
-
 /* Sidebar: which way the body is folded. */
 .layer-header__caret {
   flex: none;
@@ -129,20 +123,18 @@
   }
 }
 
-/* Pop-out: the opacity sits above the header at its left end, in the gap where the reset and remove buttons sit at the other. */
-.layer-header__percent--above {
+/* Pop-out: the blend picker and region button, in the margin above the header at its left end, across from the reset and remove buttons.
+   Opacity is read off the header's fill. */
+.layer-header__above {
   position: absolute;
   bottom: 100%;
   left: 0;
-  margin-bottom: 12px;
-  white-space: nowrap;
-  font-size: 1.2rem;
+  height: 24px;
+  margin-bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: rgba(220, 220, 220, .7);
-  pointer-events: none;
-}
-
-.layer-header__percent--off {
-  opacity: .6;
 }
 
 /* The name is a size smaller than a global column's title. */
@@ -164,10 +156,11 @@
   font-size: .8rem;
 }
 
-/* Sidebar: the blend dropdown sits in the bar, left of the opacity readout. */
+/* Sidebar: the blend dropdown and region button sit in the bar. */
 .layer-header__blend {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
 }
 
 /* Expanded view: the layer's key at the far end of its header, a faded keycap over the header's blue. */
@@ -188,9 +181,4 @@
 
 .layer-header--percent-above .hotkey-badge__key {
   transform: none;
-}
-
-/* Expanded view: opacity is read off the header's fill, so the row above holds only the blend mode, at the left. */
-.layer-header__percent--above {
-  display: none;
 }

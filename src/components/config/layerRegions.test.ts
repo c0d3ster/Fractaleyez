@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+
+import { LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../config/configDefaults'
+import { removeFromStack } from '../../config/layerStack'
+import { nextRegion, regionButtonLabel, showsRegionButton, stackUsesRegion } from './layerRegions'
+
+const plain = configDefaults.layers
+
+const withRegion = (id: LayerType, region: LayerRegion): LayersConfigSection =>
+  ({ ...plain, meta: { ...plain.meta, [id]: { ...plain.meta[id], region } } })
+
+describe('region button', () => {
+  it('cycles Everywhere, People, Background and back', () => {
+    expect(nextRegion('everywhere')).toBe('people')
+    expect(nextRegion('people')).toBe('background')
+    expect(nextRegion('background')).toBe('everywhere')
+  })
+
+  it('names the layer and its region', () => {
+    expect(regionButtonLabel('Fractal', 'everywhere')).toBe('Fractal region: Everywhere')
+    expect(regionButtonLabel('Fractal', 'people')).toBe('Fractal region: People')
+    expect(regionButtonLabel('Video', 'background')).toBe('Video region: Background')
+  })
+
+  it('counts only the regions of layers in the stack', () => {
+    expect(stackUsesRegion(plain)).toBe(false)
+    expect(stackUsesRegion(withRegion('fractal', 'people'))).toBe(true)
+    expect(stackUsesRegion(removeFromStack(withRegion('fractal', 'people'), 'fractal'))).toBe(false)
+  })
+
+  it('never shows with the flag off', () => {
+    const used = withRegion('fractal', 'people')
+    expect(showsRegionButton({ flagOn: false, camera: 'live', current: used, loaded: used })).toBe(false)
+  })
+
+  it('shows while the camera is starting or live', () => {
+    const shown = (['idle', 'starting', 'live', 'error'] as const).filter((camera) => showsRegionButton({ flagOn: true, camera, current: plain, loaded: plain }))
+    expect(shown).toEqual(['starting', 'live'])
+  })
+
+  it('shows with the camera off when a layer uses a region', () => {
+    expect(showsRegionButton({ flagOn: true, camera: 'idle', current: withRegion('orbit', 'background'), loaded: plain })).toBe(true)
+  })
+
+  it('stays when a click takes the region of the loaded preset back to Everywhere', () => {
+    expect(showsRegionButton({ flagOn: true, camera: 'idle', current: plain, loaded: withRegion('fractal', 'background') })).toBe(true)
+  })
+})

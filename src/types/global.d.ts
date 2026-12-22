@@ -47,7 +47,7 @@ declare global {
     clearJuliaShape?: () => void
     /** Switches a layer on or off in place; switching on one that is not in the stack brings it in (layerStack.ts). */
     setLayerEnabled?: (id: LayerId, enabled: boolean) => void
-    /** Limits a layer to the people on camera or to the background (the `peopleRegions` flag), for scripts/bench and until its button exists. */
+    /** Limits a layer to the people on camera or to the background (the `peopleRegions` flag), for scripts/bench. */
     setLayerRegion?: (id: LayerId, region: LayerRegion) => void
     updateConfigItem?: (category: string, item: string, value: string | boolean | number) => void
     /** Restores one item to the active preset's baseline (what double-clicking its slider does). */

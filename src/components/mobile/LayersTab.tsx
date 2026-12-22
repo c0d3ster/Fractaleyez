@@ -37,7 +37,7 @@ type LayerRowProps = {
   onOpen: (layer: LayerType) => void
 }
 
-/** The layer header (handle, icon, name, opacity; drag across for opacity, hold for Remove) and an arrow to the layer's page. */
+/** The layer header (handle, icon, name; drag across for opacity, hold for Remove) and an arrow to the layer's page. */
 const LayerRow = ({ id, position, count, handleProps, revealed, onHold, onRemove, onOpen }: LayerRowProps): React.ReactElement => {
   const enabled = useConfigSelector((config) => layerMeta(config.layers, id).enabled.value)
   const type = layerType(id)

@@ -28,4 +28,16 @@ describe('Auto areas', () => {
     expect(autoRootState(off.auto)).toBe('off')
     expect(autoRootState(withAllAutoAreas(off, true).auto)).toBe('on')
   })
+
+  it('never changes a layer region, whichever way it is switched', () => {
+    const before = config()
+    before.layers.meta.fractal.region = 'people'
+    before.layers.meta.video.region = 'background'
+    const layers = structuredClone(before.layers)
+    const off = withAllAutoAreas(before, false)
+    const on = withAllAutoAreas(off, true)
+    expect(off.layers).toBe(before.layers)
+    expect(on.layers).toBe(before.layers)
+    expect(on.layers).toEqual(layers)
+  })
 })

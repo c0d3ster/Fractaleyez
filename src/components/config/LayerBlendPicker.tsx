@@ -31,8 +31,7 @@ type LayerBlendPickerProps = {
 }
 
 /**
- * The layer's blend mode as a small dropdown: inside the header in the sidebar, and in the gap above it in the pop-out
- * (between the opacity readout and the reset button).
+ * The layer's blend mode as a small dropdown: inside the header in the sidebar, and in the gap above it in the pop-out.
  */
 export const LayerBlendPicker = React.memo(({ title, blendMode, onChange, off = false, inline = false }: LayerBlendPickerProps): React.ReactElement => {
   const info = useInfo()
