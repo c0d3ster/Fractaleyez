@@ -248,6 +248,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   }
   const unsubscribeQuality = quality.subscribe(applyProfile)
   quality.setVideoDropProvider(() => stack.frontMost(VideoLayer, isOn)?.getDropRate() ?? 0)
+  quality.setMaskRateProvider(peopleRegions.getModelRate)
 
   const onResize = (): void => {
     renderer.setSize(window.innerWidth, window.innerHeight)
@@ -299,6 +300,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       window.removeEventListener('resize', onResize)
       unsubscribeQuality()
       quality.setVideoDropProvider(null)
+      quality.setMaskRateProvider(null)
       effects.dispose()
       compositor.dispose()
       peopleRegions.stop()

@@ -176,7 +176,7 @@ const AutoRows = ({ auto }: AutoRowsProps): React.ReactElement => {
         <span className='perf-hud-key'>Last</span>
         <span className='perf-hud-value'>{lastChange ? `${QUALITY_LABELS[lastChange.from]} → ${QUALITY_LABELS[lastChange.to]} · ${Math.round(lastChange.agoMs / 1000)} s` : '—'}</span>
       </HudRow>
-      <HudRow text='Why Auto made that change: slow = median / 95th percentile frame time, clean = time with no slow frames or dropped video'>
+      <HudRow text='Why Auto made that change: slow = median / 95th percentile frame time, clean = time with no slow frames or dropped video, masks = how many times a second the person mask was updated'>
         <span className='perf-hud-key'>Why</span>
         <span className='perf-hud-value'>{lastChange ? lastChange.reason : '—'}</span>
       </HudRow>

@@ -5,6 +5,8 @@ import {
   AUTO_COST_CHANGE_RATIO,
   AUTO_DISTURB_MS,
   AUTO_EVAL_MS,
+  AUTO_MASK_GOOD_PER_S,
+  AUTO_MASK_SLOW_PER_S,
   AUTO_PROBE_WATCH_MS,
   AUTO_RETRY_BASE_MS,
   AUTO_RETRY_MAX_MS,
@@ -47,7 +49,7 @@ const VIDEO_DROP_SMOOTHING = 0.2
 
 /**
  * Why Auto last moved between tiers, and when (`at` is the same clock as the `now` passed to `evaluate`). The reason is short enough
- * for one line of the Performance panel: "slow 22 / 41 ms" (median / 95th percentile) or "10 s clean".
+ * for one line of the Performance panel: "slow 22 / 41 ms" (median / 95th percentile), "masks 5.2/s" or "10 s clean".
  */
 export type AutoChange = { from: QualityTier; to: QualityTier; reason: string; at: number }
 
@@ -97,8 +99,10 @@ export type GovernorOptions = {
  * a stretch. Steps up one tier after the frames have been clean for a stretch, but not before a wait since it last stepped down:
  * `AUTO_RETRY_BASE_MS`, doubling (up to `AUTO_RETRY_MAX_MS`) each time a step up turns slow within `AUTO_PROBE_WATCH_MS` and so
  * has to step back down, and back to the base once one holds. That keeps a machine that cannot hold a tier from flip-flopping, and
- * lets one that merely had a bad moment try again soon. Knows nothing about the page: the caller passes in time, frame times and
- * an estimate of the scene's cost (only used to tell that the scene changed, which makes the frames around it unreliable).
+ * lets one that merely had a bad moment try again soon. While people regions are in use the rate of the person mask counts the same way:
+ * too few masks step down, and a step up needs enough of them as well as clean frames. Knows nothing about the page: the caller passes
+ * in time, frame times and an estimate of the scene's cost (only used to tell that the scene changed, which makes the frames around it
+ * unreliable).
  */
 export class QualityGovernor {
   private tierIndex: number
@@ -115,6 +119,14 @@ export class QualityGovernor {
   private refreshMs = REFRESH_SLOWEST_MS
   private cleanMs = 0
   private videoDrop = 0
+  // The mask rate's own clocks, since the frames' ones are also the Performance panel's smooth time.
+  private maskRate: number | null = null
+  private maskSlowMs = 0
+  private maskGoodMs = 0
+  // The tier the masks first stepped down from, until Auto is back on it or slow frames step it down too.
+  private maskDropFrom: number | null = null
+  // The wait before the next step up is there because of the masks.
+  private isMaskRetry = false
   // No step up before this time, and how many steps up in a row have had to be undone (each doubles the wait).
   private retryAt = 0
   private failedClimbs = 0
@@ -133,6 +145,9 @@ export class QualityGovernor {
   }
 
   getTier = (): QualityTier => AUTO_TIERS[this.tierIndex]!
+
+  /** Whether Auto is below where the frame times alone had it, because of slow masks. */
+  isLoweredByMasks = (): boolean => this.maskDropFrom !== null
 
   getDiagnostics = (now: number): AutoDiagnostics => ({
     frameMs: this.lastWindow?.frameMs ?? null,
@@ -168,9 +183,15 @@ export class QualityGovernor {
   /** The frames so far do not describe the scene any more (a resize, a tab refocus, a manual change). Another call before the time is up pushes it back. */
   disturb = (now: number, forMs = AUTO_DISTURB_MS): void => {
     this.graceUntil = Math.max(this.graceUntil, now + forMs)
+    this.restartClocks()
+  }
+
+  private restartClocks = (): void => {
+    this.deltas = []
     this.slowMs = 0
     this.cleanMs = 0
-    this.deltas = []
+    this.maskSlowMs = 0
+    this.maskGoodMs = 0
   }
 
   /**
@@ -179,18 +200,18 @@ export class QualityGovernor {
    * `videoDropRate` is the share of video frames dropped since the last call (0 with no video).
    * `busy` says something is loading (see `LoadTracker`): frames are ignored until it is done and `AUTO_BUSY_SETTLE_MS` has passed, or
    * `AUTO_BUSY_MAX_MS` has gone by, so a load that never ends cannot stop Auto judging for good.
+   * `maskRate` is how many person masks a second the model can make; null (no region in use) leaves everything to the frames.
    */
-  evaluate = (now: number, cost: number, capped: boolean, videoDropRate = 0, busy = false): QualityTier => {
+  evaluate = (now: number, cost: number, capped: boolean, videoDropRate = 0, busy = false, maskRate: number | null = null): QualityTier => {
     this.videoDrop += (videoDropRate - this.videoDrop) * VIDEO_DROP_SMOOTHING
     const elapsed = this.lastEvalAt === null ? AUTO_EVAL_MS : now - this.lastEvalAt
     this.lastEvalAt = now
     this.watchCost(now, cost)
     if (this.waitOutLoading(now, busy)) {
-      this.deltas = []
-      this.slowMs = 0
-      this.cleanMs = 0
+      this.restartClocks()
       return this.getTier()
     }
+    this.judgeMasks(elapsed, maskRate)
     return this.judgeFrames(now, elapsed, capped)
   }
 
@@ -213,6 +234,18 @@ export class QualityGovernor {
     this.disturb(now)
   }
 
+  // Runs on capped tiers too: a frame cap hides slow frames, not slow masks.
+  private judgeMasks = (elapsed: number, rate: number | null): void => {
+    this.maskRate = rate
+    this.maskSlowMs = rate !== null && rate < AUTO_MASK_SLOW_PER_S ? this.maskSlowMs + elapsed : 0
+    this.maskGoodMs = rate !== null && rate >= AUTO_MASK_GOOD_PER_S ? this.maskGoodMs + elapsed : 0
+    if (rate !== null || !this.isMaskRetry) return
+    // The regions are off, and what the masks could not hold says nothing about the frames.
+    this.isMaskRetry = false
+    this.retryAt = 0
+    this.failedClimbs = 0
+  }
+
   private judgeFrames = (now: number, elapsed: number, capped: boolean): QualityTier => {
     const frames = this.deltas
     this.deltas = []
@@ -230,20 +263,25 @@ export class QualityGovernor {
     const struggling = this.slowMs > 0 || this.videoDrop > AUTO_VIDEO_DROP_LIMIT
     this.cleanMs = struggling ? 0 : this.cleanMs + elapsed
     if (this.observeOnly) return this.getTier()
-    if (this.slowMs === 0 && this.probationUntil !== 0 && now >= this.probationUntil) this.passProbation()
-    if (this.slowMs >= AUTO_SLOW_FOR_MS && this.tierIndex > 0) return this.stepDown(now)
+    if (this.slowMs === 0 && this.maskSlowMs === 0 && this.probationUntil !== 0 && now >= this.probationUntil) this.passProbation()
+    if (Math.max(this.slowMs, this.maskSlowMs) >= AUTO_SLOW_FOR_MS && this.tierIndex > 0) return this.stepDown(now)
     return this.climbIfClean(now)
   }
 
   // Stepping down during a step up's trial means that step up failed, which doubles the wait before the next one.
   private stepDown = (now: number): QualityTier => {
     const slowWindow = this.lastWindow
+    const isForMasks = this.slowMs < AUTO_SLOW_FOR_MS
+    const reason = isForMasks
+      ? `masks ${(this.maskRate ?? 0).toFixed(1)}/s`
+      : slowWindow ? `slow ${slowWindow.frameMs.toFixed(0)} / ${slowWindow.p95Ms.toFixed(0)} ms` : `slow ${AUTO_SLOW_FOR_MS / 1000} s`
+    this.isMaskRetry = isForMasks
+    this.maskDropFrom = isForMasks ? this.maskDropFrom ?? this.tierIndex : null
     this.failedClimbs = this.probationUntil !== 0 ? this.failedClimbs + 1 : 0
     this.retryAt = now + Math.min(AUTO_RETRY_BASE_MS * 2 ** this.failedClimbs, AUTO_RETRY_MAX_MS)
     this.tierIndex--
-    this.recordChange(now, this.tierIndex + 1, slowWindow ? `slow ${slowWindow.frameMs.toFixed(0)} / ${slowWindow.p95Ms.toFixed(0)} ms` : `slow ${AUTO_SLOW_FOR_MS / 1000} s`)
+    this.recordChange(now, this.tierIndex + 1, reason)
     this.probationUntil = 0
-    this.cleanMs = 0
     this.settle(now)
     return this.getTier()
   }
@@ -252,11 +290,12 @@ export class QualityGovernor {
   private climbIfClean = (now: number): QualityTier => {
     if (this.climbAfterMs === null || this.probationUntil !== 0) return this.getTier()
     if (this.tierIndex >= AUTO_TIERS.length - 1 || this.cleanMs < this.climbAfterMs || now < this.retryAt) return this.getTier()
+    if (this.maskRate !== null && this.maskGoodMs < this.climbAfterMs) return this.getTier()
     const cleanSeconds = Math.round(this.cleanMs / 1000)
     this.tierIndex++
+    if (this.maskDropFrom !== null && this.tierIndex >= this.maskDropFrom) this.maskDropFrom = null
     this.recordChange(now, this.tierIndex - 1, `${cleanSeconds} s clean`)
     this.probationUntil = now + AUTO_PROBE_WATCH_MS
-    this.cleanMs = 0
     this.settle(now)
     return this.getTier()
   }
@@ -269,7 +308,6 @@ export class QualityGovernor {
 
   private settle = (now: number): void => {
     this.graceUntil = now + AUTO_STEP_SETTLE_MS
-    this.slowMs = 0
-    this.deltas = []
+    this.restartClocks()
   }
 }
