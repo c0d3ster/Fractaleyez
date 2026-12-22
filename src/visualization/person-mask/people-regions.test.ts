@@ -1,0 +1,362 @@
+import * as THREE from 'three'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { LIVE_CLIP } from '../../config/video.config'
+import { configDefaults } from '../../config/configDefaults'
+import { cameraSource } from '../camera-source'
+import { VideoLayer } from '../layers/video-layer'
+import { PeopleRegions } from './people-regions'
+import { WorkerPersonMask } from './worker-person-mask'
+
+const FRAME_MS = 16
+
+type OnFrame = (now: number, metadata: { mediaTime: number }) => void
+
+/** A <video> on the camera; the test says when it has a new picture. */
+const createFakeVideo = () => {
+  const video = {
+    style: {},
+    readyState: 4,
+    paused: false,
+    duration: Number.POSITIVE_INFINITY,
+    currentTime: 0,
+    srcObject: null,
+    play: vi.fn(async () => undefined),
+    pause: vi.fn(),
+    load: vi.fn(),
+    remove: vi.fn(),
+    removeAttribute: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    onFrame: (_now: number, _metadata: { mediaTime: number }): void => undefined,
+    requestVideoFrameCallback: (callback: OnFrame): number => {
+      video.onFrame = callback
+      return 1
+    },
+    cancelVideoFrameCallback: (): void => {
+      video.onFrame = () => undefined
+    },
+  }
+  return video
+}
+type FakeVideo = ReturnType<typeof createFakeVideo>
+
+class FakeVideoFrame {
+  close = vi.fn()
+  constructor(readonly image: FakeVideo) {}
+}
+
+type FakeWorker = { postMessage: ReturnType<typeof vi.fn>; terminate: ReturnType<typeof vi.fn>; onmessage: (event: { data: unknown }) => void }
+
+let videos: FakeVideo[] = []
+let workers: FakeWorker[] = []
+let tracks: { stop: ReturnType<typeof vi.fn>; end: () => void }[] = []
+let getUserMedia = vi.fn()
+let clock = 0
+let running: PeopleRegions[] = []
+let layers: VideoLayer[] = []
+
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+const openCamera = async (): Promise<unknown> => {
+  let end = (): void => undefined
+  const track = { stop: vi.fn(), addEventListener: (_type: string, listener: () => void) => { end = listener } }
+  tracks.push({ stop: track.stop, end: () => end() })
+  return { getTracks: () => [track], getVideoTracks: () => [track] }
+}
+const answer = (data: unknown): void => workers.at(-1)?.onmessage({ data })
+const sent = (): FakeVideoFrame[] =>
+  (workers.at(-1)?.postMessage.mock.calls ?? []).map(([request]) => request).filter(({ type }) => type === 'frame').map(({ frame }) => frame)
+const answerNewest = (value = 255): void =>
+  answer({ type: 'mask', frame: sent().at(-1), mask: { data: new Uint8Array(4).fill(value), width: 2, height: 2 } })
+/** Every <video> on the camera gets its next picture. */
+const newPicture = (): void => {
+  clock += FRAME_MS
+  videos.forEach((video) => video.onFrame(clock, { mediaTime: clock / 1000 }))
+}
+
+const makeRegions = (isEnabled = true): PeopleRegions => {
+  const regions = new PeopleRegions({ isEnabled: () => isEnabled, mask: new WorkerPersonMask('https://files.test'), now: () => clock })
+  running.push(regions)
+  return regions
+}
+const upload = vi.fn()
+const step = (regions: PeopleRegions, isInUse = true, deltaTime = FRAME_MS): ReturnType<PeopleRegions['step']> => regions.step(isInUse, deltaTime, upload)
+
+/** Regions that were asked for, with the model ready and the camera on. */
+const startReady = async (): Promise<PeopleRegions> => {
+  const regions = makeRegions()
+  regions.request()
+  step(regions)
+  answer({ type: 'ready' })
+  step(regions)
+  await flush()
+  return regions
+}
+
+/** A Video layer on the camera, and what it draws: the picture on its quad, each time it draws. */
+const makeVideoLayer = () => {
+  const drawn: unknown[] = []
+  const render = (scene: THREE.Scene): void => {
+    const [quad] = scene.children
+    if (quad instanceof THREE.Mesh) drawn.push(quad.material.map.image)
+  }
+  const renderer: THREE.WebGLRenderer = Object.assign(Object.create(null), { setRenderTarget: vi.fn(), setClearColor: vi.fn(), clear: vi.fn(), render })
+  const layer = new VideoLayer(renderer, { ...configDefaults, video: { ...configDefaults.video, clips: [LIVE_CLIP] } }, true)
+  layers.push(layer)
+  const target = new THREE.WebGLRenderTarget(4, 4)
+  const draw = (regions: PeopleRegions, isInUse = true, deltaTime = FRAME_MS): ReturnType<typeof step> => {
+    const view = step(regions, isInUse, deltaTime)
+    layer.setCameraPicture(view?.picture ?? null)
+    layer.render(target, deltaTime)
+    return view
+  }
+  return { drawn, draw }
+}
+
+beforeEach(() => {
+  videos = []
+  workers = []
+  tracks = []
+  running = []
+  layers = []
+  clock = 0
+  upload.mockClear()
+  getUserMedia = vi.fn(openCamera)
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia, enumerateDevices: async () => [], addEventListener: () => undefined } })
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), config: configDefaults })
+  vi.stubGlobal('document', {
+    visibilityState: 'visible',
+    body: { appendChild: vi.fn() },
+    createElement: () => {
+      const video = createFakeVideo()
+      videos.push(video)
+      return video
+    },
+  })
+  // eslint-disable-next-line prefer-arrow/prefer-arrow-functions -- called with `new`, which an arrow function cannot be
+  vi.stubGlobal('Worker', vi.fn(function () {
+    const worker: FakeWorker = { postMessage: vi.fn(), terminate: vi.fn(), onmessage: () => undefined }
+    workers.push(worker)
+    return worker
+  }))
+  vi.stubGlobal('VideoFrame', FakeVideoFrame)
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  running.forEach((regions) => regions.stop())
+  layers.forEach((layer) => layer.dispose())
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('PeopleRegions: what starts it', () => {
+  it('asks for no model and no camera while no region is in use, even after a click', () => {
+    const regions = makeRegions()
+    regions.request()
+    expect(step(regions, false)).toBeNull()
+    expect([workers.length, getUserMedia.mock.calls.length, regions.getState().phase]).toEqual([0, 0, 'off'])
+  })
+
+  it('does nothing at all with the flag off', () => {
+    const regions = makeRegions(false)
+    regions.request()
+    expect(step(regions)).toBeNull()
+    expect([workers.length, getUserMedia.mock.calls.length, regions.getState().phase]).toEqual([0, 0, 'off'])
+  })
+
+  it('waits for a click when a preset uses a region, then starts', () => {
+    const regions = makeRegions()
+    regions.presetLoaded()
+    step(regions)
+    expect([workers.length, regions.getState().phase]).toEqual([0, 'waiting'])
+    regions.request()
+    step(regions)
+    expect(workers).toHaveLength(1)
+  })
+
+  it('starts by itself for a preset only with the camera on and the model downloaded before', async () => {
+    const regions = await startReady()
+    step(regions, false)
+    regions.presetLoaded()
+    step(regions)
+    expect([workers.length, regions.getState().phase]).toEqual([1, 'waiting'])
+    const release = cameraSource.acquire(() => undefined, () => undefined)
+    await flush()
+    step(regions)
+    expect(workers).toHaveLength(2)
+    step(regions, false)
+    release()
+  })
+
+  it('goes on across a preset change while it runs', async () => {
+    const regions = await startReady()
+    regions.presetLoaded()
+    step(regions)
+    expect([workers.length, workers[0]?.terminate.mock.calls.length]).toEqual([1, 0])
+  })
+
+  it('asks for the camera only once the GPU has passed its check', async () => {
+    const regions = makeRegions()
+    regions.request()
+    step(regions)
+    expect(getUserMedia).not.toHaveBeenCalled()
+    answer({ type: 'progress', loaded: 25, total: 100 })
+    step(regions)
+    expect(getUserMedia).toHaveBeenCalledOnce()
+    expect(regions.getState()).toMatchObject({ phase: 'downloading', percent: 25 })
+    await flush()
+    step(regions)
+    expect(regions.getState().usesCamera).toBe(true)
+  })
+})
+
+describe('PeopleRegions: the camera picture', () => {
+  it('changes only together with its mask while a region is in use, and is live otherwise', async () => {
+    const { drawn, draw } = makeVideoLayer()
+    const regions = await startReady()
+    const [live] = videos
+    newPicture()
+    expect(draw(regions)).toBeNull()
+    expect(drawn.at(-1)).toBe(live)
+    answerNewest()
+    const [first] = sent()
+    expect(draw(regions)?.strength).toBe(1)
+    expect(drawn.at(-1)).toBe(first)
+
+    // New camera pictures come, but none shows until its mask is there.
+    newPicture()
+    draw(regions)
+    newPicture()
+    draw(regions)
+    const drawnBefore = drawn.length
+    newPicture()
+    draw(regions)
+    expect([drawn.length, drawn.at(-1)]).toEqual([drawnBefore, first])
+    answerNewest()
+    draw(regions)
+    expect(drawn.at(-1)).toBe(sent()[1])
+
+    draw(regions, false)
+    expect(drawn.at(-1)).toBe(live)
+  })
+
+  it('goes back to live when the worker stops answering', async () => {
+    const { drawn, draw } = makeVideoLayer()
+    const regions = await startReady()
+    newPicture()
+    draw(regions)
+    answerNewest()
+    draw(regions)
+    for (let ms = 0; ms <= 2200; ms += 100) {
+      newPicture()
+      draw(regions, true, 100)
+    }
+    expect(drawn.at(-1)).toBe(videos[0])
+    expect([draw(regions), regions.getState()]).toMatchObject([null, { phase: 'failed', usesCamera: false }])
+  })
+
+  it('is on the GPU before its frame is released, and every replaced frame is released once', async () => {
+    const regions = await startReady()
+    for (let i = 0; i < 3; i++) {
+      newPicture()
+      step(regions)
+      answerNewest()
+      upload.mockImplementationOnce(() => expect(sent()[i]?.close).not.toHaveBeenCalled())
+      step(regions)
+    }
+    expect(upload).toHaveBeenCalledTimes(3)
+    expect(sent().map(({ close }) => close.mock.calls.length)).toEqual([1, 1, 0])
+    const frames = sent()
+    step(regions, false)
+    expect(frames.map(({ close }) => close.mock.calls.length)).toEqual([1, 1, 1])
+  })
+
+  it('makes no second mask of the same camera picture', async () => {
+    const regions = await startReady()
+    newPicture()
+    step(regions)
+    answerNewest()
+    step(regions)
+    step(regions)
+    expect(sent()).toHaveLength(1)
+  })
+})
+
+describe('PeopleRegions: the camera', () => {
+  it('is shared with the Video layer, so it asks once, and is released with the model when no region is in use', async () => {
+    const regions = await startReady()
+    const release = cameraSource.acquire(() => undefined, () => undefined)
+    await flush()
+    expect(getUserMedia).toHaveBeenCalledOnce()
+    step(regions, false)
+    expect([workers[0]?.terminate.mock.calls.length, tracks[0]?.stop.mock.calls.length]).toEqual([1, 0])
+    release()
+    expect(tracks[0]?.stop).toHaveBeenCalledOnce()
+  })
+
+  it('draws every region as Everywhere when it is blocked, and tries again on a click', async () => {
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
+    const regions = await startReady()
+    expect(step(regions)).toBeNull()
+    expect(regions.getState()).toEqual({ phase: 'failed', percent: 0, message: 'Camera access was blocked', usesCamera: false })
+    regions.request()
+    await flush()
+    newPicture()
+    step(regions)
+    answerNewest()
+    expect(step(regions)).not.toBeNull()
+    expect(regions.getState()).toMatchObject({ phase: 'on', usesCamera: true })
+  })
+
+  it('shows no mask of the old camera after a switch, and recovers on the new one', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
+    const regions = await startReady()
+    newPicture()
+    step(regions)
+    answerNewest()
+    newPicture()
+    expect(step(regions)).not.toBeNull()
+    cameraSource.setDevice('other')
+    expect(step(regions)).toBeNull()
+    // The mask that was being made of the old camera's picture.
+    answerNewest()
+    await flush()
+    expect(step(regions)).toBeNull()
+    newPicture()
+    step(regions)
+    answerNewest()
+    expect(step(regions)).not.toBeNull()
+    cameraSource.setDevice(null)
+  })
+
+  it('has no view while the camera is unplugged', async () => {
+    const regions = await startReady()
+    newPicture()
+    step(regions)
+    answerNewest()
+    expect(step(regions)).not.toBeNull()
+    tracks[0]?.end()
+    expect(step(regions)).toBeNull()
+    expect(regions.getState().phase).toBe('failed')
+  })
+})
+
+describe('PeopleRegions: people coming and going', () => {
+  it('fades the last mask out when everyone has left, and in when someone comes', async () => {
+    const regions = await startReady()
+    const next = (value: number, deltaTime: number): ReturnType<typeof step> => {
+      newPicture()
+      step(regions, true, 0)
+      answerNewest(value)
+      return step(regions, true, deltaTime)
+    }
+    const maskValue = (view: ReturnType<typeof step>): unknown => view?.mask instanceof THREE.DataTexture && view.mask.image.data?.[0]
+    expect(next(200, 100)?.strength).toBe(1)
+    const leaving = next(0, 100)
+    expect([leaving?.strength, maskValue(leaving)]).toEqual([0.75, 200])
+    expect(step(regions, true, 400)?.strength).toBe(0)
+    const coming = next(220, 100)
+    expect([coming?.strength, maskValue(coming)]).toEqual([0.25, 220])
+  })
+})

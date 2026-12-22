@@ -22,5 +22,8 @@ export const maskFromGrids = (people: readonly Pick<Detection, 'query'>[], logit
   return { data, width, height }
 }
 
+/** Whether any of it is a person. */
+export const hasPeople = ({ data }: Mask): boolean => data.some((value) => value >= EDGE)
+
 /** How much of the frame is people, from 0 to 1. */
 export const markedShare = (data: Uint8Array): number => data.reduce((count, value) => count + (value >= EDGE ? 1 : 0), 0) / data.length

@@ -69,7 +69,7 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * off its region a layer is simply not there, and a soft edge of the mask fades straight from one picture to the other. The person mask lies
  * in the camera frame's own space, first row at the top (see PersonMaskSource), while the camera picture is drawn mirrored and filling the
  * screen (VideoLayer), so it is read flipped both ways to land on the picture. It is much coarser than the screen, so its edge is sharpened
- * here, after the texture's own smoothing.
+ * here, after the texture's own smoothing. uPersonStrength fades everyone in and out (see PeopleView).
  */
 export const compositeFragmentShader = /* glsl */ `
   precision highp float;
@@ -79,6 +79,7 @@ export const compositeFragmentShader = /* glsl */ `
   uniform float uBlend[${MAX_COMPOSITE_LAYERS}];
   uniform vec2 uRegion[${MAX_COMPOSITE_LAYERS}];
   uniform sampler2D uPersonMask;
+  uniform float uPersonStrength;
   uniform int uCount;
 
   varying vec2 vUv;
@@ -91,7 +92,7 @@ export const compositeFragmentShader = /* glsl */ `
     vec3 differenced = vec3(0.0);
     float cover = 0.0;
     float visible = 1.0;
-    float person = smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, 1.0 - vUv).r);
+    float person = smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, 1.0 - vUv).r) * uPersonStrength;
     ${slots}
     vec3 base = min(masked, vec3(1.0));
     vec3 lit = 1.0 - (1.0 - base) * (1.0 - screened);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { configDefaults, LayersConfigSection } from '../../config/configDefaults'
-import { planLayers, usesRegions } from './plan'
+import { planLayers, usesRegions, wantsRegions } from './plan'
 
 // The logo layer is switched off here so each test starts from video, fractal and orbit only.
 const makeLayers = (): LayersConfigSection => {
@@ -59,6 +59,21 @@ describe('regions', () => {
     layers.meta.fractal.enabled.value = false
     expect(usesRegions(planLayers(layers.order, layers.meta, { fractal: 0.5 }))).toBe(true)
     expect(usesRegions(planLayers(layers.order, layers.meta))).toBe(false)
+  })
+})
+
+describe('wantsRegions', () => {
+  it('counts a region only on a layer that is on, in the stack and not at opacity 0', () => {
+    const layers = makeLayers()
+    expect(wantsRegions(layers.order, layers.meta)).toBe(false)
+    layers.meta.fractal.region = 'people'
+    expect(wantsRegions(layers.order, layers.meta)).toBe(true)
+    expect(wantsRegions(layers.order.filter((id) => id !== 'fractal'), layers.meta)).toBe(false)
+    layers.meta.fractal.opacity.value = 0
+    expect(wantsRegions(layers.order, layers.meta)).toBe(false)
+    layers.meta.fractal.opacity.value = 1
+    layers.meta.fractal.enabled.value = false
+    expect(wantsRegions(layers.order, layers.meta)).toBe(false)
   })
 })
 

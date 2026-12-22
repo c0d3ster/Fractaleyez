@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { InfoProvider, InfoStrip } from './info/info'
 import { createRoot, type Root } from 'react-dom/client'
 
+import { PeopleStatus } from '../PeopleStatus'
 import { Presets, PresetSelection } from '../presets/Presets'
 import { SavePreset } from '../presets/SavePreset'
 import { ConfigCategory } from './ConfigCategory'
@@ -146,6 +147,7 @@ const ExternalWindowBridge = ({ context, upgrade }: ExternalWindowBridgeProps): 
                 </div>
               </PreviewLockFrame>
               <InfoStrip perf={<PerfHud bar />} />
+              <PeopleStatus />
             </div>
           </AppHudProvider>
         </InfoProvider>

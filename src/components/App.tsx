@@ -5,6 +5,7 @@ import '../styles/App.css'
 
 import { afterStartup } from '../utils/afterStartup'
 import { Sidebar } from './sidebar/Sidebar'
+import { PeopleStatus } from './PeopleStatus'
 import { SoundHint } from './SoundHint'
 import { TopBar } from './topbar/TopBar'
 import { UpgradeProvider } from './upgrade/UpgradeProvider'
@@ -43,6 +44,7 @@ const AppInner = (): React.ReactElement => {
           </>
         )}
         <SoundHint />
+        <PeopleStatus />
       </div>
     </UpgradeProvider>
   )

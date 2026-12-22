@@ -33,5 +33,9 @@ export const planLayers = (
     }))
     .filter(({ opacity }) => opacity > 0)
 
+/** Whether a layer that is on has a region. One that is off, out of the stack or at opacity 0 doesn't count. */
+export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSection['meta']): boolean =>
+  order.some((key) => targetOpacity(meta, key) > 0 && meta[key]?.region !== 'everywhere')
+
 /** Whether anything drawn this frame needs to know where the people are. */
 export const usesRegions = (planned: readonly LayerPlanEntry[]): boolean => planned.some(({ region }) => region !== 'everywhere')
