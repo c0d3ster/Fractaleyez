@@ -22,6 +22,9 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
+  /* Matches the padding, so the first column snaps to 0. Without it the row rests 1px in, which a scaled display (150%) rounds up past
+     the fade's slack, and the left edge fades with nothing past it. */
+  scroll-padding-inline: 1px;
   scrollbar-width: none;
 }
 
