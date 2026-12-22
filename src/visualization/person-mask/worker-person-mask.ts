@@ -1,0 +1,173 @@
+import * as THREE from 'three'
+
+import type { MaskFailure } from './mask-error'
+import type { Mask } from './masks'
+import { isMaskResponse, MaskRequest, MaskResponse } from './messages'
+import type { CameraFrame, MaskedFrame, PersonMaskSource } from './person-mask-source'
+
+// How long the worker may go without a sign of life. Loading includes starting the model, which reports nothing while it compiles.
+const LOADING_TIMEOUT_MS = 60_000
+const FRAME_TIMEOUT_MS = 3000
+// Time is counted per drawn frame, at most this much each, so a hidden tab or a laptop that slept is not taken for a stuck worker.
+const MAX_STEP_MS = 100
+
+export type PersonMaskState =
+  | { status: 'idle' }
+  /** Bytes downloaded. With all of them in, the model is starting. `total` is 0 until the first arrive. */
+  | { status: 'loading'; loaded: number; total: number }
+  | { status: 'ready' }
+  | { status: 'failed'; reason: MaskFailure; message: string }
+
+/** A copy of the camera's current frame that a worker can take, or null when it has none to give. Raw pixels (ImageData) are not supported. */
+const captureFrame = (frame: CameraFrame): VideoFrame | null => {
+  if ('data' in frame) return null
+  try {
+    return new VideoFrame(frame, { timestamp: Math.round(performance.now() * 1000) })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Finds people with the real model, in a worker. Nothing is downloaded and no worker exists until `start`. It works on one frame at a time
+ * and always the newest: frames that come while it is busy are skipped, never queued. At most two copies of camera frames are held, the one
+ * on show and the one being worked on. Any failure ends it (no mask, so every region draws as Everywhere) until `start` is called again.
+ */
+export class WorkerPersonMask implements PersonMaskSource {
+  private worker: Worker | null = null
+  private state: PersonMaskState = { status: 'idle' }
+  private readonly listeners = new Set<() => void>()
+  private latest: MaskedFrame<VideoFrame> | null = null
+  private texture: THREE.DataTexture | null = null
+  private isBusy = false
+  // Off once the camera has gone, so the mask still being made for its last frame is thrown away.
+  private isWanted = false
+  private silentMs = 0
+
+  /** `filesUrl` is where the hosted model files are: the R2 bucket's public URL. */
+  constructor(private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '') {}
+
+  /** Downloads and starts the model, unless that is already done or under way. After a failure it tries again. */
+  start = (): void => {
+    if (this.worker) return
+    if (!this.filesUrl) return this.fail('no-address', 'This build does not say where the model is (R2_PUBLIC_URL)')
+    if (typeof Worker === 'undefined' || typeof VideoFrame === 'undefined') return this.fail('worker', 'This browser cannot send camera frames to a worker')
+    this.silentMs = 0
+    try {
+      const worker = new Worker(new URL('./person-mask.worker.ts', import.meta.url))
+      worker.onmessage = ({ data }: MessageEvent<unknown>): void => {
+        if (worker === this.worker && isMaskResponse(data)) this.receive(data)
+      }
+      worker.onerror = ({ message }): void => {
+        if (worker === this.worker) this.fail('worker', message || 'The mask worker did not load')
+      }
+      this.worker = worker
+      this.setState({ status: 'loading', loaded: 0, total: 0 })
+      this.send({ type: 'open', filesUrl: this.filesUrl })
+    } catch (error) {
+      this.fail('worker', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  /** Lets go of the model, its GPU memory and every camera frame. */
+  stop = (): void => {
+    this.release()
+    this.setState({ status: 'idle' })
+  }
+
+  getState = (): PersonMaskState => this.state
+
+  /** Calls back on every change of state, download progress included. */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  update = (frame: CameraFrame | null, deltaTime: number): void => {
+    if (!this.worker) return
+    if (!frame) {
+      this.isWanted = false
+      this.dropLatest()
+    }
+    if (this.isStuck(frame !== null, deltaTime)) return this.fail('timeout', 'The mask worker stopped answering')
+    if (!frame || this.isBusy || this.state.status !== 'ready') return
+    const copy = captureFrame(frame)
+    if (!copy) return
+    this.isBusy = true
+    this.isWanted = true
+    this.send({ type: 'frame', frame: copy }, [copy])
+  }
+
+  getLatest = (): MaskedFrame | null => this.latest
+
+  dispose = (): void => {
+    this.stop()
+    this.listeners.clear()
+    this.texture?.dispose()
+    this.texture = null
+  }
+
+  private isStuck = (hasFrame: boolean, deltaTime: number): boolean => {
+    const isLoading = this.state.status === 'loading'
+    // Nothing to wait for. A camera that only gives frames that cannot be copied does count, or its picture would stay frozen.
+    if (!isLoading && !this.isBusy && !hasFrame) {
+      this.silentMs = 0
+      return false
+    }
+    this.silentMs += Math.min(deltaTime, MAX_STEP_MS)
+    return this.silentMs > (isLoading ? LOADING_TIMEOUT_MS : FRAME_TIMEOUT_MS)
+  }
+
+  private receive = (response: MaskResponse): void => {
+    this.silentMs = 0
+    if (response.type === 'failed') return this.fail(response.reason, response.message)
+    if (response.type === 'ready') return this.setState({ status: 'ready' })
+    if (response.type === 'progress') return this.setState({ status: 'loading', loaded: response.loaded, total: response.total })
+    this.isBusy = false
+    if (!this.isWanted) return response.frame.close()
+    this.dropLatest()
+    this.latest = { frame: response.frame, mask: this.show(response.mask) }
+  }
+
+  /** Puts a mask in the texture, which is replaced only when the size changes. */
+  private show = ({ data, width, height }: Mask): THREE.DataTexture => {
+    if (this.texture?.image.width !== width || this.texture.image.height !== height) {
+      this.texture?.dispose()
+      this.texture = new THREE.DataTexture(data, width, height, THREE.RedFormat)
+      this.texture.minFilter = THREE.LinearFilter
+      this.texture.magFilter = THREE.LinearFilter
+    }
+    this.texture.image.data = data
+    this.texture.needsUpdate = true
+    return this.texture
+  }
+
+  private send = (request: MaskRequest, transfer: Transferable[] = []): void => this.worker?.postMessage(request, transfer)
+
+  private dropLatest = (): void => {
+    this.latest?.frame.close()
+    this.latest = null
+  }
+
+  private release = (): void => {
+    // Ends the frame it was working on too.
+    this.worker?.terminate()
+    this.worker = null
+    this.isBusy = false
+    this.isWanted = false
+    this.dropLatest()
+  }
+
+  private fail = (reason: MaskFailure, message: string): void => {
+    this.release()
+    console.warn(`People regions are off: ${message}`)
+    this.setState({ status: 'failed', reason, message })
+  }
+
+  private setState = (state: PersonMaskState): void => {
+    this.state = state
+    this.listeners.forEach((listener) => listener())
+  }
+}
