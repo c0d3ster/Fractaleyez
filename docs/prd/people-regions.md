@@ -205,4 +205,6 @@ Open decision: none
 
 ## Open questions
 
-1. (deferred) Will the first exhibit's camera face the crowd or sit behind it? Dakota decides before M3.2, whose show lighting check depends on it.
+1. (decided for now, 2026-12-21) Will the first exhibit's camera face the crowd or sit behind it? It faces the front of the people, with the visual also in front of them, so the camera does not capture the visual. People see their own face and the output directly. Two later setups to keep in mind:
+   - **Performing:** the camera is in front and the visual is behind the performer, so the mask has to tell the person apart from the visual to prevent a mirror effect.
+   - **Behind people:** the camera may sit behind them, such as for a far away crowd view or another exhibit layout.
