@@ -10,7 +10,7 @@ import {
   INFO_HOLD_MS,
   PANEL_FADE_MS,
   showsReadout,
-} from './gestureReadout'
+} from './gestureReadoutState'
 import type { Schedule } from './longPress'
 
 // A clock the test advances by hand.
