@@ -7,7 +7,8 @@ import { peopleStatusText } from './peopleStatusText'
 
 /**
  * The camera-on indicator of the people regions, with the model's download beside it. It sits over the visual by itself, so it shows with
- * the sidebar or the phone's dock hidden, and in the pop-out too. What went wrong shows for a few seconds; the region button keeps it.
+ * the sidebar or the phone's dock hidden. While the expanded config window is open it shows there instead, never over the visual. What went
+ * wrong shows for a few seconds; the region button keeps it.
  */
 export const PeopleStatus = (): React.ReactElement | null => {
   const state = useSyncExternalStore(peopleRegions.subscribe, peopleRegions.getState)

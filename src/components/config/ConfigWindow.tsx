@@ -203,7 +203,11 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
       if (cancelled) return
 
       externalWindow = window.open('', '', features)
-      if (!externalWindow) return
+      if (!externalWindow) {
+        // Blocked by the browser: the main window must not go on as if the pop-out were open (it hides its camera-on indicator then).
+        onClose()
+        return
+      }
 
       const container = externalWindow.document.createElement('div')
       container.className = 'config-window-root'

@@ -44,7 +44,8 @@ const AppInner = (): React.ReactElement => {
           </>
         )}
         <SoundHint />
-        <PeopleStatus />
+        {/* The expanded config window shows its own, so the visual stays clear while that is open. */}
+        {(mobileShell || !configWindowVisible) && <PeopleStatus />}
       </div>
     </UpgradeProvider>
   )

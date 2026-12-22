@@ -156,7 +156,7 @@ Regions are never switched off for being slow, because a People layer would then
 
 - One icon button beside each layer's blend picker (`LayerBlendPicker`) cycles Everywhere, People and Background, on desktop and on the mobile layer page. It has an info line and an accessible label.
 - It shows while the camera is on, or when the loaded preset already uses a region.
-- A camera-on indicator shows whenever the mask is using the camera.
+- A camera-on indicator shows whenever the mask is using the camera: over the visual, or only in the expanded config window while that is open.
 - Only a person changes a region. Auto mode leaves regions alone for now.
 
 ## Rollout
