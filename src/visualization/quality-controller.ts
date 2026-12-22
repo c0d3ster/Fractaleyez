@@ -85,6 +85,7 @@ export class QualityController {
   private readonly listeners = new Set<TierListener>()
   private nextEvalAt = 0
   private videoDropRate: () => number = () => 0
+  private maskRate: () => number | null = () => null
   // The tier Auto last moved to and when; it becomes the saved starting tier once it has held for `AUTO_HINT_HOLD_MS`.
   private hintCandidate: { tier: QualityTier; since: number } | null = null
 
@@ -96,6 +97,11 @@ export class QualityController {
   /** Where Auto reads how many video frames are being dropped; the video layer sets it while it exists. */
   setVideoDropProvider = (provider: (() => number) | null): void => {
     this.videoDropRate = provider ?? (() => 0)
+  }
+
+  /** Where Auto reads how many person masks a second the model can make: null with no region in use or no mask. The pipeline sets it while it exists. */
+  setMaskRateProvider = (provider: (() => number | null) | null): void => {
+    this.maskRate = provider ?? (() => null)
   }
 
   getSetting = (): QualitySetting => this.setting
@@ -152,11 +158,12 @@ export class QualityController {
     if (now < this.nextEvalAt) return
     this.nextEvalAt = now + AUTO_EVAL_MS
     const capped = capHidesLoad(QUALITY_PROFILES[this.tier].frameCapFps)
-    const next = this.governor.evaluate(now, readSceneCost(window.config), capped, this.videoDropRate(), loadTracker.isBusy())
+    const next = this.governor.evaluate(now, readSceneCost(window.config), capped, this.videoDropRate(), loadTracker.isBusy(), this.maskRate())
     if (this.setting !== 'auto') return
     if (next !== this.tier) {
       this.setTier(next)
-      this.hintCandidate = { tier: next, since: now }
+      // The next visit may use no region, so a tier that only the masks hold down is not where it should start.
+      this.hintCandidate = this.governor.isLoweredByMasks() ? null : { tier: next, since: now }
     }
     this.rememberHint(now)
   }

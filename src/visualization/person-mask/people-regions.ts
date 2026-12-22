@@ -7,6 +7,7 @@ import { perfProbe } from '../perf'
 import { CameraCapture } from './camera-capture'
 import type { MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
+import { ModelRate } from './model-rate'
 import { WorkerPersonMask } from './worker-person-mask'
 
 const FADE_MS = 400
@@ -79,10 +80,12 @@ export class PeopleRegions {
   private readonly now: () => number
   private readonly listeners = new Set<() => void>()
   private readonly rate = new MaskRate()
+  private readonly modelRate = new ModelRate()
   private readonly picture = new THREE.VideoFrameTexture()
   private state = OFF
   private view: PeopleView | null = null
   private shownFrame: VideoFrame | null = null
+  private seenArrival: number | null = null
   private isInUse = false
   private isRequested = false
   private isRunning = false
@@ -130,6 +133,9 @@ export class PeopleRegions {
   /** Masks a second lately, or null while there is nothing to count. */
   getMaskRate = (): number | null => (this.view ? this.rate.get() : null)
 
+  /** Masks a second the model can make, for Auto quality: Infinity while only the camera limits it, null with no mask or while it warms up. */
+  getModelRate = (): number | null => (this.view ? this.modelRate.get() : null)
+
   /**
    * What to draw this frame with, or null for the live camera and every region as Everywhere. Called at the start of each drawn frame, so
    * the picture and its mask change together. `upload` puts a texture on the GPU at once, since its camera frame is closed soon after.
@@ -168,10 +174,12 @@ export class PeopleRegions {
     else if (state.status === 'ready' || (state.status === 'loading' && state.loaded > 0)) this.capture.start()
     const camera = this.capture.read(deltaTime)
     this.mask.update(camera?.image ?? null, deltaTime, camera?.arrivedAt)
-    this.show(deltaTime, upload)
+    const isNewPicture = camera !== null && camera.arrivedAt !== this.seenArrival
+    this.seenArrival = camera?.arrivedAt ?? null
+    this.show(deltaTime, isNewPicture, upload)
   }
 
-  private show = (deltaTime: number, upload: (texture: THREE.Texture) => void): void => {
+  private show = (deltaTime: number, isNewPicture: boolean, upload: (texture: THREE.Texture) => void): void => {
     const latest = this.mask.getLatest()
     if (!latest) return this.clearView()
     const { frame, mask, hasPeople, arrivedAt } = latest
@@ -187,6 +195,7 @@ export class PeopleRegions {
       perfProbe.record('people.lag', age)
     }
     this.rate.step(deltaTime, isNew)
+    this.modelRate.step(deltaTime, isNewPicture, isNew)
     if (deltaTime < GAP_MAX_MS) perfProbe.share('people.maskUnder100ms', age < FRESH_MS, deltaTime)
     this.view = { picture: this.picture, mask, strength: this.view ? stepOpacity(this.view.strength, target, deltaTime, FADE_MS) : target }
   }
@@ -196,6 +205,7 @@ export class PeopleRegions {
     this.view = null
     this.shownFrame = null
     this.rate.reset()
+    this.modelRate.reset()
     this.picture.dispose()
   }
 

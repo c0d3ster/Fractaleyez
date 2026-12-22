@@ -5,6 +5,7 @@ import { LIVE_CLIP } from '../../config/video.config'
 import { configDefaults } from '../../config/configDefaults'
 import { cameraSource } from '../camera-source'
 import { VideoLayer } from '../layers/video-layer'
+import { QualityController } from '../quality-controller'
 import { PeopleRegions } from './people-regions'
 import { WorkerPersonMask } from './worker-person-mask'
 
@@ -412,5 +413,26 @@ describe('PeopleRegions: people coming and going', () => {
     expect(step(regions, true, 400)?.strength).toBe(0)
     const coming = next(220, 100)
     expect([coming?.strength, maskValue(coming)]).toEqual([0.25, 220])
+  })
+})
+
+describe('PeopleRegions: a slow model', () => {
+  it('takes Auto down to Saver while the regions stay on', async () => {
+    const regions = await startReady()
+    const quality = new QualityController()
+    quality.setMaskRateProvider(regions.getModelRate)
+    let isOnThroughout = true
+    // A camera at 30 a second and a model that needs 200 ms.
+    for (let frame = 0; frame < 60 * 40; frame++) {
+      if (frame % 2 === 0) newPicture()
+      if (frame % 12 === 11) answerNewest()
+      const view = step(regions, true, 1000 / 60)
+      if (frame > 12) isOnThroughout &&= view?.strength === 1 && regions.getState().phase === 'on'
+      quality.recordFrame(1000 / 60, (frame * 1000) / 60)
+    }
+    expect(regions.getModelRate()).toBeCloseTo(5)
+    expect([quality.getTier(), isOnThroughout]).toEqual(['saver', true])
+    step(regions, false)
+    expect(regions.getModelRate()).toBeNull()
   })
 })

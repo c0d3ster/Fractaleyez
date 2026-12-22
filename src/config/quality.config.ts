@@ -123,6 +123,11 @@ export const SMOOTH_GOOD_MS = AUTO_CLIMB_AFTER_MS
 // A smoothed share of video frames dropped above this means playback is struggling even when frame times look fine (an iGPU with a busy decoder).
 export const AUTO_VIDEO_DROP_LIMIT = 0.03
 
+// With a People or Background region in use, Auto judges the person mask too: below the first many masks a second for `AUTO_SLOW_FOR_MS` it
+// steps down, and it steps up only after the second many or more for `AUTO_CLIMB_AFTER_MS`. In between it does neither, so it settles.
+export const AUTO_MASK_SLOW_PER_S = 8
+export const AUTO_MASK_GOOD_PER_S = 12
+
 /** How Auto's cost estimate sees the scene; mirrors the parts of `window.config` that set how heavy it is. */
 export type SceneCostInputs = {
   fractal: boolean
