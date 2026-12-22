@@ -116,6 +116,12 @@ export class PeopleRegions {
     if (this.camera.getState().status === 'error') this.camera.retry()
   }
 
+  /** Lets regions start with no network for a viewer who downloaded the model before. Nothing is requested for anyone else. */
+  prepareOffline = async (): Promise<void> => {
+    if (!this.isEnabled() || (await this.mask.prepareOffline())) return
+    window.addEventListener('online', () => void this.prepareOffline(), { once: true })
+  }
+
   /** A preset is about to replace the look. Regions that are running go on; otherwise its regions wait for a click of their own. */
   presetLoaded = (): void => {
     if (!this.isRunning) this.isRequested = false

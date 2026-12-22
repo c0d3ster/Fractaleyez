@@ -4,7 +4,12 @@ import { videoFrameSignal } from '../video-frame-signal'
 import type { MaskFailure } from './mask-error'
 import { hasPeople, Mask } from './masks'
 import { isMaskResponse, MaskRequest, MaskResponse } from './messages'
+import { isModelCached } from './model-cache'
 import type { CameraFrame, MaskedFrame, PersonMaskSource } from './person-mask-source'
+import { WorkerCode } from './worker-code'
+
+// webpack.config.js keeps the chunk of this name in one file.
+const workerCode = new WorkerCode(/* webpackChunkName: "person-mask-worker" */ new URL('./person-mask.worker.ts', import.meta.url))
 
 // How long the worker may go without a sign of life. Loading includes starting the model, which reports nothing while it compiles, and
 // lasts until the first mask.
@@ -51,7 +56,16 @@ export class WorkerPersonMask implements PersonMaskSource {
   private sentArrival: number | null = null
 
   /** `filesUrl` is where the hosted model files are: the R2 bucket's public URL. */
-  constructor(private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '') {}
+  constructor(private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '', private readonly code: WorkerCode = workerCode) {}
+
+  /**
+   * Makes `start` work with no network later on, where the model was downloaded before; without it nothing is requested. Resolves to
+   * false when that failed and is worth another try.
+   */
+  prepareOffline = async (): Promise<boolean> => {
+    if (!this.filesUrl || !(await isModelCached(this.filesUrl))) return true
+    return this.code.hold()
+  }
 
   /** Downloads and starts the model, unless that is already done or under way. After a failure it tries again. */
   start = (): void => {
@@ -60,7 +74,7 @@ export class WorkerPersonMask implements PersonMaskSource {
     if (typeof Worker === 'undefined' || typeof VideoFrame === 'undefined') return this.fail('worker', 'This browser cannot send camera frames to a worker')
     this.silentMs = 0
     try {
-      const worker = new Worker(new URL('./person-mask.worker.ts', import.meta.url))
+      const worker = new Worker(this.code.getUrl())
       worker.onmessage = ({ data }: MessageEvent<unknown>): void => {
         if (worker === this.worker && isMaskResponse(data)) this.receive(data)
       }
@@ -131,7 +145,10 @@ export class WorkerPersonMask implements PersonMaskSource {
   private receive = (response: MaskResponse): void => {
     this.silentMs = 0
     if (response.type === 'failed') return this.fail(response.reason, response.message)
-    if (response.type === 'ready') return this.setState({ status: 'ready' })
+    if (response.type === 'ready') {
+      void this.prepareOffline()
+      return this.setState({ status: 'ready' })
+    }
     if (response.type === 'progress') return this.setState({ status: 'loading', loaded: response.loaded, total: response.total })
     this.isBusy = false
     this.hasAnswered = true

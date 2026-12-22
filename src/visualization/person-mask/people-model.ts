@@ -1,11 +1,10 @@
 // RF-DETR Seg Nano on WebGPU, ported from browser-vision-bench (src/worker/onnx.ts). Runs in the worker only: importing it pulls in ONNX Runtime.
 import * as ort from 'onnxruntime-web/webgpu'
 
-import { hostedFileUrl, PEOPLE_MODEL_FILES } from '../../config/peopleModel.config'
 import { decode, PERSON } from './decode'
-import { downloadFile } from './download'
 import { MaskError } from './mask-error'
 import { Mask, maskFromGrids } from './masks'
+import { loadModelFiles } from './model-cache'
 import { preprocess } from './preprocess'
 
 const INPUT_SIZE = 312
@@ -39,21 +38,14 @@ const checkGpu = async (): Promise<void> => {
   if (!adapter.features.has('shader-f16')) throw new MaskError('no-shader-f16', 'This GPU has no 16-bit shaders (shader-f16)')
 }
 
-const download = async (filesUrl: string, onProgress: OpenOptions['onProgress']): Promise<{ model: Uint8Array; wasm: Uint8Array }> => {
-  const { model, ortWasm } = PEOPLE_MODEL_FILES
-  const total = model.size + ortWasm.size
-  let loaded = 0
-  let reportedAt = 0
-  const onBytes = (bytes: number): void => {
-    loaded += bytes
+const throttled = (onProgress: OpenOptions['onProgress']): OpenOptions['onProgress'] => {
+  let reportedAt = -PROGRESS_MS
+  return (loaded, total) => {
     const now = performance.now()
     if (loaded < total && now - reportedAt < PROGRESS_MS) return
     reportedAt = now
     onProgress(loaded, total)
   }
-  const [modelFile, wasmFile] = await Promise.all([model, ortWasm].map((file) => downloadFile(hostedFileUrl(filesUrl, file), file.size, onBytes)))
-  if (!modelFile || !wasmFile) throw new MaskError('download', 'A file is missing')
-  return { model: modelFile, wasm: wasmFile }
 }
 
 const outputOf = (outputs: ort.InferenceSession.ReturnType, name: string): { data: Float32Array; dims: readonly number[] } => {
@@ -64,16 +56,16 @@ const outputOf = (outputs: ort.InferenceSession.ReturnType, name: string): { dat
 
 export const openPeopleModel = async ({ filesUrl, onProgress, onLost }: OpenOptions): Promise<PeopleModel> => {
   await checkGpu()
-  const files = await download(filesUrl, onProgress)
+  const files = await loadModelFiles(filesUrl, throttled(onProgress))
   // Reading pixels back is what this canvas is for, so it stays in normal memory instead of on the GPU.
   const context = new OffscreenCanvas(INPUT_SIZE, INPUT_SIZE).getContext('2d', { willReadFrequently: true })
   if (!context) throw new MaskError('worker', 'This browser cannot read image pixels in a worker')
   context.imageSmoothingQuality = 'medium'
 
   ort.env.logLevel = 'error'
-  // The .wasm is handed over instead of fetched by the runtime, so its download is counted and checked like the model's.
-  ort.env.wasm.wasmBinary = files.wasm
-  ort.env.wasm.wasmPaths = { mjs: hostedFileUrl(filesUrl, PEOPLE_MODEL_FILES.ortModule) }
+  // Both runtime files are handed over instead of fetched by the runtime, so they are checked like the model and work with no network.
+  ort.env.wasm.wasmBinary = files.ortWasm
+  ort.env.wasm.wasmPaths = { mjs: URL.createObjectURL(new Blob([files.ortModule], { type: 'text/javascript' })) }
   const session = await ort.InferenceSession.create(files.model, SESSION_OPTIONS).catch((error: unknown) => {
     throw new MaskError('model', `The model did not start: ${messageOf(error)}`)
   })

@@ -102,6 +102,9 @@ const addMaskCheck = (middlewares, { app }) => {
   return middlewares
 }
 
+// The worker's chunk stays one file: started from memory, it could not load a second one (worker-person-mask.ts names the chunk).
+const MASK_WORKER_CHUNK = 'person-mask-worker'
+
 const createConfig = (devPort, isServing) => ({
   entry: {
     app: APP_DIR + '/index.tsx',
@@ -115,6 +118,8 @@ const createConfig = (devPort, isServing) => ({
   },
   // must include modules for webpack to integrate with babel for es6 syntax
   module: {
+    // The mask worker is started from its code held in memory (worker-code.ts), so webpack is told that WorkerCode is given a worker's file.
+    parser: { javascript: { worker: ['WorkerCode from ./worker-code', '...'] } },
     rules: [
       scriptRule,
       // ONNX Runtime names its own file with `new URL` for a mode the app doesn't use, and webpack would copy that file into public/.
@@ -152,6 +157,9 @@ const createConfig = (devPort, isServing) => ({
         }
       }
     ]
+  },
+  optimization: {
+    splitChunks: { chunks: (chunk) => !chunk.canBeInitial() && chunk.name !== MASK_WORKER_CHUNK },
   },
   devServer: {
     port: devPort,

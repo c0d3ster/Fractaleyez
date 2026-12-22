@@ -15,6 +15,7 @@ import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
+import { peopleRegions } from './visualization/person-mask'
 import { FRAME_GAP_MS, motionStepMs, shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
 import { loadTracker } from './visualization/load-tracker'
 import { logStartupReport, perfProbe, STARTUP_WATCH_MS, startupTimeline } from './visualization/perf'
@@ -403,6 +404,7 @@ const analyze = (): void => {
   if (frameWorkMs.length > FRAME_DELTA_SAMPLES) frameWorkMs.shift()
   if (endStartupLoad && --startupFramesLeft <= 0) {
     startupTimeline.mark('settled')
+    void peopleRegions.prepareOffline()
     endStartupLoad()
     endStartupLoad = null
   }

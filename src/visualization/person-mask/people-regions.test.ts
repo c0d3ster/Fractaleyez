@@ -212,6 +212,21 @@ describe('PeopleRegions: what starts it', () => {
   })
 })
 
+describe('PeopleRegions: offline', () => {
+  it('prepares nothing with the flag off, and tries again when the network is back', async () => {
+    const mask = new WorkerPersonMask('https://files.test')
+    const prepare = vi.spyOn(mask, 'prepareOffline').mockResolvedValueOnce(false).mockResolvedValue(true)
+    await new PeopleRegions({ isEnabled: () => false, mask }).prepareOffline()
+    expect(prepare).not.toHaveBeenCalled()
+    await new PeopleRegions({ isEnabled: () => true, mask }).prepareOffline()
+    const [type, retry] = vi.mocked(window.addEventListener).mock.lastCall ?? []
+    expect(type).toBe('online')
+    if (typeof retry === 'function') retry(new Event('online'))
+    await flush()
+    expect(prepare).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('PeopleRegions: the camera picture', () => {
   it('changes only together with its mask while a region is in use, and is live otherwise', async () => {
     const { drawn, draw } = makeVideoLayer()
@@ -271,6 +286,24 @@ describe('PeopleRegions: the camera picture', () => {
     const frames = sent()
     step(regions, false)
     expect(frames.map(({ close }) => close.mock.calls.length)).toEqual([1, 1, 1])
+  })
+
+  it('releases every frame of a long run, and keeps one mask texture', async () => {
+    const regions = await startReady()
+    const textures = new Set<unknown>()
+    let mostHeld = 0
+    for (let i = 0; i < 5000; i++) {
+      newPicture()
+      step(regions)
+      const held = sent().slice(-4).filter(({ close }) => close.mock.calls.length === 0).length
+      mostHeld = Math.max(mostHeld, held)
+      answerNewest()
+      textures.add(step(regions)?.mask)
+    }
+    expect([sent().length, mostHeld, textures.size]).toEqual([5000, 2, 1])
+    const frames = sent()
+    step(regions, false)
+    expect(frames.every(({ close }) => close.mock.calls.length === 1)).toBe(true)
   })
 
   it('makes no second mask of the same camera picture', async () => {

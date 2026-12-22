@@ -45,6 +45,16 @@ The script stops before uploading anything if a file's size or hash is not the p
 
 `WorkerPersonMask` downloads the files in a worker when it is started, never before. The address comes from `R2_PUBLIC_URL` when the client is built, so Vercel builds need it set. Without it the mask fails with `no-address` and every region draws as Everywhere.
 
+## Offline use
+
+Once downloaded, the model and both runtime files stay in the browser's Cache Storage (`model-cache.ts`), in a cache named after their versions. A file is stored only when it is whole and its SHA-256 matches. Starting a new version's download deletes the old version's cache.
+
+The browser asks the server for a worker's script each time the worker starts, so the app also holds the mask worker's code in memory (`worker-code.ts`). It fetches that shortly after startup, and only for viewers who have the model cached. From then on a region can be turned on with no network.
+
+- Opening the app itself with no network does not work.
+- After a release with a new model version, turn a region on once while online before a show with no network.
+- The browser may clear the cache when the disk is nearly full. A private window loses it when it closes.
+
 ## Checking the mask on a photo
 
 The dev server has a page that runs one photo through the worker and tints the people. It is not part of a build. It works before the upload, with the model from a `browser-vision-bench` checkout:

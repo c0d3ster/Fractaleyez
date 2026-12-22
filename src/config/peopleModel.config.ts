@@ -14,7 +14,7 @@ export type HostedFile = {
 }
 
 /** The start of the model's own SHA-256: an export has no version number. */
-const MODEL_VERSION = 'e8d3dedb631e'
+export const MODEL_VERSION = 'e8d3dedb631e'
 
 /** Must match `onnxruntime-web` in package.json, which is pinned exactly: its JavaScript only works with its own .wasm. */
 export const ORT_VERSION = '1.31.1'
