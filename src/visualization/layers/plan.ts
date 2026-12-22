@@ -1,9 +1,10 @@
-import { BlendMode, LayerId, LayersConfigSection } from '../../config/configDefaults'
+import { BlendMode, LayerId, LayerRegion, LayersConfigSection } from '../../config/configDefaults'
 
 export type LayerPlanEntry = {
   key: LayerId
   opacity: number
   blendMode: BlendMode
+  region: LayerRegion
 }
 
 /** Opacity a layer is heading toward: its configured opacity if enabled, else 0 (a layer that left the stack is never enabled). */
@@ -28,5 +29,9 @@ export const planLayers = (
       key,
       opacity: effective[key] ?? targetOpacity(meta, key),
       blendMode: meta[key]?.blendMode ?? 'mask',
+      region: meta[key]?.region ?? 'everywhere',
     }))
     .filter(({ opacity }) => opacity > 0)
+
+/** Whether anything drawn this frame needs to know where the people are. */
+export const usesRegions = (planned: readonly LayerPlanEntry[]): boolean => planned.some(({ region }) => region !== 'everywhere')

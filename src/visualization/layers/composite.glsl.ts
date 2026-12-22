@@ -1,10 +1,24 @@
-import { BlendMode } from '../../config/configDefaults'
+import { BlendMode, LayerRegion } from '../../config/configDefaults'
 import { layerConfig } from '../../config/layers.config'
 
 export const MAX_COMPOSITE_LAYERS = layerConfig.COMPOSITE_SLOTS
 
 /** The value each layer's `uBlend` slot carries for its blend mode; the shader branches on these. */
 export const BLEND_CODES: Record<BlendMode, number> = { mask: 0, screen: 1, over: 2, difference: 3 }
+
+/**
+ * What each layer's `uRegion` slot carries: its weight at a pixel is `base + perPerson * person`, where `person` is the mask there (1 on a
+ * person, 0 off them). Everywhere comes out as exactly 1, so it changes nothing.
+ */
+export const REGION_WEIGHTS: Record<LayerRegion, readonly [base: number, perPerson: number]> = {
+  everywhere: [1, 0],
+  people: [0, 1],
+  background: [1, -1],
+}
+
+/** The weights to draw a layer with: its region's, or Everywhere's while there is no mask. */
+export const regionWeights = (region: LayerRegion, hasMask: boolean): readonly [base: number, perPerson: number] =>
+  REGION_WEIGHTS[hasMask ? region : 'everywhere']
 
 export const compositeVertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -20,18 +34,20 @@ const slots = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => /* glsl */ 
     if (uCount > ${i}) {
       vec4 texel = texture2D(uLayer${i}, vUv);
       vec3 color = texel.rgb * uOpacity[${i}];
+      float weight = uRegion[${i}].x + uRegion[${i}].y * person;
       float blendCode = uBlend[${i}];
       if (blendCode > ${BLEND_CODES.over + 0.5}) {
-        differenced = abs(differenced - color);
-      } else if (blendCode > ${BLEND_CODES.screen + 0.5}) {
-        float visible = (1.0 - cover) * (1.0 - smoothstep(0.0, MASK_EDGE, max(masked.r, max(masked.g, masked.b))));
-        masked += color * visible;
-        cover += (1.0 - cover) * texel.a * uOpacity[${i}];
-      } else if (blendCode > ${BLEND_CODES.mask + 0.5}) {
-        screened = 1.0 - (1.0 - screened) * (1.0 - color);
+        differenced = abs(differenced - color * weight);
+      } else if (blendCode > ${BLEND_CODES.mask + 0.5} && blendCode < ${BLEND_CODES.screen + 0.5}) {
+        screened = 1.0 - (1.0 - screened) * (1.0 - color * weight);
       } else {
-        float visible = (1.0 - cover) * (1.0 - smoothstep(0.0, MASK_EDGE, max(masked.r, max(masked.g, masked.b))));
-        masked += color * visible;
+        float alpha = blendCode > ${BLEND_CODES.screen + 0.5} ? texel.a * uOpacity[${i}] : 0.0;
+        float covered = cover + (1.0 - cover) * alpha;
+        vec3 inFull = masked + color * visible;
+        float visibleBehind = (1.0 - covered) * (1.0 - smoothstep(0.0, MASK_EDGE, max(inFull.r, max(inFull.g, inFull.b))));
+        masked += color * visible * weight;
+        cover = cover * (1.0 - weight) + covered * weight;
+        visible = visible * (1.0 - weight) + visibleBehind * weight;
       }
     }`).join('')
 
@@ -47,6 +63,11 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * one lands the same wherever it sits in `layers.order`. `difference`: `|a-b|` against the finished result, so
  * bright over bright goes dark and colors invert where layers cross. Difference layers are first combined among
  * themselves the same way; like screen they stay out of the key and coverage, and order barely matters.
+ *
+ * A layer's region (uRegion, see REGION_WEIGHTS) scales its color and how much it hides of what is behind it, coverage and key alike, so
+ * off its region a layer is simply not there, and a soft edge of the mask fades straight from one picture to the other. The person mask lies
+ * in the camera frame's own space, first row at the top (see PersonMaskSource), while the camera picture is drawn mirrored and filling the
+ * screen (VideoLayer), so it is read flipped both ways to land on the picture.
  */
 export const compositeFragmentShader = /* glsl */ `
   precision highp float;
@@ -54,6 +75,8 @@ export const compositeFragmentShader = /* glsl */ `
   ${samplers}
   uniform float uOpacity[${MAX_COMPOSITE_LAYERS}];
   uniform float uBlend[${MAX_COMPOSITE_LAYERS}];
+  uniform vec2 uRegion[${MAX_COMPOSITE_LAYERS}];
+  uniform sampler2D uPersonMask;
   uniform int uCount;
 
   varying vec2 vUv;
@@ -65,6 +88,8 @@ export const compositeFragmentShader = /* glsl */ `
     vec3 screened = vec3(0.0);
     vec3 differenced = vec3(0.0);
     float cover = 0.0;
+    float visible = 1.0;
+    float person = texture2D(uPersonMask, 1.0 - vUv).r;
     ${slots}
     vec3 base = min(masked, vec3(1.0));
     vec3 lit = 1.0 - (1.0 - base) * (1.0 - screened);

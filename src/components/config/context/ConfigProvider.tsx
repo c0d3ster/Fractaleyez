@@ -11,7 +11,7 @@ import { userHeading } from '../../../config/heading'
 import { applyPresetStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
-import { AppConfig, BlendMode, ConfigItem, LayerId, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
+import { AppConfig, BlendMode, ConfigItem, LayerId, LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
 import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
@@ -211,6 +211,7 @@ export type ConfigContextValue = {
   setLayerEnabled: (id: LayerId, enabled: boolean) => void
   setLayerOpacity: (id: LayerId, opacity: number) => void
   setLayerBlendMode: (id: LayerId, blendMode: BlendMode) => void
+  setLayerRegion: (id: LayerId, region: LayerRegion) => void
   moveLayer: (id: LayerId, toIndex: number) => void
   retrieveConfigPreset: (event: PresetRetrieveEvent) => Promise<void>
   /** The live config, the reset baseline and the active preset, to put back with `revertConfig` (the premium preview's way out). */
@@ -837,6 +838,27 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     })
   }, [])
 
+  const setLayerRegion = useCallback((id: LayerId, region: LayerRegion) => {
+    setConfig((prev) => {
+      const layer = prev.layers.meta[id]
+      if (!layer || layer.region === region) return prev
+      const n: AppConfig = {
+        ...prev,
+        layers: { ...prev.layers, meta: { ...prev.layers.meta, [id]: { ...layer, region } } },
+      }
+      window.config = n
+      return n
+    })
+  }, [])
+
+  // Bridge for setting regions from a script, until the region button exists.
+  useEffect(() => {
+    window.setLayerRegion = setLayerRegion
+    return () => {
+      delete window.setLayerRegion
+    }
+  }, [setLayerRegion])
+
   const moveLayer = useCallback(
     (id: LayerId, toIndex: number): void => changeLayers((layers) => moveInStack(layers, id, toIndex)),
     [changeLayers],
@@ -1055,12 +1077,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
   }, [resetConfigItem])
 
-  // The layer's opacity and blend mode as the active preset had them. Whether it is on is left alone: that is the icon's.
+  // The layer's opacity, blend mode and region as the active preset had them. Whether it is on is left alone: that is the icon's.
   const restoreLayerLook = useCallback((key: LayerType): void => {
-    const { opacity, blendMode } = baselineRef.current.layers.meta[key]
+    const { opacity, blendMode, region } = baselineRef.current.layers.meta[key]
     setLayerOpacity(key, opacity.value)
     setLayerBlendMode(key, blendMode)
-  }, [setLayerOpacity, setLayerBlendMode])
+    setLayerRegion(key, region)
+  }, [setLayerOpacity, setLayerBlendMode, setLayerRegion])
 
   const resetConfigSection = useCallback(async (category: ConfigSectionKey) => {
     const baseline = baselineRef.current
@@ -1073,7 +1096,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = next
       return next
     })
-    // A layer's own section also owns its opacity and blend mode, so its reset restores the preset's too.
+    // A layer's own section also owns its opacity, blend mode and region, so its reset restores the preset's too.
     const layer = SECTION_LAYER[category]
     if (layer) restoreLayerLook(layer)
     // A shape picked on the Shape pad is not config: it lasts until the Tour value changes, which a reset to the same value does not do.
@@ -1200,6 +1223,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     setLayerEnabled,
     setLayerOpacity,
     setLayerBlendMode,
+    setLayerRegion,
     moveLayer,
     retrieveConfigPreset,
     snapshotConfig,
@@ -1224,7 +1248,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     updateUserSettings,
   }), [
     updateConfigItem, setAllAuto, updateVideoClips, toggleLiveVideo, updateParticleSprites, updateLogoSprite, applyUserReference, releaseUserReference, userReferenceStandIn,
-    updateColorList, addLayer, removeLayer, undoRemoveLayer, setLayerEnabled, setLayerOpacity, setLayerBlendMode, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
+    updateColorList, addLayer, removeLayer, undoRemoveLayer, setLayerEnabled, setLayerOpacity, setLayerBlendMode, setLayerRegion, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
     resetConfigSection, resetVideoClips, savePreset, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
     displayName, updateUserSettings, entitlements, usage,
   ])

@@ -142,6 +142,12 @@ export class VideoLayer implements Layer {
     return dropShare(previous, counts)
   }
 
+  /** The live camera's picture as it is now, or null while the layer is not showing the camera or it has no frame yet. */
+  getCameraFrame = (): HTMLVideoElement | null => {
+    const live = [this.current, this.incoming].find((slot) => slot?.releaseLive)
+    return live && live.video.readyState >= HAVE_CURRENT_DATA ? live.video : null
+  }
+
   /** Only has something to draw while a clip is loaded (the layer gate is `video.enabled && clips.length`). */
   isActive = (): boolean => this.current !== null
 

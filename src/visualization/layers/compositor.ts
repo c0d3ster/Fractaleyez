@@ -2,13 +2,13 @@ import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { LayerId, LayersConfigSection } from '../../config/configDefaults'
-import { BLEND_CODES, compositeFragmentShader, compositeVertexShader, MAX_COMPOSITE_LAYERS } from './composite.glsl'
+import { BLEND_CODES, compositeFragmentShader, compositeVertexShader, MAX_COMPOSITE_LAYERS, regionWeights } from './composite.glsl'
 import { Layer } from './layer'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { SUPERSAMPLE_MAX_SIDE_PX } from '../../config/quality.config'
 import { stepOpacity } from './fade'
 import { perfProbe } from '../perf'
-import { planLayers, targetOpacity } from './plan'
+import { planLayers, targetOpacity, usesRegions } from './plan'
 
 export type LayerCompositorOptions = {
   /** Per-layer render target scale against the drawing buffer (default 1). Soft layers can go below 1. */
@@ -18,6 +18,8 @@ export type LayerCompositorOptions = {
    * time fades in from black instead of starting at full opacity, since the layers come in one by one.
    */
   isJoined?: (key: LayerId) => boolean
+  /** Where the people are (see PersonMaskSource), or null when unknown: every region then draws as Everywhere. Asked only on frames that draw a layer with a region. */
+  getPersonMask?: (deltaTime: number) => THREE.Texture | null
 }
 
 /**
@@ -29,6 +31,7 @@ export class LayerCompositor {
   private readonly targets = new Map<LayerId, THREE.WebGLRenderTarget>()
   private readonly resolutionScale: Partial<Record<LayerId, number>>
   private readonly isJoined: ((key: LayerId) => boolean) | undefined
+  private readonly getPersonMask: LayerCompositorOptions['getPersonMask']
   private readonly effectiveOpacity: Partial<Record<LayerId, number>> = {}
   private readonly wasActive: Partial<Record<LayerId, boolean>> = {}
   private readonly blank: THREE.DataTexture
@@ -44,11 +47,14 @@ export class LayerCompositor {
   ) {
     this.resolutionScale = { ...options.resolutionScale }
     this.isJoined = options.isJoined
+    this.getPersonMask = options.getPersonMask
     this.blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
     this.blank.needsUpdate = true
     const uniforms: Record<string, THREE.IUniform> = {
       uOpacity: { value: new Array<number>(MAX_COMPOSITE_LAYERS).fill(0) },
       uBlend: { value: new Array<number>(MAX_COMPOSITE_LAYERS).fill(BLEND_CODES.mask) },
+      uRegion: { value: Array.from({ length: MAX_COMPOSITE_LAYERS }, () => new THREE.Vector2(...regionWeights('everywhere', false))) },
+      uPersonMask: { value: this.blank },
       uCount: { value: 0 },
     }
     for (let i = 0; i < MAX_COMPOSITE_LAYERS; i++) uniforms[`uLayer${i}`] = { value: this.blank }
@@ -76,7 +82,10 @@ export class LayerCompositor {
     perfProbe.end('layers.plan')
     const opacities: number[] = this.material.uniforms.uOpacity!.value
     const blends: number[] = this.material.uniforms.uBlend!.value
-    planned.forEach(({ key, opacity, blendMode }, slot) => {
+    const regions: THREE.Vector2[] = this.material.uniforms.uRegion!.value
+    const personMask = usesRegions(planned) ? this.getPersonMask?.(deltaTime) ?? null : null
+    this.material.uniforms.uPersonMask!.value = personMask ?? this.blank
+    planned.forEach(({ key, opacity, blendMode, region }, slot) => {
       const target = this.getTarget(key)
       perfProbe.begin(`layer.${key}`, true)
       this.layers.get(key)?.render(target, deltaTime, audio)
@@ -84,6 +93,7 @@ export class LayerCompositor {
       this.material.uniforms[`uLayer${slot}`]!.value = target.texture
       opacities[slot] = opacity
       blends[slot] = BLEND_CODES[blendMode]
+      regions[slot]?.set(...regionWeights(region, personMask !== null))
     })
     for (let slot = planned.length; slot < MAX_COMPOSITE_LAYERS; slot++) {
       this.material.uniforms[`uLayer${slot}`]!.value = this.blank
