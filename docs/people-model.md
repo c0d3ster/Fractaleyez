@@ -1,0 +1,57 @@
+# People model files
+
+People and Background regions (`docs/prd/people-regions.md`) need a 62 MB model and the ONNX Runtime files that run it. They are served from the public R2 bucket, not from the repo or Vercel.
+
+`src/config/peopleModel.config.ts` lists every file with its key, size, SHA-256 and content type. The app and the upload script both read it.
+
+| File | Comes from | License |
+| --- | --- | --- |
+| `seg-nano-fp16.onnx` | A `browser-vision-bench` checkout, `public/models/` | Apache 2.0, `public/licenses/rf-detr.txt` |
+| `ort-wasm-simd-threaded.asyncify.wasm` and `.mjs` | The `onnxruntime-web` package, pinned to an exact version | MIT, `public/licenses/onnxruntime-web.txt` |
+
+Each license notice is uploaded as `LICENSE.txt` beside the files it covers.
+
+## Uploading
+
+Needs `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` and `R2_PUBLIC_URL` in `.env`. The dry run needs none of them, and the verify mode only `R2_PUBLIC_URL`.
+
+1. List what would be uploaded:
+
+   ```sh
+   pnpm upload-people-model <path to seg-nano-fp16.onnx> --dry-run
+   ```
+
+2. Upload. Files already in the bucket are skipped, so a second run uploads nothing:
+
+   ```sh
+   pnpm upload-people-model <path to seg-nano-fp16.onnx>
+   ```
+
+3. Check that the bucket's CORS rule (Cloudflare dashboard, R2, the bucket, Settings, CORS Policy) allows `GET` from `https://www.fractaleyez.com` and `http://localhost:3000`. `fractaleyez.com` redirects to `www`, so it needs no entry. A Vercel preview or another dev port needs its own.
+
+4. Verify. This downloads every file once per origin, about 180 MB in total, and checks the status, CORS, content type, cache life and size:
+
+   ```sh
+   pnpm upload-people-model --verify
+   ```
+
+If production uses another bucket, repeat steps 2 and 4 with `--env=production`, with that bucket's `R2_*` values in `.env.production`.
+
+The script stops before uploading anything if a file's size or hash is not the pinned one.
+
+## How the model is made
+
+`browser-vision-bench`'s `scripts/setup.py` exports RF-DETR Seg Nano's released weights to ONNX with `rfdetr[onnx]==1.13.2`, then converts them with `onnxruntime.transformers.float16.convert_float_to_float16(..., keep_io_types=True)`, so the model still takes and returns 32-bit floats. The bench's README has the setup steps.
+
+A new export may not be byte-identical, and the script then refuses it. Keep using the pinned file unless the model is meant to change.
+
+## Changing a file
+
+Files are cached for a year and never overwritten, so a changed file needs a new key.
+
+- **Model:** update its `size` and `sha256`, and set `MODEL_VERSION` to the first 12 characters of the new hash.
+- **ONNX Runtime:** `pnpm add -E onnxruntime-web@<version>`, then update `ORT_VERSION`, the sizes and hashes, and the version in `public/licenses/onnxruntime-web.txt`. The app's JavaScript and the hosted `.wasm` must be the same version.
+
+A changed notice needs its new size and hash in the manifest too. If its folder is already uploaded, delete the old `LICENSE.txt` from the bucket first, since the script skips a key that exists. Tests fail when the runtime files or notices don't match it.
+
+Then upload and verify again. Leave the old files in the bucket while a deployed version still uses them.
