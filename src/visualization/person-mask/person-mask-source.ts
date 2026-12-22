@@ -3,12 +3,17 @@ import type * as THREE from 'three'
 /** One picture from the camera: the <video> showing it, or a copy of a single frame a worker can take. */
 export type CameraFrame = TexImageSource
 
+/** Where a scaled-up mask goes from no person to person, either side of the outline at 0.5. The same as browser-vision-bench's preview. */
+export const PERSON_EDGE = [0.44, 0.56] as const
+
 /** A camera frame together with the mask made from it, so whoever shows the frame shows the people where the mask has them. */
-export type MaskedFrame = {
-  frame: CameraFrame
+export type MaskedFrame<Frame extends CameraFrame = CameraFrame> = {
+  frame: Frame
   /**
-   * 1 on a person and 0 off them, in the red channel. It covers the whole frame in the frame's own space: the first row is the top and the
-   * first column is the camera's left, not mirrored and not flipped (`flipY` false). Whoever draws it applies what the camera picture gets.
+   * How sure it is that a person is there, in the red channel: 1 on them, 0 off them and 0.5 on the outline. It is coarse, so whoever draws
+   * it sharpens it after scaling it up, with a smoothstep between the two `PERSON_EDGE` values. It covers the whole frame in the frame's own
+   * space: the first row is the top and the first column is the camera's left, not mirrored and not flipped (`flipY` false). Whoever draws
+   * it applies what the camera picture gets.
    */
   mask: THREE.Texture
 }
