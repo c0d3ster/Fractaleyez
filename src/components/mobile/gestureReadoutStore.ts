@@ -4,10 +4,10 @@ import { controlsVisibility } from '../../config/mobileControls.config'
 import { getGesture, subscribeGesture } from '../../input/touchController'
 import { setInfoText } from '../config/info/infoText'
 import { getControlsMode, subscribeControlsMode } from './controlsMode'
-import { createGestureReadout, GESTURE_INFO, GestureReadoutState } from './gestureReadout'
+import { createGestureReadout, GESTURE_INFO, GestureReadoutState } from './gestureReadoutState'
 import { isMenuOpen, subscribeMenuOpen } from './menuBus'
 
-// The app's one gesture readout: the timing in gestureReadout.ts fed by the touch controller's published gesture and the active
+// The app's one gesture readout: the timing in gestureReadoutState.ts fed by the touch controller's published gesture and the active
 // on-screen controls mode. It listens only while something reads it (GestureReadout, and the bottom bar through
 // useGestureInfoActive), and it writes Full's bottom line into the programmatic info text.
 const machine = createGestureReadout()
