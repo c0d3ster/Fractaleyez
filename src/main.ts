@@ -15,7 +15,7 @@ import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
-import { shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
+import { FRAME_GAP_MS, motionStepMs, shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
 import { loadTracker } from './visualization/load-tracker'
 import { logStartupReport, perfProbe, STARTUP_WATCH_MS, startupTimeline } from './visualization/perf'
 import { qualityController } from './visualization/quality-controller'
@@ -371,7 +371,7 @@ const analyze = (): void => {
   lastFrameTime = now
 
   // Ignore tab-background gaps and bogus zero-length intervals (Date had 1ms resolution; RAF can be sub-ms).
-  if (deltaTime > 0 && deltaTime < 250) {
+  if (deltaTime > 0 && deltaTime < FRAME_GAP_MS) {
     frameDeltaMs.push(deltaTime)
     if (frameDeltaMs.length > FRAME_DELTA_SAMPLES) frameDeltaMs.shift()
   }
@@ -391,7 +391,7 @@ const analyze = (): void => {
     }
   }
 
-  pipeline?.render(deltaTime, visualizationData)
+  pipeline?.render(motionStepMs(deltaTime), visualizationData)
   perfProbe.frameEnd()
   if (pipeline) {
     noteStartupFrame(now)

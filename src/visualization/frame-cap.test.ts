@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { shouldDrawForVideoFrame, shouldDrawUnderCap } from './frame-cap'
+import { FRAME_GAP_MS, motionStepMs, shouldDrawForVideoFrame, shouldDrawUnderCap } from './frame-cap'
 
 // Count the frames drawn over `seconds` of a display at `hz` under a cap.
 const drawnPerSecond = (hz: number, capFps: number, seconds = 10): number => {
@@ -35,6 +35,18 @@ describe('shouldDrawUnderCap', () => {
 
   it('draws a late frame after a stall', () => {
     expect(shouldDrawUnderCap(200, 120, 4)).toBe(true)
+  })
+})
+
+describe('motionStepMs', () => {
+  it('moves by the real time between frames, slow ones included', () => {
+    expect(motionStepMs(4)).toBe(4)
+    expect(motionStepMs(200)).toBe(200)
+  })
+
+  it('moves by one ordinary frame after a hidden tab or a stall, however long', () => {
+    expect(motionStepMs(FRAME_GAP_MS)).toBeCloseTo(16.7, 1)
+    expect(motionStepMs(60_000)).toBeCloseTo(16.7, 1)
   })
 })
 
