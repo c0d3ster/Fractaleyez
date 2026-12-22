@@ -21,7 +21,8 @@
     "export-presets:prod": "tsx scripts/export-presets.js --env=production",
     "seed-packs": "tsx scripts/seed-packs.js",
     "seed-packs:prod": "tsx scripts/seed-packs.js --env=production",
-    "migrate-particles-to-r2": "tsx scripts/migrate-particles-to-r2.js"
+    "migrate-particles-to-r2": "tsx scripts/migrate-particles-to-r2.js",
+    "upload-people-model": "tsx scripts/upload-people-model.js"
   },
   "author": "Cody Douglass",
   "license": "ISC",
@@ -37,6 +38,7 @@
     "dotenv": "^17.4.0",
     "image-size": "^2.0.3",
     "mongoose": "^9.12.2",
+    "onnxruntime-web": "1.31.1",
     "postprocessing": "6.39.6",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
