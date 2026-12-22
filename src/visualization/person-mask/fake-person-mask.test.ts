@@ -1,0 +1,53 @@
+import * as THREE from 'three'
+import { describe, expect, it } from 'vitest'
+
+import type { CameraFrame } from './person-mask-source'
+import { FakePersonMask } from './fake-person-mask'
+
+const makeFrame = (): CameraFrame => ({ data: new Uint8ClampedArray(4), width: 1, height: 1, colorSpace: 'srgb' })
+
+/** The mask at a spot in the camera frame, given as shares of its width and height from the top left. */
+const maskAt = (source: FakePersonMask, x: number, y: number): number => {
+  const mask = source.getLatest()?.mask
+  if (!(mask instanceof THREE.DataTexture)) throw new Error('No mask')
+  const { data, width, height } = mask.image
+  return (data?.[Math.floor(y * height) * width + Math.floor(x * width)] ?? 0) / 255
+}
+
+describe('FakePersonMask', () => {
+  it('hands back the frame it was given with its mask', () => {
+    const source = new FakePersonMask()
+    const [first, second] = [makeFrame(), makeFrame()]
+    source.update(first, 16)
+    expect(source.getLatest()?.frame).toBe(first)
+    source.update(second, 16)
+    expect(source.getLatest()?.frame).toBe(second)
+  })
+
+  it('has no mask without a camera frame, before one and after', () => {
+    const source = new FakePersonMask()
+    expect(source.getLatest()).toBeNull()
+    source.update(makeFrame(), 16)
+    source.update(null, 16)
+    expect(source.getLatest()).toBeNull()
+  })
+
+  it('stands upright, first row at the top: nothing above the head, a wide body at the bottom', () => {
+    const source = new FakePersonMask()
+    source.update(makeFrame(), 0)
+    expect(maskAt(source, 0.5, 0.05)).toBe(0)
+    expect(maskAt(source, 0.5, 0.3)).toBe(1)
+    expect(maskAt(source, 0.5, 0.95)).toBe(1)
+    expect([maskAt(source, 0.6, 0.3), maskAt(source, 0.6, 0.95)]).toEqual([0, 1])
+  })
+
+  it('walks by the time passed, not by the number of frames', () => {
+    const [oneStep, manySteps] = [new FakePersonMask(), new FakePersonMask()]
+    oneStep.update(makeFrame(), 2000)
+    for (let i = 0; i < 20; i++) manySteps.update(makeFrame(), 100)
+    const row = (source: FakePersonMask): number[] => Array.from({ length: 20 }, (_, i) => maskAt(source, i / 20, 0.9))
+    expect(row(oneStep)).toEqual(row(manySteps))
+    // A quarter of the way through its walk it is at the right of the camera frame, and has left the middle.
+    expect([maskAt(oneStep, 0.75, 0.3), maskAt(oneStep, 0.5, 0.3)]).toEqual([1, 0])
+  })
+})

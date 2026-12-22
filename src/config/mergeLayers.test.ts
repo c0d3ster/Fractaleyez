@@ -71,6 +71,19 @@ describe('mergeLayers', () => {
     expect(out.meta.fractal.blendMode).toBe('over')
   })
 
+  it('reads each layer region, and loads an unknown or missing one as Everywhere', () => {
+    const out = mergeLayers(
+      { meta: { video: { region: 'people' }, fractal: { region: 'background' }, orbit: { region: 'crowd' }, logo: { opacity: 0.5 } } },
+      { video: true, fractal: true, orbit: true, logo: true },
+    )
+    expect(Object.fromEntries(Object.entries(out.meta).map(([key, { region }]) => [key, region])))
+      .toEqual({ video: 'people', fractal: 'background', orbit: 'everywhere', logo: 'everywhere' })
+  })
+
+  it('loads a preset from before regions with every layer on Everywhere', () => {
+    expect(Object.values(mergeLayers(undefined, { ...none, orbit: true }).meta).every(({ region }) => region === 'everywhere')).toBe(true)
+  })
+
   it('still reads the older item-object shape', () => {
     const out = mergeLayers(
       {

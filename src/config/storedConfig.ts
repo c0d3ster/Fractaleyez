@@ -7,6 +7,7 @@ import {
   ConfigItem,
   EffectsConfigSection,
   FractalConfigSection,
+  LayerRegion,
   LayerType,
   LayersConfigSection,
   LogoConfigSection,
@@ -24,11 +25,11 @@ export type StoredCamera = { x: number; y: number }
 
 /**
  * `order` lists only the layers in the stack, and only when their relative order differs from the default. `meta` holds a layer's
- * non-default opacity and blend mode. Whether a layer is in the stack comes from its sections being stored, and it is on unless `enabled`
+ * non-default opacity, blend mode and region. Whether a layer is in the stack comes from its sections being stored, and it is on unless `enabled`
  * says otherwise: it is written only as false, for a layer that is in the stack but off, and as `orbit: { enabled: false }` for an empty
  * stack (a preset with no layer at all would otherwise load with orbit). Older presets stored it for every layer.
  */
-export type StoredLayerMeta = { enabled?: boolean; opacity?: number; blendMode?: BlendMode }
+export type StoredLayerMeta = { enabled?: boolean; opacity?: number; blendMode?: BlendMode; region?: LayerRegion }
 
 export type StoredLayersSection = {
   order?: LayerType[]
@@ -86,11 +87,12 @@ const toStoredLayers = ({ order, meta }: LayersConfigSection): StoredLayersSecti
   const storedMeta: Partial<Record<LayerType, StoredLayerMeta>> = {}
   included.forEach((key) => {
     const base = configDefaults.layers.meta[key]
-    const { enabled, opacity, blendMode } = meta[key]
+    const { enabled, opacity, blendMode, region } = meta[key]
     const changed: StoredLayerMeta = {
       ...(!enabled.value && { enabled: false }),
       ...(opacity.value !== base.opacity.defaultValue && { opacity: roundStored(opacity.value) }),
       ...(blendMode !== base.blendMode && { blendMode }),
+      ...(region !== base.region && { region }),
     }
     if (Object.keys(changed).length > 0) storedMeta[key] = changed
   })
@@ -159,8 +161,8 @@ export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing
 
 /**
  * A preset that leaves out a layer's sections keeps the current config's values for them while that layer is off, so switching presets does not
- * wipe what was tuned for a layer and bringing it back finds it as it was. A layer that is not in the loaded stack keeps its opacity and
- * blend mode the same way.
+ * wipe what was tuned for a layer and bringing it back finds it as it was. A layer that is not in the loaded stack keeps its opacity,
+ * blend mode and region the same way.
  */
 export const keepDisabledLayerSections = (next: AppConfig, stored: Record<string, unknown>, previous: AppConfig): AppConfig =>
   DEFAULT_LAYER_ORDER.reduce((acc, key) => {

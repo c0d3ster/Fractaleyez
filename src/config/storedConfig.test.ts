@@ -67,6 +67,16 @@ describe('toStoredConfig', () => {
     expect(toStoredConfig(config).layers).toEqual({ meta: { orbit: { opacity: 0.4 }, video: { blendMode: 'over' } } })
   })
 
+  it('stores a region only when it is not Everywhere, and loads it back', () => {
+    const config = withLayers({ video: true, fractal: true, orbit: true, logo: false })
+    config.layers.meta.video.region = 'people'
+    config.layers.meta.fractal.region = 'background'
+    const stored = toStoredConfig(config).layers
+    expect(stored).toEqual({ meta: { video: { region: 'people' }, fractal: { region: 'background' } } })
+    const { meta } = mergeLayers(stored, { video: true, fractal: true, orbit: true, logo: false })
+    expect([meta.video.region, meta.fractal.region, meta.orbit.region]).toEqual(['people', 'background', 'everywhere'])
+  })
+
   it('stores the relative order of the included layers only when it differs from the default', () => {
     const config = withLayers({ video: false, fractal: true, orbit: true, logo: true })
     config.layers.order = ['logo', 'orbit', 'fractal']
@@ -169,16 +179,18 @@ describe('keepDisabledLayerSections', () => {
     expect(out.layers.meta.fractal.enabled.value).toBe(false)
   })
 
-  it('keeps the opacity and blend mode of a layer the preset does not have, but not of one it does', () => {
+  it('keeps the opacity, blend mode and region of a layer the preset does not have, but not of one it does', () => {
     const tuned = structuredClone(previous)
     tuned.layers.meta.fractal.opacity.value = 0.3
     tuned.layers.meta.fractal.blendMode = 'over'
+    tuned.layers.meta.fractal.region = 'people'
     tuned.layers.meta.logo.opacity.value = 0.3
     const next = withLayers({ ...allOff, orbit: true, logo: true })
     next.layers.meta.logo.enabled.value = false
     const { meta } = keepDisabledLayerSections(next, { logo: {} }, tuned).layers
     expect(meta.fractal.opacity.value).toBe(0.3)
     expect(meta.fractal.blendMode).toBe('over')
+    expect(meta.fractal.region).toBe('people')
     expect(meta.fractal.enabled.value).toBe(false)
     expect(meta.logo.opacity.value).toBe(1)
   })

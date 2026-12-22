@@ -137,10 +137,15 @@ export type LayerId = LayerType | `${LayerType}-${number}`
 export const BLEND_MODES = ['mask', 'over', 'screen', 'difference'] as const
 export type BlendMode = typeof BLEND_MODES[number]
 
+/** Where a layer shows: the whole frame, only on the people the camera sees, or everywhere but on them. */
+export const LAYER_REGIONS = ['everywhere', 'people', 'background'] as const
+export type LayerRegion = typeof LAYER_REGIONS[number]
+
 export type LayerMeta = {
   enabled: CheckboxItem
   opacity: SliderItem
   blendMode: BlendMode // not a ConfigItem: a bare value, stored only when it differs from the layer's default
+  region: LayerRegion // a bare value too, stored only when it is not 'everywhere'
 }
 
 export type LayersConfigSection = {
@@ -210,6 +215,7 @@ const createLayerMeta = (enabled: boolean, blendMode: BlendMode = 'mask'): Layer
   enabled: { name: 'Enabled', type: 'checkbox', defaultValue: enabled, value: enabled },
   opacity: { name: 'Opacity', type: 'slider', defaultValue: layerConfig.OPACITY_DEFAULT, value: layerConfig.OPACITY_DEFAULT, min: layerConfig.OPACITY_MIN, max: layerConfig.OPACITY_MAX, step: layerConfig.OPACITY_STEP_SIZE },
   blendMode,
+  region: 'everywhere',
 })
 
 const pd = audioConfig

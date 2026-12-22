@@ -2,12 +2,14 @@ import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import type { LayerId, LayerType } from '../../config/configDefaults'
+import { isFeatureEnabled } from '../../config/featureFlags'
 import { layerSections } from '../../config/layerSections'
 import { isLayerOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
 import { perfProbe, startupTimeline } from '../perf'
+import { FakePersonMask, PersonMaskSource } from '../person-mask'
 import { ProfileRamp, RampedValues } from '../profile-ramp'
 import { QualityController } from '../quality-controller'
 import { SteeredCamera } from '../steered-camera'
@@ -155,7 +157,14 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     // isLoaded first: asking is what starts a layer's own loading work (the logo's tracing), which must not wait for the base compile.
     return isLoaded(id) && baseCompiled && compiled.get(id) === true ? 'ready' : 'waiting'
   })
-  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has })
+  // Where the people on camera are, for the layers with a region. With the flag off there is none, so a saved region draws as Everywhere.
+  const personMask: PersonMaskSource | null = isFeatureEnabled('peopleRegions') ? new FakePersonMask() : null
+  const getPersonMask = (deltaTime: number): THREE.Texture | null => {
+    if (!personMask) return null
+    personMask.update(stack.frontMost(VideoLayer, isOn)?.getCameraFrame() ?? null, deltaTime)
+    return personMask.getLatest()?.mask ?? null
+  }
+  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask })
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
   const getVisualCenter = (): { x: number; y: number } => steeringFractal()?.getSteerPosition() ?? camera.getTrailPosition()
@@ -287,6 +296,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       quality.setVideoDropProvider(null)
       effects.dispose()
       compositor.dispose()
+      personMask?.dispose()
       camera.dispose()
       renderer.dispose()
       renderer.domElement.remove()

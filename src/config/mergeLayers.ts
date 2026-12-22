@@ -1,4 +1,4 @@
-import { BLEND_MODES, BlendMode, LayerMeta, LayerType, LayersConfigSection, configDefaults } from './configDefaults'
+import { BLEND_MODES, BlendMode, LAYER_REGIONS, LayerMeta, LayerRegion, LayerType, LayersConfigSection, configDefaults } from './configDefaults'
 import { DEFAULT_LAYER_ORDER, isLayerType } from './layers'
 
 /** Which layers a stored preset includes. */
@@ -9,6 +9,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => !!value &
 const isStoredLayer = (value: unknown): value is LayerType => typeof value === 'string' && isLayerType(value)
 
 const isBlendMode = (value: unknown): value is BlendMode => typeof value === 'string' && BLEND_MODES.some(mode => mode === value)
+
+const isLayerRegion = (value: unknown): value is LayerRegion => typeof value === 'string' && LAYER_REGIONS.some(region => region === value)
 
 /** Presets store bare values; older ones stored the whole item object, so unwrap its `value`. */
 const unwrapStoredValue = (stored: unknown): unknown => (isRecord(stored) && 'value' in stored ? stored.value : stored)
@@ -44,6 +46,7 @@ const mergeMeta = (key: LayerType, loaded: unknown, onByDefault: boolean): Layer
   const storedEnabled = unwrapStoredValue(l.enabled)
   const storedOpacity = unwrapStoredValue(l.opacity)
   const storedBlend = unwrapStoredValue(l.blendMode)
+  const storedRegion = unwrapStoredValue(l.region)
   // Older presets stored `enabled` for every layer and win over presence; newer ones store it only for a layer that is off.
   const enabled = typeof storedEnabled === 'boolean' ? storedEnabled : onByDefault
   const opacity = typeof storedOpacity === 'number' && Number.isFinite(storedOpacity) ? storedOpacity : base.opacity.defaultValue
@@ -51,6 +54,7 @@ const mergeMeta = (key: LayerType, loaded: unknown, onByDefault: boolean): Layer
     enabled: { ...base.enabled, value: enabled },
     opacity: { ...base.opacity, value: opacity },
     blendMode: isBlendMode(storedBlend) ? storedBlend : base.blendMode,
+    region: isLayerRegion(storedRegion) ? storedRegion : base.region,
   }
 }
 

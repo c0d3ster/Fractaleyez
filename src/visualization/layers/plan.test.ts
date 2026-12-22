@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { configDefaults, LayersConfigSection } from '../../config/configDefaults'
-import { planLayers } from './plan'
+import { planLayers, usesRegions } from './plan'
 
 // The logo layer is switched off here so each test starts from video, fractal and orbit only.
 const makeLayers = (): LayersConfigSection => {
@@ -32,7 +32,7 @@ describe('planLayers', () => {
   it('carries each layer opacity', () => {
     const layers = makeLayers()
     layers.meta.orbit.opacity.value = 0.4
-    expect(planLayers(layers.order, layers.meta)[0]).toEqual({ key: 'orbit', opacity: 0.4, blendMode: 'screen' })
+    expect(planLayers(layers.order, layers.meta)[0]).toEqual({ key: 'orbit', opacity: 0.4, blendMode: 'screen', region: 'everywhere' })
   })
 
   it('carries each layer blend mode: logo overs, orbit screens, fractal and video mask', () => {
@@ -43,11 +43,30 @@ describe('planLayers', () => {
   })
 })
 
+describe('regions', () => {
+  it('carries each layer region, which is Everywhere by default', () => {
+    const layers = makeLayers()
+    layers.meta.fractal.region = 'people'
+    const regions = Object.fromEntries(planLayers(layers.order, layers.meta).map(({ key, region }) => [key, region]))
+    expect(regions).toEqual({ orbit: 'everywhere', fractal: 'people', video: 'everywhere' })
+  })
+
+  it('are in use only while a layer with one is drawn, fading out included', () => {
+    const layers = makeLayers()
+    expect(usesRegions(planLayers(layers.order, layers.meta))).toBe(false)
+    layers.meta.fractal.region = 'background'
+    expect(usesRegions(planLayers(layers.order, layers.meta))).toBe(true)
+    layers.meta.fractal.enabled.value = false
+    expect(usesRegions(planLayers(layers.order, layers.meta, { fractal: 0.5 }))).toBe(true)
+    expect(usesRegions(planLayers(layers.order, layers.meta))).toBe(false)
+  })
+})
+
 describe('planLayers with effective opacity', () => {
   it('uses the in-flight value instead of the target', () => {
     const layers = makeLayers()
     layers.meta.orbit.enabled.value = false
-    expect(planLayers(layers.order, layers.meta, { orbit: 0.5 })[0]).toEqual({ key: 'orbit', opacity: 0.5, blendMode: 'screen' })
+    expect(planLayers(layers.order, layers.meta, { orbit: 0.5 })[0]).toEqual({ key: 'orbit', opacity: 0.5, blendMode: 'screen', region: 'everywhere' })
   })
 
   it('drops a layer once its effective opacity reaches 0', () => {
