@@ -1,5 +1,6 @@
 import { BlendMode, LayerRegion } from '../../config/configDefaults'
 import { layerConfig } from '../../config/layers.config'
+import { PERSON_EDGE } from '../person-mask/person-mask-source'
 
 export const MAX_COMPOSITE_LAYERS = layerConfig.COMPOSITE_SLOTS
 
@@ -67,7 +68,8 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * A layer's region (uRegion, see REGION_WEIGHTS) scales its color and how much it hides of what is behind it, coverage and key alike, so
  * off its region a layer is simply not there, and a soft edge of the mask fades straight from one picture to the other. The person mask lies
  * in the camera frame's own space, first row at the top (see PersonMaskSource), while the camera picture is drawn mirrored and filling the
- * screen (VideoLayer), so it is read flipped both ways to land on the picture.
+ * screen (VideoLayer), so it is read flipped both ways to land on the picture. It is much coarser than the screen, so its edge is sharpened
+ * here, after the texture's own smoothing.
  */
 export const compositeFragmentShader = /* glsl */ `
   precision highp float;
@@ -89,7 +91,7 @@ export const compositeFragmentShader = /* glsl */ `
     vec3 differenced = vec3(0.0);
     float cover = 0.0;
     float visible = 1.0;
-    float person = texture2D(uPersonMask, 1.0 - vUv).r;
+    float person = smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, 1.0 - vUv).r);
     ${slots}
     vec3 base = min(masked, vec3(1.0));
     vec3 lit = 1.0 - (1.0 - base) * (1.0 - screened);
