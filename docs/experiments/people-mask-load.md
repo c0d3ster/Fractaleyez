@@ -87,6 +87,35 @@ The benchmark's loads on this machine: Light 3.5 ms, Medium 7.3 ms, Heavy 14.0 m
 | Lag | 83 ms | 68 ms |
 | App frame rate kept | Within 1% | Within 1% |
 
+## In the app, on a live camera
+
+**Not run yet on either laptop.** This repeats the test with the model inside the app (`docs/prd/people-regions.md`, M2.3), on Quality with every layer of the default preset on.
+
+1. Open the app with `?flags=peopleRegions&perf=1`, press C for the camera, pick Quality in Settings and let it settle.
+2. With every region on Everywhere, run the console lines under Repeat it and note `1000 / gap.mean`, the frame rate.
+3. Set Video to People with its region button, wait for "Camera on", and run:
+
+```js
+window.perfProbe.reset()
+// about 10 seconds later
+const { gap, latencies, gauges, shares } = window.perfProbe.summary()
+console.log({
+  fps: 1000 / gap.mean,
+  medianLagMs: latencies['people.lag'].p50,
+  masksPerSecond: gauges['people.masksPerSecond'], // over the last 2 seconds
+  under100ms: shares['people.maskUnder100ms'],
+})
+```
+
+Lag runs from the camera frame reaching the page to the start of the app frame that draws it with its mask. The screen adds its own.
+
+| On Quality | Target | X16 | MacBook Pro |
+|---|---|---|---|
+| Median lag | 200 ms at most | | |
+| Masks a second | At least 10 | | |
+| App frame rate, regions off and on | Within 10% | | |
+| Mask under 100 ms old | Report only | | |
+
 ## Limits
 
 - Two machines and one preset. Not covered: the live camera, heavier presets, 4K, integrated graphics.
