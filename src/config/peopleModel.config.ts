@@ -60,3 +60,6 @@ export const PEOPLE_MODEL_FILES = {
 } as const satisfies Record<string, HostedFile>
 
 export type PeopleModelFileId = keyof typeof PEOPLE_MODEL_FILES
+
+/** A hosted file's full address, under the bucket's public URL. */
+export const hostedFileUrl = (filesUrl: string, { key }: HostedFile): string => `${filesUrl.replace(/\/+$/, '')}/${key}`

@@ -58,7 +58,9 @@ const resolve = {
   modules: ['node_modules'],
   // Workspace packages (packages/*) export their TS source under this condition, so the
   // app builds them from source with no separate build step. Published consumers ignore it.
-  conditionNames: ['@fractaleyez/source', '...'],
+  // ONNX Runtime's condition picks its build that loads the .wasm from an address it is given (people-model.ts), instead of one that makes
+  // webpack copy the 29 MB file into public/.
+  conditionNames: ['@fractaleyez/source', 'onnxruntime-web-use-extern-wasm', '...'],
 }
 
 // The beatsense capture worklet is loaded by URL (audioWorklet.addModule), so it is its own bundle: /beatsense-worklet.js. It is its own
@@ -93,6 +95,8 @@ const createConfig = (devPort) => ({
   module: {
     rules: [
       scriptRule,
+      // ONNX Runtime names its own file with `new URL` for a mode the app doesn't use, and webpack would copy that file into public/.
+      { test: /[\\/]onnxruntime-web[\\/]dist[\\/]/, parser: { url: false } },
       {
         test: /\.css$/,
         use: [{
@@ -138,7 +142,7 @@ const createConfig = (devPort) => ({
     ]
   },
   plugins: [
-    new webpack.EnvironmentPlugin({ CLERK_PUBLISHABLE_KEY: '', FEATURE_FLAGS: '' }),
+    new webpack.EnvironmentPlugin({ CLERK_PUBLISHABLE_KEY: '', FEATURE_FLAGS: '', R2_PUBLIC_URL: '' }),
   ],
   // resolves directory to look for modules and resolves extensions
   resolve,
