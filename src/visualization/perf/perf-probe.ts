@@ -158,6 +158,10 @@ export class PerfProbe {
     this.gauges.set(name, read)
   }
 
+  readGauges = (): Record<string, number> => Object.fromEntries([...this.gauges].map(([name, read]) => [name, read()]))
+
+  getCount = (name: string): number => this.counters.get(name) ?? 0
+
   /** Counts an event, e.g. one commit of the pop-out window. */
   count = (name: string): void => {
     if (!this.enabled) return
@@ -240,7 +244,7 @@ export class PerfProbe {
       gpuFrame: this.gpuFrame.stats(),
       sections,
       counters: Object.fromEntries(this.counters),
-      gauges: Object.fromEntries([...this.gauges].map(([name, read]) => [name, read()])),
+      gauges: this.readGauges(),
       latencies,
       shares: Object.fromEntries([...this.shareTimes].map(([name, { inMs, totalMs }]) => [name, totalMs > 0 ? inMs / totalMs : 0])),
       longFrames,
