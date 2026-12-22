@@ -1,0 +1,31 @@
+/* Beside the layer's blend picker: in the header bar in the sidebar and on phones, above the header in the pop-out. */
+.layer-region {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.layer-region:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -1px;
+}
+
+.layer-region--off {
+  opacity: .6;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .layer-region:hover {
+    background: rgba(255, 255, 255, .2);
+    color: white;
+  }
+}

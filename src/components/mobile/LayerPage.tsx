@@ -73,7 +73,7 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack }: LayerPageHead
   )
 }
 
-/** The layer's header: icon, blend, opacity, reset and the × that takes the layer out of the stack. */
+/** The layer's header: icon, blend, region, reset and the × that takes the layer out of the stack. */
 const LayerPageRow = ({ layer, onRemove }: { layer: LayerType; onRemove: () => void }): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layer].enabled.value)
   const reset = useLayerReset(layer)

@@ -9,6 +9,7 @@ import { RemoveIcon } from './RemoveIcon'
 import { ResetIcon } from './ResetIcon'
 import { LayerBlendPicker } from './LayerBlendPicker'
 import { LayerIcon } from './LayerIcon'
+import { LayerRegionButton } from './LayerRegionButton'
 import { HotkeyBadge } from '../common/HotkeyBadge'
 import { AppConfig, BlendMode, LayerId } from '../../config/configDefaults'
 import { layerMeta } from '../../config/layerStack'
@@ -38,9 +39,9 @@ type LayerHeaderProps = {
   onRemove?: () => void
   /** What the row is dragged by to reorder it, where the rows follow the stack. It keeps its pointer events from the header's opacity drag. */
   dragHandle?: React.ReactNode
-  /** Pop-out only: the opacity reads above the header, over the layer's icon, which leaves the header room for a bigger name. */
+  /** Pop-out only: the blend picker and region button sit above the header, which leaves it room for a bigger name. */
   percentAbove?: boolean
-  /** False leaves the blend picker out (the mobile Layers tab, whose layer pages have it). */
+  /** False leaves the blend picker and region button out (the mobile Layers tab, whose layer pages have them). */
   blend?: boolean
   /** Mobile only: runs when the header is held still. That press then no longer sets the opacity. */
   onHold?: () => void
@@ -86,7 +87,7 @@ const LayerHeaderInner = ({
   const meta = layerMeta(useConfigSelector(selectLayers), layerId)
   const enabled = meta.enabled.value
   const opacity = meta.opacity.value
-  const { blendMode } = meta
+  const { blendMode, region } = meta
 
   // What the layer is actually showing: its opacity while on, nothing while off. The fill follows this, so toggling the
   // layer's icon sweeps it right to left (or back) instead of jumping, at the same rate the compositor fades the layer.
@@ -243,12 +244,12 @@ const LayerHeaderInner = ({
           <HotkeyBadge hotkey={hotkey} />
         </span>
         {blend && !percentAbove && (
-          // The header is a drag slider and its click toggles the body, so the dropdown keeps its pointer events to itself.
+          // The header is a drag slider and its click toggles the body, so these controls keep their pointer events to themselves.
           <span className='layer-header__blend' onPointerDown={stop} onPointerUp={stop}>
             <LayerBlendPicker title={title} blendMode={blendMode} onChange={changeBlendMode} off={!enabled} inline />
+            <LayerRegionButton layerId={layerId} label={label} region={region} off={!enabled} />
           </span>
         )}
-        {!percentAbove && <span className='layer-header__percent'>{percent}%</span>}
         {collapsible && (
           <svg className={classNames('layer-header__caret', { 'layer-header__caret--open': open })} viewBox='0 0 10 6' width='10' height='6' aria-hidden='true' fill='currentColor'>
             <path d='M0 0h10L5 6z' />
@@ -288,10 +289,10 @@ const LayerHeaderInner = ({
         )}
       </div>
       {/* Outside the header, which clips what overflows it; placed against the container like the pop-out's reset button. */}
-      {blend && percentAbove && <LayerBlendPicker title={title} blendMode={blendMode} onChange={changeBlendMode} off={!enabled} />}
-      {percentAbove && (
-        <span className={classNames('layer-header__percent', 'layer-header__percent--above', { 'layer-header__percent--off': !enabled })} aria-hidden='true'>
-          {percent}%
+      {blend && percentAbove && (
+        <span className='layer-header__above'>
+          <LayerBlendPicker title={title} blendMode={blendMode} onChange={changeBlendMode} off={!enabled} />
+          <LayerRegionButton layerId={layerId} label={label} region={region} off={!enabled} />
         </span>
       )}
     </>

@@ -66,8 +66,7 @@
   white-space: nowrap;
 }
 
-.menu-sheet .layer-header--off .layer-header__name,
-.menu-sheet .layer-header--off .layer-header__percent {
+.menu-sheet .layer-header--off .layer-header__name {
   opacity: 1;
 }
 
@@ -92,11 +91,13 @@
   opacity: 1;
 }
 
-.menu-sheet .layer-header__percent {
-  flex: none;
-  width: 34px;
-  text-align: right;
-  font-size: 13px;
+.menu-sheet .layer-region {
+  width: 30px;
+  height: 30px;
+}
+
+.menu-sheet .layer-region--off {
+  opacity: 1;
 }
 
 .menu-sheet .layer-header__reset {
