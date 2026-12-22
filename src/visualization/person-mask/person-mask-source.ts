@@ -3,8 +3,11 @@ import type * as THREE from 'three'
 /** One picture from the camera: the <video> showing it, or a copy of a single frame a worker can take. */
 export type CameraFrame = TexImageSource
 
-/** Where a scaled-up mask goes from no person to person, either side of the outline at 0.5. The same as browser-vision-bench's preview. */
-export const PERSON_EDGE = [0.44, 0.56] as const
+/**
+ * Where a scaled-up mask goes from no person to person, either side of the outline at 0.5. Wider is softer, up to a point: further out shows a
+ * rim of the background around everyone, and further in fades the parts of a person the model is unsure of.
+ */
+export const PERSON_EDGE = [0.4, 0.6] as const
 
 /** A camera frame together with the mask made from it, so whoever shows the frame shows the people where the mask has them. */
 export type MaskedFrame<Frame extends CameraFrame = CameraFrame> = {
