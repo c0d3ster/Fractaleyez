@@ -45,4 +45,19 @@ describe('region button', () => {
   it('stays when a click takes the region of the loaded preset back to Everywhere', () => {
     expect(showsRegionButton({ flagOn: true, camera: 'idle', current: plain, loaded: withRegion('fractal', 'background') })).toBe(true)
   })
+
+  it('stays up while a wanted camera is retried', () => {
+    const layers = { ...plain }
+    expect(showsRegionButton({ flagOn: true, camera: 'retrying', current: layers, loaded: layers })).toBe(true)
+  })
+
+  it('keeps the button after the viewer\'s own region is clicked away, until the next preset load', () => {
+    const loaded = { ...plain }
+    const shows = (current: LayersConfigSection, baseline = loaded): boolean => showsRegionButton({ flagOn: true, camera: 'idle', current, loaded: baseline })
+    expect(shows(loaded)).toBe(false)
+    expect(shows(withRegion('fractal', 'background'))).toBe(true)
+    expect(shows(loaded)).toBe(true)
+    const next = { ...plain }
+    expect(shows(next, next)).toBe(false)
+  })
 })

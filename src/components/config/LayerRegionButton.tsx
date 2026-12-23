@@ -35,7 +35,10 @@ type LayerRegionButtonProps = {
   off?: boolean
 }
 
-const readCameraStatus = (): CameraStatus => cameraSource.getState().status
+const readCameraStatus = (): CameraStatus | 'retrying' => {
+  const { status, retrying } = cameraSource.getState()
+  return retrying ? 'retrying' : status
+}
 const readLoadedLayers = (): AppConfig['layers'] => presetBaselineStore.get().layers
 const selectLayers = (config: AppConfig): AppConfig['layers'] => config.layers
 
