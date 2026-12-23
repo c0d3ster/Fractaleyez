@@ -4,7 +4,7 @@ import type { AudioSnapshot } from '../audioanalysis/audio-snapshot'
 import type { SliderItem } from '../config/configDefaults'
 import type { LayerSections } from '../config/layerSections'
 import { buildJuliaFragmentShader, juliaVertexShader } from './shaders/julia-fragment.glsl'
-import { getFractalFamily, FRACTAL_FAMILIES, fractalTypesEnabled, koenigsPoint, quadraticFamily, type Complex, type FamilyCopies, type FixedPointResult, type FractalFamily } from './fractal-families'
+import { getFractalFamily, FRACTAL_FAMILIES, koenigsPoint, quadraticFamily, type Complex, type FamilyCopies, type FixedPointResult, type FractalFamily } from './fractal-families'
 import { userConfig } from '../config/user.config'
 import { userHeading } from '../config/heading'
 import { HeadingFollower } from '../config/headingFollower'
@@ -461,11 +461,10 @@ export class JuliaVisualizer {
   }
 
   /**
-   * Compiles one Type the viewer has not seen yet, off the main thread like compile. Resolves false once every Type is ready. A Type picked
-   * before its turn compiles when it first draws, as before.
+   * Compiles one Type the viewer has not seen yet, off the main thread like compile, whether or not the picker is released, since a
+   * preset can use any. Resolves false once every Type is ready. A Type picked before its turn compiles when it first draws, as before.
    */
   async compileNextFamily(renderer: THREE.WebGLRenderer): Promise<boolean> {
-    if (!fractalTypesEnabled()) return false
     const next = FRACTAL_FAMILIES.find((family) => !this.warmedFamilies.has(family))
     if (!next) return false
     await this.compileFamily(renderer, next)
