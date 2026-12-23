@@ -43,7 +43,11 @@ const readCameraStatus = (): CameraStatus | 'retrying' => {
 const readLoadedLayers = (): AppConfig['layers'] => presetBaselineStore.get().layers
 const selectLayers = (config: AppConfig): AppConfig['layers'] => config.layers
 
-const LayerRegionButtonInner = ({ layerId, label, region, off = false }: LayerRegionButtonProps): React.ReactElement | null => {
+/**
+ * Where the layer shows, as one button beside its blend picker: a click moves on to the next region. Using one downloads the model and opens
+ * the camera (PeopleRegions), from a click here or from a preset. A dot marks a region that is not showing yet, or cannot.
+ */
+export const LayerRegionButton = ({ layerId, label, region, off = false }: LayerRegionButtonProps): React.ReactElement | null => {
   const info = useInfo()
   const updateInfo = useInfoUpdate()
   const { setLayerRegion } = useConfigContext()
@@ -52,12 +56,12 @@ const LayerRegionButtonInner = ({ layerId, label, region, off = false }: LayerRe
   const current = useConfigSelector(selectLayers)
   const regions = useSyncExternalStore(peopleRegions.subscribe, peopleRegions.getState)
 
-  if (!showsRegionButton({ flagOn: true, camera, current, loaded })) return null
+  if (!showsRegionButton({ flagOn: isFeatureEnabled('peopleRegions'), camera, current, loaded })) return null
   // A layer that is off keeps its region but uses nothing, so it has nothing to report.
   const notice = off ? null : regionNotice(region, regions)
   const click = (): void => {
     const next = regionClick(region, off ? 'off' : regions.phase, regions.canRetry)
-    if (next.starts) peopleRegions.request()
+    if (next.starts) peopleRegions.retry()
     if (next.region !== region) setLayerRegion(layerId, next.region)
     updateInfo(regionInfo(next.region))
   }
@@ -75,11 +79,3 @@ const LayerRegionButtonInner = ({ layerId, label, region, off = false }: LayerRe
     </button>
   )
 }
-
-/**
- * Where the layer shows, as one button beside its blend picker: a click moves on to the next region. Picking People or Background here is
- * what lets the app download the model and open the camera (PeopleRegions). A dot marks a region that is not showing yet, or cannot. With
- * the flag off nothing is subscribed to.
- */
-export const LayerRegionButton = (props: LayerRegionButtonProps): React.ReactElement | null =>
-  isFeatureEnabled('peopleRegions') ? <LayerRegionButtonInner {...props} /> : null

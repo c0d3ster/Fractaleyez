@@ -138,13 +138,13 @@ Regions are never switched off for being slow, because a People layer would then
 - The model sits behind one interface, frame in and mask out, with a fake version for tests and for M1.
 - Drawing never waits for the model: only the camera picture is held, and the visuals keep drawing. The worker takes only the newest frame, with no queue. At most two camera frames are kept, the one on screen and the one being worked on, and each is released once replaced.
 - If the worker fails or stops answering, the camera picture goes back to live and every region draws as Everywhere, so the picture never freezes.
-- It runs only while an enabled layer uses People or Background, and releases the camera when none does.
+- It runs only while an enabled layer uses People or Background. Once none does, it looks at no more pictures, but stays ready so a region clicked back on shows at once: the camera is released after 10 seconds and the model after 60.
 - `browser-vision-bench` has working code to port: `src/worker/onnx.ts`, `src/lib/preprocess.ts`, `src/lib/decode.ts` and `src/lib/masks.ts`.
 
 ## Download
 
 - The model and the ONNX Runtime files are served from our own storage (the public R2 bucket) under a versioned name, and cached in the browser after the first load.
-- The download starts when someone picks People or Background, with progress shown. Loading a preset never starts it and never opens the camera prompt. Instead the region button shows that a click is needed.
+- The download starts as soon as a layer uses People or Background, with progress shown: when someone picks a region, or when a preset or shared link that uses one loads. The browser then asks for the camera. (Changed 2026-12-23: presets used to wait for a click.)
 
 ## Controls
 
@@ -155,7 +155,7 @@ Regions are never switched off for being slow, because a People layer would then
 
 ## Rollout
 
-Everything sits behind a `peopleRegions` flag in `src/config/featureFlags.ts` until M3 is accepted.
+The region buttons sit behind a `peopleRegions` flag in `src/config/featureFlags.ts` until M3 is accepted. A preset that uses a region works with the flag off, and shows its buttons.
 
 Unattended sessions have no camera or real GPU. Criteria marked **Owner check** are run by Dakota on the X16 and the Mac before that PR merges, and the PR must list them as not yet run.
 

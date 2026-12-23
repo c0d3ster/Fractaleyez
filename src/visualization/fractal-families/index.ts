@@ -23,8 +23,5 @@ export const FRACTAL_FAMILIES: readonly FractalFamily[] = [quadraticFamily, cubi
 /** The family a stored `fractal.family` value names; anything unknown is the classic one. */
 export const getFractalFamily = (index: number): FractalFamily => FRACTAL_FAMILIES[Math.round(index)] ?? quadraticFamily
 
-/** Whether the Types beyond the classic one are released (the `fractalTypes` feature flag). */
+/** Whether the Type picker is released (the `fractalTypes` feature flag). A preset draws its Type either way. */
 export const fractalTypesEnabled = (): boolean => isFeatureEnabled('fractalTypes')
-
-/** The family drawn for a stored `fractal.family` value: the classic one while the other Types are not released, whatever a preset says. */
-export const activeFractalFamily = (index: number): FractalFamily => (fractalTypesEnabled() ? getFractalFamily(index) : quadraticFamily)

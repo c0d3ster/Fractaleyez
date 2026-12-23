@@ -13,8 +13,6 @@ import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { useMoreBelow } from '../../utils/moreBelow'
 import { HotkeyBadge } from '../common/HotkeyBadge'
 import { useInfo } from '../config/info/info'
-import { fractalTypesEnabled } from '../../visualization/fractal-families'
-import { orbitTypesEnabled } from '../../visualization/orbit-types'
 import { describeFeel, describeLayers, describePack, type LayerSummary, packLayers, summarizeLayers } from './presetSummary'
 
 export type PresetSelection = { name: string; label: string; pack: string; isOwn: boolean; isBuiltIn?: boolean }
@@ -60,12 +58,11 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   // Each preset's layers and feel for the hover line, worked out once per list (a preset without an outline, from a list cached before it
   // existed, is described by its name alone).
   const summaries = useMemo(() => {
-    const names = { fractalTypes: fractalTypesEnabled(), orbitTypes: orbitTypesEnabled() }
     return new Map<PresetMeta, { layers: LayerSummary[]; text: string; feel: string } | undefined>(presets.map((preset) => {
       if (!preset.outline) return [preset, undefined]
       // A malformed stored preset (anyone can save one) is described by its name alone, never taking the whole list down.
       try {
-        const layers = summarizeLayers(preset.outline, names)
+        const layers = summarizeLayers(preset.outline)
         return [preset, { layers, text: describeLayers(layers), feel: describeFeel(preset.outline) }]
       } catch {
         return [preset, undefined]

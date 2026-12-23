@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { cameraSource, CameraSource } from '../camera-source'
 import { stepOpacity } from '../layers/fade'
 import { perfProbe } from '../perf'
@@ -14,6 +13,10 @@ const FADE_MS = 400
 const FRESH_MS = 100
 // A longer gap between two drawn frames is a hidden tab, which says nothing about how old masks get.
 const GAP_MAX_MS = 250
+// Once no layer uses a region, how long the camera and the model stay ready, so a region clicked off and on again shows at once. Starting
+// the model over takes seconds.
+export const CAMERA_KEEP_MS = 10_000
+export const MODEL_KEEP_MS = 60_000
 
 /** What a frame with regions is drawn with. The camera picture and the mask belong together, so they are used together or not at all. */
 export type PeopleView = {
@@ -27,8 +30,6 @@ export type PeopleView = {
 export type RegionsPhase =
   /** No layer in use has a region. */
   | 'off'
-  /** One has, from a preset: it draws as Everywhere until someone clicks a region button. */
-  | 'waiting'
   | 'downloading'
   /** The model or the camera is starting. */
   | 'starting'
@@ -41,7 +42,7 @@ export type RegionsState = {
   percent: number
   /** What went wrong, while `failed`. */
   message: string | null
-  /** The camera is on for the regions, whether or not its picture shows. */
+  /** The camera is on for the regions, whether or not its picture shows. For a short while after they are off, too. */
   usesCamera: boolean
   /** While `failed`: a click may fix it, and has not been tried since the last mask. */
   canRetry?: boolean
@@ -61,19 +62,17 @@ const FAILURES: Partial<Record<MaskFailure, string>> = {
 const RETRYABLE = new Set<MaskFailure>(['download', 'model', 'device-lost', 'worker', 'timeout'])
 
 type PeopleRegionsOptions = {
-  isEnabled?: () => boolean
   mask?: WorkerPersonMask
   camera?: Pick<CameraSource, 'acquire' | 'getState' | 'retry'>
   now?: () => number
 }
 
 /**
- * Runs the people mask on the live camera while a layer uses a region, and only then: the model and the camera are let go as soon as none
- * does. A viewer's click starts it (`request`). A preset alone never does, unless the camera is already on and the model was already
- * downloaded on this page. The pipeline calls `step` once per drawn frame; the UI follows `subscribe`.
+ * Runs the people mask on the live camera while a layer uses a region, and only then. Once none does, no picture is looked at any more, and
+ * the camera and then the model are let go shortly after. A preset that uses one starts it on load, like a click on a region button, whether or not the `peopleRegions` flag is on: the flag
+ * only hides the buttons. The pipeline calls `step` once per drawn frame; the UI follows `subscribe`.
  */
 export class PeopleRegions {
-  private readonly isEnabled: () => boolean
   private readonly mask: WorkerPersonMask
   private readonly camera: Pick<CameraSource, 'acquire' | 'getState' | 'retry'>
   private readonly capture: CameraCapture
@@ -87,15 +86,13 @@ export class PeopleRegions {
   private shownFrame: VideoFrame | null = null
   private seenArrival: number | null = null
   private isInUse = false
-  private isRequested = false
   private isRunning = false
-  private isDownloaded = false
+  private keepTimers: ReturnType<typeof setTimeout>[] = []
   private hasRetried = false
   // Kept while the camera is only being retried, so the failure does not blink away every couple of seconds.
   private cameraError: string | null = null
 
-  constructor({ isEnabled = () => isFeatureEnabled('peopleRegions'), mask = new WorkerPersonMask(), camera = cameraSource, now = () => performance.now() }: PeopleRegionsOptions = {}) {
-    this.isEnabled = isEnabled
+  constructor({ mask = new WorkerPersonMask(), camera = cameraSource, now = () => performance.now() }: PeopleRegionsOptions = {}) {
     this.mask = mask
     this.camera = camera
     this.capture = new CameraCapture(camera)
@@ -103,10 +100,8 @@ export class PeopleRegions {
     this.picture.generateMipmaps = false
   }
 
-  /** The viewer asked for a region: it may download the model and open the camera from here on. Also tries again after a failure. */
-  request = (): void => {
-    if (!this.isEnabled()) return
-    this.isRequested = true
+  /** The viewer asked for a region: tries the model or the camera again if it failed. */
+  retry = (): void => {
     if (!this.isRunning) return
     this.cameraError = null
     if (this.mask.getState().status === 'failed') {
@@ -118,13 +113,8 @@ export class PeopleRegions {
 
   /** Lets regions start with no network for a viewer who downloaded the model before. Nothing is requested for anyone else. */
   prepareOffline = async (): Promise<void> => {
-    if (!this.isEnabled() || (await this.mask.prepareOffline())) return
+    if (await this.mask.prepareOffline()) return
     window.addEventListener('online', () => void this.prepareOffline(), { once: true })
-  }
-
-  /** A preset is about to replace the look. Regions that are running go on; otherwise its regions wait for a click of their own. */
-  presetLoaded = (): void => {
-    if (!this.isRunning) this.isRequested = false
   }
 
   getState = (): RegionsState => this.state
@@ -139,9 +129,9 @@ export class PeopleRegions {
   /** Masks a second lately, or null while there is nothing to count. */
   getMaskRate = (): number | null => (this.view ? this.rate.get() : null)
 
-  /** Masks a second the model can make, for Auto quality. Regions that failed or wait for a click are not in use. */
+  /** Masks a second the model can make, for Auto quality. Regions that failed are not in use. */
   getModelRate = (): MaskReading => {
-    if (!this.isRunning || this.state.phase === 'failed') return null
+    if (!this.isInUse || !this.isRunning || this.state.phase === 'failed') return null
     return (this.view ? this.modelRate.get() : null) ?? 'unknown'
   }
 
@@ -150,20 +140,16 @@ export class PeopleRegions {
    * the picture and its mask change together. `upload` puts a texture on the GPU at once, since its camera frame is closed soon after.
    */
   step = (isInUse: boolean, deltaTime: number, upload: (texture: THREE.Texture) => void): PeopleView | null => {
-    if (!this.isEnabled()) return null
     this.isInUse = isInUse
-    if (isInUse && this.isDownloaded && this.camera.getState().status === 'live') this.isRequested = true
-    if (!isInUse || !this.isRequested) {
-      this.stop()
-    } else {
-      this.run(deltaTime, upload)
-    }
+    if (isInUse) this.run(deltaTime, upload)
+    else this.rest(deltaTime)
     this.publish()
     return this.view
   }
 
   /** Lets go of the camera and the model. */
   stop = (): void => {
+    this.clearKeepTimers()
     if (!this.isRunning) return
     this.isRunning = false
     this.hasRetried = false
@@ -173,11 +159,34 @@ export class PeopleRegions {
     this.clearView()
   }
 
+  /** No region is in use: nothing is drawn or looked at, and what runs stays ready for a while. What failed is let go at once. */
+  private rest = (deltaTime: number): void => {
+    if (!this.isRunning) return
+    if (this.mask.getState().status === 'failed' || this.cameraError) return this.stop()
+    // Drops the mask on show too, so the next one is never drawn with an old picture first.
+    this.mask.update(null, deltaTime)
+    this.clearView()
+    if (this.keepTimers.length > 0) return
+    // Timers, because a hidden tab draws no frames and would keep the camera on.
+    this.keepTimers = [
+      setTimeout(() => {
+        this.capture.stop()
+        this.publish()
+      }, CAMERA_KEEP_MS),
+      setTimeout(this.stop, MODEL_KEEP_MS),
+    ]
+  }
+
+  private clearKeepTimers = (): void => {
+    this.keepTimers.forEach((timer) => clearTimeout(timer))
+    this.keepTimers = []
+  }
+
   private run = (deltaTime: number, upload: (texture: THREE.Texture) => void): void => {
+    this.clearKeepTimers()
     if (!this.isRunning) this.mask.start()
     this.isRunning = true
     const state = this.mask.getState()
-    if (state.status === 'ready') this.isDownloaded = true
     // The worker checks the GPU before it downloads, so a machine that cannot do this is not asked for its camera.
     if (state.status === 'failed') this.capture.stop()
     else if (state.status === 'ready' || (state.status === 'loading' && state.loaded > 0)) this.capture.start()
@@ -227,15 +236,14 @@ export class PeopleRegions {
   }
 
   private describe = (): RegionsState => {
-    if (!this.isInUse) return OFF
-    if (!this.isRunning) return { ...OFF, phase: 'waiting' }
+    const camera = this.camera.getState()
+    const usesCamera = this.capture.isOpen() && camera.status === 'live'
+    if (!this.isInUse) return { ...OFF, usesCamera }
     const mask = this.mask.getState()
     if (mask.status === 'failed') {
       const canRetry = !this.hasRetried && RETRYABLE.has(mask.reason)
       return { ...OFF, phase: 'failed', message: FAILURES[mask.reason] ?? 'The people model stopped working', canRetry }
     }
-    const camera = this.camera.getState()
-    const usesCamera = this.capture.isOpen() && camera.status === 'live'
     if (camera.status === 'live') this.cameraError = null
     else if (this.capture.isOpen() && camera.status === 'error') this.cameraError = camera.error ?? 'Camera unavailable'
     if (this.cameraError) return { ...OFF, phase: 'failed', message: this.cameraError }

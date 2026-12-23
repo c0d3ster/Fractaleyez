@@ -28,7 +28,7 @@ import {
   ZONE_COLORS,
 } from '../../config/particleLoad.config'
 import { userConfig } from '../../config/user.config'
-import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
+import { getOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
 import { FRACTAL_FAMILIES } from '../../visualization/fractal-families'
 
 // Why a switch does nothing in the section's current setup, if it does not: it then shows grayed out.
@@ -147,7 +147,7 @@ const ConfigSectionItemsInner = ({ name, only, onChange, resetConfigItem, isSign
   }, [name])
   const { section: categoryConfig, particlesPerLayer, layers, levels, particleSize, fractalOn, orbitKind } = useConfigSelector(selectView, shallowEqual)
   // Each orbit type names the five shape knobs its own way.
-  const orbitType = orbitKind < 0 ? null : activeOrbitType(orbitKind)
+  const orbitType = orbitKind < 0 ? null : getOrbitType(orbitKind)
 
   // Load comes from the count, layers, levels and size sliders together, not any one in isolation.
   const loadInputs = useMemo<ParticleLoadInputs>(() => ({ particlesPerLayer, layers, levels, particleSize }), [particlesPerLayer, layers, levels, particleSize])
