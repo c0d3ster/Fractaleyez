@@ -2,6 +2,7 @@ import { CAPTURE_HZ, AudioFeed as BeatsenseFeed, DEFAULT_ENABLED_BANDS, NO_BEAT,
 import type { BeatState, CaptureFrame } from 'beatsense'
 import type { AudioAnalysis } from '../audio'
 import { audioConfig } from '../config/audio.config'
+import { configDefaults } from '../config/configDefaults'
 import type { AudioSnapshot } from './audio-snapshot'
 import { FrameClock } from './frame-clock'
 import type { ByteSource } from './visual-tap'
@@ -38,7 +39,8 @@ export class AudioFeed {
     this.driver = new BeatsenseFeed(analysis, {
       readsRiserAndSweep: options.readsRiserAndSweep,
       settings: () => {
-        const { soundThreshold, ignoreTime } = window.config.audio
+        // Sound can arrive before the visuals set the config: a page opened from a preset link waits for its preset first.
+        const { soundThreshold, ignoreTime } = (window.config ?? configDefaults).audio
         return {
           sensitivity: soundThreshold.value,
           ignoreMs: ignoreTime.value,
