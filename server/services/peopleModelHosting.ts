@@ -26,9 +26,11 @@ export const localPaths = (modelPath: string): Record<PeopleModelFileId, string>
   ortNotice: path.join(LICENSES, 'onnxruntime-web.txt'),
 })
 
+const sha256Of = (body: Uint8Array): string => createHash('sha256').update(body).digest('hex')
+
 /** Throws unless the bytes are the pinned ones: a key is cached for a year, so a wrong file can't be corrected in place. */
 export const assertPinned = (file: HostedFile, body: Buffer, from: string): void => {
-  const sha256 = createHash('sha256').update(body).digest('hex')
+  const sha256 = sha256Of(body)
   if (sha256 === file.sha256 && body.length === file.size) return
   throw new Error(`${from} is not the pinned ${path.posix.basename(file.key)}
   expected ${file.size} bytes, SHA-256 ${file.sha256}
@@ -91,8 +93,13 @@ export const findHostingProblems = async (
   const maxAge = Number(/(?:^|[\s,])max-age=(\d+)/.exec(cacheControl)?.[1] ?? 0)
   if (maxAge < ONE_YEAR_SECONDS || !cacheControl.includes('immutable')) problems.push(`cache life is "${cacheControl}", not a year and immutable`)
 
-  const size = (await response.arrayBuffer()).byteLength
-  if (size !== file.size) problems.push(`size is ${size} bytes, not ${file.size}`)
+  const body = new Uint8Array(await response.arrayBuffer())
+  if (body.length !== file.size) {
+    problems.push(`size is ${body.length} bytes, not ${file.size}`)
+    return problems
+  }
+  const sha256 = sha256Of(body)
+  if (sha256 !== file.sha256) problems.push(`SHA-256 is ${sha256}, not ${file.sha256}`)
   return problems
 }
 
