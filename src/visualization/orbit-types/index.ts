@@ -13,11 +13,8 @@ export const ORBIT_TYPES: readonly OrbitType[] = [hopalongType, goldenType]
 /** The type a stored `orbit.kind` value names; anything unknown is Hopalong. */
 export const getOrbitType = (index: number): OrbitType => ORBIT_TYPES[Math.round(index)] ?? hopalongType
 
-/** Whether the orbit types beyond Hopalong are released (the `orbitTypes` feature flag). */
+/** Whether the orbit Type picker is released (the `orbitTypes` feature flag). A preset draws its type either way. */
 export const orbitTypesEnabled = (): boolean => isFeatureEnabled('orbitTypes')
-
-/** The type drawn for a stored `orbit.kind` value: Hopalong while the other types are not released, whatever a preset says. */
-export const activeOrbitType = (index: number): OrbitType => (orbitTypesEnabled() ? getOrbitType(index) : hopalongType)
 
 /** What a knob's slider shows for a type: the type's own text, or the default (Hopalong's) when it has none. */
 export const orbitKnobText = <T extends { name: string; description?: string }>(type: OrbitType, knob: string, fallback: T): T | KnobText =>

@@ -6,7 +6,7 @@ const state = { phase: 'off', percent: 0, message: null, usesCamera: false } as 
 
 describe('peopleStatusText', () => {
   it('says nothing while no region is running', () => {
-    expect([peopleStatusText(state), peopleStatusText({ ...state, phase: 'waiting' })]).toEqual([null, null])
+    expect(peopleStatusText(state)).toBeNull()
   })
 
   it('says the camera is on whenever the mask uses it, during the download too', () => {

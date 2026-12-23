@@ -156,7 +156,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     // isLoaded first: asking is what starts a layer's own loading work (the logo's tracing), which must not wait for the base compile.
     return isLoaded(id) && baseCompiled && compiled.get(id) === true ? 'ready' : 'waiting'
   })
-  // Where the people on camera are, with the camera picture that goes with them. Null with the flag off, so a saved region draws as Everywhere.
+  // Where the people on camera are, with the camera picture that goes with them. Null until both are there, and then every region draws as Everywhere.
   let people: PeopleView | null = null
   const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people })
   // Taken once, before anything draws, so the camera picture and its mask always change in the same frame. A layer that was switched off

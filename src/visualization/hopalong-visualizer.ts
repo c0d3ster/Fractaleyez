@@ -15,7 +15,7 @@ import { getMusicSpeedMultiplier } from './music-speed'
 import { geometryGroup, isReshapedOnBeat } from './orbit-geometry-groups'
 import { orbitColorBand } from './orbit-color-bands'
 import { KICK_DEPTH, kickStrength } from './orbit-kick'
-import { activeOrbitType } from './orbit-types'
+import { getOrbitType } from './orbit-types'
 
 /*
  * ORIGINAL AUTHOR: Iacopo Sassarini
@@ -220,7 +220,7 @@ export class HopalongVisualizer {
 
     const switcherooBeat = audioData.beat.fresh && window.config.effects.switcheroo.value && !this.frozen
     // A smooth type takes Switcheroo as a kick that bends its shape and eases back; the others reshape on the beat.
-    const smooth = activeOrbitType(this.sections.orbit.kind.value).smooth === true
+    const smooth = getOrbitType(this.sections.orbit.kind.value).smooth === true
     const reshapeOnBeat = switcherooBeat && !smooth
 
     this.deltaTime = deltaTime
@@ -439,7 +439,7 @@ export class HopalongVisualizer {
     this.lastOrbitParams = { a: newA, b: newB, c: newC, d: newD, e: newE, kind: newKind, scaleFactor: newScaleFactor }
 
     // A smooth type follows its knobs live; the kick, if one is still easing out, carries on from the new knobs.
-    if (sameType && activeOrbitType(newKind).smooth) {
+    if (sameType && getOrbitType(newKind).smooth) {
       this.generateOrbit(this.kickAmount())
       this.reshapeInPlace()
       return
@@ -549,7 +549,7 @@ export class HopalongVisualizer {
     this.prepareOrbit()
 
     const scale_factor_l = window.config.user.scaleFactor.value
-    const type = activeOrbitType(this.sections.orbit.kind.value)
+    const type = getOrbitType(this.sections.orbit.kind.value)
     const knobs = { a, b, c, d, e }
     const params = kick !== 0 && type.kick ? type.kick(knobs, kick) : knobs
     this.orbit.drawn = type.drawn?.(params, this.particlesPerLayer) ?? this.particlesPerLayer

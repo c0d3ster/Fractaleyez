@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { describeFeel, describeLayers, describePack, packLayers, summarizeLayers, toOutline } from './presetSummary'
 
-const ALL_TYPES = { fractalTypes: true, orbitTypes: true }
 
 describe('summarizeLayers', () => {
   it('lists the layers that are on, front first, each with its type', () => {
@@ -13,7 +12,7 @@ describe('summarizeLayers', () => {
       logo: { type: 'zoom' },
       video: { clips: ['galaxy.mp4', 'earth.mp4'] },
     }
-    expect(summarizeLayers(outline, ALL_TYPES)).toEqual([
+    expect(summarizeLayers(outline)).toEqual([
       { layer: 'logo', detail: 'Zoom' },
       { layer: 'orbit', detail: 'Golden' },
       { layer: 'fractal', detail: 'Quad' },
@@ -23,21 +22,21 @@ describe('summarizeLayers', () => {
 
   it('follows a stored order and leaves out a layer stored as off', () => {
     const outline = { fractal: {}, logo: {}, layers: { order: ['logo', 'fractal'], meta: { logo: { enabled: false } } } }
-    expect(summarizeLayers(outline, ALL_TYPES).map(({ layer }) => layer)).toEqual(['fractal'])
+    expect(summarizeLayers(outline).map(({ layer }) => layer)).toEqual(['fractal'])
   })
 
-  it('names the camera live, and leaves out Types that are not released yet', () => {
+  it('names the camera live, and the Type of each layer', () => {
     const outline = { fractal: { family: 3 }, orbit: { kind: 1 }, video: { clips: ['realtime'] } }
-    expect(summarizeLayers(outline, { fractalTypes: false, orbitTypes: false })).toEqual([
-      { layer: 'orbit', detail: null },
-      { layer: 'fractal', detail: null },
+    expect(summarizeLayers(outline)).toEqual([
+      { layer: 'orbit', detail: 'Golden' },
+      { layer: 'fractal', detail: 'Rings' },
       { layer: 'video', detail: 'live' },
     ])
   })
 
   it('reads older stored shapes the way a preset loads: values wrapped in items, and the logo Zoom switch', () => {
     const outline = { fractal: { family: { value: 1 } }, logo: { zoom: { value: true } } }
-    expect(summarizeLayers(outline, ALL_TYPES)).toEqual([
+    expect(summarizeLayers(outline)).toEqual([
       { layer: 'logo', detail: 'Zoom' },
       { layer: 'fractal', detail: 'Triad' },
     ])
@@ -45,14 +44,14 @@ describe('summarizeLayers', () => {
 
   it('skips clips that are not names, and reads an unknown fractal Type as Classic, as the renderer does', () => {
     const outline = { fractal: { family: 99 }, video: { clips: [1, 'earth.mp4', null] } }
-    expect(summarizeLayers(outline, ALL_TYPES)).toEqual([
+    expect(summarizeLayers(outline)).toEqual([
       { layer: 'fractal', detail: 'Classic' },
       { layer: 'video', detail: 'earth' },
     ])
   })
 
   it('shows the orbit for a preset with no layer sections at all, as it loads', () => {
-    expect(summarizeLayers({}, ALL_TYPES).map(({ layer }) => layer)).toEqual(['orbit'])
+    expect(summarizeLayers({}).map(({ layer }) => layer)).toEqual(['orbit'])
   })
 })
 

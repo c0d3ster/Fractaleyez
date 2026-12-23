@@ -36,22 +36,20 @@ export const toOutline = (stored: Outline): Outline => {
   return Object.fromEntries(Object.entries(sections).filter(([, value]) => value !== undefined))
 }
 
-export type TypeNames = { fractalTypes: boolean; orbitTypes: boolean }
-
 export type LayerSummary = { layer: LayerType; detail: string | null }
 
 const clipName = (clip: string): string => (isLiveClip(clip) ? 'live' : clip.replace(/\.[^.]+$/, ''))
 
-/** The preset's layers that are on, front first, each with its type (a Type only while that feature is released). */
-export const summarizeLayers = (outline: Outline, names: TypeNames): LayerSummary[] => {
+/** The preset's layers that are on, front first, each with its type. */
+export const summarizeLayers = (outline: Outline): LayerSummary[] => {
   const config = normalizeLoadedPreset(outline)
   const { order, meta } = config.layers
   const detail = (layer: LayerType): string | null => {
     switch (layer) {
     case 'fractal':
-      return names.fractalTypes ? getFractalFamily(config.fractal.family.value).label : null
+      return getFractalFamily(config.fractal.family.value).label
     case 'orbit':
-      return names.orbitTypes ? getOrbitType(config.orbit.kind.value).label : null
+      return getOrbitType(config.orbit.kind.value).label
     case 'logo': {
       const { options, labels, value } = config.logo.type
       return labels?.[options.indexOf(value)] ?? null

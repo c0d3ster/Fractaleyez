@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { activeFractalFamily, type FractalFamily } from '../../visualization/fractal-families'
+import { getFractalFamily, type FractalFamily } from '../../visualization/fractal-families'
 import { pathToSlider } from '../../visualization/tour-path'
 import './ShapePad.css'
 import '../upgrade/premiumOutline.css'
@@ -159,7 +159,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   const lastRecolorAtRef = useRef(0)
   // Picking your own shape (drag, Manual) is premium; the Tour, its named shapes and going back to it are open to all. Guests have no entitlements.
   const { entitlements, updateConfigItem } = useConfigContext()
-  const family = activeFractalFamily(useConfigSelector((config) => config.fractal.family.value))
+  const family = getFractalFamily(useConfigSelector((config) => config.fractal.family.value))
   const familyRef = useRef(family)
   familyRef.current = family
   const manualLocked = entitlements?.features.customFractalPath !== true

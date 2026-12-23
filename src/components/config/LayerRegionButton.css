@@ -31,10 +31,6 @@
   background: white;
 }
 
-.layer-region__mark--waiting {
-  background: #ffb020;
-}
-
 .layer-region__mark--failed {
   background: #ff5a5a;
 }

@@ -27,12 +27,11 @@ export const regionButtonLabel = (layerLabel: string, region: LayerRegion): stri
 export const regionInfo = (region: LayerRegion): string => REGION_INFO[region]
 
 /**
- * What a click does. While a preset's regions wait for one, or after a failure that another try may fix (`canRetry`), a click on a layer
- * that has a region starts them and changes nothing else. Otherwise it moves the layer to its next region. `starts` is whether it asks for the model and the camera.
+ * What a click does. After a failure that another try may fix (`canRetry`), a click on a layer that has a region tries again and changes
+ * nothing else. Otherwise it moves the layer to its next region. `starts` is whether it asks for the model and the camera.
  */
 export const regionClick = (region: LayerRegion, phase: RegionsPhase, canRetry = false): { region: LayerRegion; starts: boolean } => {
-  const startsInPlace = phase === 'waiting' || (phase === 'failed' && canRetry)
-  if (startsInPlace && region !== 'everywhere') return { region, starts: true }
+  if (phase === 'failed' && canRetry && region !== 'everywhere') return { region, starts: true }
   const next = nextRegion(region)
   return { region: next, starts: next !== 'everywhere' }
 }
@@ -41,8 +40,6 @@ export const regionClick = (region: LayerRegion, phase: RegionsPhase, canRetry =
 export const regionNotice = (region: LayerRegion, { phase, percent, message, canRetry }: RegionsState): string | null => {
   if (region === 'everywhere') return null
   switch (phase) {
-  case 'waiting':
-    return 'Click to start the camera and find people. Until then this layer fills the whole frame'
   case 'downloading':
     return `Downloading the people model, ${percent}%`
   case 'starting':
@@ -71,9 +68,9 @@ type RegionButtonConditions = {
 // The loaded layers under which a region was last in use. A preset load brings other ones, which ends it.
 let regionUsedUnder: LayersConfigSection | null = null
 
-/** Whether the layers show their region button. It is the same answer for every layer. */
+/** Whether the layers show their region button. It is the same answer for every layer. With the flag off, only a preset that uses a region shows it. */
 export const showsRegionButton = ({ flagOn, camera, current, loaded }: RegionButtonConditions): boolean => {
-  if (!flagOn) return false
+  if (!flagOn) return stackUsesRegion(loaded)
   // Remembered so that a click back to Everywhere doesn't take the button from under the pointer.
   if (stackUsesRegion(current) || stackUsesRegion(loaded)) regionUsedUnder = loaded
   return camera === 'starting' || camera === 'live' || camera === 'retrying' || regionUsedUnder === loaded

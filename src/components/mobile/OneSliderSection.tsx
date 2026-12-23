@@ -9,7 +9,7 @@ import { type OneSliderSet, resolveOneSliderItem } from './layerPages'
 import { rememberedSliderItem, rememberSliderItem } from './menuMemory'
 import { scrollLeftToShow } from './menuSheetState'
 import { useScrollFades } from './useScrollFades'
-import { activeOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
+import { getOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization/orbit-types'
 
 // The one-slider pattern (docs/mobile-design/OrbitShape.html, OrbitParticles.html): a sideways row of buttons, each a setting's name
 // and value, and one large slider under them for the selected one. The slider is the section's own row from ConfigSectionItems
@@ -26,13 +26,13 @@ type SectionValues = Record<string, number>
 
 /** An orbit knob's readout: the orbit type's own when it has one (Golden's Arms reads as the arm count). */
 const orbitValue = (item: string, value: number, orbitKind: number): string =>
-  activeOrbitType(orbitKind).knobs[item as OrbitKnob]?.format?.(value) ?? formatSliderValue(item, value)
+  getOrbitType(orbitKind).knobs[item as OrbitKnob]?.format?.(value) ?? formatSliderValue(item, value)
 
 /** A setting's name, which no preset changes (the orbit knobs are named by the orbit type, `orbitKind`). */
 const nameOf = (section: OneSliderSet['section'], item: string, orbitKind: number): string => {
   const stored = (configDefaults[section] as unknown as Record<string, ConfigItem>)[item]
   if (!stored) return item
-  return section === 'orbit' ? orbitKnobText(activeOrbitType(orbitKind), item, stored).name : stored.name
+  return section === 'orbit' ? orbitKnobText(getOrbitType(orbitKind), item, stored).name : stored.name
 }
 
 export const OneSliderSection = ({ section, items, label }: OneSliderSectionProps): React.ReactElement => {

@@ -4,7 +4,7 @@ import type { AudioSnapshot } from '../audioanalysis/audio-snapshot'
 import type { SliderItem } from '../config/configDefaults'
 import type { LayerSections } from '../config/layerSections'
 import { buildJuliaFragmentShader, juliaVertexShader } from './shaders/julia-fragment.glsl'
-import { activeFractalFamily, FRACTAL_FAMILIES, fractalTypesEnabled, koenigsPoint, quadraticFamily, type Complex, type FamilyCopies, type FixedPointResult, type FractalFamily } from './fractal-families'
+import { getFractalFamily, FRACTAL_FAMILIES, fractalTypesEnabled, koenigsPoint, quadraticFamily, type Complex, type FamilyCopies, type FixedPointResult, type FractalFamily } from './fractal-families'
 import { userConfig } from '../config/user.config'
 import { userHeading } from '../config/heading'
 import { HeadingFollower } from '../config/headingFollower'
@@ -391,7 +391,7 @@ export class JuliaVisualizer {
 
   // Draws into a render target with the layer compositor's shared renderer through renderTo().
   init(): void {
-    this.family = activeFractalFamily(this.sections.fractal.family.value)
+    this.family = getFractalFamily(this.sections.fractal.family.value)
     this.scene = new THREE.Scene()
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     this.paletteTexture.wrapS = THREE.RepeatWrapping
@@ -668,7 +668,7 @@ export class JuliaVisualizer {
   }
 
   private syncFamily(): void {
-    const family = activeFractalFamily(this.sections.fractal.family.value)
+    const family = getFractalFamily(this.sections.fractal.family.value)
     if (family !== this.family) this.setFamily(family)
   }
 

@@ -6,7 +6,7 @@ import { configDefaults } from '../../config/configDefaults'
 import { cameraSource } from '../camera-source'
 import { VideoLayer } from '../layers/video-layer'
 import { QualityController } from '../quality-controller'
-import { PeopleRegions } from './people-regions'
+import { CAMERA_KEEP_MS, MODEL_KEEP_MS, PeopleRegions } from './people-regions'
 import { WorkerPersonMask } from './worker-person-mask'
 
 const FRAME_MS = 16
@@ -75,18 +75,17 @@ const newPicture = (): void => {
   videos.forEach((video) => video.onFrame(clock, { mediaTime: clock / 1000 }))
 }
 
-const makeRegions = (isEnabled = true): PeopleRegions => {
-  const regions = new PeopleRegions({ isEnabled: () => isEnabled, mask: new WorkerPersonMask('https://files.test'), now: () => clock })
+const makeRegions = (): PeopleRegions => {
+  const regions = new PeopleRegions({ mask: new WorkerPersonMask('https://files.test'), now: () => clock })
   running.push(regions)
   return regions
 }
 const upload = vi.fn()
 const step = (regions: PeopleRegions, isInUse = true, deltaTime = FRAME_MS): ReturnType<PeopleRegions['step']> => regions.step(isInUse, deltaTime, upload)
 
-/** Regions that were asked for, with the model ready and the camera on. */
+/** Regions in use, with the model ready and the camera on. */
 const startReady = async (): Promise<PeopleRegions> => {
   const regions = makeRegions()
-  regions.request()
   step(regions)
   answer({ type: 'ready' })
   step(regions)
@@ -145,6 +144,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   running.forEach((regions) => regions.stop())
   layers.forEach((layer) => layer.dispose())
   vi.unstubAllGlobals()
@@ -152,54 +152,67 @@ afterEach(() => {
 })
 
 describe('PeopleRegions: what starts it', () => {
-  it('asks for no model and no camera while no region is in use, even after a click', () => {
+  it('asks for no model and no camera while no region is in use', () => {
     const regions = makeRegions()
-    regions.request()
+    regions.retry()
     expect(step(regions, false)).toBeNull()
     expect([workers.length, getUserMedia.mock.calls.length, regions.getState().phase]).toEqual([0, 0, 'off'])
   })
 
-  it('does nothing at all with the flag off', () => {
-    const regions = makeRegions(false)
-    regions.request()
-    expect(step(regions)).toBeNull()
-    expect([workers.length, getUserMedia.mock.calls.length, regions.getState().phase]).toEqual([0, 0, 'off'])
-  })
-
-  it('waits for a click when a preset uses a region, then starts', () => {
+  it('starts by itself as soon as a region is in use, as when a preset with one loads, with the camera off and nothing downloaded', async () => {
     const regions = makeRegions()
-    regions.presetLoaded()
     step(regions)
-    expect([workers.length, regions.getState().phase]).toEqual([0, 'waiting'])
-    regions.request()
+    expect([workers.length, regions.getState().phase]).toEqual([1, 'starting'])
+    answer({ type: 'ready' })
     step(regions)
-    expect(workers).toHaveLength(1)
-  })
-
-  it('starts by itself for a preset only with the camera on and the model downloaded before', async () => {
-    const regions = await startReady()
-    step(regions, false)
-    regions.presetLoaded()
-    step(regions)
-    expect([workers.length, regions.getState().phase]).toEqual([1, 'waiting'])
-    const release = cameraSource.acquire(() => undefined, () => undefined)
     await flush()
-    step(regions)
-    expect(workers).toHaveLength(2)
-    step(regions, false)
-    release()
+    expect(getUserMedia).toHaveBeenCalledOnce()
   })
 
-  it('goes on across a preset change while it runs', async () => {
+  it('stays ready when a region is clicked off, and shows the next mask without starting over', async () => {
     const regions = await startReady()
-    regions.presetLoaded()
+    newPicture()
     step(regions)
-    expect([workers.length, workers[0]?.terminate.mock.calls.length]).toEqual([1, 0])
+    answerNewest()
+    expect(step(regions)).not.toBeNull()
+    expect(step(regions, false)).toBeNull()
+    expect(regions.getState()).toMatchObject({ phase: 'off', usesCamera: true })
+    // No picture is looked at while no region is in use.
+    newPicture()
+    step(regions, false)
+    expect(sent()).toHaveLength(1)
+    // Nor is the old one drawn again.
+    expect(step(regions)).toBeNull()
+    answerNewest()
+    expect(step(regions)).not.toBeNull()
+    expect([workers.length, getUserMedia.mock.calls.length, tracks[0]?.stop.mock.calls.length]).toEqual([1, 1, 0])
+  })
+
+  it('lets go of the camera, then the model, once no region has been in use for a while', async () => {
+    const regions = await startReady()
+    vi.useFakeTimers()
+    step(regions, false)
+    vi.advanceTimersByTime(CAMERA_KEEP_MS - 1)
+    expect(tracks[0]?.stop).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(tracks[0]?.stop).toHaveBeenCalledOnce()
+    expect([workers[0]?.terminate.mock.calls.length, regions.getState().usesCamera]).toEqual([0, false])
+    vi.advanceTimersByTime(MODEL_KEEP_MS - CAMERA_KEEP_MS)
+    expect(workers[0]?.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the camera when a region comes back in time', async () => {
+    const regions = await startReady()
+    vi.useFakeTimers()
+    step(regions, false)
+    vi.advanceTimersByTime(CAMERA_KEEP_MS - 1)
+    step(regions)
+    vi.advanceTimersByTime(MODEL_KEEP_MS)
+    expect([workers[0]?.terminate.mock.calls.length, tracks[0]?.stop.mock.calls.length]).toEqual([0, 0])
   })
 
   it('asks for the camera only once the GPU has passed its check', async () => {
     const regions = makeRegions()
-    regions.request()
     step(regions)
     expect(getUserMedia).not.toHaveBeenCalled()
     answer({ type: 'progress', loaded: 25, total: 100 })
@@ -213,12 +226,10 @@ describe('PeopleRegions: what starts it', () => {
 })
 
 describe('PeopleRegions: offline', () => {
-  it('prepares nothing with the flag off, and tries again when the network is back', async () => {
+  it('tries again when the network is back', async () => {
     const mask = new WorkerPersonMask('https://files.test')
     const prepare = vi.spyOn(mask, 'prepareOffline').mockResolvedValueOnce(false).mockResolvedValue(true)
-    await new PeopleRegions({ isEnabled: () => false, mask }).prepareOffline()
-    expect(prepare).not.toHaveBeenCalled()
-    await new PeopleRegions({ isEnabled: () => true, mask }).prepareOffline()
+    await new PeopleRegions({ mask }).prepareOffline()
     const [type, retry] = vi.mocked(window.addEventListener).mock.lastCall ?? []
     expect(type).toBe('online')
     if (typeof retry === 'function') retry(new Event('online'))
@@ -318,12 +329,14 @@ describe('PeopleRegions: the camera picture', () => {
 })
 
 describe('PeopleRegions: the camera', () => {
-  it('is shared with the Video layer, so it asks once, and is released with the model when no region is in use', async () => {
+  it('is shared with the Video layer, so it asks once, and stays on for that layer after the regions let go', async () => {
     const regions = await startReady()
     const release = cameraSource.acquire(() => undefined, () => undefined)
     await flush()
     expect(getUserMedia).toHaveBeenCalledOnce()
+    vi.useFakeTimers()
     step(regions, false)
+    vi.advanceTimersByTime(MODEL_KEEP_MS)
     expect([workers[0]?.terminate.mock.calls.length, tracks[0]?.stop.mock.calls.length]).toEqual([1, 0])
     release()
     expect(tracks[0]?.stop).toHaveBeenCalledOnce()
@@ -334,7 +347,7 @@ describe('PeopleRegions: the camera', () => {
     const regions = await startReady()
     expect(step(regions)).toBeNull()
     expect(regions.getState()).toEqual({ phase: 'failed', percent: 0, message: 'Camera access was blocked', usesCamera: false })
-    regions.request()
+    regions.retry()
     await flush()
     newPicture()
     step(regions)
@@ -354,7 +367,7 @@ describe('PeopleRegions: the camera', () => {
     expect(cameraSource.getState().status).toBe('starting')
     step(regions)
     expect(regions.getState()).toBe(failed)
-    regions.request()
+    regions.retry()
     step(regions)
     expect(regions.getState().phase).toBe('starting')
   })
@@ -415,16 +428,14 @@ describe('PeopleRegions: trying again', () => {
 
   it('offers one try after a failure that may pass, so a lasting one does not hold the region', () => {
     const regions = makeRegions()
-    regions.request()
     step(regions)
     expect(fail(regions, 'download')).toBe(true)
-    regions.request()
+    regions.retry()
     expect(fail(regions, 'download')).toBe(false)
   })
 
   it('offers none after a failure of this GPU', () => {
     const regions = makeRegions()
-    regions.request()
     step(regions)
     expect(fail(regions, 'no-webgpu')).toBe(false)
   })
@@ -452,10 +463,8 @@ describe('PeopleRegions: people coming and going', () => {
 describe('PeopleRegions: a slow model', () => {
   it('counts as in use for Auto only while the regions can run', async () => {
     const regions = makeRegions()
-    step(regions)
-    // Waiting for a click.
+    step(regions, false)
     expect(regions.getModelRate()).toBeNull()
-    regions.request()
     step(regions)
     expect(regions.getModelRate()).toBe('unknown')
     answer({ type: 'failed', reason: 'no-webgpu', message: 'no-webgpu' })

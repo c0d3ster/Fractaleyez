@@ -2,7 +2,6 @@ import React, { useState, useCallback, useContext, useEffect, useLayoutEffect, u
 import { perfProbe } from '../../../visualization/perf'
 import { autoAreaOf, autoAreaValues, autoMode, withAllAutoAreas, withAutoArea } from '../../../automode'
 import { configStore, presetBaselineStore } from './useConfigSelector'
-import { peopleRegions } from '../../../visualization/person-mask'
 import { layerUndoStore } from './layerUndoStore'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
@@ -979,8 +978,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     // Effective clips: a disabled video layer has no plane, same as an empty clip list. Read here, not before the waits above, since a
     // layer switched meanwhile (its hotkey, an Undo) changes what is playing.
     const prevClips = effectiveClips(window.config)
-    // Its regions wait for a click, unless regions are running already.
-    peopleRegions.presetLoaded()
     setConfig(next)
     window.config = next
     // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.

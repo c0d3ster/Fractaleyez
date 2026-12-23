@@ -1,6 +1,7 @@
 // Features that are built but not released yet. A flag is on when the build turns it on (the FEATURE_FLAGS env var, comma separated, read
 // by webpack; every flag is on in a development build) or when this browser does: `?flags=fractalTypes` in the address turns it on and
-// remembers it (the pop-out config window shares the memory), `?flags=-fractalTypes` turns it off again.
+// remembers it (the pop-out config window shares the memory), `?flags=-fractalTypes` turns it off again. A flag hides a feature's controls,
+// not its look: a preset that uses it draws the same for everyone.
 
 export const FEATURE_FLAGS = ['fractalTypes', 'orbitTypes', 'peopleRegions'] as const
 export type FeatureFlag = typeof FEATURE_FLAGS[number]

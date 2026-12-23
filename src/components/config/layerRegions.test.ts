@@ -22,9 +22,8 @@ describe('region button', () => {
     expect(regionButtonLabel('Video', 'background')).toBe('Video region: Background')
   })
 
-  it('starts a waiting region with the first click, without changing it', () => {
-    expect(regionClick('people', 'waiting')).toEqual({ region: 'people', starts: true })
-    expect(regionClick('everywhere', 'waiting')).toEqual({ region: 'people', starts: true })
+  it('moves a layer on while regions run or are off', () => {
+    expect(regionClick('everywhere', 'off')).toEqual({ region: 'people', starts: true })
     expect(regionClick('people', 'on')).toEqual({ region: 'background', starts: true })
   })
 
@@ -37,10 +36,9 @@ describe('region button', () => {
     expect(regionNotice('people', failed)).not.toContain('Click')
   })
 
-  it('says a click is needed, how far the download is, and what failed, only on a layer with a region', () => {
-    const state = { phase: 'waiting', percent: 40, message: null, usesCamera: false } as const
-    expect(regionNotice('people', state)).toContain('Click to start')
-    expect(regionNotice('people', { ...state, phase: 'downloading' })).toContain('40%')
+  it('says how far the download is and what failed, only on a layer with a region', () => {
+    const state = { phase: 'downloading', percent: 40, message: null, usesCamera: false } as const
+    expect(regionNotice('people', state)).toContain('40%')
     expect(regionNotice('background', { ...state, phase: 'failed', message: 'Camera access was blocked' })).toContain('Camera access was blocked')
     expect([regionNotice('people', { ...state, phase: 'on' }), regionNotice('everywhere', state)]).toEqual([null, null])
   })
@@ -51,9 +49,10 @@ describe('region button', () => {
     expect(stackUsesRegion(removeFromStack(withRegion('fractal', 'people'), 'fractal'))).toBe(false)
   })
 
-  it('never shows with the flag off', () => {
+  it('shows with the flag off only for a preset that uses a region', () => {
     const used = withRegion('fractal', 'people')
-    expect(showsRegionButton({ flagOn: false, camera: 'live', current: used, loaded: used })).toBe(false)
+    expect(showsRegionButton({ flagOn: false, camera: 'live', current: plain, loaded: plain })).toBe(false)
+    expect(showsRegionButton({ flagOn: false, camera: 'idle', current: used, loaded: used })).toBe(true)
   })
 
   it('shows while the camera is starting or live', () => {
