@@ -33,7 +33,8 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 /** Checked before anything is downloaded. */
 const checkGpu = async (): Promise<void> => {
   if (!('gpu' in navigator)) throw new MaskError('no-webgpu', 'This browser has no WebGPU')
-  const adapter = await navigator.gpu.requestAdapter()
+  // The same preference ONNX Runtime makes its device with, so on two GPUs the one checked is the one that runs the model.
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
   if (!adapter) throw new MaskError('no-adapter', 'WebGPU found no GPU to use')
   if (!adapter.features.has('shader-f16')) throw new MaskError('no-shader-f16', 'This GPU has no 16-bit shaders (shader-f16)')
 }
