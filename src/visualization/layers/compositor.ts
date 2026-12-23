@@ -10,6 +10,7 @@ import { stepOpacity } from './fade'
 import { perfProbe } from '../perf'
 import type { PeopleView } from '../person-mask'
 import { planLayers, targetOpacity, usesRegions } from './plan'
+import { RegionFade } from './region-fade'
 
 export type LayerCompositorOptions = {
   /** Per-layer render target scale against the drawing buffer (default 1). Soft layers can go below 1. */
@@ -37,6 +38,9 @@ export class LayerCompositor {
   private readonly wasActive: Partial<Record<LayerId, boolean>> = {}
   private readonly blank: THREE.DataTexture
   private drewRegions = false
+  private readonly regionFade = new RegionFade()
+  // The last mask drawn with, so the layers can fade back to Everywhere when it is lost.
+  private lastPeople: Pick<PeopleView, 'mask' | 'strength'> | null = null
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly material: THREE.ShaderMaterial
@@ -77,7 +81,7 @@ export class LayerCompositor {
 
   getCamera = (): THREE.OrthographicCamera => this.camera
 
-  /** Whether the last frame had a layer with a region in it, one fading out included. */
+  /** Whether the last frame had a layer with a region in it, one fading out or fading back to Everywhere included. */
   drawsRegions = (): boolean => this.drewRegions
 
   /** Draws every planned layer into its target and points the composite pass at them. `order` (back to front) may hold layers that left the stack, which fade out. */
@@ -90,12 +94,21 @@ export class LayerCompositor {
     const opacities: number[] = this.material.uniforms.uOpacity!.value
     const blends: number[] = this.material.uniforms.uBlend!.value
     const regions: THREE.Vector2[] = this.material.uniforms.uRegion!.value
-    this.drewRegions = usesRegions(planned)
-    const people = this.drewRegions ? this.getPersonMask?.() ?? null : null
+    const durationMs = getParticleCrossfadeDurationMs()
+    this.regionFade.keepOnly(planned.map(({ key }) => key))
+    const isShaped = (): boolean => planned.some(({ key }) => this.regionFade.isShaped(key))
+    const newest = usesRegions(planned) || isShaped() ? this.getPersonMask?.() ?? null : null
+    planned.forEach(({ key, region }, slot) => {
+      const isLeaving = targetOpacity(meta, key) === 0
+      regions[slot]?.set(...this.regionFade.step(key, { region, hasMask: newest !== null, isLeaving }, deltaTime, durationMs))
+    })
+    this.drewRegions = usesRegions(planned) || isShaped()
+    this.lastPeople = newest ?? (isShaped() ? this.lastPeople : null)
+    const people = this.lastPeople
     this.material.uniforms.uPersonMask!.value = people?.mask ?? this.blank
     this.material.uniforms.uPersonStrength!.value = people?.strength ?? 0
     this.material.uniforms.uHasMask!.value = people !== null
-    planned.forEach(({ key, opacity, blendMode, region }, slot) => {
+    planned.forEach(({ key, opacity, blendMode }, slot) => {
       const target = this.getTarget(key)
       perfProbe.begin(`layer.${key}`, true)
       this.layers.get(key)?.render(target, deltaTime, audio)
@@ -103,7 +116,6 @@ export class LayerCompositor {
       this.material.uniforms[`uLayer${slot}`]!.value = target.texture
       opacities[slot] = opacity
       blends[slot] = BLEND_CODES[blendMode]
-      regions[slot]?.set(...regionWeights(region, people !== null))
     })
     for (let slot = planned.length; slot < MAX_COMPOSITE_LAYERS; slot++) {
       this.material.uniforms[`uLayer${slot}`]!.value = this.blank

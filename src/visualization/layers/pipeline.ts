@@ -41,6 +41,8 @@ export type LayerPipeline = {
 // Layer types built ahead of their first join (see prebuildNext).
 const PREBUILT_TYPES: LayerType[] = ['logo', 'fractal', 'orbit']
 const COMPILE_POLL_MS = 50
+// The longest a preset's people regions wait for the look to be complete (a slow clip), as long as the UI does (src/index.tsx).
+const REGIONS_WAIT_MS = 4000
 
 /**
  * three (since r152) uploads a texture with no color space with UNPACK_COLORSPACE_CONVERSION_WEBGL set to NONE, so the browser skips an
@@ -159,11 +161,21 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // Where the people on camera are, with the camera picture that goes with them. Null until both are there, and then every region draws as Everywhere.
   let people: PeopleView | null = null
   const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people })
+  // A preset's region waits for the look to be complete, like the UI: the model is a 91 MB download the first time and a big shader compile
+  // every time, and either would hold up the first clip and the layers' own compiles.
+  let isLookComplete = false
+  void Promise.race([
+    startupTimeline.reached('meaningful'),
+    new Promise<void>((resolve) => window.setTimeout(resolve, REGIONS_WAIT_MS)),
+  ]).then(() => {
+    isLookComplete = true
+  })
   // Taken once, before anything draws, so the camera picture and its mask always change in the same frame. A layer that was switched off
   // keeps its region in use until it has faded out, or it would fill the frame on its way.
   const stepPeople = (deltaTime: number): void => {
     const { order, meta } = window.config.layers
-    people = peopleRegions.step(wantsRegions(order, meta) || compositor.drawsRegions(), deltaTime, renderer.initTexture)
+    const isInUse = isLookComplete && (wantsRegions(order, meta) || compositor.drawsRegions())
+    people = peopleRegions.step(isInUse, deltaTime, renderer.initTexture)
     stack.layers.forEach((layer) => {
       if (layer instanceof VideoLayer) layer.setCameraPicture(people?.picture ?? null)
     })

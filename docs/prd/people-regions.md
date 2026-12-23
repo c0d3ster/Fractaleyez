@@ -83,6 +83,7 @@ The region gives each pixel a weight from 0 to 1. It multiplies the layer's colo
 - **No mask available** (camera off or blocked, no WebGPU, model failed to load): every region draws as Everywhere, so shared presets still look right.
 - **The camera picture waits for its mask.** While a region is in use, each camera frame is shown together with the mask made from it, so the outline always fits the person. The camera then updates only as often as the mask and is late by the lag above. Everything else keeps its own frame rate. In the blind test, a mask trailing a live picture was noticed from about 106 ms, and always at 155.
 - With no region in use, or no mask available, the camera picture is live, as it is today.
+- **Region changes crossfade** over the user's Crossfade Duration: picking a region, going back to Everywhere, the first mask coming in, and the mask being lost. A layer that is fading out keeps its shape.
 - The mask uses the same crop and mirroring as the camera picture.
 - Regions also work over a video clip. The camera is then on without being shown, so the camera-on indicator must say so.
 - Post effects run after the regions, as they do now.
@@ -150,7 +151,7 @@ Regions are never switched off for being slow, because a People layer would then
 ## Download
 
 - The model and the ONNX Runtime files are served from our own storage (the public R2 bucket) under a versioned name, and cached in the browser after the first load.
-- The download starts as soon as a layer uses People or Background, with progress shown: when someone picks a region, or when a preset or shared link that uses one loads. The browser then asks for the camera. (Changed 2026-12-23: presets used to wait for a click.)
+- The download starts as soon as a layer uses People or Background, with progress shown: when someone picks a region, or when a preset or shared link that uses one loads. The browser then asks for the camera. On page load the model waits until every layer is showing (4 seconds at most), so it doesn't slow the first look. (Changed 2026-12-23: presets used to wait for a click.)
 
 ## Controls
 
