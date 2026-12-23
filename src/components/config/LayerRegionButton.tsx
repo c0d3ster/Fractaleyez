@@ -56,7 +56,7 @@ const LayerRegionButtonInner = ({ layerId, label, region, off = false }: LayerRe
   // A layer that is off keeps its region but uses nothing, so it has nothing to report.
   const notice = off ? null : regionNotice(region, regions)
   const click = (): void => {
-    const next = regionClick(region, off ? 'off' : regions.phase)
+    const next = regionClick(region, off ? 'off' : regions.phase, regions.canRetry)
     if (next.starts) peopleRegions.request()
     if (next.region !== region) setLayerRegion(layerId, next.region)
     updateInfo(regionInfo(next.region))

@@ -309,6 +309,36 @@ describe('PeopleRegions: the camera', () => {
     expect(regions.getState()).toMatchObject({ phase: 'on', usesCamera: true })
   })
 
+  it('stays failed while a busy camera is only being retried, until it is asked again', async () => {
+    getUserMedia.mockRejectedValueOnce(Object.assign(new Error('busy'), { name: 'NotReadableError' }))
+    const regions = await startReady()
+    step(regions)
+    const failed = regions.getState()
+    expect(failed.phase).toBe('failed')
+    getUserMedia.mockImplementationOnce(() => new Promise(() => undefined))
+    cameraSource.retry()
+    expect(cameraSource.getState().status).toBe('starting')
+    step(regions)
+    expect(regions.getState()).toBe(failed)
+    regions.request()
+    step(regions)
+    expect(regions.getState().phase).toBe('starting')
+  })
+
+  it('keeps asking a paused capture video to play, a couple of seconds apart', async () => {
+    const regions = await startReady()
+    const [video] = videos
+    video?.play.mockClear()
+    video?.play.mockRejectedValue(new Error('not allowed'))
+    // No first picture, then one and no more: both are stalls.
+    for (let ms = 0; ms < 4500; ms += 100) step(regions, true, 100)
+    expect(video?.play).toHaveBeenCalledTimes(2)
+    newPicture()
+    video?.play.mockClear()
+    for (let ms = 0; ms < 6500; ms += 100) step(regions, true, 100)
+    expect(video?.play).toHaveBeenCalledTimes(3)
+  })
+
   it('shows no mask of the old camera after a switch, and recovers on the new one', async () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined })
     const regions = await startReady()
@@ -339,6 +369,30 @@ describe('PeopleRegions: the camera', () => {
     tracks[0]?.end()
     expect(step(regions)).toBeNull()
     expect(regions.getState().phase).toBe('failed')
+  })
+})
+
+describe('PeopleRegions: trying again', () => {
+  const fail = (regions: PeopleRegions, reason: string): boolean | undefined => {
+    answer({ type: 'failed', reason, message: reason })
+    step(regions)
+    return regions.getState().canRetry
+  }
+
+  it('offers one try after a failure that may pass, so a lasting one does not hold the region', () => {
+    const regions = makeRegions()
+    regions.request()
+    step(regions)
+    expect(fail(regions, 'download')).toBe(true)
+    regions.request()
+    expect(fail(regions, 'download')).toBe(false)
+  })
+
+  it('offers none after a failure of this GPU', () => {
+    const regions = makeRegions()
+    regions.request()
+    step(regions)
+    expect(fail(regions, 'no-webgpu')).toBe(false)
   })
 })
 

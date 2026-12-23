@@ -27,17 +27,18 @@ export const regionButtonLabel = (layerLabel: string, region: LayerRegion): stri
 export const regionInfo = (region: LayerRegion): string => REGION_INFO[region]
 
 /**
- * What a click does. While a preset's regions wait for one, a click on a layer that has a region starts them and changes nothing else.
- * Otherwise it moves the layer to its next region. `starts` is whether it asks for the model and the camera.
+ * What a click does. While a preset's regions wait for one, or after a failure that another try may fix (`canRetry`), a click on a layer
+ * that has a region starts them and changes nothing else. Otherwise it moves the layer to its next region. `starts` is whether it asks for the model and the camera.
  */
-export const regionClick = (region: LayerRegion, phase: RegionsPhase): { region: LayerRegion; starts: boolean } => {
-  if (phase === 'waiting' && region !== 'everywhere') return { region, starts: true }
+export const regionClick = (region: LayerRegion, phase: RegionsPhase, canRetry = false): { region: LayerRegion; starts: boolean } => {
+  const startsInPlace = phase === 'waiting' || (phase === 'failed' && canRetry)
+  if (startsInPlace && region !== 'everywhere') return { region, starts: true }
   const next = nextRegion(region)
   return { region: next, starts: next !== 'everywhere' }
 }
 
 /** What keeps a layer's region from showing right now, or null when nothing does. */
-export const regionNotice = (region: LayerRegion, { phase, percent, message }: RegionsState): string | null => {
+export const regionNotice = (region: LayerRegion, { phase, percent, message, canRetry }: RegionsState): string | null => {
   if (region === 'everywhere') return null
   switch (phase) {
   case 'waiting':
@@ -47,7 +48,7 @@ export const regionNotice = (region: LayerRegion, { phase, percent, message }: R
   case 'starting':
     return 'Starting to find people'
   case 'failed':
-    return `${message ?? 'People regions are off'}, so this layer fills the whole frame. Click to try again`
+    return `${message ?? 'People regions are off'}, so this layer fills the whole frame${canRetry ? '. Click to try again' : ''}`
   default:
     return null
   }

@@ -42,6 +42,8 @@ export type RegionsState = {
   message: string | null
   /** The camera is on for the regions, whether or not its picture shows. */
   usesCamera: boolean
+  /** While `failed`: a click may fix it, and has not been tried since the last mask. */
+  canRetry?: boolean
 }
 
 const OFF: RegionsState = { phase: 'off', percent: 0, message: null, usesCamera: false }
@@ -54,6 +56,8 @@ const FAILURES: Partial<Record<MaskFailure, string>> = {
   'no-address': 'The people model is not set up on this site',
   download: 'The people model did not download',
 }
+// The others come from this GPU or this build, so they fail the same way every time.
+const RETRYABLE = new Set<MaskFailure>(['download', 'model', 'device-lost', 'worker', 'timeout'])
 
 type PeopleRegionsOptions = {
   isEnabled?: () => boolean
@@ -83,6 +87,9 @@ export class PeopleRegions {
   private isRequested = false
   private isRunning = false
   private isDownloaded = false
+  private hasRetried = false
+  // Kept while the camera is only being retried, so the failure does not blink away every couple of seconds.
+  private cameraError: string | null = null
 
   constructor({ isEnabled = () => isFeatureEnabled('peopleRegions'), mask = new WorkerPersonMask(), camera = cameraSource, now = () => performance.now() }: PeopleRegionsOptions = {}) {
     this.isEnabled = isEnabled
@@ -98,7 +105,11 @@ export class PeopleRegions {
     if (!this.isEnabled()) return
     this.isRequested = true
     if (!this.isRunning) return
-    if (this.mask.getState().status === 'failed') this.mask.start()
+    this.cameraError = null
+    if (this.mask.getState().status === 'failed') {
+      this.hasRetried = true
+      this.mask.start()
+    }
     if (this.camera.getState().status === 'error') this.camera.retry()
   }
 
@@ -140,6 +151,8 @@ export class PeopleRegions {
   stop = (): void => {
     if (!this.isRunning) return
     this.isRunning = false
+    this.hasRetried = false
+    this.cameraError = null
     this.capture.stop()
     this.mask.stop()
     this.clearView()
@@ -162,6 +175,7 @@ export class PeopleRegions {
     const latest = this.mask.getLatest()
     if (!latest) return this.clearView()
     const { frame, mask, hasPeople, arrivedAt } = latest
+    this.hasRetried = false
     const target = hasPeople ? 1 : 0
     const isNew = frame !== this.shownFrame
     const age = this.now() - arrivedAt
@@ -187,8 +201,8 @@ export class PeopleRegions {
 
   private publish = (): void => {
     const next = this.describe()
-    const { phase, percent, message, usesCamera } = this.state
-    if (next.phase === phase && next.percent === percent && next.message === message && next.usesCamera === usesCamera) return
+    const { phase, percent, message, usesCamera, canRetry } = this.state
+    if (next.phase === phase && next.percent === percent && next.message === message && next.usesCamera === usesCamera && next.canRetry === canRetry) return
     this.state = next
     this.listeners.forEach((listener) => listener())
   }
@@ -197,10 +211,15 @@ export class PeopleRegions {
     if (!this.isInUse) return OFF
     if (!this.isRunning) return { ...OFF, phase: 'waiting' }
     const mask = this.mask.getState()
-    if (mask.status === 'failed') return { ...OFF, phase: 'failed', message: FAILURES[mask.reason] ?? 'The people model stopped working' }
+    if (mask.status === 'failed') {
+      const canRetry = !this.hasRetried && RETRYABLE.has(mask.reason)
+      return { ...OFF, phase: 'failed', message: FAILURES[mask.reason] ?? 'The people model stopped working', canRetry }
+    }
     const camera = this.camera.getState()
     const usesCamera = this.capture.isOpen() && camera.status === 'live'
-    if (this.capture.isOpen() && camera.status === 'error') return { ...OFF, phase: 'failed', message: camera.error ?? 'Camera unavailable' }
+    if (camera.status === 'live') this.cameraError = null
+    else if (this.capture.isOpen() && camera.status === 'error') this.cameraError = camera.error ?? 'Camera unavailable'
+    if (this.cameraError) return { ...OFF, phase: 'failed', message: this.cameraError }
     if (mask.status === 'loading' && mask.loaded < mask.total) {
       return { ...OFF, phase: 'downloading', percent: Math.floor((mask.loaded / mask.total) * 100), usesCamera }
     }
