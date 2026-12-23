@@ -11,7 +11,7 @@ import { perfProbe } from '../../visualization/perf'
 import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import { ConfigContext, ConfigContextValue, useConfigContext } from './context/ConfigProvider'
 import { guardFileDrops } from '../../utils/fileDropGuard'
-import { pickNearestScreen } from './popoutScreen'
+import { pickPopoutScreen } from './popoutScreen'
 import { UserConfigBody } from './UserConfigBody'
 import { LayerColumns } from './LayerColumns'
 import { LogConfigButton } from './LogConfigButton'
@@ -80,8 +80,8 @@ const resolveWindowFeatures = async (): Promise<string> => {
   try {
     const screenDetails = await window.getScreenDetails()
     const { currentScreen } = screenDetails
-    // The nearest other screen, not the first the OS lists, so with three monitors the popout lands on the middle one.
-    const secondScreen = pickNearestScreen(currentScreen, screenDetails.screens)
+    // The neighbor on the left, or on the right when the visualizer is on the leftmost screen.
+    const secondScreen = pickPopoutScreen(currentScreen, screenDetails.screens)
     if (!secondScreen) return DEFAULT_WINDOW_FEATURES
     // A screen narrower than the columns need just scrolls horizontally.
     const popoutWidth = Math.min(POPOUT_WIDTH, secondScreen.availWidth)
