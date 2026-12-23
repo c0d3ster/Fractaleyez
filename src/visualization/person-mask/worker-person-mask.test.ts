@@ -82,6 +82,26 @@ describe('WorkerPersonMask', () => {
     expect(sentFrames()).toHaveLength(0)
   })
 
+  it('holds its code when the network is back, if it could not once the model was ready', async () => {
+    const listeners = new Set<() => void>()
+    const addEventListener = vi.fn((_type: string, listener: () => void) => void listeners.add(listener))
+    vi.stubGlobal('window', { addEventListener })
+    const source = new WorkerPersonMask(FILES_URL)
+    const prepare = vi.spyOn(source, 'prepareOffline').mockResolvedValue(false)
+    source.start()
+    answer({ type: 'ready' })
+    source.stop()
+    source.start()
+    answer({ type: 'ready' })
+    await vi.waitFor(() => expect(addEventListener).toHaveBeenCalledTimes(2))
+    // One function both times, which a browser adds only once.
+    expect(listeners.size).toBe(1)
+    prepare.mockResolvedValue(true)
+    listeners.forEach((listener) => listener())
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(3))
+    expect(addEventListener).toHaveBeenCalledTimes(2)
+  })
+
   it('skips the frames that arrive while the model is busy instead of queueing them', () => {
     const source = startReady()
     const [first, second, third, fourth] = [video(), video(), video(), video()]
