@@ -67,6 +67,11 @@ export class WorkerPersonMask implements PersonMaskSource {
     return this.code.hold()
   }
 
+  /** `prepareOffline`, tried again when the network is back if it failed. The same listener is never added twice. */
+  private holdForOffline = async (): Promise<void> => {
+    if (!(await this.prepareOffline())) window.addEventListener('online', this.holdForOffline, { once: true })
+  }
+
   /** Downloads and starts the model, unless that is already done or under way. After a failure it tries again. */
   start = (): void => {
     if (this.worker) return
@@ -146,7 +151,7 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.silentMs = 0
     if (response.type === 'failed') return this.fail(response.reason, response.message)
     if (response.type === 'ready') {
-      void this.prepareOffline()
+      void this.holdForOffline()
       return this.setState({ status: 'ready' })
     }
     if (response.type === 'progress') return this.setState({ status: 'loading', loaded: response.loaded, total: response.total })
