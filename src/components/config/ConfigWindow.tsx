@@ -112,12 +112,13 @@ const isTypingTarget = (element: Element | null, key: string): boolean => {
   return element.tagName === 'INPUT' && !NON_TEXT_INPUT_TYPES.includes(element.getAttribute('type') ?? 'text')
 }
 
-type ExternalWindowBridgeProps = { context: ConfigContextValue; upgrade: UpgradeContextValue }
+type ExternalWindowBridgeProps = { context: ConfigContextValue; upgrade: UpgradeContextValue; onRendered: () => void }
 
 // Renders inside the external window's React root, bridging ConfigContext from the main window
-const ExternalWindowBridge = ({ context, upgrade }: ExternalWindowBridgeProps): React.ReactElement => {
+const ExternalWindowBridge = ({ context, upgrade, onRendered }: ExternalWindowBridgeProps): React.ReactElement => {
   const { updateConfigItem } = context
   const [prefill, setPrefill] = useState<PresetSelection | null>(null)
+  useEffect(() => onRendered(), [])
   // Every commit of the pop-out's tree, and the time from the last config change to it (no-ops unless the perf probe is on).
   useEffect(() => {
     perfProbe.count('popup.commit')
@@ -158,9 +159,11 @@ const ExternalWindowBridge = ({ context, upgrade }: ExternalWindowBridgeProps): 
 
 type ConfigWindowProps = {
   onClose: () => void
+  /** True once the pop-out's content is on screen, false again when it goes. */
+  onRenderedChange: (rendered: boolean) => void
 }
 
-const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
+const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): null => {
   // The actions and lists, not the config: this component, and the pop-out's tree under it, must not re-render on every config change.
   const context = useConfigContext()
   const upgrade = useUpgrade()
@@ -233,6 +236,7 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
     return () => {
       cancelled = true
       window.clearTimeout(fitTimer)
+      onRenderedChange(false)
       window.removeEventListener('beforeunload', closeExternalWindow)
       externalWindow?.removeEventListener('beforeunload', onClose)
       externalWindow?.document.removeEventListener('keydown', forwardKey)
@@ -248,7 +252,7 @@ const ConfigWindowInner = ({ onClose }: ConfigWindowProps): null => {
   // Re-render the external root whenever config changes, keeping both windows in sync
   useEffect(() => {
     if (!reactRootRef.current) return
-    reactRootRef.current.render(<ExternalWindowBridge context={context} upgrade={upgrade} />)
+    reactRootRef.current.render(<ExternalWindowBridge context={context} upgrade={upgrade} onRendered={() => onRenderedChange(true)} />)
   }, [externalRootReady, context, upgrade])
 
   return null
