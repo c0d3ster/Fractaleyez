@@ -151,7 +151,11 @@ Regions are never switched off for being slow, because a People layer would then
 ## Download
 
 - The model and the ONNX Runtime files are served from our own storage (the public R2 bucket) under a versioned name, and cached in the browser after the first load.
-- The download starts as soon as a layer uses People or Background, with progress shown: when someone picks a region, or when a preset or shared link that uses one loads. The browser then asks for the camera. On page load the model waits until every layer is showing (4 seconds at most), so it doesn't slow the first look. (Changed 2026-12-23: presets used to wait for a click.)
+- The download starts as soon as a layer uses People or Background, with progress shown: when someone picks a region, or when a preset or shared link that uses one loads. The browser then asks for the camera. (Changed 2026-12-23: presets used to wait for a click.)
+- **A look with a region never shows before its region works,** since it would be the wrong picture:
+  - **Opening a preset link:** a loading screen (`src/loader/`) covers the visual: the title in Michroma, which comes into focus as the download goes, over the spinning eye. Then the finished visual fades in. The landing page is meant to use the same title and eye.
+  - **Loading a preset later:** the one on screen plays on, with the download's progress in the status line, and crossfades to the new one once it is ready. Picking another preset meanwhile drops the wait.
+  - **When regions can't run** (no WebGPU, a failed download, a blocked camera, or a camera prompt left unanswered for 20 seconds), the look shows anyway with every region as Everywhere.
 
 ## Controls
 

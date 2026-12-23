@@ -6,7 +6,7 @@ import { configDefaults } from '../../config/configDefaults'
 import { cameraSource } from '../camera-source'
 import { VideoLayer } from '../layers/video-layer'
 import { QualityController } from '../quality-controller'
-import { CAMERA_KEEP_MS, MODEL_KEEP_MS, PeopleRegions } from './people-regions'
+import { CAMERA_KEEP_MS, CAMERA_WAIT_MS, MODEL_KEEP_MS, PeopleRegions } from './people-regions'
 import { WorkerPersonMask } from './worker-person-mask'
 
 const FRAME_MS = 16
@@ -222,6 +222,76 @@ describe('PeopleRegions: what starts it', () => {
     await flush()
     step(regions)
     expect(regions.getState().usesCamera).toBe(true)
+  })
+})
+
+describe('PeopleRegions: a hold', () => {
+  const watch = (hold: { ready: Promise<void> }): { isReady: boolean } => {
+    const seen = { isReady: false }
+    void hold.ready.then(() => {
+      seen.isReady = true
+    })
+    return seen
+  }
+
+  it('gets the regions ready with none in use, says when, and leaves the picture alone', async () => {
+    const regions = makeRegions()
+    const hold = regions.hold()
+    const seen = watch(hold)
+    step(regions, false)
+    answer({ type: 'ready' })
+    step(regions, false)
+    await flush()
+    newPicture()
+    step(regions, false)
+    expect(seen.isReady).toBe(false)
+    answerNewest()
+    expect(step(regions, false)).toBeNull()
+    await flush()
+    expect([seen.isReady, regions.getState().phase]).toEqual([true, 'on'])
+    // The layers take over in the same frame it is released, with the mask that is there.
+    hold.release()
+    expect(step(regions)).not.toBeNull()
+    expect(workers).toHaveLength(1)
+  })
+
+  it('stops waiting when the regions cannot run', async () => {
+    const regions = makeRegions()
+    const seen = watch(regions.hold())
+    step(regions, false)
+    answer({ type: 'failed', reason: 'no-webgpu', message: 'no-webgpu' })
+    step(regions, false)
+    await flush()
+    expect(seen.isReady).toBe(true)
+  })
+
+  it('stops waiting for a camera nobody answers for', async () => {
+    getUserMedia.mockReturnValue(new Promise(() => undefined))
+    const regions = makeRegions()
+    const seen = watch(regions.hold())
+    step(regions, false)
+    answer({ type: 'ready' })
+    for (let ms = 0; ms < CAMERA_WAIT_MS - 200; ms += 100) step(regions, false, 100)
+    await flush()
+    expect(seen.isReady).toBe(false)
+    for (let ms = 0; ms < 400; ms += 100) step(regions, false, 100)
+    await flush()
+    expect(seen.isReady).toBe(true)
+  })
+
+  it('lets go after a while once it is released unused', async () => {
+    const regions = makeRegions()
+    const hold = regions.hold()
+    const seen = watch(hold)
+    step(regions, false)
+    vi.useFakeTimers()
+    hold.release()
+    step(regions, false)
+    vi.advanceTimersByTime(MODEL_KEEP_MS)
+    expect(workers[0]?.terminate).toHaveBeenCalledOnce()
+    vi.useRealTimers()
+    await flush()
+    expect(seen.isReady).toBe(true)
   })
 })
 

@@ -17,6 +17,8 @@ const GAP_MAX_MS = 250
 // the model over takes seconds.
 export const CAMERA_KEEP_MS = 10_000
 export const MODEL_KEEP_MS = 60_000
+// With the model ready, how long a hold waits for the camera (its prompt may go unanswered) before it stops waiting.
+export const CAMERA_WAIT_MS = 20_000
 
 /** What a frame with regions is drawn with. The camera picture and the mask belong together, so they are used together or not at all. */
 export type PeopleView = {
@@ -46,6 +48,13 @@ export type RegionsState = {
   usesCamera: boolean
   /** While `failed`: a click may fix it, and has not been tried since the last mask. */
   canRetry?: boolean
+}
+
+/** Asks for the regions to be made ready before any layer uses one (see PeopleRegions.hold). */
+export type RegionsHold = {
+  /** Resolves once a region would show at once, and also when it won't: the model or the camera failed, or the camera stays unanswered. */
+  ready: Promise<void>
+  release: () => void
 }
 
 const OFF: RegionsState = { phase: 'off', percent: 0, message: null, usesCamera: false }
@@ -89,6 +98,9 @@ export class PeopleRegions {
   private isRunning = false
   private keepTimers: ReturnType<typeof setTimeout>[] = []
   private hasRetried = false
+  // One per hold: ends its wait.
+  private readonly holds = new Set<() => void>()
+  private cameraWaitMs = 0
   // Kept while the camera is only being retried, so the failure does not blink away every couple of seconds.
   private cameraError: string | null = null
 
@@ -109,6 +121,25 @@ export class PeopleRegions {
       this.mask.start()
     }
     if (this.camera.getState().status === 'error') this.camera.retry()
+  }
+
+  /**
+   * Starts the model and the camera while no layer uses a region yet, and keeps them ready until it is released: for a look that should only
+   * show once its regions do (a preset that is about to load, the loading screen). What is on screen meanwhile stays as it is.
+   */
+  hold = (): RegionsHold => {
+    let settle: () => void = () => undefined
+    const ready = new Promise<void>((resolve) => {
+      settle = resolve
+    })
+    this.holds.add(settle)
+    return {
+      ready,
+      release: () => {
+        this.holds.delete(settle)
+        settle()
+      },
+    }
   }
 
   /** Lets regions start with no network for a viewer who downloaded the model before. Nothing is requested for anyone else. */
@@ -140,11 +171,14 @@ export class PeopleRegions {
    * the picture and its mask change together. `upload` puts a texture on the GPU at once, since its camera frame is closed soon after.
    */
   step = (isInUse: boolean, deltaTime: number, upload: (texture: THREE.Texture) => void): PeopleView | null => {
-    this.isInUse = isInUse
-    if (isInUse) this.run(deltaTime, upload)
+    this.isInUse = isInUse || this.holds.size > 0
+    if (this.isInUse) this.run(deltaTime, upload)
     else this.rest(deltaTime)
+    this.cameraWaitMs = this.isInUse && !this.view && this.mask.getState().status === 'ready' ? this.cameraWaitMs + Math.min(deltaTime, GAP_MAX_MS) : 0
     this.publish()
-    return this.view
+    const { phase } = this.state
+    if (phase === 'on' || phase === 'failed' || this.cameraWaitMs >= CAMERA_WAIT_MS) this.holds.forEach((settle) => settle())
+    return isInUse ? this.view : null
   }
 
   /** Lets go of the camera and the model. */

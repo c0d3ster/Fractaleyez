@@ -2,6 +2,8 @@ import React, { useState, useCallback, useContext, useEffect, useLayoutEffect, u
 import { perfProbe } from '../../../visualization/perf'
 import { autoAreaOf, autoAreaValues, autoMode, withAllAutoAreas, withAutoArea } from '../../../automode'
 import { configStore, presetBaselineStore } from './useConfigSelector'
+import { peopleRegions, type RegionsHold } from '../../../visualization/person-mask'
+import { wantsRegions } from '../../../visualization/layers/plan'
 import { layerUndoStore } from './layerUndoStore'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
@@ -918,13 +920,23 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const presetLinkAskedRef = useRef(false)
   // Each load takes the next token; a load that finds a newer one after an await was overtaken and writes nothing.
   const presetLoadTokenRef = useRef(0)
+  // Keeps the people model and the camera ready for the preset being loaded, from before it shows until it does.
+  const regionsHoldRef = useRef<RegionsHold | null>(null)
+  const releaseRegionsHold = useCallback((): void => {
+    regionsHoldRef.current?.release()
+    regionsHoldRef.current = null
+  }, [])
+  const overtakePresetLoad = useCallback((): number => {
+    releaseRegionsHold()
+    return ++presetLoadTokenRef.current
+  }, [releaseRegionsHold])
 
-  const retrieveConfigPreset = useCallback(async (event: PresetRetrieveEvent) => {
+  /** Loads a preset and shows it, unless a newer load overtakes it (`token`). */
+  const loadPreset = useCallback(async (event: PresetRetrieveEvent, token: number): Promise<void> => {
     const name = event.currentTarget?.dataset?.name
     const id = event.currentTarget?.dataset?.id
     if (!name) return
     presetLinkHandledRef.current = true
-    const token = ++presetLoadTokenRef.current
     const overtaken = (): boolean => token !== presetLoadTokenRef.current
     // A preset decides which Auto areas are on (its `auto` section), so picking one no longer turns Auto off by itself.
 
@@ -961,6 +973,15 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     if (overtaken()) return
 
+    // A look with a people region is wrong until the model and the camera run, so the one on screen plays on until they do (or can't).
+    const { order, meta } = readPreset(cfg, window.config).config.layers
+    if (wantsRegions(order, meta)) {
+      const hold = peopleRegions.hold()
+      regionsHoldRef.current = hold
+      await hold.ready
+      if (overtaken()) return
+    }
+
     const { config: loaded, start } = readPreset(cfg, window.config)
     const { config: resolved, active } = resolveUserReferenceIn(loaded, userContextRef.current)
     // A stored focus belongs to the image it was set on, and an `@user` logo is a different image for every viewer.
@@ -991,6 +1012,16 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: nextClips } }))
     }
   }, [])
+
+  const retrieveConfigPreset = useCallback(async (event: PresetRetrieveEvent): Promise<void> => {
+    const token = overtakePresetLoad()
+    try {
+      await loadPreset(event, token)
+    } finally {
+      // It shows by now, and its own regions keep them going, or it failed. A newer load has a hold of its own.
+      if (token === presetLoadTokenRef.current) releaseRegionsHold()
+    }
+  }, [loadPreset, overtakePresetLoad, releaseRegionsHold])
 
   // A shared link (`?preset=<pack slug>/<preset name>`) loads its preset once, as soon as the lists can resolve it: the cached
   // lists first, then the live ones, or the server for another user's preset, which no list has. Any preset load the viewer starts before then (default included) wins, and the link is dropped.
@@ -1038,10 +1069,12 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const revertConfig = useCallback(({ config: snapshot, baseline, presetId }: ConfigSnapshot) => {
     presetBaselineStore.set(baseline)
     activePresetIdRef.current = presetId
+    // A preset still loading must not land on what is put back.
+    overtakePresetLoad()
     layerUndoStore.clear()
     setConfig(snapshot)
     window.config = snapshot
-  }, [])
+  }, [overtakePresetLoad])
 
   const resetConfig = useCallback(
     () => retrieveConfigPreset({ currentTarget: { dataset: { name: 'default' } } }),

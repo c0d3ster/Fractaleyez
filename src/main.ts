@@ -12,6 +12,8 @@ import { readHotkey } from './config/hotkeys'
 import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
+import { bootLoader } from './loader'
+import { wantsRegions } from './visualization/layers/plan'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
@@ -433,11 +435,14 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   if (preset) {
     bootOnPreset(preset.id, preset.config)
     startupTimeline.mark('boot-preset')
+    // Without WebGPU no region can show, so there is nothing to wait for.
+    if ('gpu' in navigator && wantsRegions(preset.config.layers.order, preset.config.layers.meta)) bootLoader.start()
   }
   try {
     startVisuals()
   } catch (err: unknown) {
     console.error('The visuals could not start:', err)
+    bootLoader.dismiss()
     return
   }
   // After the draw loop starts, so a page that loads hidden pauses it.
