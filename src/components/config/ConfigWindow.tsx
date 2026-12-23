@@ -11,10 +11,12 @@ import { perfProbe } from '../../visualization/perf'
 import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import { ConfigContext, ConfigContextValue, useConfigContext } from './context/ConfigProvider'
 import { guardFileDrops } from '../../utils/fileDropGuard'
+import { isTypingTarget } from '../../utils/typingTarget'
 import { pickPopoutScreen } from './popoutScreen'
 import { UserConfigBody } from './UserConfigBody'
 import { LayerColumns } from './LayerColumns'
-import { LogConfigButton } from './LogConfigButton'
+import { CopyConfigButton } from './CopyConfigButton'
+import { watchCopyShortcut } from './copyConfig'
 import { ColorConfigBody } from './ColorConfigBody'
 import { BeatHud, SectionHud } from 'beatsense-ui'
 import { AppHudProvider, ConnectedFrequencyHud, PerfHud } from '../huds'
@@ -98,20 +100,6 @@ const resolveWindowFeatures = async (): Promise<string> => {
   }
 }
 
-// Input types that take typed text; keys pressed in these must stay with the field instead of acting as hotkeys.
-const NON_TEXT_INPUT_TYPES = ['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file']
-
-// A focused slider already moves on these keys, so forwarding them would also fire the matching hotkey.
-const SLIDER_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']
-
-const isTypingTarget = (element: Element | null, key: string): boolean => {
-  if (!element) return false
-  if (element.tagName === 'TEXTAREA' || element.tagName === 'SELECT') return true
-  if (element.hasAttribute('contenteditable')) return true
-  if (element.tagName === 'INPUT' && element.getAttribute('type') === 'range' && SLIDER_KEYS.includes(key)) return true
-  return element.tagName === 'INPUT' && !NON_TEXT_INPUT_TYPES.includes(element.getAttribute('type') ?? 'text')
-}
-
 type ExternalWindowBridgeProps = { context: ConfigContextValue; upgrade: UpgradeContextValue; onRendered: () => void }
 
 // Renders inside the external window's React root, bridging ConfigContext from the main window
@@ -134,7 +122,7 @@ const ExternalWindowBridge = ({ context, upgrade, onRendered }: ExternalWindowBr
                 expanded
                 onSelect={setPrefill}
                 onPackSelect={(pack: string) => setPrefill(prev => prev ? { ...prev, pack } : { name: '', label: '', pack, isOwn: false })}
-                headerActions={<><SavePreset prefill={prefill} onSaved={() => setPrefill(null)} /><LogConfigButton /></>}
+                headerActions={<><SavePreset prefill={prefill} onSaved={() => setPrefill(null)} /><CopyConfigButton /></>}
               />
               <PreviewLockFrame>
                 <SectionBar />
@@ -177,6 +165,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
     let cancelled = false
     let externalWindow: Window | null = null
     let stopGuardingDrops: (() => void) | null = null
+    let stopWatchingCopy: (() => void) | null = null
     let fitTimer: number | undefined
 
     const closeExternalWindow = (): void => externalWindow?.close()
@@ -220,6 +209,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
       externalWindow.document.addEventListener('keydown', forwardKey)
       externalWindow.document.addEventListener('keyup', forwardKey)
       stopGuardingDrops = guardFileDrops(externalWindow)
+      stopWatchingCopy = watchCopyShortcut(externalWindow.document)
       window.addEventListener('beforeunload', closeExternalWindow)
       copyStyles(document, externalWindow.document)
       // The pop-out has its own frames (style, layout, paint) that the page's long-frame list does not include.
@@ -242,6 +232,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
       externalWindow?.document.removeEventListener('keydown', forwardKey)
       externalWindow?.document.removeEventListener('keyup', forwardKey)
       stopGuardingDrops?.()
+      stopWatchingCopy?.()
       perfProbe.unwatchWindow('popup')
       reactRootRef.current?.unmount()
       reactRootRef.current = null

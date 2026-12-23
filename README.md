@@ -26,6 +26,7 @@ Fractaleyez generates its picture from math instead:
 - **Q W E R T Y U** toggle the effects, in the order the Effects section lists them: Kaleidoscope, Wob Wob, Switcheroo, Color Shift, Glow, Cyclone and Shockwave.
 - **C** switches the Video layer between the live camera and the clips (and turns the layer on if it was off).
 - **M** opens and closes the expanded config window, and **N** opens and closes the sidebar.
+- **Ctrl+C** (Cmd+C on a Mac) copies the current config as preset JSON and logs it to the console, like the copy button in the expanded config. Selected text and text fields still copy as usual.
 - **Drag the logo** to move it around the screen.
 
 On desktop, small key badges show each hotkey on its preset and effect and beside its layer's name. Hotkeys also work while the pop-out config window has focus. On a phone, touch gestures steer and a long press opens the menu.

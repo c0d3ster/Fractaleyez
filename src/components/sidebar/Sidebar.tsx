@@ -6,6 +6,7 @@ import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 import { Presets, PresetSelection } from '../presets/Presets'
 import { SavePreset } from '../presets/SavePreset'
 import { LayerUndoBar } from '../config/LayerUndoBar'
+import { watchCopyShortcut } from '../config/copyConfig'
 import { useOpenCategories } from '../config/useOpenCategories'
 import { readHotkey } from '../../config/hotkeys'
 import { afterStartup, useAfterStartup } from '../../utils/afterStartup'
@@ -83,6 +84,8 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [handleSetConfigWindow, toggleSidebar])
+
+  useEffect(() => watchCopyShortcut(document), [])
 
   const parkable = canParkConfigBody(configWindowVisible, sidebarVisible)
   useEffect(() => {
