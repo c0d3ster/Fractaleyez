@@ -16,6 +16,7 @@ import {
   QualityTier,
 } from '../config/quality.config'
 import { loadTracker } from './load-tracker'
+import type { MaskReading } from './person-mask/model-rate'
 import { AutoDiagnostics, FrameDiagnostics, QualityGovernor, Smoothness } from './quality-governor'
 
 // Where Auto starts next time: the tier it settled on, so a weak machine does not spend every load stepping down again.
@@ -85,7 +86,7 @@ export class QualityController {
   private readonly listeners = new Set<TierListener>()
   private nextEvalAt = 0
   private videoDropRate: () => number = () => 0
-  private maskRate: () => number | null = () => null
+  private maskRate: () => MaskReading = () => null
   // The tier Auto last moved to and when; it becomes the saved starting tier once it has held for `AUTO_HINT_HOLD_MS`.
   private hintCandidate: { tier: QualityTier; since: number } | null = null
 
@@ -99,8 +100,8 @@ export class QualityController {
     this.videoDropRate = provider ?? (() => 0)
   }
 
-  /** Where Auto reads how many person masks a second the model can make: null with no region in use or no mask. The pipeline sets it while it exists. */
-  setMaskRateProvider = (provider: (() => number | null) | null): void => {
+  /** Where Auto reads how many person masks a second the model can make (see `MaskReading`). The pipeline sets it while it exists. */
+  setMaskRateProvider = (provider: (() => MaskReading) | null): void => {
     this.maskRate = provider ?? (() => null)
   }
 

@@ -7,7 +7,7 @@ import { perfProbe } from '../perf'
 import { CameraCapture } from './camera-capture'
 import type { MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
-import { ModelRate } from './model-rate'
+import { MaskReading, ModelRate } from './model-rate'
 import { WorkerPersonMask } from './worker-person-mask'
 
 const FADE_MS = 400
@@ -133,8 +133,11 @@ export class PeopleRegions {
   /** Masks a second lately, or null while there is nothing to count. */
   getMaskRate = (): number | null => (this.view ? this.rate.get() : null)
 
-  /** Masks a second the model can make, for Auto quality: Infinity while only the camera limits it, null with no mask or while it warms up. */
-  getModelRate = (): number | null => (this.view ? this.modelRate.get() : null)
+  /** Masks a second the model can make, for Auto quality. Regions that failed or wait for a click are not in use. */
+  getModelRate = (): MaskReading => {
+    if (!this.isRunning || this.state.phase === 'failed') return null
+    return (this.view ? this.modelRate.get() : null) ?? 'unknown'
+  }
 
   /**
    * What to draw this frame with, or null for the live camera and every region as Everywhere. Called at the start of each drawn frame, so

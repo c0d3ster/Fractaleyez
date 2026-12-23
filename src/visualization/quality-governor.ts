@@ -23,6 +23,7 @@ import {
   AUTO_VIDEO_DROP_LIMIT,
   QualityTier,
 } from '../config/quality.config'
+import type { MaskReading } from './person-mask/model-rate'
 
 // Display refresh is estimated from the fastest full window seen, never slower than 60Hz (browsers do not run slower displays) or faster than this.
 const REFRESH_SLOWEST_MS = 1000 / 60
@@ -121,6 +122,7 @@ export class QualityGovernor {
   private videoDrop = 0
   // The mask rate's own clocks, since the frames' ones are also the Performance panel's smooth time.
   private maskRate: number | null = null
+  private isRegionInUse = false
   private maskSlowMs = 0
   private maskGoodMs = 0
   // The tier the masks first stepped down from, until Auto is back on it or slow frames step it down too.
@@ -200,9 +202,10 @@ export class QualityGovernor {
    * `videoDropRate` is the share of video frames dropped since the last call (0 with no video).
    * `busy` says something is loading (see `LoadTracker`): frames are ignored until it is done and `AUTO_BUSY_SETTLE_MS` has passed, or
    * `AUTO_BUSY_MAX_MS` has gone by, so a load that never ends cannot stop Auto judging for good.
-   * `maskRate` is how many person masks a second the model can make; null (no region in use) leaves everything to the frames.
+   * `masks` is how many person masks a second the model can make; null (no region in use) leaves everything to the frames, and 'unknown'
+   * (a region is in use, but the rate cannot be told yet) holds the next step up.
    */
-  evaluate = (now: number, cost: number, capped: boolean, videoDropRate = 0, busy = false, maskRate: number | null = null): QualityTier => {
+  evaluate = (now: number, cost: number, capped: boolean, videoDropRate = 0, busy = false, masks: MaskReading = null): QualityTier => {
     this.videoDrop += (videoDropRate - this.videoDrop) * VIDEO_DROP_SMOOTHING
     const elapsed = this.lastEvalAt === null ? AUTO_EVAL_MS : now - this.lastEvalAt
     this.lastEvalAt = now
@@ -211,7 +214,7 @@ export class QualityGovernor {
       this.restartClocks()
       return this.getTier()
     }
-    this.judgeMasks(elapsed, maskRate)
+    this.judgeMasks(elapsed, masks)
     return this.judgeFrames(now, elapsed, capped)
   }
 
@@ -235,11 +238,13 @@ export class QualityGovernor {
   }
 
   // Runs on capped tiers too: a frame cap hides slow frames, not slow masks.
-  private judgeMasks = (elapsed: number, rate: number | null): void => {
+  private judgeMasks = (elapsed: number, masks: MaskReading): void => {
+    const rate = typeof masks === 'number' ? masks : null
     this.maskRate = rate
+    this.isRegionInUse = masks !== null
     this.maskSlowMs = rate !== null && rate < AUTO_MASK_SLOW_PER_S ? this.maskSlowMs + elapsed : 0
     this.maskGoodMs = rate !== null && rate >= AUTO_MASK_GOOD_PER_S ? this.maskGoodMs + elapsed : 0
-    if (rate !== null || !this.isMaskRetry) return
+    if (this.isRegionInUse || !this.isMaskRetry) return
     // The regions are off, and what the masks could not hold says nothing about the frames.
     this.isMaskRetry = false
     this.retryAt = 0
@@ -290,7 +295,7 @@ export class QualityGovernor {
   private climbIfClean = (now: number): QualityTier => {
     if (this.climbAfterMs === null || this.probationUntil !== 0) return this.getTier()
     if (this.tierIndex >= AUTO_TIERS.length - 1 || this.cleanMs < this.climbAfterMs || now < this.retryAt) return this.getTier()
-    if (this.maskRate !== null && this.maskGoodMs < this.climbAfterMs) return this.getTier()
+    if (this.isRegionInUse && this.maskGoodMs < this.climbAfterMs) return this.getTier()
     const cleanSeconds = Math.round(this.cleanMs / 1000)
     this.tierIndex++
     if (this.maskDropFrom !== null && this.tierIndex >= this.maskDropFrom) this.maskDropFrom = null
