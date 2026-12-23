@@ -28,20 +28,21 @@ const dropOldVersions = async (): Promise<void> => {
   await Promise.all(names.filter((name) => name.startsWith(NAME_PREFIX) && name !== MODEL_CACHE_NAME).map((name) => caches.delete(name)))
 }
 
-const readFile = async (cache: Cache | null, url: string, { size }: HostedFile): Promise<FileBytes | null> => {
+const hasHash = async (bytes: FileBytes, sha256: string): Promise<boolean> => {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('') === sha256
+}
+
+const readFile = async (cache: Cache | null, url: string, { size, sha256 }: HostedFile): Promise<FileBytes | null> => {
   try {
     const stored = await cache?.match(url)
     if (!stored) return null
     const bytes = new Uint8Array(await stored.arrayBuffer())
-    return bytes.length === size ? bytes : null
+    // A damaged copy of the right size would stop the model from starting on every visit, so it counts as missing.
+    return bytes.length === size && (await hasHash(bytes, sha256)) ? bytes : null
   } catch {
     return null
   }
-}
-
-const hasHash = async (bytes: FileBytes, sha256: string): Promise<boolean> => {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('') === sha256
 }
 
 /** Stores a whole file, and only the right one: a bad copy would be used on every later visit. A full disk only costs the offline use. */
