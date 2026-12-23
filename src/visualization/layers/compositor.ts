@@ -55,7 +55,6 @@ export class LayerCompositor {
       uBlend: { value: new Array<number>(MAX_COMPOSITE_LAYERS).fill(BLEND_CODES.mask) },
       uRegion: { value: Array.from({ length: MAX_COMPOSITE_LAYERS }, () => new THREE.Vector2(...regionWeights('everywhere', false))) },
       uPersonMask: { value: this.blank },
-      uHasMask: { value: false },
       uCount: { value: 0 },
     }
     for (let i = 0; i < MAX_COMPOSITE_LAYERS; i++) uniforms[`uLayer${i}`] = { value: this.blank }
@@ -86,7 +85,6 @@ export class LayerCompositor {
     const regions: THREE.Vector2[] = this.material.uniforms.uRegion!.value
     const personMask = usesRegions(planned) ? this.getPersonMask?.(deltaTime) ?? null : null
     this.material.uniforms.uPersonMask!.value = personMask ?? this.blank
-    this.material.uniforms.uHasMask!.value = personMask !== null
     planned.forEach(({ key, opacity, blendMode, region }, slot) => {
       const target = this.getTarget(key)
       perfProbe.begin(`layer.${key}`, true)
