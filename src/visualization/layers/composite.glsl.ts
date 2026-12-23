@@ -66,7 +66,9 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * themselves the same way; like screen they stay out of the key and coverage, and order barely matters.
  *
  * A layer's region (uRegion, see REGION_WEIGHTS) scales its color and how much it hides of what is behind it, coverage and key alike, so
- * off its region a layer is simply not there, and a soft edge of the mask fades straight from one picture to the other. The person mask lies
+ * off its region a layer is simply not there. On a soft edge of the mask the picture on a person and the one off them are each composited
+ * whole and then mixed, so it fades straight from one to the other (mixing the key's state layer by layer instead would let a black layer
+ * darken the edge). The mask is only read with uHasMask, so nothing pays for it while no region is in use. The person mask lies
  * in the camera frame's own space, first row at the top (see PersonMaskSource), while the camera picture is drawn mirrored and filling the
  * screen (VideoLayer), so it is read flipped both ways to land on the picture. It is much coarser than the screen, so its edge is sharpened
  * here, after the texture's own smoothing. uPersonStrength fades everyone in and out (see PeopleView).
@@ -80,22 +82,34 @@ export const compositeFragmentShader = /* glsl */ `
   uniform vec2 uRegion[${MAX_COMPOSITE_LAYERS}];
   uniform sampler2D uPersonMask;
   uniform float uPersonStrength;
+  uniform bool uHasMask;
   uniform int uCount;
 
   varying vec2 vUv;
 
   const float MASK_EDGE = ${layerConfig.MASK_EDGE.toFixed(2)};
 
-  void main() {
+  // The finished picture for a pixel that is on a person (1) or off them (0).
+  vec3 composite(float person) {
     vec3 masked = vec3(0.0);
     vec3 screened = vec3(0.0);
     vec3 differenced = vec3(0.0);
     float cover = 0.0;
     float visible = 1.0;
-    float person = smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, 1.0 - vUv).r) * uPersonStrength;
     ${slots}
     vec3 base = min(masked, vec3(1.0));
     vec3 lit = 1.0 - (1.0 - base) * (1.0 - screened);
-    gl_FragColor = vec4(abs(lit - differenced), 1.0);
+    return abs(lit - differenced);
+  }
+
+  // The sharpened mask here times how far everyone is faded in: 0 is off a person, 1 is on one.
+  float personAt() {
+    return smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, 1.0 - vUv).r) * uPersonStrength;
+  }
+
+  void main() {
+    float person = uHasMask ? personAt() : 0.0;
+    vec3 color = person > 0.0 && person < 1.0 ? mix(composite(0.0), composite(1.0), person) : composite(person);
+    gl_FragColor = vec4(color, 1.0);
   }
 `

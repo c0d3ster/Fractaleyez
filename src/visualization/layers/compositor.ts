@@ -58,6 +58,7 @@ export class LayerCompositor {
       uRegion: { value: Array.from({ length: MAX_COMPOSITE_LAYERS }, () => new THREE.Vector2(...regionWeights('everywhere', false))) },
       uPersonMask: { value: this.blank },
       uPersonStrength: { value: 0 },
+      uHasMask: { value: false },
       uCount: { value: 0 },
     }
     for (let i = 0; i < MAX_COMPOSITE_LAYERS; i++) uniforms[`uLayer${i}`] = { value: this.blank }
@@ -93,6 +94,7 @@ export class LayerCompositor {
     const people = this.drewRegions ? this.getPersonMask?.() ?? null : null
     this.material.uniforms.uPersonMask!.value = people?.mask ?? this.blank
     this.material.uniforms.uPersonStrength!.value = people?.strength ?? 0
+    this.material.uniforms.uHasMask!.value = people !== null
     planned.forEach(({ key, opacity, blendMode, region }, slot) => {
       const target = this.getTarget(key)
       perfProbe.begin(`layer.${key}`, true)
