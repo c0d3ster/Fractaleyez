@@ -21,6 +21,7 @@ void afterStartup().then(loadConfigWindow)
 
 const AppInner = (): React.ReactElement => {
   const [configWindowVisible, setConfigWindowVisible] = useState(false)
+  const [configWindowRendered, setConfigWindowRendered] = useState(false)
   const mobileShell = useMobileShell()
 
   // The UI's first commit, for the startup timeline.
@@ -36,7 +37,7 @@ const AppInner = (): React.ReactElement => {
         {/* On a phone the shell's bar and badge replace the sidebar and the top bar, and the pop-out window is not offered. */}
         {mobileShell ? <MobileShell /> : (
           <>
-            {configWindowVisible && <Suspense fallback={null}><ConfigWindow onClose={toggleConfigWindow} /></Suspense>}
+            {configWindowVisible && <Suspense fallback={null}><ConfigWindow onClose={toggleConfigWindow} onRenderedChange={setConfigWindowRendered} /></Suspense>}
             <Sidebar
               setConfigWindow={toggleConfigWindow}
               configWindowVisible={configWindowVisible} />
@@ -44,8 +45,8 @@ const AppInner = (): React.ReactElement => {
           </>
         )}
         <SoundHint />
-        {/* The expanded config window shows its own, so the visual stays clear while that is open. */}
-        {(mobileShell || !configWindowVisible) && <PeopleStatus />}
+        {/* The expanded config window shows its own, so the visual stays clear once that is on screen. Until then this one stays. */}
+        {(mobileShell || !configWindowRendered) && <PeopleStatus />}
       </div>
     </UpgradeProvider>
   )
