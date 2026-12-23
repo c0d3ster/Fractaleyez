@@ -25,6 +25,8 @@ export const canChooseFacing = (devices: readonly CameraDevice[]): boolean => de
 export type CameraState = {
   status: CameraStatus
   error: string | null
+  /** The feed is down with an error that is being tried again, so the status goes back and forth between 'error' and 'starting'. */
+  retrying: boolean
   devices: CameraDevice[]
   /** The camera chosen in the UI (null: the browser's default). Kept per browser, not in presets: device ids are per machine. */
   deviceId: string | null
@@ -82,7 +84,7 @@ export class CameraSource {
   private generation = 0
   private readonly streamListeners = new Set<StreamListener>()
   private readonly stateListeners = new Set<() => void>()
-  private state: CameraState = { status: 'idle', error: null, devices: [], deviceId: readStoredDevice(), facing: readStoredFacing() }
+  private state: CameraState = { status: 'idle', error: null, retrying: false, devices: [], deviceId: readStoredDevice(), facing: readStoredFacing() }
   private watchingDevices = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -192,10 +194,10 @@ export class CameraSource {
         stream.getVideoTracks()[0]?.addEventListener('ended', () => {
           if (this.stream !== stream) return
           this.stream = null
-          this.setState({ status: 'error', error: 'Camera disconnected, reconnecting…' })
+          this.setState({ status: 'error', error: 'Camera disconnected, reconnecting…', retrying: this.streamListeners.size > 0 })
           this.scheduleReconnect(Object.assign(new Error('Camera disconnected'), { name: 'CameraDisconnected' }))
         })
-        this.setState({ status: 'live', error: null })
+        this.setState({ status: 'live', error: null, retrying: false })
         void this.refreshDevices()
         return stream
       })
@@ -203,7 +205,7 @@ export class CameraSource {
         if (generation === this.generation) {
           this.starting = null
           const retrying = error instanceof Error && RETRYABLE_ERRORS.has(error.name) && this.streamListeners.size > 0
-          this.setState({ status: 'error', error: `${describeError(error)}${retrying ? ', retrying…' : ''}` })
+          this.setState({ status: 'error', error: `${describeError(error)}${retrying ? ', retrying…' : ''}`, retrying })
         }
         throw error
       })
@@ -234,7 +236,8 @@ export class CameraSource {
     this.starting = null
     this.stream?.getTracks().forEach((track) => track.stop())
     this.stream = null
-    if (this.state.status !== 'error') this.setState({ status: 'idle', error: null })
+    // Nothing shows the camera any more, so an error stays on screen but is not tried again.
+    this.setState(this.state.status === 'error' ? { retrying: false } : { status: 'idle', error: null, retrying: false })
   }
 
   private watchDevices = (): void => {

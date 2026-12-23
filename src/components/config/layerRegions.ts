@@ -31,16 +31,21 @@ export const stackUsesRegion = (layers: LayersConfigSection): boolean =>
 
 type RegionButtonConditions = {
   flagOn: boolean
-  camera: CameraStatus
+  /** 'retrying' is a wanted camera that is down and being tried again. */
+  camera: CameraStatus | 'retrying'
   /** The layers now. */
   current: LayersConfigSection
   /** The layers as the loaded preset had them. They keep the button in place when a click takes its only region back to Everywhere. */
   loaded: LayersConfigSection
 }
 
+// The loaded layers under which a region was last in use. A preset load brings other ones, which ends it.
+let regionUsedUnder: LayersConfigSection | null = null
+
 /** Whether the layers show their region button. It is the same answer for every layer. */
 export const showsRegionButton = ({ flagOn, camera, current, loaded }: RegionButtonConditions): boolean => {
   if (!flagOn) return false
-  if (camera === 'starting' || camera === 'live') return true
-  return stackUsesRegion(current) || stackUsesRegion(loaded)
+  // Remembered so that a click back to Everywhere doesn't take the button from under the pointer.
+  if (stackUsesRegion(current) || stackUsesRegion(loaded)) regionUsedUnder = loaded
+  return camera === 'starting' || camera === 'live' || camera === 'retrying' || regionUsedUnder === loaded
 }

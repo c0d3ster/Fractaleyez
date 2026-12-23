@@ -131,11 +131,11 @@ describe('CameraSource reconnect', () => {
     const onStream = vi.fn()
     source.acquire(onStream, () => undefined)
     await vi.advanceTimersByTimeAsync(0)
-    expect(source.getState().error).toBe('No camera found, retrying…')
+    expect(source.getState()).toMatchObject({ error: 'No camera found, retrying…', retrying: true })
     available = true
     await vi.advanceTimersByTimeAsync(2000)
     expect(onStream).toHaveBeenCalledWith(stream)
-    expect(source.getState().status).toBe('live')
+    expect(source.getState()).toMatchObject({ status: 'live', retrying: false })
   })
 
   it('does not retry a blocked camera', async () => {
@@ -158,6 +158,7 @@ describe('CameraSource reconnect', () => {
     const release = source.acquire(() => undefined, () => undefined)
     await vi.advanceTimersByTimeAsync(0)
     release()
+    expect(source.getState().retrying).toBe(false)
     await vi.advanceTimersByTimeAsync(10000)
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1)
   })
