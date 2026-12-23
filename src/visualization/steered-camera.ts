@@ -67,6 +67,7 @@ export class SteeredCamera {
     toggle('mousedown', this.onDocumentMouseDown)
     toggle('mousemove', this.onDocumentMouseMove)
     toggle('mouseup', this.onDocumentMouseUp)
+    toggle('dblclick', this.onDocumentDoubleClick)
     if (!enabled) this.mousePress = null
   }
 
@@ -106,6 +107,12 @@ export class SteeredCamera {
     // A press that became a drag of the logo ended that drag on this release; it does not steer.
     if (!press || event.button !== 0 || press.drags !== logoDragsBegun() || !this.mayMouseSteer()) return
     this.cameraManager.updateMousePosition(event)
+  }
+
+  /** Puts the camera back in the center, like a double-click on the camera pad. It comes after both clicks have steered. */
+  private onDocumentDoubleClick = (event: MouseEvent): void => {
+    if (event.target !== this.canvas || !this.mayMouseSteer()) return
+    this.cameraManager.setVirtualMousePosition(0, 0)
   }
 
   private mayMouseSteer = (): boolean =>
