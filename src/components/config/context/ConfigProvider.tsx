@@ -843,31 +843,38 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     [changeLayers],
   )
 
+  // Writes window.config at once, so a layer change committed as a value later in the same task carries the clips. State takes them
+  // through an updater, so a change still queued ahead of this one is kept.
   const updateVideoClips = useCallback((clips: string[]) => {
-    setConfig((prev) => {
-      const hadClips = prev.video.clips.length > 0
-      const hasClips = clips.length > 0
-      let video = { ...prev.video, clips }
-      if (!hasClips) {
+    const withClips = (current: AppConfig): AppConfig => {
+      let video = { ...current.video, clips }
+      if (clips.length === 0) {
         video = { ...video, index: 0 }
       } else if (video.index >= clips.length) {
         video = { ...video, index: clips.length - 1 }
       }
-      const next = { ...prev, video } as AppConfig
-      window.config = next
-      // Only (re)create or tear down the video element when clips go on/off, and only while the video layer is
-      // enabled (a disabled layer has no element). Dispatching on every checkbox change would restart playback.
-      if (!isTypeOn(prev.layers, 'video')) return next
-      if (!hadClips && hasClips) {
-        window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips } }))
-      } else if (hadClips && !hasClips) {
-        window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: [] } }))
-      } else if (hadClips && hasClips) {
-        // The list changed while playing: let the layer fade away from a clip that was just unselected.
-        window.dispatchEvent(new CustomEvent('videoClipsChanged', { detail: { clips } }))
-      }
-      return next
+      return { ...current, video }
+    }
+    const prev = window.config
+    window.config = withClips(prev)
+    setConfig((queued) => {
+      // A queued change writes window.config without these clips as it runs, so they go back on here.
+      window.config = withClips(window.config)
+      return withClips(queued)
     })
+    // Only (re)create or tear down the video element when clips go on/off, and only while the video layer is
+    // enabled (a disabled layer has no element). Dispatching on every checkbox change would restart playback.
+    if (!isTypeOn(prev.layers, 'video')) return
+    const hadClips = prev.video.clips.length > 0
+    const hasClips = clips.length > 0
+    if (!hadClips && hasClips) {
+      window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips } }))
+    } else if (hadClips && !hasClips) {
+      window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: [] } }))
+    } else if (hadClips && hasClips) {
+      // The list changed while playing: let the layer fade away from a clip that was just unselected.
+      window.dispatchEvent(new CustomEvent('videoClipsChanged', { detail: { clips } }))
+    }
   }, [])
 
   // The clips that were on before the camera took over, so switching back brings them back (the preset's default clips when the camera came with a preset).
@@ -1084,8 +1091,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [restoreLayerLook])
 
   const resetVideoClips = useCallback(() => {
-    restoreLayerLook('video')
     updateVideoClips(baselineRef.current.video.clips)
+    restoreLayerLook('video')
   }, [updateVideoClips, restoreLayerLook])
 
   // Swaps the active preset's resolved `@user` stand-in back to the sentinel, so a saved preset never stores one user's logo.
