@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { configDefaults } from '../config/configDefaults'
 import { AUTO_CLIMB_AFTER_MS, AUTO_HINT_HOLD_MS, AUTO_RETRY_BASE_MS, AUTO_SLOW_FOR_MS, AUTO_STEP_SETTLE_MS, QualityTier } from '../config/quality.config'
+import type { MaskReading } from './person-mask/model-rate'
 import { QualityController } from './quality-controller'
 
 const FAST_MS = 1000 / 60
@@ -32,8 +33,9 @@ const make = (rates: MaskRates | null) => {
   const controller = new QualityController()
   const tiers: QualityTier[] = []
   controller.subscribe((tier) => tiers.push(tier))
-  const model = { rates }
-  controller.setMaskRateProvider(() => model.rates?.[controller.getTier()] ?? null)
+  // `isUnknown`: a region is in use, but its rate cannot be told just now.
+  const model = { rates, isUnknown: false }
+  controller.setMaskRateProvider((): MaskReading => (model.isUnknown ? 'unknown' : (model.rates?.[controller.getTier()] ?? null)))
   const run = (ms: number, frameMs = FAST_MS): QualityTier => {
     const until = performance.now() + ms
     while (performance.now() < until) {
@@ -75,6 +77,25 @@ describe('QualityController with a slow person mask', () => {
     // Without the doubling wait there would be one about every 20 s.
     expect(tries).toBeLessThanOrEqual(6)
     expect(tiers).not.toContain('saver')
+  })
+
+  it('keeps the wait between tries, and does not climb, while the rate cannot be told', () => {
+    const { tiers, model, run } = make({ saver: 25, balanced: 15, quality: 6, ultra: 4 })
+    run(AUTO_SLOW_FOR_MS + 1000)
+    expect(tiers).toEqual(['quality', 'balanced'])
+    // The camera hiccups. The wait is still on afterwards.
+    model.isUnknown = true
+    run(1000)
+    model.isUnknown = false
+    expect(run(AUTO_CLIMB_AFTER_MS + AUTO_STEP_SETTLE_MS)).toBe('balanced')
+    // For longer than the wait.
+    model.isUnknown = true
+    run(120_000)
+    expect(tiers).toEqual(['quality', 'balanced'])
+    model.isUnknown = false
+    // The try still waits for enough good masks.
+    expect(run(AUTO_CLIMB_AFTER_MS - 1000)).toBe('balanced')
+    expect(run(2000)).toBe('quality')
   })
 
   it('climbs from Saver only with enough masks for long enough', () => {

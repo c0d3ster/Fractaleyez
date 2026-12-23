@@ -7,6 +7,9 @@ const MAX_STEP_MS = 250
 // The times inside the window, and the one before it that its first interval starts from.
 const keepWindow = (times: readonly number[], now: number): number[] => times.filter((_, i) => (times[i + 1] ?? Infinity) > now - WINDOW_MS)
 
+/** What Auto quality is told: masks a second, 'unknown' while a region is in use but its rate cannot be told, or null with none in use. */
+export type MaskReading = number | 'unknown' | null
+
 /**
  * How many masks a second the model can make, for Auto quality to judge. Unlike `MaskRate`, which counts what is shown, it does not blame
  * the model for a slow camera: with a mask for every camera picture the rate is Infinity, since only the camera limits it.

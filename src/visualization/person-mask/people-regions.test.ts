@@ -417,6 +417,37 @@ describe('PeopleRegions: people coming and going', () => {
 })
 
 describe('PeopleRegions: a slow model', () => {
+  it('counts as in use for Auto only while the regions can run', async () => {
+    const regions = makeRegions()
+    step(regions)
+    // Waiting for a click.
+    expect(regions.getModelRate()).toBeNull()
+    regions.request()
+    step(regions)
+    expect(regions.getModelRate()).toBe('unknown')
+    answer({ type: 'failed', reason: 'no-webgpu', message: 'no-webgpu' })
+    step(regions)
+    expect(regions.getModelRate()).toBeNull()
+  })
+
+  // At 60 frames a second: a 15 fps camera with a model just slower than it, then a slow model on a fast and a slow camera.
+  it.each([[4, 5, 12], [2, 12, 5], [6, 12, 5]])('with a picture every %i frames and %i frames a mask, rates the model %i a second', async (pictureEvery, maskTakes, perSecond) => {
+    const regions = await startReady()
+    let answered = 0
+    let sentAt: number | null = null
+    for (let frame = 0; frame < 60 * 10; frame++) {
+      if (frame % pictureEvery === 0) newPicture()
+      if (sentAt !== null && frame - sentAt >= maskTakes) {
+        answerNewest()
+        answered++
+        sentAt = null
+      }
+      step(regions, true, 1000 / 60)
+      if (sentAt === null && sent().length > answered) sentAt = frame
+    }
+    expect(regions.getModelRate()).toBeCloseTo(perSecond)
+  })
+
   it('takes Auto down to Saver while the regions stay on', async () => {
     const regions = await startReady()
     const quality = new QualityController()
