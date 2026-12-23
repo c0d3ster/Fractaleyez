@@ -1,0 +1,91 @@
+/* The loading screen: the title over the spinning eye, on black. Over everything, the UI included, which mounts underneath meanwhile. */
+.loader {
+  --eye: min(46vw, 40vh, 380px);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  transition: opacity .9s ease;
+}
+
+.loader--leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Michroma has one weight, so the stroke makes it bold. The margin takes back the last letter's spacing, which would put it off center. */
+.loader__title {
+  margin-right: -.18em;
+  font-family: Michroma, sans-serif;
+  font-size: clamp(17px, min(5.6vw, 11vh), 88px);
+  line-height: 1.2;
+  letter-spacing: .18em;
+  white-space: nowrap;
+  -webkit-text-stroke: .065em #fff;
+}
+
+.loader__letter {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.loader__eye {
+  position: relative;
+  width: var(--eye);
+  height: var(--eye);
+  margin: -1vh 0;
+  perspective: 1100px;
+}
+
+.loader__eye::before {
+  content: '';
+  position: absolute;
+  inset: -5% -25%;
+  background: radial-gradient(closest-side, rgba(255, 90, 20, .22), transparent);
+}
+
+/* A CSS animation, so it keeps turning while the main thread is busy starting everything. */
+.loader__solid {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: loader-spin 4.8s linear infinite;
+}
+
+/* The eye as a solid, like the 3D logo: slices stacked through its thickness, the ones between the faces lighter so the sides show. */
+.loader__slice {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: translateZ(calc(var(--eye) * var(--depth)));
+}
+
+.loader__slice--side {
+  filter: brightness(1.7);
+}
+
+.loader__status {
+  min-height: 1.5em;
+  color: #a8a8a8;
+  font: 15px/1.5 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes loader-spin {
+  from { transform: rotateX(-8deg) rotateY(0deg); }
+  to { transform: rotateX(-8deg) rotateY(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader__solid {
+    animation: none;
+    transform: rotateX(-8deg) rotateY(-28deg);
+  }
+}

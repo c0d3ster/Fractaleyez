@@ -31,26 +31,21 @@ export const usePremiumTrial = ({ snapshotConfig, revertConfig, retrieveConfigPr
   const snapshotRef = useRef<ConfigSnapshot | null>(null)
   const timerRef = useRef<number | null>(null)
   const intervalRef = useRef<number | null>(null)
+  // Counts the previews started and ended, so one that ended while its preset was loading starts no countdown.
+  const runRef = useRef(0)
   const [modalVisible, setModalVisible] = useState(false)
   const [trialPackName, setTrialPackName] = useState('')
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null)
 
   const clearTimers = useCallback((): void => {
+    runRef.current++
     if (timerRef.current !== null) clearTimeout(timerRef.current)
     if (intervalRef.current !== null) clearInterval(intervalRef.current)
     timerRef.current = null
     intervalRef.current = null
   }, [])
 
-  const startTrial = useCallback((presetKey: string, packName: string, event: PresetRetrieveEvent): boolean => {
-    if (isPreviewedToday(presetKey)) return false
-    clearTimers()
-    recordPreview(presetKey)
-    // The config from before the first preview, kept across back-to-back previews, read live so this hook does not re-render with the config.
-    snapshotRef.current ??= snapshotConfig()
-    previewLock.set(true)
-    void retrieveConfigPreset(event)
-    setTrialPackName(packName)
+  const startCountdown = useCallback((): void => {
     setSecondsLeft(TRIAL_DURATION_S)
 
     intervalRef.current = window.setInterval(() => {
@@ -63,8 +58,24 @@ export const usePremiumTrial = ({ snapshotConfig, revertConfig, retrieveConfigPr
       setSecondsLeft(null)
       setModalVisible(true)
     }, TRIAL_DURATION_S * 1000)
+  }, [clearTimers])
+
+  const startTrial = useCallback((presetKey: string, packName: string, event: PresetRetrieveEvent): boolean => {
+    if (isPreviewedToday(presetKey)) return false
+    clearTimers()
+    recordPreview(presetKey)
+    // The config from before the first preview, kept across back-to-back previews, read live so this hook does not re-render with the config.
+    snapshotRef.current ??= snapshotConfig()
+    previewLock.set(true)
+    setTrialPackName(packName)
+    setSecondsLeft(null)
+    const run = ++runRef.current
+    // The time starts once the preset shows: one with a people region can take a while to get ready.
+    void retrieveConfigPreset(event).then(() => {
+      if (run === runRef.current) startCountdown()
+    })
     return true
-  }, [snapshotConfig, retrieveConfigPreset, clearTimers])
+  }, [snapshotConfig, retrieveConfigPreset, clearTimers, startCountdown])
 
   const cancelTrial = useCallback((): void => {
     clearTimers()

@@ -41,7 +41,7 @@ The script stops before uploading anything if a file's size or hash is not the p
 
 ## How the app loads them
 
-`PeopleRegions` (`src/visualization/person-mask/`) starts the download as soon as a layer uses a region, from a region button or from a preset or shared link that uses one. On page load it waits until every layer is showing, 4 seconds at most.
+`PeopleRegions` (`src/visualization/person-mask/`) starts the download as soon as a layer uses a region, from a region button or from a preset or shared link that uses one. `PeopleRegions.hold()` starts it before any layer uses a region: the loading screen on a preset link and a preset picked later both hold it, and show their look once it is ready.
 
 `WorkerPersonMask` downloads the files in a worker when it is started, never before. The address comes from `R2_PUBLIC_URL` when the client is built, so Vercel builds need it set. Without it the mask fails with `no-address` and every region draws as Everywhere.
 

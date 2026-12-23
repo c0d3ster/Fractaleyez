@@ -8,6 +8,7 @@ import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
 import { perfProbe, startupTimeline } from '../perf'
+import { bootLoader } from '../../loader'
 import { peopleRegions, PeopleView } from '../person-mask'
 import { ProfileRamp, RampedValues } from '../profile-ramp'
 import { QualityController } from '../quality-controller'
@@ -160,8 +161,9 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   })
   // Where the people on camera are, with the camera picture that goes with them. Null until both are there, and then every region draws as Everywhere.
   let people: PeopleView | null = null
-  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people })
-  // A preset's region waits for the look to be complete, like the UI: the model is a 91 MB download the first time and a big shader compile
+  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isCovered: bootLoader.isCovering })
+  // Behind the loading screen a region starts at once, since the screen is waiting for it. Otherwise a preset's region waits for the look to be
+  // complete, like the UI: the model is a 91 MB download the first time and a big shader compile
   // every time, and either would hold up the first clip and the layers' own compiles.
   let isLookComplete = false
   void Promise.race([
@@ -174,7 +176,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // keeps its region in use until it has faded out, or it would fill the frame on its way.
   const stepPeople = (deltaTime: number): void => {
     const { order, meta } = window.config.layers
-    const isInUse = isLookComplete && (wantsRegions(order, meta) || compositor.drawsRegions())
+    const isInUse = (isLookComplete || bootLoader.isCovering()) && (wantsRegions(order, meta) || compositor.drawsRegions())
     people = peopleRegions.step(isInUse, deltaTime, renderer.initTexture)
     stack.layers.forEach((layer) => {
       if (layer instanceof VideoLayer) layer.setCameraPicture(people?.picture ?? null)

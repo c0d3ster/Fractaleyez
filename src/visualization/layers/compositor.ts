@@ -22,6 +22,8 @@ export type LayerCompositorOptions = {
   isJoined?: (key: LayerId) => boolean
   /** Where the people are and how far they are faded in, or null when unknown: every region then draws as Everywhere. Asked only on frames that draw a layer with a region. */
   getPersonMask?: () => Pick<PeopleView, 'mask' | 'strength'> | null
+  /** Whether nobody can see the picture now (the loading screen covers it), so regions switch at once instead of fading. */
+  isCovered?: () => boolean
 }
 
 /**
@@ -34,6 +36,7 @@ export class LayerCompositor {
   private readonly resolutionScale: Partial<Record<LayerId, number>>
   private readonly isJoined: ((key: LayerId) => boolean) | undefined
   private readonly getPersonMask: LayerCompositorOptions['getPersonMask']
+  private readonly isCovered: () => boolean
   private readonly effectiveOpacity: Partial<Record<LayerId, number>> = {}
   private readonly wasActive: Partial<Record<LayerId, boolean>> = {}
   private readonly blank: THREE.DataTexture
@@ -54,6 +57,7 @@ export class LayerCompositor {
     this.resolutionScale = { ...options.resolutionScale }
     this.isJoined = options.isJoined
     this.getPersonMask = options.getPersonMask
+    this.isCovered = options.isCovered ?? (() => false)
     this.blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
     this.blank.needsUpdate = true
     const uniforms: Record<string, THREE.IUniform> = {
@@ -94,7 +98,7 @@ export class LayerCompositor {
     const opacities: number[] = this.material.uniforms.uOpacity!.value
     const blends: number[] = this.material.uniforms.uBlend!.value
     const regions: THREE.Vector2[] = this.material.uniforms.uRegion!.value
-    const durationMs = getParticleCrossfadeDurationMs()
+    const durationMs = this.isCovered() ? 0 : getParticleCrossfadeDurationMs()
     this.regionFade.keepOnly(planned.map(({ key }) => key))
     const isShaped = (): boolean => planned.some(({ key }) => this.regionFade.isShaped(key))
     const newest = usesRegions(planned) || isShaped() ? this.getPersonMask?.() ?? null : null
