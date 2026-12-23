@@ -29,7 +29,7 @@ Needs `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NA
 
 3. Check that the bucket's CORS rule (Cloudflare dashboard, R2, the bucket, Settings, CORS Policy) allows `GET` from `https://www.fractaleyez.com` and `http://localhost:3000`. `fractaleyez.com` redirects to `www`, so it needs no entry. A Vercel preview or another dev port needs its own.
 
-4. Verify. This downloads every file once per origin, about 180 MB in total, and checks the status, CORS, content type, cache life and size:
+4. Verify. This downloads every file once per origin, about 180 MB in total, and checks the status, CORS, content type, cache life, size and SHA-256:
 
    ```sh
    pnpm upload-people-model --verify

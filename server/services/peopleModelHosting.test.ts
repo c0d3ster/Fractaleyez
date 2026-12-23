@@ -96,6 +96,7 @@ describe('findHostingProblems', () => {
     ['a short cache life', answer({ ...GOOD_HEADERS, 'cache-control': 'public, max-age=14400, immutable' }), 'cache life'],
     ['a shared-cache life only', answer({ ...GOOD_HEADERS, 'cache-control': 's-max-age=31536000, immutable' }), 'cache life'],
     ['a wrong size', answer(GOOD_HEADERS, 'short'), 'size is 5 bytes'],
+    ['wrong bytes of the right size', answer(GOOD_HEADERS, 'model bytez'), 'SHA-256 is'],
   ])('reports %s', async (_name, fetchFile, problem) => {
     const problems = await check(fetchFile)
     expect(problems).toHaveLength(1)
