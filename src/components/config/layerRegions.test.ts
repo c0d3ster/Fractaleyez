@@ -26,7 +26,15 @@ describe('region button', () => {
     expect(regionClick('people', 'waiting')).toEqual({ region: 'people', starts: true })
     expect(regionClick('everywhere', 'waiting')).toEqual({ region: 'people', starts: true })
     expect(regionClick('people', 'on')).toEqual({ region: 'background', starts: true })
+  })
+
+  it('tries again in place after a failure a retry may fix, and moves on after one it cannot', () => {
+    expect(regionClick('background', 'failed', true)).toEqual({ region: 'background', starts: true })
+    expect(regionClick('everywhere', 'failed', true)).toEqual({ region: 'people', starts: true })
     expect(regionClick('background', 'failed')).toEqual({ region: 'everywhere', starts: false })
+    const failed = { phase: 'failed', percent: 0, message: 'The people model did not download', usesCamera: false } as const
+    expect(regionNotice('people', { ...failed, canRetry: true })).toContain('Click to try again')
+    expect(regionNotice('people', failed)).not.toContain('Click')
   })
 
   it('says a click is needed, how far the download is, and what failed, only on a layer with a region', () => {

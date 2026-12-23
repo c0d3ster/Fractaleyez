@@ -66,18 +66,20 @@ export class CameraCapture {
 
   /** The newest picture, or null while the camera is off, starting, unplugged or stalled. Called once per drawn frame. */
   read = (deltaTime: number): CameraPicture | null => {
-    const { video, arrivedAt } = this
-    if (!video || arrivedAt === null || this.camera.getState().status !== 'live') {
+    const { video } = this
+    if (!video || this.camera.getState().status !== 'live') {
       // What a dropped camera showed last does not come back with the next one.
       this.arrivedAt = null
       this.silentMs = 0
       return null
     }
-    const wasStalled = this.silentMs > STALLED_MS
-    this.silentMs = arrivedAt === this.readAt ? this.silentMs + Math.min(deltaTime, MAX_STEP_MS) : 0
+    const { arrivedAt } = this
+    const silentBefore = this.silentMs
+    this.silentMs = arrivedAt === this.readAt ? silentBefore + Math.min(deltaTime, MAX_STEP_MS) : 0
     this.readAt = arrivedAt
-    if (this.silentMs <= STALLED_MS) return { image: video, arrivedAt }
-    if (!wasStalled) this.play()
+    if (this.silentMs <= STALLED_MS) return arrivedAt === null ? null : { image: video, arrivedAt }
+    // A play() the browser refuses is asked again, once for each further stretch of silence.
+    if (Math.ceil(this.silentMs / STALLED_MS) > Math.ceil(silentBefore / STALLED_MS)) this.play()
     return null
   }
 
