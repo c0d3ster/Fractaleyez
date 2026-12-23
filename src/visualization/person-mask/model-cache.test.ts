@@ -98,6 +98,14 @@ describe('loadModelFiles', () => {
     expect(await isModelCached(FILES_URL)).toBe(false)
   })
 
+  it('downloads a stored file of the right size but the wrong content again', async () => {
+    await load()
+    stores.get(MODEL_CACHE_NAME)?.set(WASM_URL, new Response(new Uint8Array([9, 9])))
+    vi.mocked(online).mockClear()
+    expect((await load())[1]).toEqual([4, 5])
+    expect(vi.mocked(online).mock.calls).toEqual([[WASM_URL]])
+  })
+
   it('replaces the files of an older version, and leaves other caches alone', async () => {
     cacheOf('fractaleyez-people-model-old-1.0.0')
     cacheOf('fractaleyez-particle-sprites-v1')
