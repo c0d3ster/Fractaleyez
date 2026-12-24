@@ -102,7 +102,8 @@ None of these are in this PRD, and none are tasks yet. Each needs its own PRD. T
 |---|---|
 | Trailing | A person leaves echoes of themselves behind |
 | Glow | Light around their outline |
-| Frequency outline | Their outline moves with the music |
+
+An outline that moves with the music is now a type of the Frequency layer (`docs/prd/frequency-layer.md`).
 
 **Other ideas.** Free or premium is not decided.
 
