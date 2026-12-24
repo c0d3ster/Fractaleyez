@@ -12,7 +12,7 @@ const SLICES = 26
 /** The eye's thickness against its size, as the 3D logo's (DEPTH_FRACTION in logo-layer.ts). */
 const DEPTH = 0.1
 /** How long the finished title stays before it fades. */
-const REST_MS = 450
+const REST_MS = 200
 /** As long as the fade in loader.css, with a little to spare. */
 const FADE_MS = 1000
 /** With the regions ready, how long to wait for a layer that is slow to load before showing the visual without it. */
