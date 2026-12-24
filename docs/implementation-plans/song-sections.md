@@ -2,7 +2,7 @@
 
 ## Context
 
-The Beat HUD names the rhythm pattern from the last 12 seconds of beats, far too short to say anything about song structure. This plan adds a long-memory layer that labels the current part of a song (intro, groove, buildup, turnaround, break, drop, outro, quiet) and notices when one song ends and the next begins. It is the signal Auto mode reads (`auto-mode.md`). Nothing here changes how the visuals look.
+The Beat HUD names the rhythm pattern from the last 12 seconds of beats, far too short to say anything about song structure. This plan adds a long-memory layer that labels the current part of a song (intro, groove, buildup, turnaround, break, drop, outro, quiet) and notices when one song ends and the next begins. It is the signal Auto reads (`docs/prd/auto-director.md`). Nothing here changes how the visuals look.
 
 Code: `src/audioanalysis/section-features.ts` (features), `section-model.ts` and `section-model.json` (the trained model), `sections.ts` (`SectionTracker`: decoding and the song-level rules), fed by `AudioFeed` every frame, exposed as `window.getSongSection` / `getSectionHistory`, drawn by `SectionHud`. Training and evaluation: `scripts/section-eval/` (see its README).
 
@@ -180,7 +180,7 @@ Still rising, about 0.03 of mean F1 per doubling: twice the songs would be worth
 1. Done and not shipped: the beat grid as features and as a drop prior, and Raveform's tracks in training (above). The grid would need to find the 8-bar line far more reliably (and on a laptop mic) before it can help; Raveform's labels would need mapping closer to SSME's (its breakdowns split into break and build by the level trend, say) before they can be pooled.
 2. Label a handful of real mic sessions (export, mark sections) and score them, to confirm the simulations.
 3. Song changes at the same tempo (DJ blends): a boundary detector trained on longer, tempo-matched blends, or the bar and phrase grid (a new song restarts the phrase count), and a faster tempo switch right after the band shape changes, to call tempo changes sooner.
-4. Auto mode (`auto-mode.md`).
+4. Auto (`docs/prd/auto-director.md`).
 5. Optional: load `section-model.json` lazily (about 100 KB gzipped) to keep it off the first paint.
 
 ## Verification
