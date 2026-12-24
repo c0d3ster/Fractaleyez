@@ -30,7 +30,7 @@ type OpenOptions = {
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** Checked before anything is downloaded. */
-const checkGpu = async (): Promise<void> => {
+export const checkGpu = async (): Promise<void> => {
   if (!('gpu' in navigator)) throw new MaskError('no-webgpu', 'This browser has no WebGPU')
   // The same preference ONNX Runtime makes its device with, so on two GPUs the one checked is the one that runs the model.
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
