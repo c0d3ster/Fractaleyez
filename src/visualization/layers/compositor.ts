@@ -103,7 +103,7 @@ export class LayerCompositor {
     const isShaped = (): boolean => planned.some(({ key }) => this.regionFade.isShaped(key))
     const newest = usesRegions(planned) || isShaped() ? this.getPersonMask?.() ?? null : null
     planned.forEach(({ key, region }, slot) => {
-      const isLeaving = targetOpacity(meta, key) === 0
+      const isLeaving = targetOpacity(meta, key) === 0 || (this.layers.get(key)?.isFadingOut?.() ?? false)
       regions[slot]?.set(...this.regionFade.step(key, { region, hasMask: newest !== null, isLeaving }, deltaTime, durationMs))
     })
     this.drewRegions = usesRegions(planned) || isShaped()
