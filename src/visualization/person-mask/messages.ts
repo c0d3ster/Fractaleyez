@@ -2,6 +2,8 @@ import { MASK_FAILURES, MaskFailure } from './mask-error'
 import type { Mask } from './masks'
 
 export type MaskRequest =
+  /** Only downloads the files into the browser's cache, ahead of time (see ModelPreload). */
+  | { type: 'download'; filesUrl: string }
   /** Downloads and starts the model. `filesUrl` is where the hosted files are (see peopleModel.config.ts), as a full URL. */
   | { type: 'open'; filesUrl: string }
   /** Asks for one frame's mask. Only sent once the last one was answered. */
@@ -9,6 +11,7 @@ export type MaskRequest =
 
 export type MaskResponse =
   | { type: 'progress'; loaded: number; total: number }
+  | { type: 'downloaded' }
   | { type: 'ready' }
   /** Hands the frame back with its mask; whoever gets it closes it. */
   | { type: 'mask'; frame: VideoFrame; mask: Mask }
@@ -26,13 +29,13 @@ const isFailure = (value: unknown): value is MaskFailure => MASK_FAILURES.some((
 
 export const isMaskRequest = (value: unknown): value is MaskRequest => {
   if (!isObject(value) || !('type' in value)) return false
-  if (value.type === 'open') return 'filesUrl' in value && typeof value.filesUrl === 'string'
+  if (value.type === 'open' || value.type === 'download') return 'filesUrl' in value && typeof value.filesUrl === 'string'
   return value.type === 'frame' && 'frame' in value && isFrame(value.frame)
 }
 
 export const isMaskResponse = (value: unknown): value is MaskResponse => {
   if (!isObject(value) || !('type' in value)) return false
-  if (value.type === 'ready') return true
+  if (value.type === 'ready' || value.type === 'downloaded') return true
   if (value.type === 'progress') return 'loaded' in value && typeof value.loaded === 'number' && 'total' in value && typeof value.total === 'number'
   if (value.type === 'mask') return 'frame' in value && isFrame(value.frame) && 'mask' in value && isMask(value.mask)
   return value.type === 'failed' && 'reason' in value && isFailure(value.reason) && 'message' in value && typeof value.message === 'string'

@@ -5,6 +5,7 @@ import type { MaskFailure } from './mask-error'
 import { hasPeople, Mask } from './masks'
 import { isMaskResponse, MaskRequest, MaskResponse } from './messages'
 import { isModelCached } from './model-cache'
+import { ModelPreload } from './model-preload'
 import type { CameraFrame, MaskedFrame, PersonMaskSource } from './person-mask-source'
 import { WorkerCode } from './worker-code'
 
@@ -42,6 +43,7 @@ const captureFrame = (frame: CameraFrame): VideoFrame | null => {
  */
 export class WorkerPersonMask implements PersonMaskSource {
   private worker: Worker | null = null
+  private readonly preloading: ModelPreload
   private state: PersonMaskState = { status: 'idle' }
   private readonly listeners = new Set<() => void>()
   private latest: MaskedFrame<VideoFrame> | null = null
@@ -56,7 +58,9 @@ export class WorkerPersonMask implements PersonMaskSource {
   private sentArrival: number | null = null
 
   /** `filesUrl` is where the hosted model files are: the R2 bucket's public URL. */
-  constructor(private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '', private readonly code: WorkerCode = workerCode) {}
+  constructor(private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '', private readonly code: WorkerCode = workerCode) {
+    this.preloading = new ModelPreload(code)
+  }
 
   /**
    * Makes `start` work with no network later on, where the model was downloaded before; without it nothing is requested. Resolves to
@@ -70,6 +74,11 @@ export class WorkerPersonMask implements PersonMaskSource {
   /** `prepareOffline`, tried again when the network is back if it failed. The same listener is never added twice. */
   private holdForOffline = async (): Promise<void> => {
     if (!(await this.prepareOffline())) window.addEventListener('online', this.holdForOffline, { once: true })
+  }
+
+  /** Downloads the model for later, without starting it (see ModelPreload). */
+  preload = (): void => {
+    if (!this.worker) this.preloading.start(this.filesUrl)
   }
 
   /** Downloads and starts the model, unless that is already done or under way. After a failure it tries again. */
@@ -88,7 +97,7 @@ export class WorkerPersonMask implements PersonMaskSource {
       }
       this.worker = worker
       this.setState({ status: 'loading', loaded: 0, total: 0 })
-      this.send({ type: 'open', filesUrl: this.filesUrl })
+      this.open(worker)
     } catch (error) {
       this.fail('worker', error instanceof Error ? error.message : String(error))
     }
@@ -136,6 +145,18 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.texture = null
   }
 
+  /** Opens the model, after a preload under way has ended: its files are then in the cache, so nothing is downloaded twice. */
+  private open = (worker: Worker): void => {
+    const send = (): void => {
+      if (worker === this.worker) this.send({ type: 'open', filesUrl: this.filesUrl })
+    }
+    const preload = this.preloading.join(({ loaded, total }) => {
+      if (worker === this.worker) this.receive({ type: 'progress', loaded, total })
+    })
+    if (preload) void preload.then(send)
+    else send()
+  }
+
   private isStuck = (hasNewFrame: boolean, deltaTime: number): boolean => {
     const isLoading = this.state.status === 'loading'
     // Nothing to wait for. A camera that only gives frames that cannot be copied does count, or its picture would stay frozen.
@@ -154,6 +175,8 @@ export class WorkerPersonMask implements PersonMaskSource {
       void this.holdForOffline()
       return this.setState({ status: 'ready' })
     }
+    // Only ModelPreload's own worker says this.
+    if (response.type === 'downloaded') return
     if (response.type === 'progress') return this.setState({ status: 'loading', loaded: response.loaded, total: response.total })
     this.isBusy = false
     this.hasAnswered = true

@@ -38,7 +38,8 @@ const checkGpu = async (): Promise<void> => {
   if (!adapter.features.has('shader-f16')) throw new MaskError('no-shader-f16', 'This GPU has no 16-bit shaders (shader-f16)')
 }
 
-const throttled = (onProgress: OpenOptions['onProgress']): OpenOptions['onProgress'] => {
+/** Reports at most every PROGRESS_MS, and always the end. */
+export const throttled = (onProgress: OpenOptions['onProgress']): OpenOptions['onProgress'] => {
   let reportedAt = -PROGRESS_MS
   return (loaded, total) => {
     const now = performance.now()

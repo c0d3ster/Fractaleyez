@@ -7,6 +7,7 @@ import { isLayerOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
+import { isMobileShell } from '../../utils/useMobileShell'
 import { perfProbe, startupTimeline } from '../perf'
 import { bootLoader } from '../../loader'
 import { peopleRegions, PeopleView } from '../person-mask'
@@ -44,6 +45,8 @@ const PREBUILT_TYPES: LayerType[] = ['logo', 'fractal', 'orbit']
 const COMPILE_POLL_MS = 50
 // The longest a preset's people regions wait for the look to be complete (a slow clip), as long as the UI does (src/index.tsx).
 const REGIONS_WAIT_MS = 4000
+const PRELOAD_WAIT_MS = 10_000
+const PRELOAD_IDLE_MS = 5000
 
 /**
  * three (since r152) uploads a texture with no color space with UNPACK_COLORSPACE_CONVERSION_WEBGL set to NONE, so the browser skips an
@@ -163,7 +166,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   let people: PeopleView | null = null
   const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isCovered: bootLoader.isCovering })
   // Behind the loading screen a region starts at once, since the screen is waiting for it. Otherwise a preset's region waits for the look to be
-  // complete, like the UI: the model is a 91 MB download the first time and a big shader compile
+  // complete, like the UI: the model is a 32 MB download the first time and a big shader compile
   // every time, and either would hold up the first clip and the layers' own compiles.
   let isLookComplete = false
   void Promise.race([
@@ -172,6 +175,12 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   ]).then(() => {
     isLookComplete = true
   })
+  // Any look is a click away from a region, so the model is downloaded once startup is over: after the preset list, or it would compete with
+  // it. It only starts when a region asks. Not on a phone, which may be on mobile data (Safari does not say).
+  if (!isMobileShell()) void Promise.race([
+    startupTimeline.reached('presets'),
+    new Promise<void>((resolve) => window.setTimeout(resolve, PRELOAD_WAIT_MS)),
+  ]).then(() => window.requestIdleCallback?.(peopleRegions.preload, { timeout: PRELOAD_IDLE_MS }) ?? peopleRegions.preload())
   // Taken once, before anything draws, so the camera picture and its mask always change in the same frame. A layer that was switched off
   // keeps its region in use until it has faded out, or it would fill the frame on its way.
   const stepPeople = (deltaTime: number): void => {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import { brotliDecompressSync } from 'zlib'
 import { ORT_PREFIX, ORT_VERSION, PEOPLE_MODEL_FILES } from '../../src/config/peopleModel.config.js'
 import type { HostedFile } from '../../src/config/peopleModel.config.js'
 import {
@@ -52,7 +53,7 @@ describe('people model manifest', () => {
 describe('readPeopleModelFiles', () => {
   it('refuses a model file that is not the pinned one', () => {
     const wrongModel = path.join(import.meta.dirname, '../../package.json')
-    expect(() => readPeopleModelFiles(wrongModel)).toThrow(/is not the pinned seg-nano-fp16\.onnx/)
+    expect(() => readPeopleModelFiles(wrongModel)).toThrow(/is not the pinned seg-nano-fp16\.pack8/)
   })
 })
 
@@ -69,9 +70,17 @@ describe('uploadMissing', () => {
     const files = [{ file: FILE, body: BODY }]
 
     expect(await uploadMissing(files, storage, vi.fn())).toEqual([FILE.key])
-    expect(storage.putObject).toHaveBeenCalledWith(FILE.key, BODY, FILE.contentType)
+    expect(storage.putObject).toHaveBeenCalledWith(FILE.key, BODY, FILE.contentType, undefined)
     expect(await uploadMissing(files, storage, vi.fn())).toEqual([])
     expect(storage.putObject).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores a file marked br compressed, and says so', async () => {
+    const storage = { objectExists: vi.fn(async () => false), putObject: vi.fn(async (key: string, _body: Buffer) => key) }
+    await uploadMissing([{ file: { ...FILE, encoding: 'br' }, body: BODY }], storage, vi.fn())
+    expect(storage.putObject).toHaveBeenCalledWith(FILE.key, expect.any(Buffer), FILE.contentType, 'br')
+    const [, stored = Buffer.alloc(0)] = storage.putObject.mock.lastCall ?? []
+    expect(brotliDecompressSync(stored)).toEqual(BODY)
   })
 })
 
