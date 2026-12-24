@@ -96,14 +96,7 @@ Regions are free on every plan, guests included. The people effects that come la
 
 None of these are in this PRD, and none are tasks yet. Each needs its own PRD. They are kept here so they aren't lost.
 
-**Effects on the people mask, planned as premium.** Their controls are still being designed.
-
-| Idea | What people see |
-|---|---|
-| Trailing | A person leaves echoes of themselves behind |
-| Glow | Light around their outline |
-
-An outline that moves with the music is now a type of the Frequency layer (`docs/prd/frequency-layer.md`).
+Trails, glow and other effects on the people mask are now in `docs/prd/people-effects.md`. An outline that moves with the music is a type of the Frequency layer (`docs/prd/frequency-layer.md`).
 
 **Other ideas.** Free or premium is not decided.
 

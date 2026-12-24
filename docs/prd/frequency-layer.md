@@ -19,7 +19,7 @@ A new layer for visuals drawn straight from the sound's frequency bands. It is o
 
 **Outline** was listed under Later in the people regions PRD as "Frequency outline". It belongs here because it is another shape to draw the bands on, like Ring, and can share its settings with the other types.
 
-- It comes after Trailing and the other outline effects, which work out how far each spot is from a person's edge. Outline reuses that.
+- It comes after the outline effects in `docs/prd/people-effects.md`, which work out how far each spot is from a person's edge. Outline reuses that.
 - The band toggles in the Audio section should decide which bands count, as they do for beats.
 - It outlines whatever the Video layer shows. Once the mask follows Video's picture (M3 in `docs/prd/people-effects.md`), a clip outlines the people in the clip. Until then it outlines the people on the camera.
 

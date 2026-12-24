@@ -1,0 +1,152 @@
+# PRD: People Effects
+
+Status: active, 2026-12-23. Owner: Dakota. Wanted for the Roboflow demo at new year.
+Inputs: `docs/prd/people-regions.md` (the mask, its targets and its download), `docs/prd/layer-picker.md` (sub-tabs), the clickable prototype ([Fractaleyez people effects](https://claude.ai/artifact/HSMimmhezvhbPqXKtmhFrz), private to Dakota)
+
+## Summary
+
+The Video layer gets a People tab with effects that react to the person in the picture: trails, lines and light around their outline, a shockwave in their shape, a third eye on their forehead and a tunnel that follows their head. They work on the live camera and on any clip with a person in it.
+
+## Problem
+
+The app can find people, but all it does with them is choose where a layer shows. It also looks only at the camera, so a clip with a dancer in it does nothing.
+
+## Goals
+
+1. Someone in front of the camera sees the visuals answer their own movement within a second.
+2. The effects follow whatever Video shows, camera or clip.
+3. Effects combine freely, with regions, with each other and with the usual effects.
+4. The app's frame rate stays within 10% of the same look without them, on the X16 and the MacBook Pro.
+5. Everything saves in a preset, so a show can switch looks with the number keys.
+
+## Non-goals
+
+- A second model. The forehead is worked out from the outline first (see Third eye).
+- An outline that moves with the frequency bands. That is the Outline type in `docs/prd/frequency-layer.md`.
+- An RGB split. That is a regular effect, for later.
+- More than one Video layer, or a different effect per person.
+- Hotkeys. Q to U are taken, and presets already switch looks.
+- Auto mode turning these on.
+
+## What the mask looks at
+
+- **The picture on the Video layer:** the camera when it is live, otherwise the clip that is playing. While one clip fades into the next, it is the one that shows more.
+- Region buttons show on every layer whenever Video is on, not only with the camera.
+- A clip is held to its mask the same way the camera is, so an outline always fits the person. The clip then updates as often as the mask does.
+- **Video off:** there is nobody to find, so regions draw as Everywhere and the effects stop. Video at 0% opacity counts as on, so an outline can show with no picture. This changes one thing: a region with a clip playing, or with Video off, used to open the camera without showing it, and no longer does.
+- A clip never opens the camera.
+
+## People tab
+
+The Video column gets two sub-tabs, **Clips** (what it shows today) and **People**, in the sidebar, the expanded view and the mobile Video page.
+
+| Group | Controls | How it works |
+|---|---|---|
+| Trail | Off, Smear, Echoes, Color | Pick one. A Length slider, 0.3 to 2 s |
+| Outline | Contours, Shockwave, Glow | Chips that combine. An Out / In switch for Contours, and a Reach slider |
+| Follow | Third eye, Tunnel | Two chips |
+
+- Everything is off by default. Color is the trail suggested first.
+- Chips look and flash like the ones in Effects.
+- A slider or switch with nothing to act on is dimmed, not hidden, so the tab never jumps.
+- Colors come from the palette. There is no color picker.
+- **Model not ready:** the control that was clicked shows the download's progress, then its effect fades in.
+- **Can't run** (no WebGPU, or the model failed): the controls are greyed out and the info strip gives the reason.
+- Every effect fades in and out over the Crossfade Duration.
+
+## Effects
+
+| Effect | What people see |
+|---|---|
+| Smear | Movement leaves a soft streak that fades out |
+| Echoes | Six copies of the person, each further back in time and fainter |
+| Color echoes | The same copies, each tinted from the palette |
+| Contours | Lines in the palette's colors that keep leaving the outline, or with In, close in on the middle of the body |
+| Shockwave | On a loud beat, a ring in the person's shape bursts out and bends everything behind it |
+| Glow | Light around the outline that swells with the beat |
+| Third eye | The logo sits on the forehead and tilts with the head |
+| Tunnel | The far end of the orbit tunnel stays behind the head |
+
+- **Trails belong to the Video layer:** they sit right behind the person and use Video's opacity and blend mode. They show outside the person even when Video's region is People.
+- **Outline effects draw over the finished stack,** before the regular effects, so the kaleidoscope mirrors them. They don't use Video's opacity.
+- This Shockwave is separate from the one in Effects, which leaves from the center. Both can be on.
+- **Nobody in frame:** outlines and trails fade out, and the logo and tunnel ease back to where they were.
+
+### Third eye
+
+- The head is the top of the largest person's outline: its width gives the size, and the line from the shoulders gives the tilt.
+- Raised arms can beat the head to the top of the outline, so the estimate has to follow the head's last position and refuse a sudden jump.
+- With several people it follows the largest, and keeps to them until they leave or someone else is clearly larger for a second.
+- It takes over the logo's position and size. The Logo Pad says it is following someone, and dragging the logo, on the pad or on the visual, turns Third eye off. The stored position is not changed.
+- If this isn't steady enough on real people, a face model is the next step, in a PRD of its own.
+
+### Tunnel
+
+- Uses the same head position. It moves the orbit's vanishing point only: Speed, Rotation and Cyclone work as before.
+- It adds to the arrow keys and mouse steering instead of replacing them.
+
+## Data
+
+A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `echoes`, `color`), `trailLength`, `contours`, `contoursDirection` (`out`, `in`), `shockwave`, `glow`, `reach`, `thirdEye`, `tunnel`. Bare values, stored only when Video is in the stack. Old presets load with everything off, and an unknown value loads as the default.
+
+## How it draws
+
+- One pass turns each new mask into the **distance from the outline**, outside and inside. Contours, Shockwave and Glow all read it, and so will the Frequency layer's Outline type. It is made once per mask, not per frame.
+- The mask is 78 by 78 for the whole picture, so the distance is smoothed before anything draws lines from it.
+- Trails keep past pictures of the person at a reduced size, at most 2 seconds of them (about 30 MB of GPU memory at 480 by 270), taken once per mask. The memory is freed when Trail is off.
+- With everything off, none of this exists: no pass, no memory, and the picture is identical to today's.
+- Lower quality tiers use a smaller trail size and fewer echoes. Effects never switch off by themselves mid-show.
+- Using any of these effects counts as using the mask, for the download, the loading screen on preset links and the camera's release.
+
+## Plans
+
+Planned as premium. During the demo everything is free behind the flag. Which plan gets what is decided before the flag comes off.
+
+## Rollout
+
+Behind a `peopleEffects` flag. As with regions, a preset that uses an effect works with the flag off and shows its controls.
+
+Unattended sessions have no camera or real GPU. Criteria marked **Owner check** are run by Dakota on the X16 before that PR merges, and the PR lists them as not yet run.
+
+## Milestones
+
+Everything builds on the preset loading work in #464. One stack: `M1 -> M2 -> M3 -> M4`.
+
+### M1: People tab and trails
+
+Status: todo
+The tab, the `people` section, the flag, and the three trails on the live camera.
+Acceptance: each trail matches its row in Effects, with the fake mask in screenshots on the PR; Length works; with everything off `scripts/bench/parity.js` shows pictures identical to main; tests cover saving, loading, an old preset and an unknown value; the tab works by keyboard and on the mobile page; turning Trail off frees its memory. **Owner check:** each trail on a real person, with the frame rate within 10%.
+Depends on: #464
+Open decision: none
+
+### M2: Outline effects
+
+Status: todo
+The distance pass, Contours, Shockwave and Glow.
+Acceptance: the distance matches a computed one for a known shape in a test; effects combine; Shockwave fires on the same loud beats as the one in Effects; with Video at 0% only the outlines show. **Owner check:** contours look smooth on a real person, not stepped or jittery.
+Depends on: M1
+Open decision: none
+
+### M3: People in clips
+
+Status: todo
+The mask follows the Video layer's picture.
+Acceptance: a clip with a person drives regions and effects without opening the camera; region buttons show whenever Video is on; the mask changes over once during a crossfade between clips; switching between camera and clips keeps the effects on; with Video off nothing runs. **Owner check:** clip playback looks smooth enough while held to its mask.
+Depends on: M1. Also needs a clip of a person that we have the rights to.
+Open decision: none
+
+### M4: Follow
+
+Status: todo
+Tunnel, then Third eye.
+Acceptance: tests with recorded or drawn masks show the head is followed through raised arms, a second person walking in and the person leaving; dragging the logo turns Third eye off and leaves the stored position alone. **Owner check:** the eye stays on the forehead while dancing, close up and at 1 to 3 m.
+Depends on: M2
+Open decision: none
+
+**If time runs short before the demo:** M1 and M2 are the show. M4 needs only the camera, so it can go before M3 if the demo uses a webcam.
+
+## Open questions
+
+1. Will the demo use a webcam or a clip? It decides whether M3 or M4 goes first.
+2. What is the exact date of the demo?
