@@ -21,6 +21,7 @@ A new layer for visuals drawn straight from the sound's frequency bands. It is o
 
 - It comes after Trailing and the other outline effects, which work out how far each spot is from a person's edge. Outline reuses that.
 - The band toggles in the Audio section should decide which bands count, as they do for beats.
+- It outlines whatever the Video layer shows. Once the mask follows Video's picture (M3 in `docs/prd/people-effects.md`), a clip outlines the people in the clip. Until then it outlines the people on the camera.
 
 ## Already decided elsewhere
 
