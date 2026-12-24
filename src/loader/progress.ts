@@ -6,7 +6,7 @@ const STARTING_SHARE = 0.97
 // How quickly it closes in on where it should be (time constants). Starting takes a few seconds, so it creeps toward its end meanwhile.
 const DOWNLOAD_MS = 300
 const STARTING_MS = 1800
-const DONE_MS = 220
+const DONE_MS = 90
 const COMPLETE = 0.995
 // Until a download has had this long to begin, starting barely moves the bar, or it would run ahead of the download and then sit still.
 const UNDECIDED_MS = 800
