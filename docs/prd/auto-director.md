@@ -65,7 +65,7 @@ Flows move values **relative to the preset's own**, as offsets or multipliers, w
 ### Claiming
 
 - A flow owns the controls it claims while it runs. Two flows that claim a shared control cannot run together.
-- Per arc: one **main** flow, plus at most one **accent** flow whose controls are disjoint from the main's.
+- Per arc: one **main** flow, the arc's big move, plus at most one **accent** flow: a small second flow on controls disjoint from the main's, at a fraction of the strength and often only at one moment (a slight saturation bump on the drop, a slow color drift through the break). Some arcs get no accent.
 - Beat reactions are not flows and claim nothing; a flow that moves the same parameter as a beat reaction moves its base value, and the reaction rides on top.
 - A control the user touches is released at once: its area turns off (as today) and no flow claims it until the area is back on.
 
@@ -98,11 +98,26 @@ Each preset gets an **energy rating** from 1 (calmest) to 5, worked out on the c
 
 With `auto.presets` on, the director switches presets only at **safe boundaries**: a break, the end of a drop's stretch, an intro or outro, a new song. Never during a buildup or turnaround. Rules:
 
-- The next preset's energy suits what is coming: low for breaks, intros and outros, mid for grooves; the arc's flow supplies the rise, so a buildup is not a reason to switch.
+- The next preset is the best **match** for what the music is doing (below); the arc's flow supplies the rise, so a buildup is not a reason to switch.
 - A preset holds for a minimum time (start at 30 s, or a number of bars once tested) and none of the last few (start at 3) repeats while others are available.
 - Silence does not switch; the next section after it may.
 - The pool is the open pack, or all packs when All is open, and only presets the viewer can use, so Auto never starts a premium preview.
 - The change uses the existing preset crossfade. A new preset starts its arc at home.
+
+### Matching a preset to the song
+
+Picking is matching: each preset and the music are described by the same few traits, and the director takes the closest preset that has not played recently. Everything is computed; there are no hand tags for now.
+
+| Trait | Music (from the analysis) | Preset (from its outline) | Weight |
+|---|---|---|---|
+| Energy | the section and its intensity: low for breaks, intros and outros, mid for grooves, high after drops | the energy rating | most |
+| Pace | the tempo | Speed (and strong Rotation): drifting for slow music, fast for drum and bass | second |
+| Sharpness | the rhythm (four on the floor reads smooth; breakbeat and two-step read hard) and how busy the drums are | high contrast, Hard Edge banding and a busy kaleidoscope read hard; smooth, flowing presets read soft | a nudge |
+
+- **A color family per song.** Once a song's first preset is chosen, later switches in that song prefer presets with a similar palette, so each song has its own identity; a new song is free to change everything. This gives cohesion within a song and variety across songs.
+- **Start small.** The first version matches on energy, pace and the color family. Sharpness joins once the first three feel right on the real presets.
+- **Mood is not detected.** Dark, euphoric or chill cannot be read reliably from the music, so it is left out rather than guessed. Hand-tagging presets with a mood is the way in if it is ever needed.
+- **Later: learning.** Which presets people pick by hand for which kinds of songs could be logged to tune the weights. Not part of this PRD.
 
 ### Areas as permissions
 
@@ -127,7 +142,7 @@ Every value a flow moves is published as a ghost, so the user always sees where 
 1. **Engine.** The director, the flow descriptor, claiming and picking, pure and unit tested against section logs recorded with `pnpm lab`. Kaleido build moves into it as the only flow, with no visible change.
 2. **Second flow.** Spin-up and the `motion` area, so picking and claiming run for real; checked on real songs.
 3. **Energy rating.** The score and the hover line, tuned on the real presets.
-4. **Presets.** `auto.presets`, safe boundaries, the pool and hold rules, the switch beside the pack tabs.
+4. **Presets.** `auto.presets`, safe boundaries, matching on energy, pace and the color family, the pool and hold rules, the switch beside the pack tabs.
 5. **More flows.** Zoom breath, Color surge (`color`), Layer swell (`layers`), and echoes.
 6. **Defaults.** Guests land with Auto on across areas; per-area switches in the sidebar and expanded view.
 
@@ -138,4 +153,5 @@ Every value a flow moves is published as a ghost, so the user always sees where 
 - Whether a preset with a very different layer stack may follow in the middle of a song, or only after it.
 - Essentials or All packs as the guest default.
 - Whether a manual energy override per preset is needed after tuning, and who sets it.
+- How close two palettes must be to count as one color family.
 - How the tracker's late or false calls show up in practice: measure how long a wrong label lasts (replaying the tracker over recorded songs) and set the holds from that.
