@@ -15,7 +15,7 @@ const allAreas = (on: boolean): Record<AutoArea, boolean> =>
  * config (`config.auto`, saved with presets), and ConfigProvider passes it here with `setAreas`; this class never decides that itself. It
  * only supplies targets that the renderer reads in place of the stored values; it never writes the config's other values, so an area
  * turning off puts the preset's values back. The first target is the kaleidoscope, in the Effects area (see
- * docs/implementation-plans/auto-mode.md).
+ * docs/prd/auto-director.md).
  */
 export class AutoMode {
   private areas: Record<AutoArea, boolean> = allAreas(true)
