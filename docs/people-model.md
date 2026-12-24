@@ -43,7 +43,7 @@ The script stops before uploading anything if a file's size or hash is not the p
 
 `PeopleRegions` (`src/visualization/person-mask/`) starts the download as soon as a layer uses a region, from a region button or from a preset or shared link that uses one. `PeopleRegions.hold()` starts it before any layer uses a region: the loading screen on a preset link and a preset picked later both hold it, and show their look once it is ready.
 
-`ModelPreload` downloads the files ahead of time, in a worker of its own, once startup is over and the preset list is in. It never touches the GPU: asking for one holds up drawing for about 100 ms. It skips phones, data saver, mobile data and browsers without WebGPU. A region picked while it runs waits for it instead of downloading twice.
+`ModelPreload` downloads the files ahead of time, in a worker of its own, once startup is over and the preset list is in. It checks the GPU first, which holds up drawing for about 100 ms, but only while the files are not cached yet. It skips phones, data saver, mobile data, browsers without WebGPU and GPUs that cannot run the model. A region picked while it runs waits for it instead of downloading twice.
 
 The runtime's `.wasm` is stored with Brotli (`Content-Encoding: br`, 28.7 MB down to 4.2), which the browser unpacks. Sizes and hashes in the config are the unpacked file's.
 
