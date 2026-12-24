@@ -23,6 +23,7 @@ const isMetered = ({ saveData, type }: NetworkInfo = {}): boolean => saveData ==
  */
 export class ModelPreload {
   private running: Promise<void> | null = null
+  private abort: AbortController | null = null
   private readonly listeners = new Set<(progress: Progress) => void>()
 
   constructor(private readonly code: Pick<WorkerCode, 'getUrl'>) {}
@@ -31,9 +32,17 @@ export class ModelPreload {
   start = (filesUrl: string): void => {
     if (this.running || !filesUrl || typeof caches === 'undefined' || typeof Worker === 'undefined' || isMetered(navigator.connection)) return
     if (!('gpu' in navigator)) return
-    this.running = this.download(filesUrl).catch(() => undefined).finally(() => {
-      this.running = null
+    const abort = new AbortController()
+    this.abort = abort
+    this.running = this.download(filesUrl, abort.signal).catch(() => undefined).finally(() => {
+      if (this.abort === abort) this.forget()
     })
+  }
+
+  /** Ends a download under way, for one that has stalled: whoever joins next would only wait for it again. Whole files it got stay cached. */
+  cancel = (): void => {
+    this.abort?.abort()
+    this.forget()
   }
 
   /** Resolves when a download under way has ended, reporting how far it is until then. Null when there is none to wait for. */
@@ -43,11 +52,17 @@ export class ModelPreload {
     return this.running.finally(() => this.listeners.delete(onProgress))
   }
 
-  private download = async (filesUrl: string): Promise<void> => {
-    if (await isModelCached(filesUrl)) return
+  private forget = (): void => {
+    this.abort = null
+    this.running = null
+  }
+
+  private download = async (filesUrl: string, signal: AbortSignal): Promise<void> => {
+    if (await isModelCached(filesUrl) || signal.aborted) return
     const worker = new Worker(this.code.getUrl())
     await new Promise<void>((resolve) => {
       worker.onerror = (): void => resolve()
+      signal.addEventListener('abort', () => resolve(), { once: true })
       worker.onmessage = ({ data }: MessageEvent<unknown>): void => {
         if (!isMaskResponse(data)) return
         if (data.type === 'progress') this.listeners.forEach((listener) => listener({ loaded: data.loaded, total: data.total }))
