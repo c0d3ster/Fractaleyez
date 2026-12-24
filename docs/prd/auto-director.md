@@ -146,6 +146,13 @@ Every value a flow moves is published as a ghost, so the user always sees where 
 5. **More flows.** Zoom breath, Color surge (`color`), Layer swell (`layers`), and echoes.
 6. **Defaults.** Guests land with Auto on across areas; per-area switches in the sidebar and expanded view.
 
+## Later: AI visuals
+
+Generated imagery is planned separately (research and plan in `docs/research/ai-visuals.md`: logo sprites from a prompt, song match with timed lyrics, live imagery from the vocals) and gets its own PRD when it is built. Two hooks into the director:
+
+- **Song match tells Auto the structure ahead of time.** A known song brings its tempo and sections, so the director can plan arcs and preset changes instead of reacting to the tracker's live calls (where a single drop cue is right about 4 times in 10).
+- **Generated images are content the director can use.** A song's generated image (on the logo layer, for example) can appear, swell and hand off with the sections like any other flow, and its colors can seed the song's color family.
+
 ## Open questions
 
 - Hold times in seconds or bars, for flows' dwell and for presets.
