@@ -21,7 +21,7 @@ The app can find people, but all it does with them is choose where a layer shows
 
 ## Non-goals
 
-- A second model. The forehead is worked out from the outline first (see Third eye).
+- A second model before M5. The forehead is worked out from the outline first (see Third eye).
 - An outline that moves with the frequency bands. That is the Outline type in `docs/prd/frequency-layer.md`.
 - An RGB split. That is a regular effect, for later.
 - More than one Video layer, or a different effect per person.
@@ -66,6 +66,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Glow | Light around the outline that swells with the beat |
 | Third eye | The logo sits on the forehead and tilts with the head |
 | Tunnel | The far end of the orbit tunnel stays behind the head |
+| Skeleton (M5) | The person is hidden and a skeleton dances in their place, matching their moves |
 
 - **Trails belong to the Video layer:** they sit right behind the person and use Video's opacity and blend mode. They show outside the person even when Video's region is People.
 - **Outline effects draw over the finished stack,** before the regular effects, so the kaleidoscope mirrors them. They don't use Video's opacity.
@@ -78,7 +79,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 - Raised arms can beat the head to the top of the outline, so the estimate has to follow the head's last position and refuse a sudden jump.
 - With several people it follows the largest, and keeps to them until they leave or someone else is clearly larger for a second.
 - It takes over the logo's position and size. The Logo Pad says it is following someone, and dragging the logo, on the pad or on the visual, turns Third eye off. The stored position is not changed.
-- If this isn't steady enough on real people, a face model is the next step, in a PRD of its own.
+- This is the first version. M5 moves it to the eye points of a body keypoint model, which also gives the tilt directly.
 
 ### Tunnel
 
@@ -110,7 +111,7 @@ Unattended sessions have no camera or real GPU. Criteria marked **Owner check** 
 
 ## Milestones
 
-Everything builds on the preset loading work in #464. One stack: `M1 -> M2 -> M3 -> M4`.
+Everything builds on the preset loading work in #464. One stack: `M1 -> M2 -> M3 -> M4`, then `M5` later, after the demo.
 
 ### M1: People tab and trails
 
@@ -143,6 +144,25 @@ Tunnel, then Third eye.
 Acceptance: tests with recorded or drawn masks show the head is followed through raised arms, a second person walking in and the person leaving; dragging the logo turns Third eye off and leaves the stored position alone. **Owner check:** the eye stays on the forehead while dancing, close up and at 1 to 3 m.
 Depends on: M2
 Open decision: none
+
+### M5: Body keypoints: Skeleton and Third eye from the eyes
+
+Status: later
+A second model, RF-DETR Keypoint, finds 17 body points per person, eyes included. Skeleton hides the person with the mask and draws a skeleton on their points. Third eye moves from the outline estimate to the point between the eyes. Tunnel can follow the same point.
+Acceptance: the keypoint model is downloaded only when Skeleton is picked, or Third eye after M5, and loads in the background while the mask keeps running, with the effect turning on once it arrives; with no keypoint effect in use, no keypoint file is requested; a test with recorded points shows the skeleton matches them and fades when the person leaves; if the keypoint model can't run, Third eye falls back to the M4 estimate. **Owner check:** the skeleton keeps up with dancing, and the eye stays between the eyes at 1 to 3 m, steadier than M4.
+Depends on: M4. Also needs the keypoint model measured in browser-vision-bench first.
+Open decision: whether the pack8 download keeps keypoint accuracy, and its WebGPU speed with the mask running.
+
+**The keypoint download,** measured on 2026-12-24. The only RF-DETR Keypoint checkpoint is a preview (40.7M parameters) whose weights may still change.
+
+| File | Size | With Brotli |
+|---|---|---|
+| Checkpoint, PyTorch | 163.7 MB | |
+| ONNX FP32 | 145.1 MB | 133.2 MB |
+| ONNX FP16 | 73.2 MB | 66.2 MB |
+| FP16 sent as 8 bits (pack8) | 37.8 MB | 33.3 MB |
+
+For comparison, Seg Nano is 61.8 MB at FP16 and 28.1 MB packed with Brotli. Packing about halves the keypoint download.
 
 **If time runs short before the demo:** M1 and M2 are the show. M4 needs only the camera, so it can go before M3 if the demo uses a webcam.
 
