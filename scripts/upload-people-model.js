@@ -1,7 +1,7 @@
 // Uploads the people model, the ONNX Runtime files that run it and their license notices to R2 (docs/people-model.md).
 //
-//   pnpm upload-people-model <path to seg-nano-fp16.onnx> --dry-run   list each file's key, size and hash (needs no R2 keys)
-//   pnpm upload-people-model <path to seg-nano-fp16.onnx>             upload what the bucket doesn't have yet
+//   pnpm upload-people-model <path to seg-nano-fp16.pack8> --dry-run   list each file's key, size and hash (needs no R2 keys)
+//   pnpm upload-people-model <path to seg-nano-fp16.pack8>             upload what the bucket doesn't have yet
 //   pnpm upload-people-model --verify                                 fetch every uploaded file as the app would
 //
 // Add --env=production for the production bucket. Idempotent: skips any key that's already present.
@@ -12,7 +12,7 @@ import { parseArgs } from 'util'
 import { readPeopleModelFiles, uploadMissing, verifyHosting } from '../server/services/peopleModelHosting.ts'
 import { storageService } from '../server/services/StorageService.ts'
 
-const USAGE = 'Usage: pnpm upload-people-model <path to seg-nano-fp16.onnx> [--dry-run], or pnpm upload-people-model --verify'
+const USAGE = 'Usage: pnpm upload-people-model <path to seg-nano-fp16.pack8> [--dry-run], or pnpm upload-people-model --verify'
 
 const run = async () => {
   const { values, positionals } = parseArgs({

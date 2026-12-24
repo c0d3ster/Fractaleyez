@@ -1,12 +1,12 @@
 # People model files
 
-People and Background regions (`docs/prd/people-regions.md`) need a 62 MB model and the ONNX Runtime files that run it. They are served from the public R2 bucket, not from the repo or Vercel.
+People and Background regions (`docs/prd/people-regions.md`) need a people model (28 MB to download) and the ONNX Runtime files that run it. They are served from the public R2 bucket, not from the repo or Vercel.
 
 `src/config/peopleModel.config.ts` lists every file with its key, size, SHA-256 and content type. The app and the upload script both read it.
 
 | File | Comes from | License |
 | --- | --- | --- |
-| `seg-nano-fp16.onnx` | A `browser-vision-bench` checkout, `public/models/` | Apache 2.0, `public/licenses/rf-detr.txt` |
+| `seg-nano-fp16.pack8` | A `browser-vision-bench` checkout, `public/models/` | Apache 2.0, `public/licenses/rf-detr.txt` |
 | `ort-wasm-simd-threaded.asyncify.wasm` and `.mjs` | The `onnxruntime-web` package, pinned to an exact version | MIT, `public/licenses/onnxruntime-web.txt` |
 
 Each license notice is uploaded as `LICENSE.txt` beside the files it covers.
@@ -18,13 +18,13 @@ Needs `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NA
 1. List what would be uploaded:
 
    ```sh
-   pnpm upload-people-model <path to seg-nano-fp16.onnx> --dry-run
+   pnpm upload-people-model <path to seg-nano-fp16.pack8> --dry-run
    ```
 
 2. Upload. Files already in the bucket are skipped, so a second run uploads nothing:
 
    ```sh
-   pnpm upload-people-model <path to seg-nano-fp16.onnx>
+   pnpm upload-people-model <path to seg-nano-fp16.pack8>
    ```
 
 3. Check that the bucket's CORS rule (Cloudflare dashboard, R2, the bucket, Settings, CORS Policy) allows `GET` from `https://www.fractaleyez.com` and `http://localhost:3000`. `fractaleyez.com` redirects to `www`, so it needs no entry. A Vercel preview or another dev port needs its own.
@@ -43,7 +43,11 @@ The script stops before uploading anything if a file's size or hash is not the p
 
 `PeopleRegions` (`src/visualization/person-mask/`) starts the download as soon as a layer uses a region, from a region button or from a preset or shared link that uses one. `PeopleRegions.hold()` starts it before any layer uses a region: the loading screen on a preset link and a preset picked later both hold it, and show their look once it is ready.
 
-`WorkerPersonMask` downloads the files in a worker when it is started, never before. The address comes from `R2_PUBLIC_URL` when the client is built, so Vercel builds need it set. Without it the mask fails with `no-address` and every region draws as Everywhere.
+`ModelPreload` downloads the files ahead of time, in a worker of its own, once startup is over and the preset list is in. It never touches the GPU: asking for one holds up drawing for about 100 ms. It skips phones, data saver, mobile data and browsers without WebGPU. A region picked while it runs waits for it instead of downloading twice.
+
+The runtime's `.wasm` is stored with Brotli (`Content-Encoding: br`, 28.7 MB down to 4.2), which the browser unpacks. Sizes and hashes in the config are the unpacked file's.
+
+`WorkerPersonMask` downloads whatever is still missing when it is started. The address comes from `R2_PUBLIC_URL` when the client is built, so Vercel builds need it set. Without it the mask fails with `no-address` and every region draws as Everywhere.
 
 ## Offline use
 
@@ -60,7 +64,7 @@ The browser asks the server for a worker's script each time the worker starts, s
 The dev server has a page that runs one photo through the worker and tints the people. It is not part of a build. It works before the upload, with the model from a `browser-vision-bench` checkout:
 
 ```sh
-PEOPLE_MODEL_PATH=<path to seg-nano-fp16.onnx> pnpm client-dev
+PEOPLE_MODEL_PATH=<path to seg-nano-fp16.pack8> pnpm client-dev
 ```
 
 Open `http://localhost:3000/person-mask-check` and choose a photo, or add `?photo=<address>`. Add `?hosted` to use the files in the bucket instead.
@@ -71,13 +75,15 @@ To compare with the bench, run Seg Nano FP16 at cutoff 0.3 on the same photo. Th
 
 `browser-vision-bench`'s `scripts/setup.py` exports RF-DETR Seg Nano's released weights to ONNX with `rfdetr[onnx]==1.13.2`, then converts them with `onnxruntime.transformers.float16.convert_float_to_float16(..., keep_io_types=True)`, so the model still takes and returns 32-bit floats. The bench's README has the setup steps.
 
+`python scripts/pack8.py public/models/seg-nano-fp16.onnx` in that checkout then packs it to `seg-nano-fp16.pack8`, with each weight in 8 bits. `pack8.ts` turns it back into the FP16 model once, when it is downloaded, and the browser keeps that. Its hash is pinned too, as `unpacked`: `--check` writes the unpacked file.
+
 A new export may not be byte-identical, and the script then refuses it. Keep using the pinned file unless the model is meant to change.
 
 ## Changing a file
 
 Files are cached for a year and never overwritten, so a changed file needs a new key.
 
-- **Model:** update its `size` and `sha256`, and set `MODEL_VERSION` to the first 12 characters of the new hash.
+- **Model:** update its `size`, `sha256` and `unpacked`, and set `MODEL_VERSION` to the first 12 characters of the new hash.
 - **ONNX Runtime:** `pnpm add -E onnxruntime-web@<version>`, then update `ORT_VERSION`, the sizes and hashes, and the version in `public/licenses/onnxruntime-web.txt`. The app's JavaScript and the hosted `.wasm` must be the same version.
 
 A changed notice needs its new size and hash in the manifest too. If its folder is already uploaded, delete the old `LICENSE.txt` from the bucket first, since the script skips a key that exists. Tests fail when the runtime files or notices don't match it.

@@ -32,12 +32,13 @@ export class StorageService {
     }
   }
 
-  async putObject(key: string, body: Buffer, contentType: string): Promise<string> {
+  async putObject(key: string, body: Buffer, contentType: string, contentEncoding?: string): Promise<string> {
     await getClient().send(new PutObjectCommand({
       Bucket: requireEnv.R2_BUCKET_NAME(),
       Key: key,
       Body: body,
       ContentType: contentType,
+      ContentEncoding: contentEncoding,
       CacheControl: IMMUTABLE_CACHE_CONTROL,
     }))
     return this.buildPublicUrl(key)

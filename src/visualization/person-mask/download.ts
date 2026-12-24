@@ -1,10 +1,10 @@
 import { MaskError } from './mask-error'
 
 /** Downloads a file of a known size, calling `onBytes` with each piece's size. Anything but that file is a `download` failure. */
-export const downloadFile = async (url: string, size: number, onBytes: (bytes: number) => void): Promise<Uint8Array<ArrayBuffer>> => {
+export const downloadFile = async (url: string, size: number, onBytes: (bytes: number) => void, priority: RequestPriority = 'auto'): Promise<Uint8Array<ArrayBuffer>> => {
   const name = url.slice(url.lastIndexOf('/') + 1)
   const fail = (problem: string): MaskError => new MaskError('download', `Could not download ${name}: ${problem}`)
-  const response = await fetch(url).catch((error: unknown) => {
+  const response = await fetch(url, { priority }).catch((error: unknown) => {
     throw fail(error instanceof Error ? error.message : String(error))
   })
   if (!response.ok) throw fail(`HTTP ${response.status}`)

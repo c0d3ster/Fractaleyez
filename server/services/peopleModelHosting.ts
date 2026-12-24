@@ -1,6 +1,7 @@
 import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import { brotliCompressSync, constants } from 'zlib'
 import { PEOPLE_MODEL_FILES } from '../../src/config/peopleModel.config.js'
 import type { HostedFile, PeopleModelFileId } from '../../src/config/peopleModel.config.js'
 import type { StorageService } from './StorageService.js'
@@ -48,6 +49,12 @@ export const readPeopleModelFiles = (modelPath: string): LocalFile[] => {
   })
 }
 
+/** The bytes the bucket stores. At the highest level the runtime file takes about a minute, once per version. */
+export const packedBody = ({ file, body }: LocalFile): Buffer => {
+  if (file.encoding !== 'br') return body
+  return brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_LGWIN]: 24, [constants.BROTLI_PARAM_SIZE_HINT]: body.length } })
+}
+
 /** Uploads what the bucket doesn't have yet, and returns the uploaded keys. */
 export const uploadMissing = async (
   files: readonly LocalFile[],
@@ -55,12 +62,13 @@ export const uploadMissing = async (
   log: (line: string) => void,
 ): Promise<string[]> => {
   const uploaded: string[] = []
-  for (const { file, body } of files) {
+  for (const local of files) {
+    const { file } = local
     if (await storage.objectExists(file.key)) {
       log(`Skipping (already in R2): ${file.key}`)
       continue
     }
-    const url = await storage.putObject(file.key, body, file.contentType)
+    const url = await storage.putObject(file.key, packedBody(local), file.contentType, file.encoding)
     uploaded.push(file.key)
     log(`Uploaded: ${url}`)
   }

@@ -17,7 +17,7 @@ The live camera is only a picture. Every layer covers the whole frame, so nothin
 2. Someone who walks into frame sees the visuals respond without instructions.
 3. The mask keeps up with movement and the visuals keep their frame rate (see Targets).
 4. Camera frames never leave the device, and no frame, mask or count is stored.
-5. Anyone not using it pays nothing: no download, no extra GPU work, no camera prompt.
+5. Anyone not using it pays no extra GPU work and sees no camera prompt. The model (32 MB with its runtime) downloads in the background once startup is over, so a region is quick to turn on. Phones, data saver and mobile data are left out.
 
 ## Non-goals
 
@@ -34,7 +34,7 @@ The live camera is only a picture. Every layer covers the whole frame, so nothin
 
 ## Model
 
-**RF-DETR Seg Nano, FP16, WebGPU, score cutoff 0.3.** Apache 2.0, 62 MB.
+**RF-DETR Seg Nano, FP16, WebGPU, score cutoff 0.3.** Apache 2.0. Its weights are sent as 8 bits and turned back into FP16 in the browser, so it is a 28 MB download instead of 62 and scores the same in the bench (close up 93.1 against 92.4, street 80.7 against 80.8, one run each).
 
 | Model | Why or why not |
 |---|---|
@@ -204,7 +204,7 @@ Open decision: none
 - **M1.2 Region button.** Add the button to the sidebar, the expanded view and the mobile layer page. Acceptance: a click cycles the three regions and the picture follows; it works by keyboard and names its state to a screen reader; it is hidden with the flag off, and with the camera off unless the preset uses a region; loading a preset that uses a region opens no camera prompt; guests can use it; a test shows Auto mode never changes a region. Depends on: M1.1.
 - **M2.1 Host the model.** A script uploads the FP16 model and the ONNX Runtime files to R2 under versioned names with a long cache life, and the Apache 2.0 notice is added. Needs Dakota to run the upload with the R2 keys. Acceptance: the script has a dry run that lists each file with its size and hash; a second run uploads nothing; after the upload, the app's origin can fetch every file. Depends on: none.
 - **M2.2 Mask worker.** Port the model code into a worker behind the mask interface, with cutoff 0.3 and newest-frame-only. Acceptance: decoding tests ported from the bench pass; a test shows frames arriving while the model is busy are skipped, not queued; a failed download or missing WebGPU reports a reason and leaves the visuals running. **Owner check:** the mask on a still photo matches the bench's. Depends on: M1.1, M2.1.
-- **M2.3 Live camera regions.** Connect the worker to `cameraSource` and the compositor, add download progress and the camera-on indicator, and report mask lag and masks a second in `?perf=1`. Acceptance: with no region in use, no model file is requested and the camera is released; blocking the camera draws every region as Everywhere; a test shows the camera picture changes only together with its mask while a region is in use, is live otherwise, and goes back to live if the worker stops answering; replaced camera frames are released. **Owner check:** with Video in front on Over and set to People, and Fractal behind it, the person appears over the fractal with no camera background; the outline stays on a fast moving person, with no trailing, and is mirrored correctly; edges look at least as good as Nano in the bench's live preview; the Targets are met on both laptops, with results added to `docs/experiments/`. Depends on: M1.2, M2.2.
+- **M2.3 Live camera regions.** Connect the worker to `cameraSource` and the compositor, add download progress and the camera-on indicator, and report mask lag and masks a second in `?perf=1`. Acceptance: with no region in use, the model is at most downloaded in the background, never started, and the camera is released; blocking the camera draws every region as Everywhere; a test shows the camera picture changes only together with its mask while a region is in use, is live otherwise, and goes back to live if the worker stops answering; replaced camera frames are released. **Owner check:** with Video in front on Over and set to People, and Fractal behind it, the person appears over the fractal with no camera background; the outline stays on a fast moving person, with no trailing, and is mirrored correctly; edges look at least as good as Nano in the bench's live preview; the Targets are met on both laptops, with results added to `docs/experiments/`. Depends on: M1.2, M2.2.
 - **M3.1 Slow machines.** Feed the mask rate into Auto quality (`src/visualization/quality-controller.ts`, `quality-governor.ts`) as in Slow machines. Acceptance: tests with a fake slow model show Auto drops one tier at a time, stops at Saver, leaves the tier alone between 8 and 12 masks a second, and doesn't bounce between two tiers; a tier the user picked never changes; regions stay on throughout, Saver included; with no region in use, Auto behaves as on main. Depends on: M2.3.
 - **M3.2 Offline and long runs.** Keep the model cached for use with no network, and soften the mask's edge. Acceptance: with the app already open, turning a region on works offline once the model was downloaded before. **Owner check:** a two hour run on the X16 shows no steady memory growth and no drop in mask rate; one person at 1 to 3 m and a group at 3 to 8 m are found in show lighting. Depends on: M3.1.
 

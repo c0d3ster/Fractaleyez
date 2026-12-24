@@ -93,7 +93,7 @@ const addMaskCheck = (middlewares, { app }) => {
   })
   app.get(/^\/people-model-files\/.*?([^/]+)$/, (req, res) => {
     const name = req.params[0]
-    const file = name.endsWith('.onnx') ? process.env.PEOPLE_MODEL_PATH : /^ort-wasm[\w.-]+$/.test(name) && path.join(ORT_DIST, name)
+    const file = name.endsWith('.pack8') ? process.env.PEOPLE_MODEL_PATH : /^ort-wasm[\w.-]+$/.test(name) && path.join(ORT_DIST, name)
     if (!file) return res.sendStatus(404)
     res.sendFile(path.resolve(file), (error) => {
       if (error && !res.headersSent) res.sendStatus(404)

@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { isModelCached, loadModelFiles, MODEL_CACHE_NAME } from './model-cache'
 
-const { FILES } = vi.hoisted(() => ({
+type TestFile = { key: string; size: number; sha256: string; contentType: string; unpacked?: { size: number; sha256: string } }
+
+const { FILES } = vi.hoisted((): { FILES: Record<'model' | 'ortWasm' | 'ortModule', TestFile> } => ({
   FILES: {
     model: { key: 'm/people.onnx', size: 3, sha256: '', contentType: 'application/octet-stream' },
     ortWasm: { key: 'r/ort.wasm', size: 2, sha256: '', contentType: 'application/wasm' },
@@ -77,6 +79,28 @@ describe('loadModelFiles', () => {
     expect(onProgress.mock.calls).toEqual([[6, 6]])
   })
 
+  it('unpacks a packed file once, and keeps it unpacked', async () => {
+    const header = new TextEncoder().encode(JSON.stringify({ format: 'pack8', version: 1, size: 3, tensors: [] }))
+    const packed = [header.length, 0, 0, 0, ...header, 1, 2, 3]
+    const plain = FILES.model
+    FILES.model = { ...plain, size: packed.length, sha256: shaOf(packed), unpacked: { size: 3, sha256: shaOf([1, 2, 3]) } }
+    try {
+      vi.resetModules()
+      const cache = await import('./model-cache')
+      vi.stubGlobal('fetch', vi.fn(async (url) => new Response(new Uint8Array(url === MODEL_URL ? packed : BYTES[String(url)] ?? []))))
+      expect([...(await cache.loadModelFiles(FILES_URL, vi.fn())).model]).toEqual([1, 2, 3])
+      vi.stubGlobal('fetch', offline)
+      expect([...(await cache.loadModelFiles(FILES_URL, vi.fn())).model]).toEqual([1, 2, 3])
+      expect(offline).not.toHaveBeenCalled()
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(packed.length))))
+      stores.clear()
+      await expect(cache.loadModelFiles(FILES_URL, vi.fn())).rejects.toMatchObject({ reason: 'download' })
+    } finally {
+      FILES.model = plain
+      vi.resetModules()
+    }
+  })
+
   it('never takes a cut-off download for a cached one, and gets only what is missing the next time', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url) => new Response(new Uint8Array(url === MODEL_URL ? [1, 2] : BYTES[String(url)] ?? []))))
     await expect(load()).rejects.toMatchObject({ reason: 'download' })
@@ -84,7 +108,7 @@ describe('loadModelFiles', () => {
     expect(await isModelCached(FILES_URL)).toBe(false)
     vi.stubGlobal('fetch', online)
     await load()
-    expect(vi.mocked(online).mock.calls).toEqual([[MODEL_URL]])
+    expect(vi.mocked(online).mock.calls.map(([url]) => url)).toEqual([MODEL_URL])
     expect(await isModelCached(FILES_URL)).toBe(true)
   })
 
@@ -103,7 +127,7 @@ describe('loadModelFiles', () => {
     stores.get(MODEL_CACHE_NAME)?.set(WASM_URL, new Response(new Uint8Array([9, 9])))
     vi.mocked(online).mockClear()
     expect((await load())[1]).toEqual([4, 5])
-    expect(vi.mocked(online).mock.calls).toEqual([[WASM_URL]])
+    expect(vi.mocked(online).mock.calls.map(([url]) => url)).toEqual([WASM_URL])
   })
 
   it('replaces the files of an older version, and leaves other caches alone', async () => {
