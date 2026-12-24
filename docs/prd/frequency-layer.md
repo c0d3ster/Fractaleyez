@@ -12,8 +12,9 @@ A new layer for visuals drawn straight from the sound's frequency bands. It is o
 | Type | What people see | Needs |
 |---|---|---|
 | Bars | A classic frequency display as a bar chart | The bands |
-| Wave | A waveform | The waveform |
-| Ring | A circle in the middle that moves with the bands | The bands |
+| Wave | A double waveform, mirrored above and below a center line | The waveform |
+| Ring | The circular visualizer known from YouTube music videos: a circle in the middle with the bands standing out around it | The bands |
+| Sine | Smooth, flowing sine-like lines that swell and ripple with the music | The bands |
 | Outline | The outline of each person in the Video moves like a waveform, with bass and highs in different spots along it | The bands, the people mask, and the distance from its edge |
 
 **Outline** was listed under Later in the people regions PRD as "Frequency outline". It belongs here because it is another shape to draw the bands on, like Ring, and can share its settings with the other types.
@@ -30,4 +31,5 @@ A new layer for visuals drawn straight from the sound's frequency bands. It is o
 
 1. What Outline shows with no person in frame, or when the people mask can't run. Options: nothing, or fall back to Ring.
 2. Whether Outline is premium, as planned for the other people effects, and which of the other types are free.
-3. The shared knobs, and what each one means per type.
+3. Whether Wave also needs a single, unmirrored version, as a setting or not at all.
+4. The shared knobs, and what each one means per type.
