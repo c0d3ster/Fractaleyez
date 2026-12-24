@@ -223,6 +223,8 @@ export class WorkerPersonMask implements PersonMaskSource {
 
   private fail = (reason: MaskFailure, message: string): void => {
     this.release()
+    // It may have been waiting for a preload that stalled. The next start then downloads by itself.
+    this.preloading.cancel()
     console.warn(`People regions are off: ${message}`)
     this.setState({ status: 'failed', reason, message })
   }

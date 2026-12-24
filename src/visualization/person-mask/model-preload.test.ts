@@ -57,6 +57,17 @@ describe('ModelPreload', () => {
     expect(workers[0]?.terminate).toHaveBeenCalledOnce()
   })
 
+  it('lets go of a stalled download when it is cancelled', async () => {
+    const preload = createPreload()
+    preload.start(FILES_URL)
+    const joined = preload.join(vi.fn())
+    await vi.waitFor(() => expect(workers).toHaveLength(1))
+    preload.cancel()
+    expect(preload.join(vi.fn())).toBeNull()
+    await expect(joined).resolves.toBeUndefined()
+    expect(workers[0]?.terminate).toHaveBeenCalledOnce()
+  })
+
   it.each([
     ['data saver is on', { gpu: {}, connection: { saveData: true } }],
     ['the connection is mobile data', { gpu: {}, connection: { type: 'cellular' } }],
