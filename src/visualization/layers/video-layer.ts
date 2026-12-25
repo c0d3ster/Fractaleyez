@@ -632,6 +632,11 @@ export class VideoLayer implements Layer {
       this.disposeVideo()
       return
     }
+    // The camera is still opening or brightening: the clip plays again until it can take over, or the layer would be black meanwhile.
+    if (this.incoming?.releaseLive && !this.incomingHasFrame && cameraSource.getState().status !== 'error') {
+      slot.video.play().catch(() => undefined)
+      return
+    }
     // The crossfade started but is not done (the incoming clip was slow to show a frame): finish it now.
     if (this.incoming) {
       this.fade = 1
