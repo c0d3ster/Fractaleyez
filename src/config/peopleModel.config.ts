@@ -13,7 +13,7 @@ export type HostedFile = {
   contentType: string
   /** How it is stored in the bucket. The browser unpacks it, so `size` and `sha256` are the unpacked file's. */
   encoding?: 'br'
-  /** Bytes sent over the network, where that is less than `size`. Only the progress uses it. */
+  /** Bytes sent over the network, where that is less than `size`. The progress and `--verify` use it. */
   transferSize?: number
   /** The .onnx a .pack8 file turns into, which is what the browser keeps. */
   unpacked?: { size: number; sha256: string }

@@ -93,6 +93,23 @@ describe('findHostingProblems', () => {
     expect(fetchFile).toHaveBeenCalledWith('https://files.test/x', { headers: expect.objectContaining({ Origin: ORIGIN }) })
   })
 
+  it('asks for Brotli, so the CDN does not cache the unpacked file', async () => {
+    const fetchFile = vi.fn(answer(GOOD_HEADERS))
+    await check(fetchFile)
+    expect(fetchFile).toHaveBeenCalledWith('https://files.test/x', { headers: expect.objectContaining({ 'Accept-Encoding': 'br' }) })
+  })
+
+  it.each([
+    ['accepts a packed file sent as stored', { 'content-encoding': 'br', 'content-length': '7' }, 0],
+    ['reports a packed file sent unpacked', {}, 1],
+    ['reports a packed file the CDN packed again', { 'content-encoding': 'br' }, 1],
+  ])('%s', async (_name, headers, count) => {
+    const packed: HostedFile = { ...FILE, encoding: 'br', transferSize: 7 }
+    const problems = await findHostingProblems(packed, 'https://files.test/x', ORIGIN, answer({ ...GOOD_HEADERS, ...headers }))
+    expect(problems).toHaveLength(count)
+    problems.forEach((problem) => expect(problem).toContain('not sent as stored'))
+  })
+
   it('accepts CORS for exactly this origin', async () => {
     expect(await check(answer({ ...GOOD_HEADERS, 'access-control-allow-origin': ORIGIN }))).toEqual([])
   })
