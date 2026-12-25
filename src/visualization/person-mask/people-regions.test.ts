@@ -6,7 +6,7 @@ import { configDefaults } from '../../config/configDefaults'
 import { cameraSource } from '../camera-source'
 import { VideoLayer } from '../layers/video-layer'
 import { QualityController } from '../quality-controller'
-import { CAMERA_KEEP_MS, CAMERA_WAIT_MS, MODEL_KEEP_MS, PeopleRegions } from './people-regions'
+import { CAMERA_KEEP_MS, CAMERA_WAIT_MS, MODEL_KEEP_MS, PeopleRegions, PeopleSource } from './people-regions'
 import { WorkerPersonMask } from './worker-person-mask'
 
 const FRAME_MS = 16
@@ -81,7 +81,8 @@ const makeRegions = (): PeopleRegions => {
   return regions
 }
 const upload = vi.fn()
-const step = (regions: PeopleRegions, isInUse = true, deltaTime = FRAME_MS): ReturnType<PeopleRegions['step']> => regions.step(isInUse, deltaTime, upload)
+const step = (regions: PeopleRegions, isInUse = true, deltaTime = FRAME_MS, source: PeopleSource | null = { kind: 'camera' }): ReturnType<PeopleRegions['step']> =>
+  regions.step(isInUse, deltaTime, upload, source)
 
 /** Regions in use, with the model ready and the camera on. */
 const startReady = async (): Promise<PeopleRegions> => {
@@ -106,7 +107,7 @@ const makeVideoLayer = () => {
   const target = new THREE.WebGLRenderTarget(4, 4)
   const draw = (regions: PeopleRegions, isInUse = true, deltaTime = FRAME_MS): ReturnType<typeof step> => {
     const view = step(regions, isInUse, deltaTime)
-    layer.setCameraPicture(view?.picture ?? null)
+    layer.setPeopleView(view)
     layer.render(target, deltaTime)
     return view
   }
@@ -265,7 +266,7 @@ describe('PeopleRegions: a hold', () => {
 
   it('gets the regions ready with none in use, says when, and leaves the picture alone', async () => {
     const regions = makeRegions()
-    const hold = regions.hold()
+    const hold = regions.hold('camera')
     const seen = watch(hold)
     step(regions, false)
     answer({ type: 'ready' })
@@ -286,7 +287,7 @@ describe('PeopleRegions: a hold', () => {
 
   it('stops waiting when the regions cannot run', async () => {
     const regions = makeRegions()
-    const seen = watch(regions.hold())
+    const seen = watch(regions.hold('camera'))
     step(regions, false)
     answer({ type: 'failed', reason: 'no-webgpu', message: 'no-webgpu' })
     step(regions, false)
@@ -297,7 +298,7 @@ describe('PeopleRegions: a hold', () => {
   it('stops waiting for a camera nobody answers for', async () => {
     getUserMedia.mockReturnValue(new Promise(() => undefined))
     const regions = makeRegions()
-    const seen = watch(regions.hold())
+    const seen = watch(regions.hold('camera'))
     step(regions, false)
     answer({ type: 'ready' })
     for (let ms = 0; ms < CAMERA_WAIT_MS - 200; ms += 100) step(regions, false, 100)
@@ -310,7 +311,7 @@ describe('PeopleRegions: a hold', () => {
 
   it('lets go after a while once it is released unused', async () => {
     const regions = makeRegions()
-    const hold = regions.hold()
+    const hold = regions.hold('camera')
     const seen = watch(hold)
     step(regions, false)
     vi.useFakeTimers()
@@ -515,6 +516,170 @@ describe('PeopleRegions: the camera', () => {
     tracks[0]?.end()
     expect(step(regions)).toBeNull()
     expect(regions.getState().phase).toBe('failed')
+  })
+})
+
+describe('PeopleRegions: people in a clip', () => {
+  /** A Video layer playing these clips; the test gives a clip's <video> its next frame. */
+  const makeClipLayer = (clips: string[]) => {
+    const maps: { current: unknown; incoming: unknown }[] = []
+    const render = (scene: THREE.Scene): void => {
+      const [current, incoming] = scene.children.map((quad) => (quad instanceof THREE.Mesh ? quad.material.map : null))
+      maps.push({ current: current?.image, incoming: incoming?.image })
+    }
+    const renderer: THREE.WebGLRenderer = Object.assign(Object.create(null), { setRenderTarget: vi.fn(), setClearColor: vi.fn(), clear: vi.fn(), initTexture: vi.fn(), render })
+    const sections = { ...configDefaults, video: { ...configDefaults.video, clips } }
+    const layer = new VideoLayer(renderer, sections, true)
+    layers.push(layer)
+    const target = new THREE.WebGLRenderTarget(4, 4)
+    const draw = (regions: PeopleRegions, deltaTime = FRAME_MS): ReturnType<typeof step> => {
+      const view = step(regions, true, deltaTime, layer.getPeopleSource())
+      layer.setPeopleView(view)
+      layer.render(target, deltaTime)
+      return view
+    }
+    const select = (next: string[]): void => {
+      sections.video.clips = next
+      vi.mocked(window.addEventListener).mock.calls
+        .filter(([type]) => type === 'videoClipsChanged')
+        .forEach(([, listener]) => typeof listener === 'function' && listener(new CustomEvent('videoClipsChanged', { detail: { clips: next } })))
+    }
+    return { layer, draw, select, shown: () => maps.at(-1) }
+  }
+  const frameOf = (video?: FakeVideo): void => {
+    clock += FRAME_MS
+    video?.onFrame(clock, { mediaTime: clock / 1000 })
+  }
+
+  it('looks at the clip, not mirrored, holds its frame until the mask is there, and never opens the camera', async () => {
+    const { draw, shown } = makeClipLayer(['dancer.mp4'])
+    const [clip] = videos
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    expect(draw(regions)).toBeNull()
+    expect(regions.isStarting()).toBe(true)
+    frameOf(clip)
+    draw(regions)
+    expect(sent().map(({ image }) => image)).toEqual([clip])
+    expect(shown()?.current).toBe(clip)
+    answerNewest()
+    const view = draw(regions)
+    expect(view?.clip).toBe(clip)
+    expect([view?.picture.repeat.x, view?.picture.offset.x]).toEqual([1, 0])
+    expect(shown()?.current).toBe(sent()[0])
+    await flush()
+    expect([getUserMedia.mock.calls.length, videos.length, regions.getState()]).toMatchObject([0, 1, { phase: 'on', usesCamera: false }])
+  })
+
+  it('keeps the last mask while the clip has no frame to copy', () => {
+    const { draw } = makeClipLayer(['dancer.mp4'])
+    const [clip] = videos
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    frameOf(clip)
+    draw(regions)
+    answerNewest()
+    draw(regions)
+    if (clip) clip.readyState = 1
+    frameOf(clip)
+    for (let ms = 0; ms < 5000; ms += 100) expect(draw(regions, 100)).not.toBeNull()
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('moves on to the next clip halfway through the crossfade, and shows no gap between their masks', () => {
+    const { layer, draw, select } = makeClipLayer(['dancer.mp4'])
+    const [first] = videos
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    frameOf(first)
+    draw(regions)
+    answerNewest()
+    draw(regions)
+    select(['earth.mp4'])
+    const second = videos.at(-1)
+    expect(second).not.toBe(first)
+    frameOf(second)
+    const seen: unknown[] = []
+    for (let i = 0; i < 400; i++) {
+      frameOf(first)
+      // Both can get a frame at the very same time.
+      second?.onFrame(clock, { mediaTime: clock / 1000 })
+      const view = draw(regions)
+      expect(view).not.toBeNull()
+      if (seen.at(-1) !== view?.clip) seen.push(view?.clip)
+      if (sent().at(-1)?.close.mock.calls.length === 0) answerNewest()
+    }
+    expect(seen).toEqual([first, second])
+    expect(layer.getPeopleSource()).toMatchObject({ kind: 'clip', video: second })
+  })
+
+  it('lets go of the camera at once when Video goes from the camera to a clip, and mirrors only the camera', async () => {
+    const regions = await startReady()
+    newPicture()
+    step(regions)
+    answerNewest()
+    expect(step(regions)).toMatchObject({ clip: null })
+    const clip = Object.assign(createFakeVideo())
+    const source = { kind: 'clip', video: clip, arrivedAt: null } as unknown as PeopleSource & { arrivedAt: number | null }
+    // The camera's last mask stays until the clip's first.
+    expect(step(regions, true, FRAME_MS, source)).toMatchObject({ clip: null })
+    expect([tracks[0]?.stop.mock.calls.length, regions.getState().usesCamera]).toEqual([1, false])
+    source.arrivedAt = 5
+    step(regions, true, FRAME_MS, source)
+    answerNewest()
+    expect(step(regions, true, FRAME_MS, source)).toMatchObject({ clip })
+  })
+
+  it('finds nobody with Video off: nothing starts, and what ran is let go', async () => {
+    const idle = makeRegions()
+    expect(step(idle, true, FRAME_MS, null)).toBeNull()
+    expect([workers.length, idle.getState().phase, idle.isStarting()]).toEqual([0, 'off', false])
+    const regions = await startReady()
+    newPicture()
+    step(regions)
+    answerNewest()
+    expect(step(regions)).not.toBeNull()
+    vi.useFakeTimers()
+    expect(step(regions, true, FRAME_MS, null)).toBeNull()
+    vi.advanceTimersByTime(CAMERA_KEEP_MS)
+    expect(tracks[0]?.stop).toHaveBeenCalledOnce()
+  })
+
+  it('makes a hold for a clip wait for the model only', async () => {
+    const regions = makeRegions()
+    const settled = vi.fn()
+    void regions.hold('clip').ready.then(settled)
+    step(regions, false, FRAME_MS, null)
+    await flush()
+    expect(settled).not.toHaveBeenCalled()
+    answer({ type: 'ready' })
+    step(regions, false, FRAME_MS, null)
+    await flush()
+    expect([settled.mock.calls.length, getUserMedia.mock.calls.length]).toEqual([1, 0])
+  })
+
+  it('gets the camera ready for the next look while a clip\'s masks go on', async () => {
+    const { draw } = makeClipLayer(['dancer.mp4'])
+    const [clip] = videos
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    frameOf(clip)
+    draw(regions)
+    answerNewest()
+    draw(regions)
+    const settled = vi.fn()
+    void regions.hold('camera').ready.then(settled)
+    draw(regions)
+    await flush()
+    expect(settled).not.toHaveBeenCalled()
+    newPicture()
+    expect(draw(regions)?.clip).toBe(clip)
+    await flush()
+    expect(settled).toHaveBeenCalledOnce()
   })
 })
 

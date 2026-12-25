@@ -2,7 +2,7 @@ import './loader.css'
 
 import { cameraSource } from '../visualization/camera-source'
 import { startupTimeline } from '../visualization/perf/startup'
-import { peopleRegions, type RegionsHold } from '../visualization/person-mask'
+import { peopleRegions, type PeopleSourceKind, type RegionsHold } from '../visualization/person-mask'
 import { LoaderProgress } from './progress'
 import { letterLook } from './title-look'
 
@@ -72,7 +72,8 @@ export class BootLoader {
   /** Whether the visual is hidden behind it: what shows meanwhile does not matter, so nothing needs to wait or fade. */
   isCovering = (): boolean => this.isCovered
 
-  start = (): void => {
+  /** `source` is what the look finds people in. */
+  start = (source: PeopleSourceKind): void => {
     if (this.root) return
     this.letters = [...TITLE].map(createLetter)
     const eye = element('loader__eye', element('loader__solid', ...Array.from({ length: SLICES }, (_, index) => createSlice(index))))
@@ -83,7 +84,7 @@ export class BootLoader {
     this.lastFrameAt = performance.now()
     this.draw(this.lastFrameAt)
     document.body.appendChild(this.root)
-    this.hold = peopleRegions.hold()
+    this.hold = peopleRegions.hold(source)
     void this.hold.ready
       .then(() => Promise.race([startupTimeline.reached('meaningful'), wait(LAYERS_WAIT_MS)]))
       .then(() => {

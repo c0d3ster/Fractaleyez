@@ -1,6 +1,5 @@
 import { LAYER_REGIONS, LayerRegion, LayersConfigSection } from '../../config/configDefaults'
 import { layerMeta } from '../../config/layerStack'
-import type { CameraStatus } from '../../visualization/camera-source'
 import type { RegionsPhase, RegionsState } from '../../visualization/person-mask'
 
 // What the region button says and when it shows, kept apart from the component (LayerRegionButton.tsx) so it can be tested without a page.
@@ -13,8 +12,8 @@ const REGION_LABELS: Record<LayerRegion, string> = {
 
 const REGION_INFO: Record<LayerRegion, string> = {
   everywhere: 'Region: Everywhere. This layer fills the whole frame. Click to show it only on people',
-  people: 'Region: People. This layer shows only on the people on camera. Click to show it only behind them',
-  background: 'Region: Background. This layer shows everywhere but on the people on camera. Click to fill the whole frame',
+  people: 'Region: People. This layer shows only on the people in the Video. Click to show it only behind them',
+  background: 'Region: Background. This layer shows everywhere but on the people in the Video. Click to fill the whole frame',
 }
 
 /** The region a click moves to: Everywhere, People, Background, and round again. */
@@ -28,7 +27,7 @@ export const regionInfo = (region: LayerRegion): string => REGION_INFO[region]
 
 /**
  * What a click does. After a failure that another try may fix (`canRetry`), a click on a layer that has a region tries again and changes
- * nothing else. Otherwise it moves the layer to its next region. `starts` is whether it asks for the model and the camera.
+ * nothing else. Otherwise it moves the layer to its next region. `starts` is whether it asks for the model, and the camera if Video shows it.
  */
 export const regionClick = (region: LayerRegion, phase: RegionsPhase, canRetry = false): { region: LayerRegion; starts: boolean } => {
   if (phase === 'failed' && canRetry && region !== 'everywhere') return { region, starts: true }
@@ -37,8 +36,9 @@ export const regionClick = (region: LayerRegion, phase: RegionsPhase, canRetry =
 }
 
 /** What keeps a layer's region from showing right now, or null when nothing does. */
-export const regionNotice = (region: LayerRegion, { phase, percent, message, canRetry }: RegionsState): string | null => {
+export const regionNotice = (region: LayerRegion, { phase, percent, message, canRetry }: RegionsState, isVideoOn: boolean): string | null => {
   if (region === 'everywhere') return null
+  if (!isVideoOn) return 'People are found in the Video, which is off, so this layer fills the whole frame'
   switch (phase) {
   case 'downloading':
     return `Downloading the people model, ${percent}%`
@@ -57,8 +57,8 @@ export const stackUsesRegion = (layers: LayersConfigSection): boolean =>
 
 type RegionButtonConditions = {
   flagOn: boolean
-  /** 'retrying' is a wanted camera that is down and being tried again. */
-  camera: CameraStatus | 'retrying'
+  /** Whether the Video layer is on with a clip or the camera, which is what people are found in. */
+  isVideoOn: boolean
   /** The layers now. */
   current: LayersConfigSection
   /** The layers as the loaded preset had them. They keep the button in place when a click takes its only region back to Everywhere. */
@@ -69,9 +69,9 @@ type RegionButtonConditions = {
 let regionUsedUnder: LayersConfigSection | null = null
 
 /** Whether the layers show their region button. It is the same answer for every layer. With the flag off, only a preset that uses a region shows it. */
-export const showsRegionButton = ({ flagOn, camera, current, loaded }: RegionButtonConditions): boolean => {
+export const showsRegionButton = ({ flagOn, isVideoOn, current, loaded }: RegionButtonConditions): boolean => {
   if (!flagOn) return stackUsesRegion(loaded)
   // Remembered so that a click back to Everywhere doesn't take the button from under the pointer.
   if (stackUsesRegion(current) || stackUsesRegion(loaded)) regionUsedUnder = loaded
-  return camera === 'starting' || camera === 'live' || camera === 'retrying' || regionUsedUnder === loaded
+  return isVideoOn || regionUsedUnder === loaded
 }

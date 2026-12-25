@@ -10,7 +10,7 @@ import type { Layer } from './layer'
 vi.mock('../../config/visualizer.config', async (original) => ({ ...(await original<object>()), getParticleCrossfadeDurationMs: (): number => 1000 }))
 
 const FRAME_MS = 100
-const MASK = { mask: new THREE.Texture(), strength: 1 }
+const MASK = { mask: new THREE.Texture(), strength: 1, clip: null }
 const PEOPLE = regionWeights('people', true)
 
 const videoMeta = (isOn: boolean): LayersConfigSection['meta'] => {

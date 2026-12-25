@@ -41,7 +41,7 @@ The script stops before uploading anything if a file's size or hash is not the p
 
 ## How the app loads them
 
-`PeopleRegions` (`src/visualization/person-mask/`) starts the download as soon as a layer uses a region, from a region button or from a preset or shared link that uses one. `PeopleRegions.hold()` starts it before any layer uses a region: the loading screen on a preset link and a preset picked later both hold it, and show their look once it is ready.
+`PeopleRegions` (`src/visualization/person-mask/`) starts the download as soon as a layer uses a region, from a region button or from a preset or shared link that uses one. `PeopleRegions.hold()` starts it before any layer uses a region: the loading screen on a preset link and a preset picked later both hold it, and show their look once it is ready. People are looked for in what the Video layer shows (`VideoLayer.getPeopleSource`), and the camera is opened only when that is the camera.
 
 `ModelPreload` downloads the files ahead of time, in a worker of its own, once startup is over and the preset list is in. It checks the GPU first, which holds up drawing for about 100 ms, but only while the files are not cached yet. It skips phones, data saver, mobile data, browsers without WebGPU and GPUs that cannot run the model. A region picked while it runs waits for it instead of downloading twice.
 

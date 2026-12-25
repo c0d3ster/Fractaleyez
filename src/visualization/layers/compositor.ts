@@ -12,6 +12,8 @@ import type { PeopleView } from '../person-mask'
 import { planLayers, targetOpacity, usesRegions } from './plan'
 import { RegionFade } from './region-fade'
 
+type MaskView = Pick<PeopleView, 'mask' | 'strength' | 'clip'>
+
 export type LayerCompositorOptions = {
   /** Per-layer render target scale against the drawing buffer (default 1). Soft layers can go below 1. */
   resolutionScale?: Partial<Record<LayerId, number>>
@@ -21,7 +23,7 @@ export type LayerCompositorOptions = {
    */
   isJoined?: (key: LayerId) => boolean
   /** Where the people are and how far they are faded in, or null when unknown: every region then draws as Everywhere. Asked only on frames that draw a layer with a region. */
-  getPersonMask?: () => Pick<PeopleView, 'mask' | 'strength'> | null
+  getPersonMask?: () => MaskView | null
   /** Whether the mask is on its way. A layer with a region that is not on screen yet waits for it, or it would come in as Everywhere and then lose what should not show. */
   isMaskStarting?: () => boolean
   /** Whether nobody can see the picture now (the loading screen covers it), so regions switch at once instead of fading. */
@@ -46,7 +48,7 @@ export class LayerCompositor {
   private drewRegions = false
   private readonly regionFade = new RegionFade()
   // The last mask drawn with, so the layers can fade back to Everywhere when it is lost.
-  private lastPeople: Pick<PeopleView, 'mask' | 'strength'> | null = null
+  private lastPeople: MaskView | null = null
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly material: THREE.ShaderMaterial
@@ -71,6 +73,7 @@ export class LayerCompositor {
       uPersonMask: { value: this.blank },
       uPersonStrength: { value: 0 },
       uHasMask: { value: false },
+      uMaskMirrored: { value: true },
       uCount: { value: 0 },
     }
     for (let i = 0; i < MAX_COMPOSITE_LAYERS; i++) uniforms[`uLayer${i}`] = { value: this.blank }
@@ -116,6 +119,8 @@ export class LayerCompositor {
     this.material.uniforms.uPersonMask!.value = people?.mask ?? this.blank
     this.material.uniforms.uPersonStrength!.value = people?.strength ?? 0
     this.material.uniforms.uHasMask!.value = people !== null
+    // The camera is drawn mirrored, a clip is not.
+    this.material.uniforms.uMaskMirrored!.value = people?.clip === null
     planned.forEach(({ key, opacity, blendMode }, slot) => {
       const target = this.getTarget(key)
       perfProbe.begin(`layer.${key}`, true)

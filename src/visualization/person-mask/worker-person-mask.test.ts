@@ -184,11 +184,12 @@ describe('WorkerPersonMask', () => {
 
   it('makes no second mask of the same picture, and does not count waiting for the next one', () => {
     const source = startReady()
-    source.update(video(), FRAME_MS, 5)
+    const camera = video()
+    source.update(camera, FRAME_MS, 5)
     answerFrame(0)
-    for (let ms = 0; ms < 5000; ms += 100) source.update(video(), 100, 5)
+    for (let ms = 0; ms < 5000; ms += 100) source.update(camera, 100, 5)
     expect([sentFrames().length, source.getState().status, source.getLatest()?.arrivedAt]).toEqual([1, 'ready', 5])
-    source.update(video(), FRAME_MS, 21)
+    source.update(camera, FRAME_MS, 21)
     expect(sentFrames()).toHaveLength(2)
   })
 

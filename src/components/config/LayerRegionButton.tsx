@@ -4,7 +4,7 @@ import './LayerRegionButton.css'
 
 import { AppConfig, LayerId, LayerRegion } from '../../config/configDefaults'
 import { isFeatureEnabled } from '../../config/featureFlags'
-import { cameraSource, CameraStatus } from '../../visualization/camera-source'
+import { peopleSourceKind } from '../../visualization/layers/plan'
 import { useConfigContext } from './context/ConfigProvider'
 import { presetBaselineStore, useConfigSelector } from './context/useConfigSelector'
 import { useInfo, useInfoUpdate } from './info/info'
@@ -36,29 +36,26 @@ type LayerRegionButtonProps = {
   off?: boolean
 }
 
-const readCameraStatus = (): CameraStatus | 'retrying' => {
-  const { status, retrying } = cameraSource.getState()
-  return retrying ? 'retrying' : status
-}
 const readLoadedLayers = (): AppConfig['layers'] => presetBaselineStore.get().layers
 const selectLayers = (config: AppConfig): AppConfig['layers'] => config.layers
+const selectIsVideoOn = ({ layers, video }: AppConfig): boolean => peopleSourceKind(layers, video.clips) !== null
 
 /**
- * Where the layer shows, as one button beside its blend picker: a click moves on to the next region. Using one downloads the model and opens
- * the camera (PeopleRegions), from a click here or from a preset. A dot marks a region that is not showing yet, or cannot.
+ * Where the layer shows, as one button beside its blend picker: a click moves on to the next region. Using one downloads the model,
+ * and opens the camera when Video shows it (PeopleRegions), from a click here or from a preset. A dot marks a region that is not showing yet, or cannot.
  */
 export const LayerRegionButton = ({ layerId, label, region, off = false }: LayerRegionButtonProps): React.ReactElement | null => {
   const info = useInfo()
   const updateInfo = useInfoUpdate()
   const { setLayerRegion } = useConfigContext()
-  const camera = useSyncExternalStore(cameraSource.subscribe, readCameraStatus)
+  const isVideoOn = useConfigSelector(selectIsVideoOn)
   const loaded = useSyncExternalStore(presetBaselineStore.subscribe, readLoadedLayers)
   const current = useConfigSelector(selectLayers)
   const regions = useSyncExternalStore(peopleRegions.subscribe, peopleRegions.getState)
 
-  if (!showsRegionButton({ flagOn: isFeatureEnabled('peopleRegions'), camera, current, loaded })) return null
+  if (!showsRegionButton({ flagOn: isFeatureEnabled('peopleRegions'), isVideoOn, current, loaded })) return null
   // A layer that is off keeps its region but uses nothing, so it has nothing to report.
-  const notice = off ? null : regionNotice(region, regions)
+  const notice = off ? null : regionNotice(region, regions, isVideoOn)
   const click = (): void => {
     const next = regionClick(region, off ? 'off' : regions.phase, regions.canRetry)
     if (next.starts) peopleRegions.retry()

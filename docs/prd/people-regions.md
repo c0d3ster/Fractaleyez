@@ -80,12 +80,14 @@ The region gives each pixel a weight from 0 to 1. It multiplies the layer's colo
 
 - The default is Everywhere, which looks exactly as it does today.
 - **Camera on, nobody in frame:** People layers are empty and Background layers fill the frame. The mask fades in and out, so walking in is a reveal.
-- **No mask available** (camera off or blocked, no WebGPU, model failed to load): every region draws as Everywhere, so shared presets still look right.
+- **People are found in what the Video layer shows:** the live camera, or the clip that is playing. While one clip fades into the next, it is the one that shows more. A clip never opens the camera. (Changed 2026-12-25: the mask used to come from the camera whatever Video showed.)
+- **Video off, or with nothing selected:** there is nobody to find, so every region draws as Everywhere and nothing runs. Video at 0% opacity counts as on.
+- **No mask available** (camera blocked, no WebGPU, model failed to load): every region draws as Everywhere, so shared presets still look right.
 - **The camera picture waits for its mask.** While a region is in use, each camera frame is shown together with the mask made from it, so the outline always fits the person. The camera then updates only as often as the mask and is late by the lag above. Everything else keeps its own frame rate. In the blind test, a mask trailing a live picture was noticed from about 106 ms, and always at 155.
+- A clip waits for its mask in the same way, so with a region in use it plays at the mask's rate.
 - With no region in use, or no mask available, the camera picture is live, as it is today.
 - **Region changes crossfade** over the user's Crossfade Duration: picking a region, going back to Everywhere, the first mask coming in, and the mask being lost. A layer that is fading out keeps its shape.
 - The mask uses the same crop and mirroring as the camera picture.
-- Regions also work over a video clip. The camera is then on without being shown, so the camera-on indicator must say so.
 - Post effects run after the regions, as they do now.
 - **Cutting out the background needs no control of its own:** set Video to People. What replaces the background is whatever is behind Video in the stack, or black. To put visuals behind a person, Video goes in front with the Over blend.
 
@@ -145,7 +147,7 @@ Regions are never switched off for being slow, because a People layer would then
 ## Download
 
 - The model and the ONNX Runtime files are served from our own storage (the public R2 bucket) under a versioned name, and cached in the browser after the first load.
-- The download starts as soon as a layer uses People or Background, with progress shown: when someone picks a region, or when a preset or shared link that uses one loads. The browser then asks for the camera. (Changed 2026-12-23: presets used to wait for a click.)
+- The download starts as soon as a layer uses People or Background, with progress shown: when someone picks a region, or when a preset or shared link that uses one loads. The browser then asks for the camera, when Video shows it. (Changed 2026-12-23: presets used to wait for a click.)
 - **A look with a region never shows before its region works,** since it would be the wrong picture:
   - **Opening a preset link:** a loading screen (`src/loader/`) covers the visual: the title in Michroma, which comes into focus as the download goes, over the spinning eye. Then the finished visual fades in. The landing page is meant to use the same title and eye.
   - **Loading a preset later:** the one on screen plays on, with the download's progress in the status line, and crossfades to the new one once it is ready. Picking another preset meanwhile drops the wait.
@@ -154,7 +156,7 @@ Regions are never switched off for being slow, because a People layer would then
 ## Controls
 
 - One icon button beside each layer's blend picker (`LayerBlendPicker`) cycles Everywhere, People and Background, on desktop and on the mobile layer page. It has an info line and an accessible label.
-- It shows while the camera is on, or when the loaded preset already uses a region.
+- It shows whenever Video is on, or when the loaded preset already uses a region.
 - A camera-on indicator shows whenever the mask is using the camera: over the visual, or only in the expanded config window while that is open.
 - Only a person changes a region. Auto mode leaves regions alone for now.
 

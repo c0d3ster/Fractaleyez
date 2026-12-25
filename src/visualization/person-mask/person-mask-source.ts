@@ -1,6 +1,6 @@
 import type * as THREE from 'three'
 
-/** One picture from the camera: the <video> showing it, or a copy of a single frame a worker can take. */
+/** One picture from the camera or a clip: the <video> showing it, or a copy of a single frame a worker can take. */
 export type CameraFrame = TexImageSource
 
 /**
@@ -12,6 +12,8 @@ export const PERSON_EDGE = [0.4, 0.6] as const
 /** A camera frame together with the mask made from it, so whoever shows the frame shows the people where the mask has them. */
 export type MaskedFrame<Frame extends CameraFrame = CameraFrame> = {
   frame: Frame
+  /** What that frame was taken from: the <video> given to `update`. */
+  takenFrom: CameraFrame
   /**
    * How sure it is that a person is there, in the red channel: 1 on them, 0 off them and 0.5 on the outline. It is coarse, so whoever draws
    * it sharpens it after scaling it up, with a smoothstep between the two `PERSON_EDGE` values. It covers the whole frame in the frame's own
@@ -21,7 +23,7 @@ export type MaskedFrame<Frame extends CameraFrame = CameraFrame> = {
   mask: THREE.Texture
   /** Whether anyone is in the frame. With nobody there `mask` keeps the last person's, so they can be faded out: draw it only as far as that fade. */
   hasPeople: boolean
-  /** When the camera's picture came (`performance.now()`). */
+  /** When the picture came (`performance.now()`). */
   arrivedAt: number
 }
 
