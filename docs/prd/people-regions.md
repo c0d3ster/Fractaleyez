@@ -84,7 +84,7 @@ The region gives each pixel a weight from 0 to 1. It multiplies the layer's colo
 - **Video off, or with nothing selected:** there is nobody to find, so every region draws as Everywhere and nothing runs. Video at 0% opacity counts as on.
 - **No mask available** (camera blocked, no WebGPU, model failed to load): every region draws as Everywhere, so shared presets still look right.
 - **The camera picture waits for its mask.** While a region is in use, each camera frame is shown together with the mask made from it, so the outline always fits the person. The camera then updates only as often as the mask and is late by the lag above. Everything else keeps its own frame rate. In the blind test, a mask trailing a live picture was noticed from about 106 ms, and always at 155.
-- A clip waits for its mask in the same way, so with a region in use it plays at the mask's rate.
+- A clip waits for its mask in the same way while someone is in it, so it then plays at the mask's rate. With nobody in it there is no outline to fit and it plays at its own rate (it goes back to that a second after the last person was found). When it starts to wait it keeps its frame until a mask catches up, so it never jumps back.
 - With no region in use, or no mask available, the camera picture is live, as it is today.
 - **Region changes crossfade** over the user's Crossfade Duration: picking a region, going back to Everywhere, the first mask coming in, and the mask being lost. A layer that is fading out keeps its shape.
 - The mask uses the same crop and mirroring as the camera picture.

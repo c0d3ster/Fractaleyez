@@ -36,6 +36,8 @@ const WARM_LEAD_MS = 3000
 const PREPARED_OFFSET_PX = 3
 // The incoming clip is stepped no closer than this to its end, so a seek never lands past the last frame and ends it.
 const STEP_END_MARGIN_MS = 50
+// A clip shows its newest frames again once nobody has been found in it for this long, so a person the model loses for a moment does not make it skip.
+const EMPTY_CLIP_MS = 1000
 // A decoded frame is uploaded when at least this share of the upload interval has passed on the clip's own timeline (not the
 // wall clock, whose few-ms callback jitter threw away one frame in five of a 29.97fps clip held to 30). A little under 1 so a
 // 30fps clip is never thinned to 15fps, while a 60fps clip still uploads every other frame.
@@ -65,6 +67,15 @@ type VideoSlot = {
   warmed: boolean
   // Media time (ms) of the last frame uploaded, on the clip's timeline.
   lastUploadedMediaMs: number
+  // When the last of its own frames to show came, or null before the first.
+  shownAt: number | null
+  /**
+   * `held`: it shows the frame the newest mask was made from. `waiting`: it is about to, and keeps the frame it has until a mask of that one or
+   * a later one is there, because masks trail the picture and it would jump back.
+   */
+  hold: 'none' | 'waiting' | 'held'
+  // Since when nobody is found in it, or null while someone is.
+  emptySince: number | null
   // When its newest frame came, or null before the first.
   arrivedAt: number | null
   // When the previous frame of this playing clip arrived (null while paused), to time the gap to the next.
@@ -80,7 +91,7 @@ type VideoSlot = {
   exposure: ExposureWatch | null
 }
 
-type HeldPicture = Pick<PeopleView, 'picture' | 'clip' | 'strength'>
+type HeldPicture = Pick<PeopleView, 'picture' | 'clip' | 'strength' | 'arrivedAt'>
 
 /**
  * Video as a layer: a fullscreen quad textured from the current clip. The clip list comes from its video section;
@@ -175,7 +186,7 @@ export class VideoLayer implements Layer {
   getPeopleSource = (): PeopleSource | null => {
     if (!this.incoming) this.looksAtIncoming = false
     else if (this.fade >= 0.5 || (this.incomingHasFrame && this.peopleView?.strength === 0)) this.looksAtIncoming = true
-    const slot = this.peopleSlot()
+    const slot = this.looksAtIncoming ? this.incoming : this.current
     if (!slot) return null
     if (isLiveClip(slot.src)) return { kind: 'camera' }
     const isCameraNext = this.incoming !== null && isLiveClip(this.incoming.src)
@@ -185,42 +196,43 @@ export class VideoLayer implements Layer {
   /**
    * Shows this frame wherever the layer shows what it was taken from (the camera, or that clip) instead of the newest one, or the newest one
    * again with null. While a region is in use each frame waits for the mask made from it, so the outline fits the person (see PeopleRegions).
-   * Called every frame.
+   * A clip with nobody in it has no outline to fit, so it plays on at its own rate. Called every frame.
    */
   setPeopleView = (view: HeldPicture | null): void => {
     const version = view?.picture.version ?? 0
-    const before = this.peopleView
-    if (view?.picture === before?.picture && view?.clip === before?.clip && version === this.peoplePictureVersion) {
-      if (view && before) before.strength = view.strength
-      return
-    }
-    const slots = [this.current, this.incoming].filter((slot) => slot !== null)
-    const wereHeld = slots.filter(this.isHeld)
-    this.peopleView = view && { picture: view.picture, clip: view.clip, strength: view.strength }
+    const isNewPicture = view?.picture !== this.peopleView?.picture || version !== this.peoplePictureVersion
+    this.peopleView = view && { ...view }
     this.peoplePictureVersion = version
-    if (view) (view.clip ? unmirror : mirror)(view.picture)
-    const areHeld = slots.filter(this.isHeld)
-    if (!wereHeld.length && !areHeld.length) return
+    if (view && isNewPicture) (view.clip ? unmirror : mirror)(view.picture)
+    const slots = [this.current, this.incoming].filter((slot) => slot !== null)
+    const before = slots.map(({ hold }) => hold)
+    slots.forEach((slot) => { slot.hold = this.nextHold(slot, view) })
+    const isChanged = slots.some(({ hold }, i) => hold !== before[i])
+    if (!isChanged && !(isNewPicture && slots.some(this.isHeld))) return
     this.redrawGate.markDirty()
     // A texture that was left alone meanwhile takes the newest frame.
-    wereHeld.filter((slot) => !areHeld.includes(slot)).forEach((slot) => { slot.texture.needsUpdate = true })
+    slots.filter(({ hold }, i) => hold === 'none' && before[i] !== 'none').forEach((slot) => {
+      slot.shownAt = slot.arrivedAt
+      slot.texture.needsUpdate = true
+    })
     if (this.current) this.currentMaterial.map = this.pictureOf(this.current)
     if (this.incoming) this.incomingMaterial.map = this.pictureOf(this.incoming)
   }
 
-  /** The clip or camera people are looked for in. */
-  private peopleSlot = (): VideoSlot | null => (this.looksAtIncoming && this.incoming ? this.incoming : this.current)
-
-  /**
-   * Whether the masks are still those of the clip before it. From its own first mask on it shows held frames, which are older than its newest,
-   * so it keeps the frame it has until then: carrying on would make it jump back when that mask comes.
-   */
-  private isAwaitingMask = (slot: VideoSlot): boolean =>
-    this.peopleView !== null && slot === this.peopleSlot() && !this.isHeld(slot) && slot.lastUploadedMediaMs !== Number.NEGATIVE_INFINITY
+  private nextHold = (slot: VideoSlot, view: HeldPicture | null): VideoSlot['hold'] => {
+    const isLive = isLiveClip(slot.src)
+    if (!view || (view.clip === null ? !isLive : view.clip !== slot.video)) {
+      slot.emptySince = null
+      return 'none'
+    }
+    slot.emptySince = view.strength > 0 ? null : slot.emptySince ?? performance.now()
+    const isEmpty = slot.emptySince !== null && (slot.hold === 'none' || performance.now() - slot.emptySince >= EMPTY_CLIP_MS)
+    if (!isLive && isEmpty) return 'none'
+    return slot.hold === 'held' || slot.shownAt === null || view.arrivedAt >= slot.shownAt ? 'held' : 'waiting'
+  }
 
   /** Whether this clip or camera shows the frame of the newest mask instead of its own newest one. */
-  private isHeld = ({ src, video }: VideoSlot): boolean =>
-    this.peopleView !== null && (this.peopleView.clip === null ? isLiveClip(src) : this.peopleView.clip === video)
+  private isHeld = ({ hold }: VideoSlot): boolean => hold === 'held'
 
   private pictureOf = (slot: VideoSlot): THREE.Texture => (this.peopleView && this.isHeld(slot) ? this.peopleView.picture : slot.texture)
 
@@ -398,6 +410,9 @@ export class VideoLayer implements Layer {
       frameHandle: null,
       warmed: false,
       lastUploadedMediaMs: Number.NEGATIVE_INFINITY,
+      shownAt: null,
+      hold: 'none',
+      emptySince: null,
       arrivedAt: null,
       lastFrameAt: null,
       resumeAttempts: 0,
@@ -432,11 +447,12 @@ export class VideoLayer implements Layer {
       const mediaMs = mediaTime * 1000
       // A frame earlier than the last upload means the clip looped or was seeked: upload it.
       const isDue = mediaMs < slot.lastUploadedMediaMs || mediaMs - slot.lastUploadedMediaMs >= this.uploadIntervalMs
-      if (isDue && !this.isAwaitingMask(slot)) {
+      if (isDue && slot.hold !== 'waiting') {
         slot.lastUploadedMediaMs = mediaMs
         texture.needsUpdate = true
         // While frames wait for their mask, the newest one is not what shows.
         if (!this.isHeld(slot)) {
+          slot.shownAt = now
           this.redrawGate.markDirty()
           videoFrameSignal.mark()
         }
