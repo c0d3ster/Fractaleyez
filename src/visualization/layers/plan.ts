@@ -1,4 +1,7 @@
 import { BlendMode, LayerId, LayerRegion, LayersConfigSection } from '../../config/configDefaults'
+import { isTypeOn } from '../../config/layerStack'
+import { isLiveClip } from '../../config/video.config'
+import type { PeopleSourceKind } from '../person-mask'
 
 export type LayerPlanEntry = {
   key: LayerId
@@ -36,6 +39,12 @@ export const planLayers = (
 /** Whether a layer that is on has a region. One that is off, out of the stack or at opacity 0 doesn't count. */
 export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSection['meta']): boolean =>
   order.some((key) => targetOpacity(meta, key) > 0 && meta[key]?.region !== 'everywhere')
+
+/** What a look's regions find people in: what its Video layer shows, or null when that shows nothing. At opacity 0 it still counts. */
+export const peopleSourceKind = (layers: LayersConfigSection, clips: readonly string[]): PeopleSourceKind | null => {
+  if (!isTypeOn(layers, 'video') || clips.length === 0) return null
+  return clips.some(isLiveClip) ? 'camera' : 'clip'
+}
 
 /** Whether anything drawn this frame needs to know where the people are. */
 export const usesRegions = (planned: readonly LayerPlanEntry[]): boolean => planned.some(({ region }) => region !== 'everywhere')

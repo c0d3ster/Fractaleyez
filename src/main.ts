@@ -13,7 +13,7 @@ import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { bootLoader } from './loader'
-import { wantsRegions } from './visualization/layers/plan'
+import { peopleSourceKind, wantsRegions } from './visualization/layers/plan'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
@@ -435,8 +435,10 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   if (preset) {
     bootOnPreset(preset.id, preset.config)
     startupTimeline.mark('boot-preset')
-    // Without WebGPU no region can show, so there is nothing to wait for.
-    if ('gpu' in navigator && wantsRegions(preset.config.layers.order, preset.config.layers.meta)) bootLoader.start()
+    // Without WebGPU no region can show, and with Video off there is nobody to find, so there is nothing to wait for.
+    const { layers, video } = preset.config
+    const source = 'gpu' in navigator && wantsRegions(layers.order, layers.meta) ? peopleSourceKind(layers, video.clips) : null
+    if (source) bootLoader.start(source)
   }
   try {
     startVisuals()

@@ -5,6 +5,7 @@ import { clipUrl, isLiveClip } from '../../config/video.config'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { cameraSource } from '../camera-source'
 import { loadTracker } from '../load-tracker'
+import type { PeopleSource, PeopleView } from '../person-mask'
 import { startupTimeline } from '../perf/startup'
 import { videoStutters } from '../stutter-monitor'
 import { videoFrameSignal } from '../video-frame-signal'
@@ -48,6 +49,11 @@ const mirror = (texture: THREE.Texture): void => {
   texture.offset.x = 1
 }
 
+const unmirror = (texture: THREE.Texture): void => {
+  texture.repeat.x = 1
+  texture.offset.x = 0
+}
+
 /** One playing clip: its <video> element, the texture sampling it, and its own resume-after-pause bookkeeping. */
 type VideoSlot = {
   video: HTMLVideoElement
@@ -58,6 +64,8 @@ type VideoSlot = {
   warmed: boolean
   // Media time (ms) of the last frame uploaded, on the clip's timeline.
   lastUploadedMediaMs: number
+  // When its newest frame came, or null before the first.
+  arrivedAt: number | null
   // When the previous frame of this playing clip arrived (null while paused), to time the gap to the next.
   lastFrameAt: number | null
   resumeAttempts: number
@@ -68,6 +76,8 @@ type VideoSlot = {
   // The live camera entry: lets go of the shared camera stream (null for a clip).
   releaseLive: (() => void) | null
 }
+
+type HeldPicture = Pick<PeopleView, 'picture' | 'clip'>
 
 /**
  * Video as a layer: a fullscreen quad textured from the current clip. The clip list comes from its video section;
@@ -113,9 +123,9 @@ export class VideoLayer implements Layer {
   private uploadIntervalMs = 0
   // The target keeps its pixels, so a frame with no new decoded frame and no crossfade running does not redraw it.
   private readonly redrawGate = new RedrawGate()
-  // The camera frame to show in place of the live one, and which upload of it was drawn last (see setCameraPicture).
-  private cameraPicture: THREE.Texture | null = null
-  private cameraPictureVersion = 0
+  // The frame to show in place of the newest one, and which upload of it was drawn last (see setPeopleView).
+  private peopleView: HeldPicture | null = null
+  private peoplePictureVersion = 0
   private lastPlayback: { slot: VideoSlot; counts: PlaybackCounts } | null = null
   // Ends the load Auto is told about from a new current clip being created until its first frame arrives (null when none is going on).
   private endLoad: (() => void) | null = null
@@ -151,26 +161,41 @@ export class VideoLayer implements Layer {
     return dropShare(previous, counts)
   }
 
+  /** Where to look for people: the camera, the clip that is playing, or null with nothing to show. While one fades into the next, the one that shows more. */
+  getPeopleSource = (): PeopleSource | null => {
+    const slot = this.incoming && this.fade >= 0.5 ? this.incoming : this.current
+    if (!slot) return null
+    return isLiveClip(slot.src) ? { kind: 'camera' } : { kind: 'clip', video: slot.video, arrivedAt: slot.arrivedAt }
+  }
+
   /**
-   * Shows this camera frame wherever the layer shows the camera, instead of the live picture, or the live picture again with null. While a
-   * region is in use the camera waits for the mask made from each frame, so the outline fits the person (see PeopleRegions). Called every frame.
+   * Shows this frame wherever the layer shows what it was taken from (the camera, or that clip) instead of the newest one, or the newest one
+   * again with null. While a region is in use each frame waits for the mask made from it, so the outline fits the person (see PeopleRegions).
+   * Called every frame.
    */
-  setCameraPicture = (picture: THREE.Texture | null): void => {
-    const version = picture?.version ?? 0
-    if (picture === this.cameraPicture && version === this.cameraPictureVersion) return
-    this.cameraPicture = picture
-    this.cameraPictureVersion = version
-    if (picture) mirror(picture)
-    const live = [this.current, this.incoming].filter((slot) => slot !== null).filter(({ src }) => isLiveClip(src))
-    if (!live.length) return
+  setPeopleView = (view: HeldPicture | null): void => {
+    const version = view?.picture.version ?? 0
+    const before = this.peopleView
+    if (view?.picture === before?.picture && view?.clip === before?.clip && version === this.peoplePictureVersion) return
+    const slots = [this.current, this.incoming].filter((slot) => slot !== null)
+    const wereHeld = slots.filter(this.isHeld)
+    this.peopleView = view && { picture: view.picture, clip: view.clip }
+    this.peoplePictureVersion = version
+    if (view) (view.clip ? unmirror : mirror)(view.picture)
+    const areHeld = slots.filter(this.isHeld)
+    if (!wereHeld.length && !areHeld.length) return
     this.redrawGate.markDirty()
-    // The live texture was left alone meanwhile, so it takes the newest frame.
-    if (!picture) live.forEach((slot) => { slot.texture.needsUpdate = true })
+    // A texture that was left alone meanwhile takes the newest frame.
+    wereHeld.filter((slot) => !areHeld.includes(slot)).forEach((slot) => { slot.texture.needsUpdate = true })
     if (this.current) this.currentMaterial.map = this.pictureOf(this.current)
     if (this.incoming) this.incomingMaterial.map = this.pictureOf(this.incoming)
   }
 
-  private pictureOf = ({ src, texture }: VideoSlot): THREE.Texture => (isLiveClip(src) && this.cameraPicture) || texture
+  /** Whether this clip or camera shows the frame of the newest mask instead of its own newest one. */
+  private isHeld = ({ src, video }: VideoSlot): boolean =>
+    this.peopleView !== null && (this.peopleView.clip === null ? isLiveClip(src) : this.peopleView.clip === video)
+
+  private pictureOf = (slot: VideoSlot): THREE.Texture => (this.peopleView && this.isHeld(slot) ? this.peopleView.picture : slot.texture)
 
   /** Only has something to draw while a clip is loaded (the layer gate is `video.enabled && clips.length`). */
   isActive = (): boolean => this.current !== null
@@ -330,6 +355,7 @@ export class VideoLayer implements Layer {
       frameHandle: null,
       warmed: false,
       lastUploadedMediaMs: Number.NEGATIVE_INFINITY,
+      arrivedAt: null,
       lastFrameAt: null,
       resumeAttempts: 0,
       resumeTimer: undefined,
@@ -354,6 +380,7 @@ export class VideoLayer implements Layer {
     }
     const onFrame = (now: DOMHighResTimeStamp, { mediaTime }: VideoFrameCallbackMetadata): void => {
       if (this.endLoad && slot === this.current) this.finishLoad()
+      slot.arrivedAt = now
       // A long gap between two frames of a playing clip is a stutter the Performance panel counts; a paused clip (one held ready) has none.
       // A gap this long is a background tab or a seek, not a stutter (the display monitor ignores the same).
       if (slot.lastFrameAt !== null && now - slot.lastFrameAt < VIDEO_GAP_MAX_MS) videoStutters.record(now, now - slot.lastFrameAt)
@@ -363,8 +390,8 @@ export class VideoLayer implements Layer {
       if (mediaMs < slot.lastUploadedMediaMs || mediaMs - slot.lastUploadedMediaMs >= this.uploadIntervalMs) {
         slot.lastUploadedMediaMs = mediaMs
         texture.needsUpdate = true
-        // While the camera waits for its mask, its newest frame is not what shows.
-        if (!live || !this.cameraPicture) {
+        // While frames wait for their mask, the newest one is not what shows.
+        if (!this.isHeld(slot)) {
           this.redrawGate.markDirty()
           videoFrameSignal.mark()
         }

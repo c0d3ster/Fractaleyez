@@ -3,7 +3,7 @@ import { perfProbe } from '../../../visualization/perf'
 import { autoAreaOf, autoAreaValues, autoMode, withAllAutoAreas, withAutoArea } from '../../../automode'
 import { configStore, presetBaselineStore } from './useConfigSelector'
 import { peopleRegions, type RegionsHold } from '../../../visualization/person-mask'
-import { wantsRegions } from '../../../visualization/layers/plan'
+import { peopleSourceKind, wantsRegions } from '../../../visualization/layers/plan'
 import { layerUndoStore } from './layerUndoStore'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
@@ -973,10 +973,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     if (overtaken()) return
 
-    // A look with a people region is wrong until the model and the camera run, so the one on screen plays on until they do (or can't).
-    const { order, meta } = readPreset(cfg, window.config).config.layers
-    if (wantsRegions(order, meta)) {
-      const hold = peopleRegions.hold()
+    // A look with a people region is wrong until the model (and the camera, if it shows it) runs, so the one on screen plays on until then.
+    const { layers, video } = readPreset(cfg, window.config).config
+    const source = wantsRegions(layers.order, layers.meta) ? peopleSourceKind(layers, video.clips) : null
+    if (source) {
+      const hold = peopleRegions.hold(source)
       regionsHoldRef.current = hold
       await hold.ready
       if (overtaken()) return

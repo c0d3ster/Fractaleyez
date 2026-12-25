@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { cameraSource, CameraSource } from '../camera-source'
 import { stepOpacity } from '../layers/fade'
 import { perfProbe } from '../perf'
-import { CameraCapture } from './camera-capture'
+import { CameraCapture, CameraPicture } from './camera-capture'
 import type { MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
 import { MaskReading, ModelRate } from './model-rate'
@@ -22,18 +22,32 @@ export const CAMERA_WAIT_MS = 20_000
 
 /** What a frame with regions is drawn with. The camera picture and the mask belong together, so they are used together or not at all. */
 export type PeopleView = {
-  /** The camera frame the mask was made from, not mirrored. Whoever shows the camera shows this instead of the live picture. */
+  /** The frame the mask was made from, not mirrored. Whoever shows the camera or that clip shows this instead of its newest picture. */
   picture: THREE.Texture
+  /** The clip that frame is from, or null for the camera, whose picture is drawn mirrored. */
+  clip: HTMLVideoElement | null
   mask: THREE.Texture
   /** How much the mask counts, from 0 (as if nobody were there) to 1. It fades as the first person comes in and the last one leaves. */
   strength: number
 }
 
+/** What the Video layer shows, which is where people are looked for. */
+export type PeopleSource =
+  | { kind: 'camera' }
+  /** `arrivedAt` is when its newest frame came, or null before the first one. */
+  | { kind: 'clip'; video: HTMLVideoElement; arrivedAt: number | null }
+
+export type PeopleSourceKind = PeopleSource['kind']
+
+const CAMERA: PeopleSource = { kind: 'camera' }
+// HTMLMediaElement.HAVE_CURRENT_DATA: the clip has a frame that can be copied. It has none for a moment while it seeks or changes file.
+const HAVE_CURRENT_DATA = 2
+
 export type RegionsPhase =
   /** No layer in use has a region. */
   | 'off'
   | 'downloading'
-  /** The model or the camera is starting. */
+  /** The model, or the camera or clip, is starting. */
   | 'starting'
   | 'on'
   | 'failed'
@@ -52,7 +66,7 @@ export type RegionsState = {
 
 /** Asks for the regions to be made ready before any layer uses one (see PeopleRegions.hold). */
 export type RegionsHold = {
-  /** Resolves once a region would show at once, and also when it won't: the model or the camera failed, or the camera stays unanswered. */
+  /** Resolves once a region would show (almost) at once, and also when it won't: the model or the camera failed, or the camera stays unanswered. */
   ready: Promise<void>
   release: () => void
 }
@@ -77,7 +91,8 @@ type PeopleRegionsOptions = {
 }
 
 /**
- * Runs the people mask on the live camera while a layer uses a region, and only then. Once none does, no picture is looked at any more, and
+ * Runs the people mask on what the Video layer shows, the live camera or a clip, while a layer uses a region, and only then. The camera is
+ * opened for the camera only, never for a clip. Once none does, no picture is looked at any more, and
  * the camera and then the model are let go shortly after. A preset that uses one starts it on load, like a click on a region button, whether or not the `peopleRegions` flag is on: the flag
  * only hides the buttons. The pipeline calls `step` once per drawn frame; the UI follows `subscribe`.
  */
@@ -95,11 +110,17 @@ export class PeopleRegions {
   private shownFrame: VideoFrame | null = null
   private seenArrival: number | null = null
   private isInUse = false
+  // A region is drawn from a source now, where `isInUse` counts holds too.
+  private isShowing = false
+  // Whether the mask is made of the camera's picture, so its trouble is the regions' trouble.
+  private looksAtCamera = false
+  private hasCameraPicture = false
+  // The clips looked at, to tell a mask made from one from the camera's.
+  private readonly clips = new WeakMap<object, HTMLVideoElement>()
   private isRunning = false
   private keepTimers: ReturnType<typeof setTimeout>[] = []
   private hasRetried = false
-  // One per hold: ends its wait.
-  private readonly holds = new Set<() => void>()
+  private readonly holds = new Set<{ kind: PeopleSourceKind; settle: () => void }>()
   private cameraWaitMs = 0
   // Kept while the camera is only being retried, so the failure does not blink away every couple of seconds.
   private cameraError: string | null = null
@@ -124,19 +145,21 @@ export class PeopleRegions {
   }
 
   /**
-   * Starts the model and the camera while no layer uses a region yet, and keeps them ready until it is released: for a look that should only
-   * show once its regions do (a preset that is about to load, the loading screen). What is on screen meanwhile stays as it is.
+   * Starts the model, and the camera when the look shows it, while no layer uses a region yet, and keeps them ready until it is released: for
+   * a look that should only show once its regions do (a preset that is about to load, the loading screen). What is on screen meanwhile stays
+   * as it is. A clip is not there to look at before its look is, so for one only the model is waited for.
    */
-  hold = (): RegionsHold => {
+  hold = (kind: PeopleSourceKind): RegionsHold => {
     let settle: () => void = () => undefined
     const ready = new Promise<void>((resolve) => {
       settle = resolve
     })
-    this.holds.add(settle)
+    const held = { kind, settle }
+    this.holds.add(held)
     return {
       ready,
       release: () => {
-        this.holds.delete(settle)
+        this.holds.delete(held)
         settle()
       },
     }
@@ -154,7 +177,7 @@ export class PeopleRegions {
   getState = (): RegionsState => this.state
 
   /** Whether the first mask is still to come, so a region would draw as Everywhere until then. Not once the camera's prompt has gone unanswered for long. */
-  isStarting = (): boolean => (this.state.phase === 'downloading' || this.state.phase === 'starting') && this.cameraWaitMs < CAMERA_WAIT_MS
+  isStarting = (): boolean => this.isShowing && (this.state.phase === 'downloading' || this.state.phase === 'starting') && this.cameraWaitMs < CAMERA_WAIT_MS
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -173,18 +196,37 @@ export class PeopleRegions {
   }
 
   /**
-   * What to draw this frame with, or null for the live camera and every region as Everywhere. Called at the start of each drawn frame, so
-   * the picture and its mask change together. `upload` puts a texture on the GPU at once, since its camera frame is closed soon after.
+   * What to draw this frame with, or null for the Video layer's own picture and every region as Everywhere. Called at the start of each drawn
+   * frame, so the picture and its mask change together. `upload` puts a texture on the GPU at once, since its frame is closed soon after.
+   * With no `source` there is nobody to find, so a region is not in use.
    */
-  step = (isInUse: boolean, deltaTime: number, upload: (texture: THREE.Texture) => void): PeopleView | null => {
-    this.isInUse = isInUse || this.holds.size > 0
-    if (this.isInUse) this.run(deltaTime, upload)
+  step = (isInUse: boolean, deltaTime: number, upload: (texture: THREE.Texture) => void, source: PeopleSource | null): PeopleView | null => {
+    const holdsCamera = this.holdsA('camera')
+    const shown = isInUse ? source : null
+    this.isShowing = shown !== null
+    this.isInUse = this.isShowing || this.holds.size > 0
+    if (this.isInUse) this.run(shown ?? (holdsCamera ? CAMERA : null), holdsCamera, deltaTime, upload)
     else this.rest(deltaTime)
-    this.cameraWaitMs = this.isInUse && !this.view && this.mask.getState().status === 'ready' ? this.cameraWaitMs + Math.min(deltaTime, GAP_MAX_MS) : 0
+    const isReady = this.mask.getState().status === 'ready'
+    const isWaiting = this.isInUse && isReady && (!this.view || (holdsCamera && !this.hasCameraPicture))
+    this.cameraWaitMs = isWaiting ? this.cameraWaitMs + Math.min(deltaTime, GAP_MAX_MS) : 0
     this.publish()
-    const { phase } = this.state
-    if (phase === 'on' || phase === 'failed' || this.cameraWaitMs >= CAMERA_WAIT_MS) this.holds.forEach((settle) => settle())
-    return isInUse ? this.view : null
+    this.settleHolds(isReady)
+    return this.isShowing ? this.view : null
+  }
+
+  private holdsA = (kind: PeopleSourceKind): boolean => [...this.holds].some((hold) => hold.kind === kind)
+
+  private settleHolds = (isReady: boolean): void => {
+    const isOver = this.state.phase === 'failed' || this.cameraWaitMs >= CAMERA_WAIT_MS
+    const isCameraDown = this.camera.getState().status === 'error'
+    this.holds.forEach(({ kind, settle }) => {
+      const isKindReady = kind === 'clip'
+        ? isReady && (!this.isShowing || this.view !== null)
+        // While the look on screen has a clip's mask, the camera only has to be there: the same model looks at it next.
+        : this.view !== null && (this.looksAtCamera ? this.view.clip === null : isReady && this.hasCameraPicture)
+      if (isOver || isKindReady || (kind === 'camera' && isCameraDown)) settle()
+    })
   }
 
   /** Lets go of the camera and the model. */
@@ -222,25 +264,46 @@ export class PeopleRegions {
     this.keepTimers = []
   }
 
-  private run = (deltaTime: number, upload: (texture: THREE.Texture) => void): void => {
+  /** `source` is what to look at now. It is null while only the model is wanted, for a clip that is about to come. */
+  private run = (source: PeopleSource | null, holdsCamera: boolean, deltaTime: number, upload: (texture: THREE.Texture) => void): void => {
     this.clearKeepTimers()
     if (!this.isRunning) this.mask.start()
     this.isRunning = true
     const state = this.mask.getState()
     // The worker checks the GPU before it downloads, so a machine that cannot do this is not asked for its camera.
-    if (state.status === 'failed') this.capture.stop()
+    this.looksAtCamera = source?.kind === 'camera'
+    if (!this.looksAtCamera) this.cameraError = null
+    if (state.status === 'failed' || !(this.looksAtCamera || holdsCamera)) this.capture.stop()
     else if (state.status === 'ready' || (state.status === 'loading' && state.loaded > 0)) this.capture.start()
     const camera = this.capture.read(deltaTime)
-    this.mask.update(camera?.image ?? null, deltaTime, camera?.arrivedAt)
-    const isNewPicture = camera !== null && camera.arrivedAt !== this.seenArrival
-    this.seenArrival = camera?.arrivedAt ?? null
+    this.hasCameraPicture = camera !== null
+    const arrivedAt = this.look(source, camera, deltaTime)
+    const isNewPicture = arrivedAt !== null && arrivedAt !== this.seenArrival
+    this.seenArrival = arrivedAt
     this.show(deltaTime, isNewPicture, upload)
+  }
+
+  /** Hands the source's newest picture to the model, and returns when it came, or null with none. */
+  private look = (source: PeopleSource | null, camera: CameraPicture | null, deltaTime: number): number | null => {
+    if (source?.kind === 'clip' && source.arrivedAt !== null && source.video.readyState >= HAVE_CURRENT_DATA) {
+      this.clips.set(source.video, source.video)
+      this.mask.update(source.video, deltaTime, source.arrivedAt)
+      return source.arrivedAt
+    }
+    // A clip's first frame, or the camera's after a clip, is only moments away: the last mask stays, or every region would open up between them.
+    const isCameraComing = this.looksAtCamera && !camera && (this.view?.clip ?? null) !== null && this.camera.getState().status !== 'error'
+    if (!this.looksAtCamera || isCameraComing) {
+      this.mask.idle(deltaTime)
+      return null
+    }
+    this.mask.update(camera?.image ?? null, deltaTime, camera?.arrivedAt)
+    return camera?.arrivedAt ?? null
   }
 
   private show = (deltaTime: number, isNewPicture: boolean, upload: (texture: THREE.Texture) => void): void => {
     const latest = this.mask.getLatest()
     if (!latest) return this.clearView()
-    const { frame, mask, hasPeople, arrivedAt } = latest
+    const { frame, takenFrom, mask, hasPeople, arrivedAt } = latest
     this.hasRetried = false
     const target = hasPeople ? 1 : 0
     const isNew = frame !== this.shownFrame
@@ -255,7 +318,7 @@ export class PeopleRegions {
     this.rate.step(deltaTime, isNew)
     this.modelRate.step(deltaTime, isNewPicture, isNew)
     if (deltaTime < GAP_MAX_MS) perfProbe.share('people.maskUnder100ms', age < FRESH_MS, deltaTime)
-    this.view = { picture: this.picture, mask, strength: this.view ? stepOpacity(this.view.strength, target, deltaTime, FADE_MS) : target }
+    this.view = { picture: this.picture, clip: this.clips.get(takenFrom) ?? null, mask, strength: this.view ? stepOpacity(this.view.strength, target, deltaTime, FADE_MS) : target }
   }
 
   private clearView = (): void => {
@@ -285,7 +348,7 @@ export class PeopleRegions {
       return { ...OFF, phase: 'failed', message: FAILURES[mask.reason] ?? 'The people model stopped working', canRetry }
     }
     if (camera.status === 'live') this.cameraError = null
-    else if (this.capture.isOpen() && camera.status === 'error') this.cameraError = camera.error ?? 'Camera unavailable'
+    else if (this.looksAtCamera && this.capture.isOpen() && camera.status === 'error') this.cameraError = camera.error ?? 'Camera unavailable'
     if (this.cameraError) return { ...OFF, phase: 'failed', message: this.cameraError }
     if (mask.status === 'loading' && mask.loaded < mask.total) {
       return { ...OFF, phase: 'downloading', percent: Math.floor((mask.loaded / mask.total) * 100), usesCamera }

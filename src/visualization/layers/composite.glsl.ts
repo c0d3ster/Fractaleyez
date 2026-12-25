@@ -83,6 +83,7 @@ export const compositeFragmentShader = /* glsl */ `
   uniform sampler2D uPersonMask;
   uniform float uPersonStrength;
   uniform bool uHasMask;
+  uniform bool uMaskMirrored;
   uniform int uCount;
 
   varying vec2 vUv;
@@ -104,7 +105,7 @@ export const compositeFragmentShader = /* glsl */ `
 
   // The sharpened mask here times how far everyone is faded in: 0 is off a person, 1 is on one.
   float personAt() {
-    return smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, 1.0 - vUv).r) * uPersonStrength;
+    return smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, vec2(uMaskMirrored ? 1.0 - vUv.x : vUv.x, 1.0 - vUv.y)).r) * uPersonStrength;
   }
 
   void main() {

@@ -162,7 +162,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     // isLoaded first: asking is what starts a layer's own loading work (the logo's tracing), which must not wait for the base compile.
     return isLoaded(id) && baseCompiled && compiled.get(id) === true ? 'ready' : 'waiting'
   })
-  // Where the people on camera are, with the camera picture that goes with them. Null until both are there, and then every region draws as Everywhere.
+  // Where the people in the Video layer's picture are, with the picture that goes with them. Null until both are there, and then every region draws as Everywhere.
   let people: PeopleView | null = null
   const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isMaskStarting: peopleRegions.isStarting, isCovered: bootLoader.isCovering })
   // Behind the loading screen a region starts at once, since the screen is waiting for it. Otherwise a preset's region waits for the look to be
@@ -181,15 +181,14 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     startupTimeline.reached('presets'),
     new Promise<void>((resolve) => window.setTimeout(resolve, PRELOAD_WAIT_MS)),
   ]).then(() => window.requestIdleCallback?.(peopleRegions.preload, { timeout: PRELOAD_IDLE_MS }) ?? peopleRegions.preload())
-  // Taken once, before anything draws, so the camera picture and its mask always change in the same frame. A layer that was switched off
+  // Taken once, before anything draws, so the picture and its mask always change in the same frame. A layer that was switched off
   // keeps its region in use until it has faded out, or it would fill the frame on its way.
   const stepPeople = (deltaTime: number): void => {
     const { order, meta } = window.config.layers
+    const video = stack.frontMost(VideoLayer, isBuilt)
     const isInUse = (isLookComplete || bootLoader.isCovering()) && (wantsRegions(order, meta) || compositor.drawsRegions())
-    people = peopleRegions.step(isInUse, deltaTime, renderer.initTexture)
-    stack.layers.forEach((layer) => {
-      if (layer instanceof VideoLayer) layer.setCameraPicture(people?.picture ?? null)
-    })
+    people = peopleRegions.step(isInUse, deltaTime, renderer.initTexture, video?.getPeopleSource() ?? null)
+    video?.setPeopleView(people)
   }
   perfProbe.addGauge('people.masksPerSecond', () => peopleRegions.getMaskRate() ?? 0)
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave

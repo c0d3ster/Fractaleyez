@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { configDefaults, LayersConfigSection } from '../../config/configDefaults'
-import { planLayers, usesRegions, wantsRegions } from './plan'
+import { LIVE_CLIP } from '../../config/video.config'
+import { peopleSourceKind, planLayers, usesRegions, wantsRegions } from './plan'
 
 // The logo layer is switched off here so each test starts from video, fractal and orbit only.
 const makeLayers = (): LayersConfigSection => {
@@ -86,5 +87,22 @@ describe('planLayers with effective opacity', () => {
 
   it('drops a layer once its effective opacity reaches 0', () => {
     expect(planLayers(makeLayers().order, makeLayers().meta, { orbit: 0 }).map(({ key }) => key)).toEqual(['fractal', 'video'])
+  })
+})
+
+describe('peopleSourceKind', () => {
+  it('is what the Video layer shows', () => {
+    const layers = makeLayers()
+    expect(peopleSourceKind(layers, ['earth.mp4'])).toBe('clip')
+    expect(peopleSourceKind(layers, [LIVE_CLIP])).toBe('camera')
+    expect(peopleSourceKind(layers, [])).toBeNull()
+  })
+
+  it('is nothing with Video off, but still counts at opacity 0', () => {
+    const layers = makeLayers()
+    layers.meta.video.opacity.value = 0
+    expect(peopleSourceKind(layers, ['earth.mp4'])).toBe('clip')
+    layers.meta.video.enabled.value = false
+    expect(peopleSourceKind(layers, ['earth.mp4'])).toBeNull()
   })
 })
