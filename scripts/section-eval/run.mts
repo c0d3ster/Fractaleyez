@@ -48,7 +48,10 @@ const foldsPath = option('folds')
 const folds = foldsPath ? (JSON.parse(readFileSync(foldsPath, 'utf8')) as Record<string, number>) : null
 const foldOf = (id: string): number => folds?.[id] ?? Number(id) % 5
 const useGrid = !args.includes('--no-grid')
-const trackerFor = (id: string): Tracker => new SectionTracker(foldModels ? foldModels[foldOf(id)] : undefined, tuning)
+// The tracker idles without a model (it is a lazy chunk in the app), so the shipped one is loaded here unless --model or --fold-models gives another.
+const shippedModel = JSON.parse(readFileSync(resolve(option('model', '../../packages/beatsense/src/sections/section-model.json')!), 'utf8')) as unknown
+const modelFor = (id: string): unknown => (foldModels ? foldModels[foldOf(id)] : shippedModel)
+const trackerFor = (id: string): Tracker => new SectionTracker(modelFor(id), tuning)
 
 const BANDS = ONSET_BANDS.length
 const SOURCE_FPS = 60
@@ -120,7 +123,7 @@ if (playlistPath) {
   playlists.forEach((list, i) => {
     if (i % shards !== shard) return
     const { frames, starts } = joinSongs(list.songs.map(load), list.gapSeconds ?? 0, list.crossfadeSeconds ?? 0, list.segments)
-    const run = runStream(`playlist-${i}`, frames, starts, new SectionTracker(foldModels ? foldModels[foldOf(list.songs[0]!)] : undefined, tuning))
+    const run = runStream(`playlist-${i}`, frames, starts, new SectionTracker(modelFor(list.songs[0]!), tuning))
     if (list.joins) run.joins = list.joins
     if (list.fold !== undefined) run.fold = list.fold
     runs.push(run)
