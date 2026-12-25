@@ -714,6 +714,21 @@ describe('PeopleRegions: people in a clip', () => {
     expect(layer.getPeopleSource()).toEqual({ kind: 'camera' })
   })
 
+  it('plays the clip again when it ends while the camera is still opening', async () => {
+    const { draw, select, shown } = makeClipLayer(['earth.mp4'])
+    const [clip] = videos
+    const regions = makeRegions()
+    frameOf(clip)
+    draw(regions)
+    select([LIVE_CLIP])
+    clip?.play.mockClear()
+    clip?.addEventListener.mock.calls.filter(([type]) => type === 'ended').forEach(([, listener]) => listener())
+    draw(regions)
+    expect(clip?.play).toHaveBeenCalledOnce()
+    expect(shown()?.current).toBe(clip)
+    await flush()
+  })
+
   it('finds nobody with Video off: nothing starts, and what ran is let go', async () => {
     const idle = makeRegions()
     expect(step(idle, true, FRAME_MS, null)).toBeNull()
