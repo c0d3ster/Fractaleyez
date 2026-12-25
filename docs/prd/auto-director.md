@@ -25,7 +25,7 @@ Auto today steers one thing, the kaleidoscope. Adding more behaviors as independ
 
 ## Non-goals
 
-- Retuning the audio reactivity (beat pulses, band levels, the audio multipliers). It keeps running under Auto.
+- Retuning the audio reactivity (beat pulses, band levels, the audio multipliers). It keeps running under Auto. The one exception is the tempo scaling of the speed boost (see Tempo and speed).
 - Automating the Audio section. It is the input everything listens through.
 - Learning from what users pick. Flows, weights and ratings are authored and tuned by hand.
 - Beat-exact structure. Sections are reported a little after they start, so Auto plans for that.
@@ -119,6 +119,17 @@ Picking is matching: each preset and the music are described by the same few tra
 - **Mood is not detected.** Dark, euphoric or chill cannot be read reliably from the music, so it is left out rather than guessed. Hand-tagging presets with a mood is the way in if it is ever needed.
 - **Later: learning.** Which presets people pick by hand for which kinds of songs could be logged to tune the weights. Not part of this PRD.
 
+### Tempo and speed
+
+The music's speed multiplier (`getMusicSpeedMultiplier` in `src/visualization/music-speed.ts`, read by the orbit's travel and the logo's spin and zoom) is `1 + (energyAverage + energy) / 10`. It was written before there was a steady tempo to read, so a slow song and a fast one of the same loudness move at the same pace. The tempo should scale the boost:
+
+`1 + boost × tempoFactor`, where `boost` is today's `(energyAverage + energy) / 10`
+
+- **The floor stays at 1.** Only the boost scales, never the base, so silence is never faster than a slow song. A slow song adds a little less on top, a fast one a little more.
+- **A small range.** Start at 0.85 for slow songs, 1 around 125 BPM (today's speed) and 1.15 for fast ones, then tune by eye. The difference should be noticeable, not drastic: Speed 2 is already fairly fast, and it has to stay usable on a fast song and leave room for slow visuals.
+- **Half and double time.** The tempo tracker can read the same song at half or double its tempo. A move to about half or double (or 3:2, 4:3 and their inverses, the ratios `tempo-change.ts` already ignores) within a song keeps the factor it had. A song read at the wrong level from its first reading still gets the wrong factor, and the small range is what keeps that from showing much.
+- **No jumps.** The factor eases over a few seconds when it changes. With no tempo it is 1, so the speed is what it is today.
+
 ### Areas as permissions
 
 The areas say which controls the director may claim; the flows do not know about areas, only which controls they need.
@@ -145,6 +156,7 @@ Every value a flow moves is published as a ghost, so the user always sees where 
 4. **Presets.** `auto.presets`, safe boundaries, matching on energy, pace and the color family, the pool and hold rules, the switch beside the pack tabs.
 5. **More flows.** Zoom breath, Color surge (`color`), Layer swell (`layers`), and echoes.
 6. **Defaults.** Guests land with Auto on across areas; per-area switches in the sidebar and expanded view.
+7. **Tempo and speed.** The tempo factor on the music's speed boost. It needs nothing from the engine, so it can ship at any point. Acceptance: the multiplier is 1 in silence at any tempo; a tempo reading that flips to half or double mid-song leaves the factor unchanged; Speed 2 stays comfortable on a fast song (checked by eye).
 
 ## Later: AI visuals
 
@@ -161,4 +173,6 @@ Generated imagery is planned separately (research and plan in `docs/research/ai-
 - Essentials or All packs as the guest default.
 - Whether a manual energy override per preset is needed after tuning, and who sets it.
 - How close two palettes must be to count as one color family.
+- Whether the tempo scales the speed boost all the time, or only with Auto's `motion` area on.
+- Whether the tempo should also count toward the music's energy when matching presets, or only toward pace as now.
 - How the tracker's late or false calls show up in practice: measure how long a wrong label lasts (replaying the tracker over recorded songs) and set the holds from that.
