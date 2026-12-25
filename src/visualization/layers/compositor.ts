@@ -22,6 +22,8 @@ export type LayerCompositorOptions = {
   isJoined?: (key: LayerId) => boolean
   /** Where the people are and how far they are faded in, or null when unknown: every region then draws as Everywhere. Asked only on frames that draw a layer with a region. */
   getPersonMask?: () => Pick<PeopleView, 'mask' | 'strength'> | null
+  /** Whether the mask is on its way. A layer with a region that is not on screen yet waits for it, or it would come in as Everywhere and then lose what should not show. */
+  isMaskStarting?: () => boolean
   /** Whether nobody can see the picture now (the loading screen covers it), so regions switch at once instead of fading. */
   isCovered?: () => boolean
 }
@@ -36,6 +38,7 @@ export class LayerCompositor {
   private readonly resolutionScale: Partial<Record<LayerId, number>>
   private readonly isJoined: ((key: LayerId) => boolean) | undefined
   private readonly getPersonMask: LayerCompositorOptions['getPersonMask']
+  private readonly isMaskStarting: () => boolean
   private readonly isCovered: () => boolean
   private readonly effectiveOpacity: Partial<Record<LayerId, number>> = {}
   private readonly wasActive: Partial<Record<LayerId, boolean>> = {}
@@ -57,6 +60,7 @@ export class LayerCompositor {
     this.resolutionScale = { ...options.resolutionScale }
     this.isJoined = options.isJoined
     this.getPersonMask = options.getPersonMask
+    this.isMaskStarting = options.isMaskStarting ?? (() => false)
     this.isCovered = options.isCovered ?? (() => false)
     this.blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
     this.blank.needsUpdate = true
@@ -145,6 +149,7 @@ export class LayerCompositor {
     meta: LayersConfigSection['meta'],
   ): Partial<Record<LayerId, number>> => {
     const durationMs = getParticleCrossfadeDurationMs()
+    const isMaskStarting = this.isMaskStarting() && !this.isCovered()
     order.forEach((key) => {
       const layer = this.layers.get(key)
       const target = layer?.isFadingOut?.() ? 0 : targetOpacity(meta, key)
@@ -155,6 +160,10 @@ export class LayerCompositor {
       const startsFromZero = seenBefore && this.wasActive[key] !== true && active
       this.wasActive[key] = active
       const current = startsFromZero ? 0 : this.effectiveOpacity[key]
+      if (isMaskStarting && !current && target > 0 && meta[key]?.region !== 'everywhere') {
+        this.effectiveOpacity[key] = 0
+        return
+      }
       const next = current === undefined ? target : stepOpacity(current, target, deltaTime, durationMs)
       this.effectiveOpacity[key] = next
       if (next === 0 && target === 0) layer?.onHidden?.()

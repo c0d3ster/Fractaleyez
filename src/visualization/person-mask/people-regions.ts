@@ -153,6 +153,9 @@ export class PeopleRegions {
 
   getState = (): RegionsState => this.state
 
+  /** Whether the first mask is still to come, so a region would draw as Everywhere until then. Not once the camera's prompt has gone unanswered for long. */
+  isStarting = (): boolean => (this.state.phase === 'downloading' || this.state.phase === 'starting') && this.cameraWaitMs < CAMERA_WAIT_MS
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => {

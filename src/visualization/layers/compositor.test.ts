@@ -1,0 +1,101 @@
+import * as THREE from 'three'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { LayersConfigSection } from '../../config/configDefaults'
+import { configDefaults } from '../../config/configDefaults'
+import { regionWeights } from './composite.glsl'
+import { LayerCompositor } from './compositor'
+import type { Layer } from './layer'
+
+vi.mock('../../config/visualizer.config', async (original) => ({ ...(await original<object>()), getParticleCrossfadeDurationMs: (): number => 1000 }))
+
+const FRAME_MS = 100
+const MASK = { mask: new THREE.Texture(), strength: 1 }
+const PEOPLE = regionWeights('people', true)
+
+const videoMeta = (isOn: boolean): LayersConfigSection['meta'] => {
+  const { meta } = configDefaults.layers
+  const { video } = meta
+  return { ...meta, video: { ...video, region: 'people', enabled: { ...video.enabled, value: isOn }, opacity: { ...video.opacity, value: 1 } } }
+}
+
+let mask: typeof MASK | null
+let isMaskStarting: boolean
+let isCovered: boolean
+let isFadingOut: boolean
+let compositor: LayerCompositor
+
+/** Draws frames and returns the Video layer's opacity and region in the last one, or null when it was not drawn. */
+const draw = (isOn = true, frames = 1): { opacity: number; region: number[] } | null => {
+  for (let frame = 0; frame < frames; frame++) compositor.renderLayers(FRAME_MS, Object.create(null), ['video'], videoMeta(isOn))
+  const { material } = compositor.getScene().children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+  const { uCount, uOpacity, uRegion } = material.uniforms
+  return uCount?.value === 0 ? null : { opacity: uOpacity?.value[0], region: uRegion?.value[0].toArray() }
+}
+
+beforeEach(() => {
+  mask = null
+  isMaskStarting = false
+  isCovered = false
+  isFadingOut = false
+  const renderer = { getDrawingBufferSize: (size: THREE.Vector2) => size.set(4, 4) } as unknown as THREE.WebGLRenderer
+  const layer = { render: vi.fn(), resize: vi.fn(), dispose: vi.fn(), isFadingOut: () => isFadingOut } as unknown as Layer
+  compositor = new LayerCompositor(renderer, new Map([['video', layer]]), {
+    isJoined: () => true,
+    getPersonMask: () => mask,
+    isMaskStarting: () => isMaskStarting,
+    isCovered: () => isCovered,
+  })
+})
+
+describe('a layer with a region coming in', () => {
+  it('waits for the mask, then fades in with its region from the first frame', () => {
+    isMaskStarting = true
+    expect(draw(true, 5)).toBeNull()
+    mask = MASK
+    isMaskStarting = false
+    expect(draw()).toEqual({ opacity: 0.1, region: PEOPLE })
+    expect(draw(true, 9)).toMatchObject({ opacity: expect.closeTo(1), region: PEOPLE })
+  })
+
+  it('does the same when it is switched off and on again', () => {
+    mask = MASK
+    draw(true, 10)
+    expect(draw(false, 11)).toBeNull()
+    mask = null
+    isMaskStarting = true
+    expect(draw(true, 3)).toBeNull()
+    mask = MASK
+    isMaskStarting = false
+    expect(draw()).toEqual({ opacity: 0.1, region: PEOPLE })
+  })
+
+  it('comes in as Everywhere when there will be no mask', () => {
+    isMaskStarting = true
+    expect(draw()).toBeNull()
+    isMaskStarting = false
+    expect(draw()).toEqual({ opacity: 0.1, region: regionWeights('people', false) })
+  })
+
+  it('does not wait behind the loading screen, which waits for the mask itself', () => {
+    isMaskStarting = true
+    isCovered = true
+    expect(draw()).not.toBeNull()
+  })
+})
+
+describe('a layer with a region already on screen', () => {
+  it('stays there while a mask starts', () => {
+    draw(true, 10)
+    isMaskStarting = true
+    expect(draw()).toMatchObject({ opacity: expect.closeTo(1) })
+  })
+
+  it('keeps its shape while its last clip fades out, even once the mask is gone', () => {
+    mask = MASK
+    draw(true, 10)
+    isFadingOut = true
+    mask = null
+    expect(draw(true, 5)).toEqual({ opacity: expect.closeTo(0.5), region: PEOPLE })
+  })
+})
