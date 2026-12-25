@@ -82,8 +82,8 @@ export const findHostingProblems = async (
   origin: string,
   fetchFile: typeof fetch = fetch,
 ): Promise<string[]> => {
-  // `identity` keeps the CDN from compressing the answer, which would hide the size.
-  const response = await fetchFile(url, { headers: { Origin: origin, 'Accept-Encoding': 'identity' } })
+  // Ask for Brotli like a browser: when the first request doesn't, the CDN caches the unpacked file and sends that to everyone.
+  const response = await fetchFile(url, { headers: { Origin: origin, 'Accept-Encoding': 'br' } })
   if (response.status !== 200) {
     await response.body?.cancel()
     return [`status ${response.status}`]
@@ -100,6 +100,12 @@ export const findHostingProblems = async (
   const cacheControl = headers.get('cache-control') ?? ''
   const maxAge = Number(/(?:^|[\s,])max-age=(\d+)/.exec(cacheControl)?.[1] ?? 0)
   if (maxAge < ONE_YEAR_SECONDS || !cacheControl.includes('immutable')) problems.push(`cache life is "${cacheControl}", not a year and immutable`)
+
+  // A CDN that unpacked the file, or packed it again itself, no longer sends the stored length.
+  const sent = headers.get('content-length')
+  if (file.encoding && (headers.get('content-encoding') !== file.encoding || Number(sent) !== file.transferSize)) {
+    problems.push(`not sent as stored (${file.encoding}, ${file.transferSize} bytes) but ${headers.get('content-encoding') ?? 'unpacked'}, ${sent ?? 'unknown'} bytes: purge it from the CDN's cache`)
+  }
 
   const body = new Uint8Array(await response.arrayBuffer())
   if (body.length !== file.size) {
