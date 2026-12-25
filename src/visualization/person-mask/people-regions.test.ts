@@ -152,6 +152,35 @@ afterEach(() => {
 })
 
 describe('PeopleRegions: what starts it', () => {
+  it('is starting from the first frame a region is in use until its first mask', async () => {
+    const regions = makeRegions()
+    expect(regions.isStarting()).toBe(false)
+    step(regions)
+    expect(regions.isStarting()).toBe(true)
+    answer({ type: 'ready' })
+    step(regions)
+    await flush()
+    newPicture()
+    step(regions)
+    expect(regions.isStarting()).toBe(true)
+    answerNewest()
+    step(regions)
+    expect(regions.isStarting()).toBe(false)
+  })
+
+  it('stops counting as starting when the model fails or the camera stays unanswered', async () => {
+    const failed = makeRegions()
+    step(failed)
+    answer({ type: 'failed', reason: 'no-webgpu', message: 'This browser has no WebGPU' })
+    step(failed)
+    expect(failed.isStarting()).toBe(false)
+    getUserMedia.mockReturnValue(new Promise(() => undefined))
+    const unanswered = await startReady()
+    expect(unanswered.isStarting()).toBe(true)
+    for (let waited = 0; waited <= CAMERA_WAIT_MS; waited += 200) step(unanswered, true, 200)
+    expect(unanswered.isStarting()).toBe(false)
+  })
+
   it('asks for no model and no camera while no region is in use', () => {
     const regions = makeRegions()
     regions.retry()

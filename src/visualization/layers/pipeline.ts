@@ -164,7 +164,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   })
   // Where the people on camera are, with the camera picture that goes with them. Null until both are there, and then every region draws as Everywhere.
   let people: PeopleView | null = null
-  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isCovered: bootLoader.isCovering })
+  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isMaskStarting: peopleRegions.isStarting, isCovered: bootLoader.isCovering })
   // Behind the loading screen a region starts at once, since the screen is waiting for it. Otherwise a preset's region waits for the look to be
   // complete, like the UI: the model is a 32 MB download the first time and a big shader compile
   // every time, and either would hold up the first clip and the layers' own compiles.
