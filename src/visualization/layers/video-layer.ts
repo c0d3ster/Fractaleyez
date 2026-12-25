@@ -175,7 +175,7 @@ export class VideoLayer implements Layer {
   getPeopleSource = (): PeopleSource | null => {
     if (!this.incoming) this.looksAtIncoming = false
     else if (this.fade >= 0.5 || (this.incomingHasFrame && this.peopleView?.strength === 0)) this.looksAtIncoming = true
-    const slot = this.looksAtIncoming ? this.incoming : this.current
+    const slot = this.peopleSlot()
     if (!slot) return null
     if (isLiveClip(slot.src)) return { kind: 'camera' }
     const isCameraNext = this.incoming !== null && isLiveClip(this.incoming.src)
@@ -207,6 +207,16 @@ export class VideoLayer implements Layer {
     if (this.current) this.currentMaterial.map = this.pictureOf(this.current)
     if (this.incoming) this.incomingMaterial.map = this.pictureOf(this.incoming)
   }
+
+  /** The clip or camera people are looked for in. */
+  private peopleSlot = (): VideoSlot | null => (this.looksAtIncoming && this.incoming ? this.incoming : this.current)
+
+  /**
+   * Whether the masks are still those of the clip before it. From its own first mask on it shows held frames, which are older than its newest,
+   * so it keeps the frame it has until then: carrying on would make it jump back when that mask comes.
+   */
+  private isAwaitingMask = (slot: VideoSlot): boolean =>
+    this.peopleView !== null && slot === this.peopleSlot() && !this.isHeld(slot) && slot.lastUploadedMediaMs !== Number.NEGATIVE_INFINITY
 
   /** Whether this clip or camera shows the frame of the newest mask instead of its own newest one. */
   private isHeld = ({ src, video }: VideoSlot): boolean =>
@@ -421,7 +431,8 @@ export class VideoLayer implements Layer {
       slot.lastFrameAt = video.paused ? null : now
       const mediaMs = mediaTime * 1000
       // A frame earlier than the last upload means the clip looped or was seeked: upload it.
-      if (mediaMs < slot.lastUploadedMediaMs || mediaMs - slot.lastUploadedMediaMs >= this.uploadIntervalMs) {
+      const isDue = mediaMs < slot.lastUploadedMediaMs || mediaMs - slot.lastUploadedMediaMs >= this.uploadIntervalMs
+      if (isDue && !this.isAwaitingMask(slot)) {
         slot.lastUploadedMediaMs = mediaMs
         texture.needsUpdate = true
         // While frames wait for their mask, the newest one is not what shows.
