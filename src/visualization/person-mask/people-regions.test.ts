@@ -655,6 +655,27 @@ describe('PeopleRegions: people in a clip', () => {
     expect(times.filter((time, i) => time < (times[i - 1] ?? 0))).toEqual([])
   })
 
+  it('plays a clip with nobody in it at its own rate, and waits for the masks only while someone is there', () => {
+    vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { draw, shown } = makeClipLayer(['earth.mp4'])
+    const [clip] = videos
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    /** Two seconds of frames, each with a mask a frame later, as whether its newest own picture was on show at each. */
+    const watch = (people: number): boolean[] => Array.from({ length: Math.ceil(2000 / FRAME_MS) }, () => {
+      frameOf(clip)
+      draw(regions)
+      answerNewest(people)
+      draw(regions)
+      return shown()?.current === clip
+    })
+    expect(new Set(watch(0))).toEqual(new Set([true]))
+    expect(watch(255).at(-1)).toBe(false)
+    const leaving = watch(0)
+    expect([leaving[0], leaving.at(-1)]).toEqual([false, true])
+  })
+
   it('lets go of the camera at once when Video goes from the camera to a clip, and mirrors only the camera', async () => {
     const regions = await startReady()
     newPicture()

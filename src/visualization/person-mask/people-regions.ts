@@ -29,6 +29,8 @@ export type PeopleView = {
   mask: THREE.Texture
   /** How much the mask counts, from 0 (as if nobody were there) to 1. It fades as the first person comes in and the last one leaves. */
   strength: number
+  /** When that frame came (a requestVideoFrameCallback time). */
+  arrivedAt: number
 }
 
 /** What the Video layer shows, which is where people are looked for. */
@@ -319,7 +321,7 @@ export class PeopleRegions {
     this.rate.step(deltaTime, isNew)
     this.modelRate.step(deltaTime, isNewPicture, isNew)
     if (deltaTime < GAP_MAX_MS) perfProbe.share('people.maskUnder100ms', age < FRESH_MS, deltaTime)
-    this.view = { picture: this.picture, clip: this.clips.get(takenFrom) ?? null, mask, strength: this.view ? stepOpacity(this.view.strength, target, deltaTime, FADE_MS) : target }
+    this.view = { picture: this.picture, arrivedAt, clip: this.clips.get(takenFrom) ?? null, mask, strength: this.view ? stepOpacity(this.view.strength, target, deltaTime, FADE_MS) : target }
   }
 
   private clearView = (): void => {
