@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { LIVE_CLIP, normalizeClips } from '../config/video.config'
-import { canChooseFacing, CameraSource } from './camera-source'
+import { CAMERA_LINGER_MS, canChooseFacing, CameraSource } from './camera-source'
 
 type FakeTrack = { stop: ReturnType<typeof vi.fn>; addEventListener: () => void }
 
@@ -21,6 +21,7 @@ const stubDevices = (getUserMedia: () => Promise<MediaStream>): void => {
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -53,6 +54,34 @@ describe('CameraSource', () => {
     releaseSecond()
     expect(track.stop).toHaveBeenCalled()
     expect(source.getState().status).toBe('idle')
+  })
+
+  it('stays on for a while when asked, so switching back needs no new stream and no new wait', async () => {
+    const { stream, track } = fakeStream()
+    stubDevices(async () => stream)
+    const source = new CameraSource()
+    const release = source.acquire(() => undefined, () => undefined)
+    await flush()
+    expect(source.isSettled()).toBe(false)
+    source.markSettled()
+    vi.useFakeTimers()
+    release({ lingers: true })
+    vi.advanceTimersByTime(CAMERA_LINGER_MS - 1)
+    const releaseAgain = source.acquire(() => undefined, () => undefined)
+    vi.advanceTimersByTime(CAMERA_LINGER_MS)
+    expect([track.stop.mock.calls.length, source.isSettled(), vi.mocked(navigator.mediaDevices.getUserMedia).mock.calls.length]).toEqual([0, true, 1])
+    releaseAgain({ lingers: true })
+    vi.advanceTimersByTime(CAMERA_LINGER_MS)
+    expect([track.stop.mock.calls.length, source.isSettled(), source.getState().status]).toEqual([1, false, 'idle'])
+  })
+
+  it('does not stay on for a request that has not been answered', async () => {
+    const { stream, track } = fakeStream()
+    stubDevices(async () => stream)
+    const source = new CameraSource()
+    source.acquire(() => undefined, () => undefined)({ lingers: true })
+    await flush()
+    expect([track.stop.mock.calls.length, source.getState().status]).toEqual([1, 'idle'])
   })
 
   it('stops a stream that arrives after it was released', async () => {
