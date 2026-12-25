@@ -522,10 +522,10 @@ describe('PeopleRegions: the camera', () => {
 describe('PeopleRegions: people in a clip', () => {
   /** A Video layer playing these clips; the test gives a clip's <video> its next frame. */
   const makeClipLayer = (clips: string[]) => {
-    const maps: { current: unknown; incoming: unknown }[] = []
+    const maps: { current: unknown; incoming: unknown; versions: (number | undefined)[] }[] = []
     const render = (scene: THREE.Scene): void => {
       const [current, incoming] = scene.children.map((quad) => (quad instanceof THREE.Mesh ? quad.material.map : null))
-      maps.push({ current: current?.image, incoming: incoming?.image })
+      maps.push({ current: current?.image, incoming: incoming?.image, versions: [current?.version, incoming?.version] })
     }
     const renderer: THREE.WebGLRenderer = Object.assign(Object.create(null), { setRenderTarget: vi.fn(), setClearColor: vi.fn(), clear: vi.fn(), initTexture: vi.fn(), render })
     const sections = { ...configDefaults, video: { ...configDefaults.video, clips } }
@@ -614,6 +614,45 @@ describe('PeopleRegions: people in a clip', () => {
     }
     expect(seen).toEqual([first, second])
     expect(layer.getPeopleSource()).toMatchObject({ kind: 'clip', video: second })
+  })
+
+  it('never shows an older frame of the next clip than it has shown, though its held frames lag behind', () => {
+    const { draw, select, shown } = makeClipLayer(['dancer.mp4'])
+    const [first] = videos
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    frameOf(first)
+    draw(regions)
+    answerNewest()
+    draw(regions)
+    select(['earth.mp4'])
+    const second = videos.at(-1)
+    const sentAt = new Map<unknown, number>()
+    const times: number[] = []
+    let version: number | undefined
+    let uploadedAt = 0
+    let heldFrames = 0
+    for (let i = 0; i < 400; i++) {
+      frameOf(first)
+      second?.onFrame(clock, { mediaTime: clock / 1000 })
+      const count = sent().length
+      draw(regions)
+      if (sent().length > count) sentAt.set(sent().at(-1), clock)
+      const { current, incoming, versions } = shown() ?? {}
+      const picture = incoming ?? current
+      const isOwn = picture === second
+      const own = versions?.[incoming ? 1 : 0]
+      if (isOwn && own !== version) uploadedAt = clock
+      if (isOwn) version = own
+      if (isOwn) times.push(uploadedAt)
+      else if (regions.getState().phase === 'on' && sentAt.has(picture) && times.length) times.push(sentAt.get(picture) ?? 0)
+      if (!isOwn && sentAt.has(picture)) heldFrames++
+      // A mask takes a few frames.
+      if (i % 5 === 4 && sent().at(-1)?.close.mock.calls.length === 0) answerNewest()
+    }
+    expect(heldFrames).toBeGreaterThan(100)
+    expect(times.filter((time, i) => time < (times[i - 1] ?? 0))).toEqual([])
   })
 
   it('lets go of the camera at once when Video goes from the camera to a clip, and mirrors only the camera', async () => {
