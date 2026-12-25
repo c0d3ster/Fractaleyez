@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { LayerSections } from '../../config/layerSections'
 import { clipUrl, isLiveClip } from '../../config/video.config'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
+import { ExposureWatch } from '../camera-exposure'
 import { cameraSource } from '../camera-source'
 import { loadTracker } from '../load-tracker'
 import type { PeopleSource, PeopleView } from '../person-mask'
@@ -74,10 +75,12 @@ type VideoSlot = {
   onPaused: () => void
   onPlaying: () => void
   // The live camera entry: lets go of the shared camera stream (null for a clip).
-  releaseLive: (() => void) | null
+  releaseLive: ((options?: { lingers?: boolean }) => void) | null
+  // Follows a camera that has just opened until its picture is no longer dark (null for a clip).
+  exposure: ExposureWatch | null
 }
 
-type HeldPicture = Pick<PeopleView, 'picture' | 'clip'>
+type HeldPicture = Pick<PeopleView, 'picture' | 'clip' | 'strength'>
 
 /**
  * Video as a layer: a fullscreen quad textured from the current clip. The clip list comes from its video section;
@@ -117,8 +120,11 @@ export class VideoLayer implements Layer {
   // Media time (ms) the paused incoming clip has been stepped to; it starts playing from here when it takes over.
   private incomingStepMs = 0
   private incomingHasFrame = false
+  // People are looked for in the incoming clip from here on, until it takes over.
+  private looksAtIncoming = false
   private fade = 0
   private teardownWhenHidden = false
+  private isDisposed = false
   // Least time between texture uploads; 0 uploads every decoded frame.
   private uploadIntervalMs = 0
   // The target keeps its pixels, so a frame with no new decoded frame and no crossfade running does not redraw it.
@@ -161,11 +167,19 @@ export class VideoLayer implements Layer {
     return dropShare(previous, counts)
   }
 
-  /** Where to look for people: the camera, the clip that is playing, or null with nothing to show. While one fades into the next, the one that shows more. */
+  /**
+   * Where to look for people: the camera, the clip that is playing, or null with nothing to show. While one fades into the next, the one that
+   * shows more, or the next one as soon as it has a frame when nobody is in the current one: there is no outline to keep, and a layer that
+   * shows only people would stay empty for longer.
+   */
   getPeopleSource = (): PeopleSource | null => {
-    const slot = this.incoming && this.fade >= 0.5 ? this.incoming : this.current
+    if (!this.incoming) this.looksAtIncoming = false
+    else if (this.fade >= 0.5 || (this.incomingHasFrame && this.peopleView?.strength === 0)) this.looksAtIncoming = true
+    const slot = this.looksAtIncoming ? this.incoming : this.current
     if (!slot) return null
-    return isLiveClip(slot.src) ? { kind: 'camera' } : { kind: 'clip', video: slot.video, arrivedAt: slot.arrivedAt }
+    if (isLiveClip(slot.src)) return { kind: 'camera' }
+    const isCameraNext = this.incoming !== null && isLiveClip(this.incoming.src)
+    return { kind: 'clip', video: slot.video, arrivedAt: slot.arrivedAt, isCameraNext }
   }
 
   /**
@@ -176,10 +190,13 @@ export class VideoLayer implements Layer {
   setPeopleView = (view: HeldPicture | null): void => {
     const version = view?.picture.version ?? 0
     const before = this.peopleView
-    if (view?.picture === before?.picture && view?.clip === before?.clip && version === this.peoplePictureVersion) return
+    if (view?.picture === before?.picture && view?.clip === before?.clip && version === this.peoplePictureVersion) {
+      if (view && before) before.strength = view.strength
+      return
+    }
     const slots = [this.current, this.incoming].filter((slot) => slot !== null)
     const wereHeld = slots.filter(this.isHeld)
-    this.peopleView = view && { picture: view.picture, clip: view.clip }
+    this.peopleView = view && { picture: view.picture, clip: view.clip, strength: view.strength }
     this.peoplePictureVersion = version
     if (view) (view.clip ? unmirror : mirror)(view.picture)
     const areHeld = slots.filter(this.isHeld)
@@ -197,8 +214,23 @@ export class VideoLayer implements Layer {
 
   private pictureOf = (slot: VideoSlot): THREE.Texture => (this.peopleView && this.isHeld(slot) ? this.peopleView.picture : slot.texture)
 
-  /** Only has something to draw while a clip is loaded (the layer gate is `video.enabled && clips.length`). */
-  isActive = (): boolean => this.current !== null
+  /**
+   * Only has something to draw while a clip is loaded (the layer gate is `video.enabled && clips.length`). A camera that has just opened is
+   * dark, so the layer fades in once it is not.
+   */
+  isActive = (): boolean => this.current !== null && this.isBright(this.current)
+
+  /** Whether a camera has got past its dark first pictures. A clip always has. */
+  private isBright = (slot: VideoSlot): boolean => {
+    if (!slot.exposure) return true
+    // Without a frame it is still opening, or down: there is no picture to judge.
+    if (slot.arrivedAt === null) return false
+    if (!cameraSource.isSettled() && !slot.exposure.isSettled(slot.video, performance.now())) return false
+    cameraSource.markSettled()
+    // For good, so a camera that drops later keeps its last frame on screen.
+    slot.exposure = null
+    return true
+  }
 
   /** Every clip was unselected (or the layer disabled): the compositor fades the layer out, then `onHidden` frees it. */
   isFadingOut = (): boolean => this.teardownWhenHidden
@@ -240,6 +272,7 @@ export class VideoLayer implements Layer {
   resize = (): void => {}
 
   dispose = (): void => {
+    this.isDisposed = true
     window.removeEventListener('videoClipsRestored', this.onClipsRestored)
     window.removeEventListener('videoClipsChanged', this.onClipsChanged)
     this.disposeVideo()
@@ -365,6 +398,7 @@ export class VideoLayer implements Layer {
         slot.resumeAttempts = 0
       },
       releaseLive: null,
+      exposure: live ? new ExposureWatch() : null,
     }
     if (live) {
       slot.releaseLive = cameraSource.acquire(
@@ -416,7 +450,7 @@ export class VideoLayer implements Layer {
     slot.resumeTimer = undefined
     slot.resumeAttempts = 0
     video.pause()
-    slot.releaseLive?.()
+    slot.releaseLive?.({ lingers: !this.isDisposed })
     slot.releaseLive = null
     const release = (): void => {
       video.srcObject = null
@@ -468,7 +502,8 @@ export class VideoLayer implements Layer {
     }
     // Hold at 0 until the incoming clip has a frame, so the fade never goes through black. Only until the first one: each step's
     // seek drops readyState for a moment while it decodes, and the last frame stays on screen meanwhile, so the fade carries on.
-    if (incoming.video.readyState >= HAVE_CURRENT_DATA) this.incomingHasFrame = true
+    // A camera that has just opened also gets the time to brighten, with the clip before it still on.
+    if (incoming.video.readyState >= HAVE_CURRENT_DATA && this.isBright(incoming)) this.incomingHasFrame = true
     if (this.incomingHasFrame) {
       this.stepIncoming(incoming.video, deltaMs)
       this.fade = stepOpacity(this.fade, 1, deltaMs, crossfadeMs)
@@ -530,6 +565,7 @@ export class VideoLayer implements Layer {
     this.incomingIndex = next.index
     this.incomingStepMs = 0
     this.incomingHasFrame = false
+    this.looksAtIncoming = false
     this.fade = 0
     this.incomingMaterial.map = this.pictureOf(this.incoming)
     this.incomingMaterial.opacity = 0

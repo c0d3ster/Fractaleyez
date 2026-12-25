@@ -80,7 +80,7 @@ The region gives each pixel a weight from 0 to 1. It multiplies the layer's colo
 
 - The default is Everywhere, which looks exactly as it does today.
 - **Camera on, nobody in frame:** People layers are empty and Background layers fill the frame. The mask fades in and out, so walking in is a reveal.
-- **People are found in what the Video layer shows:** the live camera, or the clip that is playing. While one clip fades into the next, it is the one that shows more. A clip never opens the camera. (Changed 2026-12-25: the mask used to come from the camera whatever Video showed.)
+- **People are found in what the Video layer shows:** the live camera, or the clip that is playing. While one clip fades into the next, it is the one that shows more. A clip never opens the camera, though it stays on for 10 seconds after a switch to one, so switching back shows it at once. (Changed 2026-12-25: the mask used to come from the camera whatever Video showed.)
 - **Video off, or with nothing selected:** there is nobody to find, so every region draws as Everywhere and nothing runs. Video at 0% opacity counts as on.
 - **No mask available** (camera blocked, no WebGPU, model failed to load): every region draws as Everywhere, so shared presets still look right.
 - **The camera picture waits for its mask.** While a region is in use, each camera frame is shown together with the mask made from it, so the outline always fits the person. The camera then updates only as often as the mask and is late by the lag above. Everything else keeps its own frame rate. In the blind test, a mask trailing a live picture was noticed from about 106 ms, and always at 155.

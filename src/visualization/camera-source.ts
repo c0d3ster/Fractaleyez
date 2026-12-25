@@ -6,6 +6,9 @@ const IDEAL_HEIGHT = 1080
 const IDEAL_FPS = 60
 // While the feed is wanted but down (unplugged, or held by another app), it is tried again this often, and at once when a device is plugged in.
 const RECONNECT_MS = 2000
+// How long the camera stays on after the Video layer moves on to a clip, so switching back shows it at once. Opening it again takes a second
+// or more, and it starts out dark.
+export const CAMERA_LINGER_MS = 10_000
 // Errors worth retrying: the camera can come back on its own. A blocked permission or an unsupported browser cannot, so those are not retried.
 const RETRYABLE_ERRORS = new Set(['NotFoundError', 'NotReadableError', 'OverconstrainedError', 'AbortError', 'CameraDisconnected'])
 
@@ -87,9 +90,23 @@ export class CameraSource {
   private state: CameraState = { status: 'idle', error: null, retrying: false, devices: [], deviceId: readStoredDevice(), facing: readStoredFacing() }
   private watchingDevices = false
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined
+  private lingerTimer: ReturnType<typeof setTimeout> | undefined
+  // The running stream whose picture has reached its normal brightness.
+  private settledStream: MediaStream | null = null
 
-  /** Starts the camera if it is off; `onStream` gets the stream now (once it is running) and again after a device change. */
-  acquire = (onStream: StreamListener, onError: (message: string) => void): (() => void) => {
+  /** Whether the running camera has got past its dark first pictures (see ExposureWatch). A new stream starts over. */
+  isSettled = (): boolean => this.stream !== null && this.settledStream === this.stream
+
+  markSettled = (): void => {
+    this.settledStream = this.stream
+  }
+
+  /**
+   * Starts the camera if it is off; `onStream` gets the stream now (once it is running) and again after a device change. It returns what lets
+   * go of it: the last one to do so turns the camera off, after CAMERA_LINGER_MS when it asks for that.
+   */
+  acquire = (onStream: StreamListener, onError: (message: string) => void): ((options?: { lingers?: boolean }) => void) => {
+    clearTimeout(this.lingerTimer)
     this.streamListeners.add(onStream)
     this.watchDevices()
     this.start()
@@ -101,11 +118,14 @@ export class CameraSource {
         this.scheduleReconnect(error)
       })
     let released = false
-    return () => {
+    return ({ lingers = false } = {}) => {
       if (released) return
       released = true
       this.streamListeners.delete(onStream)
-      if (!this.streamListeners.size) this.stop()
+      if (this.streamListeners.size) return
+      // One that is still opening, or down, is not worth keeping.
+      if (lingers && this.stream) this.lingerTimer = setTimeout(this.stop, CAMERA_LINGER_MS)
+      else this.stop()
     }
   }
 
@@ -233,6 +253,7 @@ export class CameraSource {
   }
 
   private stop = (): void => {
+    clearTimeout(this.lingerTimer)
     clearTimeout(this.reconnectTimer)
     this.reconnectTimer = undefined
     this.generation++

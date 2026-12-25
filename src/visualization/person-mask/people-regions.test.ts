@@ -633,6 +633,27 @@ describe('PeopleRegions: people in a clip', () => {
     expect(step(regions, true, FRAME_MS, source)).toMatchObject({ clip })
   })
 
+  it('looks at the camera as soon as it shows a picture when nobody is in the clip before it', async () => {
+    const { layer, draw, select } = makeClipLayer(['earth.mp4'])
+    const [clip] = videos
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    frameOf(clip)
+    draw(regions)
+    answerNewest(0)
+    expect(draw(regions)?.strength).toBe(0)
+    select([LIVE_CLIP])
+    draw(regions)
+    // The camera is opened for the model along with the layer, not once the clip has faded.
+    expect(layer.getPeopleSource()).toMatchObject({ kind: 'clip', isCameraNext: true })
+    await flush()
+    expect(getUserMedia).toHaveBeenCalledOnce()
+    newPicture()
+    draw(regions)
+    expect(layer.getPeopleSource()).toEqual({ kind: 'camera' })
+  })
+
   it('finds nobody with Video off: nothing starts, and what ran is let go', async () => {
     const idle = makeRegions()
     expect(step(idle, true, FRAME_MS, null)).toBeNull()

@@ -34,8 +34,8 @@ export type PeopleView = {
 /** What the Video layer shows, which is where people are looked for. */
 export type PeopleSource =
   | { kind: 'camera' }
-  /** `arrivedAt` is when its newest frame came, or null before the first one. */
-  | { kind: 'clip'; video: HTMLVideoElement; arrivedAt: number | null }
+  /** `arrivedAt` is when its newest frame came, or null before the first one. With `isCameraNext` the camera is about to take over from it. */
+  | { kind: 'clip'; video: HTMLVideoElement; arrivedAt: number | null; isCameraNext?: boolean }
 
 export type PeopleSourceKind = PeopleSource['kind']
 
@@ -273,7 +273,8 @@ export class PeopleRegions {
     // The worker checks the GPU before it downloads, so a machine that cannot do this is not asked for its camera.
     this.looksAtCamera = source?.kind === 'camera'
     if (!this.looksAtCamera) this.cameraError = null
-    if (state.status === 'failed' || !(this.looksAtCamera || holdsCamera)) this.capture.stop()
+    const isCameraNext = source?.kind === 'clip' && source.isCameraNext === true
+    if (state.status === 'failed' || !(this.looksAtCamera || holdsCamera || isCameraNext)) this.capture.stop()
     else if (state.status === 'ready' || (state.status === 'loading' && state.loaded > 0)) this.capture.start()
     const camera = this.capture.read(deltaTime)
     this.hasCameraPicture = camera !== null
