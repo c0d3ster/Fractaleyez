@@ -38,16 +38,24 @@ export class TickRecorder {
   /** The recorded ticks, oldest first, as new objects (for an export or a test, not every frame). */
   toTicks = (): SectionTick[] => {
     const start = (this.head - this.size + this.capacity) % this.capacity
-    return Array.from({ length: this.size }, (_, i) => {
-      const at = (start + i) % this.capacity
-      const bpm = this.bpm[at]!
-      return {
-        t: this.times[at]!,
-        power: Array.from(this.power.subarray(at * BANDS, at * BANDS + BANDS)),
-        beats: this.beats[at]!,
-        bpm: Number.isNaN(bpm) ? null : bpm,
-      }
-    })
+    return Array.from({ length: this.size }, (_, i) => this.tickAt((start + i) % this.capacity))
+  }
+
+  /** The ticks from time `from` on, oldest first (for running the last stretch again when a song turns out to have started earlier). */
+  since = (from: number): SectionTick[] => {
+    let count = 0
+    while (count < this.size && this.times[(this.head - 1 - count + this.capacity) % this.capacity]! >= from) count++
+    return Array.from({ length: count }, (_, i) => this.tickAt((this.head - count + i + this.capacity) % this.capacity))
+  }
+
+  private tickAt = (at: number): SectionTick => {
+    const bpm = this.bpm[at]!
+    return {
+      t: this.times[at]!,
+      power: Array.from(this.power.subarray(at * BANDS, at * BANDS + BANDS)),
+      beats: this.beats[at]!,
+      bpm: Number.isNaN(bpm) ? null : bpm,
+    }
   }
 
   clear = (): void => {

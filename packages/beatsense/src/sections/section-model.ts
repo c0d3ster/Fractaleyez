@@ -4,7 +4,9 @@
 //
 //  - stage 1: how much the last stretch looks like other / build / break (softmax over three scores)
 //  - stage 2: how likely a drop landed in the last second, from the features, stage 1 and a short memory of stage 1
-//  - boundary: how likely a new song started in the last few seconds
+//  - boundary: how likely a new song started in the last few seconds, after a gap or a fade (it hears the music go quiet and come back)
+//  - change: how likely a new song took over in the last 20 s with no gap (a blend, a crossfade, a cut), from the section features and
+//    the song change features (song-change-features.ts) it names
 // About a thousand tree walks of depth 4 or 5 per slot, so well under a millisecond.
 
 export type TreeNode = [feature: number, threshold: number, left: number, right: number] | [value: number]
@@ -21,6 +23,9 @@ export type SectionModelData = {
   stage1: Booster
   stage2: Booster
   boundary?: Booster
+  change?: Booster
+  /** What the change model reads, by name: section features (section-features.ts) and song change features (song-change-features.ts). */
+  changeFeatures?: string[]
 }
 
 const walk = (tree: readonly TreeNode[], x: ArrayLike<number>): number => {

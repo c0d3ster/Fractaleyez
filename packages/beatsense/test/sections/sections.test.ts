@@ -4,6 +4,7 @@ import { Booster, SectionModelData, boosterScores, softmaxInPlace } from '../../
 import { sigmoid } from '../../src/shared/mlp'
 import { FEATURE_NAMES } from '../../src/sections/section-features'
 import { loadSectionModel } from '../../src/sections/load-model'
+import { DEFAULT_TEMPO_CHANGE } from '../../src/tempo/tempo-change'
 
 const shipped = await loadSectionModel()
 
@@ -151,12 +152,15 @@ describe('SectionTracker', () => {
     expect(replayStates.map((s) => s.dropCount)).toEqual(liveStates.map((s) => s.dropCount))
   })
 
+  // The tempo cue is off by default (the change model hears a change of tempo sooner); these pin it for when it is turned on.
+  const tempoCue = { tempoMinChange: DEFAULT_TEMPO_CHANGE.minChange }
+
   // The BPM shown by the tempo tracker, as AudioFeed passes it: one tempo up to `at` seconds, another after it.
   const withBpm = (frames: SectionSample[], before: number, after: number, at: number): SectionSample[] =>
     frames.map((frame) => ({ ...frame, bpm: frame.t < at * 1000 ? before : after }))
 
   it('starts a new song when the tempo moves to a clearly different one and stays there', () => {
-    const tracker = new SectionTracker(shipped)
+    const tracker = new SectionTracker(shipped, tempoCue)
     const states = play(tracker, withBpm(render(100, groove), 128, 140, 60))
     expect(states.findIndex((s) => s.songIndex === 2) / 60).toBeGreaterThan(60)
     expect(states[states.length - 1]!.songIndex).toBe(2)
@@ -164,23 +168,23 @@ describe('SectionTracker', () => {
 
   it('keeps the song on a tempo read at another level (double, 3:2, 4:3), a short blip, a small drift, or no BPM at all', () => {
     for (const after of [256, 192, 170.7, 132]) {
-      const states = play(new SectionTracker(shipped), withBpm(render(100, groove), 128, after, 60))
+      const states = play(new SectionTracker(shipped, tempoCue), withBpm(render(100, groove), 128, after, 60))
       expect(states[states.length - 1]!.songIndex).toBe(1)
     }
     const blip = render(100, groove).map((frame) => ({ ...frame, bpm: frame.t > 60000 && frame.t < 61500 ? 140 : 128 }))
-    expect(play(new SectionTracker(shipped), blip).at(-1)!.songIndex).toBe(1)
-    expect(play(new SectionTracker(shipped), render(100, groove)).at(-1)!.songIndex).toBe(1)
+    expect(play(new SectionTracker(shipped, tempoCue), blip).at(-1)!.songIndex).toBe(1)
+    expect(play(new SectionTracker(shipped, tempoCue), render(100, groove)).at(-1)!.songIndex).toBe(1)
   })
 
   it('does not change songs on tempo in the first stretch of a song', () => {
-    const states = play(new SectionTracker(shipped), withBpm(render(40, groove), 128, 140, 20))
+    const states = play(new SectionTracker(shipped, tempoCue), withBpm(render(40, groove), 128, 140, 20))
     expect(states[states.length - 1]!.songIndex).toBe(1)
   })
 
   it('records the BPM it was given, so a replay makes the same tempo song change', () => {
-    const live = new SectionTracker(shipped)
+    const live = new SectionTracker(shipped, tempoCue)
     const liveStates = play(live, withBpm(render(100, groove), 128, 140, 60))
-    const replay = new SectionTracker(shipped)
+    const replay = new SectionTracker(shipped, tempoCue)
     live.getRecording().forEach((tick) => replay.pushTick(tick))
     expect(replay.getState().songIndex).toBe(liveStates[liveStates.length - 1]!.songIndex)
     expect(replay.getState().songIndex).toBe(2)

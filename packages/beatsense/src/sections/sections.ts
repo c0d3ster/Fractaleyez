@@ -3,14 +3,17 @@
 // Three layers, every one causal (it only ever looks back):
 //  1. section-features.ts turns the five onset-band levels into a feature vector every 250 ms, all relative to the song's own levels.
 //  2. section-model.ts runs gradient-boosted trees, trained on 339 expert-labelled EDM tracks, on those features: how much the last
-//     stretch looks like a buildup or a break, whether a drop just landed, and whether a new song just started.
+//     stretch looks like a buildup or a break, whether a drop just landed, and whether a new song just started. A second song change
+//     model reads song-change-features.ts as well (does the last 12 s sound like anything in the last three minutes?), for the
+//     changes with no gap to hear: blends, crossfades and cuts.
 //  3. This file turns those probabilities into labels that hold still: smoothing, enter and leave thresholds, a refractory time
 //     after a drop, and the song-level rules (no labels without a regular beat, the song clock, intro and outro).
 //
 // The thresholds below were tuned on out-of-fold model output (scripts/section-eval/decode.py), not by eye. See
 // docs/implementation-plans/song-sections.md for how it was measured and how well it does.
 import { estimateTempo } from '../tempo/tempo'
-import { FEATURE_COUNT, FEATURE_NAMES, SLOT_MS, SectionFeatures } from './section-features'
+import { FEATURE_COUNT, FEATURE_NAMES, SLOT_MS, SectionFeatures, TICK_MS } from './section-features'
+import { CHANGE_FEATURE_NAMES, SongChangeFeatures } from './song-change-features'
 import { sigmoid } from '../shared/mlp'
 import { SectionModelData, boosterScores, softmaxInPlace } from './section-model'
 import { TickRecorder } from './tick-recorder'
@@ -89,7 +92,12 @@ export type SectionTuning = {
   turnaroundMaxMs: number
   /** The music is back once the whole mix is over this. */
   turnaroundLeaveDb: number
-  /** A new song on a change of tempo (see tempo-change.ts): this far from the song's tempo (null: the cue is off), not near an octave, 3:2, 4:3 or their inverses, held this long. */
+  /**
+   * A new song on a change of tempo (see tempo-change.ts): this far from the song's tempo (null: the cue is off, the default), not near an
+   * octave, 3:2, 4:3 or their inverses, held this long. Off since the change model: it hears a change of tempo within seconds (the rhythm
+   * no longer matches), where the shown tempo takes about 20 s to move, and on full songs the tempo cue then found nothing more and made
+   * half of all the false changes. DEFAULT_TEMPO_CHANGE.minChange turns it back on.
+   */
   tempoMinChange: number | null
   tempoHarmonicTolerance: number
   tempoHoldMs: number
@@ -101,6 +109,19 @@ export type SectionTuning = {
    */
   outroBoundaryThreshold: number | null
   outroWindowMs: number
+  /**
+   * The song change model's probability that counts as a new song (null: the model is not used), and how old the song has to be. It hears a
+   * change 5 to 20 s after it happened, once the new song has filled its 12 s window, and the old song stays in its memory for a while
+   * after, so it waits longer than the other cues before it can fire again.
+   */
+  changeThreshold: number | null
+  changeMinSongMs: number
+  /**
+   * A change heard late (by the change model or by the tempo) starts the song where the sound changed, not where it was noticed: the
+   * tracker runs the music since then through fresh features and the decoder, so a drop that landed meanwhile is on the record and the
+   * features hold only the new song. Off, the song starts at the moment the change is noticed (how it was before).
+   */
+  replayLateChanges: boolean
   /**
    * The phrase-line prior: while the beat grid is locked and its phrase confidence is at least phraseLineMinConfidence, the drop threshold
    * moves by phraseLineDropOffset within phraseLineBeats beats of an 8-bar line and by offPhraseDropOffset elsewhere (decode.py tunes them).
@@ -123,11 +144,14 @@ const DEFAULT_TUNING: SectionTuning = {
   turnaroundAfterBuildupMs: 250,
   turnaroundMaxMs: 6000,
   turnaroundLeaveDb: -6,
-  tempoMinChange: DEFAULT_TEMPO_CHANGE.minChange,
+  tempoMinChange: null,
   tempoHarmonicTolerance: DEFAULT_TEMPO_CHANGE.harmonicTolerance,
   tempoHoldMs: DEFAULT_TEMPO_CHANGE.holdMs,
   outroBoundaryThreshold: 0.7,
   outroWindowMs: 20000,
+  changeThreshold: 0.9,
+  changeMinSongMs: 60000,
+  replayLateChanges: true,
   phraseLineBeats: 2,
   phraseLineDropOffset: 0,
   offPhraseDropOffset: 0,
@@ -159,8 +183,8 @@ const NO_DROP_BEFORE_MS = 8000
 const DROP_SECTION_MAX_MS = 64000
 const BUILDUP_TYPICAL_MS = 16000
 
-// Song changes: the model's boundary probability (lower around an outro, see SectionTuning), a change of tempo (tempo-change.ts), or silence
-// long enough that nothing inside a song does it (see the plan for the numbers).
+// Song changes: the model's boundary probability (lower around an outro, see SectionTuning), the change model's (SectionTuning), a change
+// of tempo when that cue is on (tempo-change.ts), or silence long enough that nothing inside a song does it (see the plan for the numbers).
 const BOUNDARY_THRESHOLD = 0.9
 const MIN_SONG_MS = 45000
 const SILENCE_NEW_SONG_S = 6
@@ -199,12 +223,16 @@ const F_GRID_LOCKED = feature('gridLocked')
 const F_INTO_PHRASE = feature('beatsIntoPhrase')
 const F_PHRASE_CONFIDENCE = feature('phraseConfidence')
 const BEATS_PER_PHRASE = 32
+const TICKS_PER_SLOT = SLOT_MS / TICK_MS
+const ALL_NAMES = [...FEATURE_NAMES, ...CHANGE_FEATURE_NAMES]
 
 // A model reads the first `features.length` features, so one trained before the grid columns were added still runs.
 const checkModel = (model: SectionModelData): SectionModelData => {
   if (model.features.length > FEATURE_COUNT || model.features.some((name, i) => name !== FEATURE_NAMES[i])) {
     throw new Error('section model: trained on different features than section-features.ts computes; retrain it')
   }
+  const unknown = model.changeFeatures?.find((name) => !ALL_NAMES.includes(name))
+  if (unknown !== undefined) throw new Error(`section model: the change model reads ${unknown}, which is not computed; retrain it`)
   return model
 }
 
@@ -215,6 +243,11 @@ type Decoded = 'groove' | 'buildup' | 'break' | 'drop'
 
 export class SectionTracker {
   private features = new SectionFeatures()
+  // Not restarted with a song: it compares the music with the last three minutes, whichever song that was.
+  private change = new SongChangeFeatures()
+  private changeRow: Float64Array | null = null
+  private changeAt = new Int32Array(0)
+  private changeInput = new Float64Array(0)
   private readonly slots: SectionSlot[] = []
   private readonly recording = new TickRecorder(RECORDING_TICKS)
   private beatTimes: number[] = []
@@ -255,6 +288,8 @@ export class SectionTracker {
 
   // Song state.
   private songStart: number | null = null
+  // When the last song change was noticed: the song's start, or later for a change that was heard late and started back in time.
+  private changedAt = -Infinity
   private songIndex = 1
   private songConfirmed = false
   private confirmSlots = 0
@@ -281,6 +316,8 @@ export class SectionTracker {
   setModel = (model: SectionModelData): void => {
     this.model = checkModel(model)
     this.stage2Input = new Float64Array(model.features.length + 3 + model.memorySeconds.length * 4)
+    this.changeAt = Int32Array.from(model.changeFeatures ?? [], (name) => ALL_NAMES.indexOf(name))
+    this.changeInput = new Float64Array(this.changeAt.length)
   }
 
   private static emptyState = (): SectionState => ({
@@ -314,6 +351,7 @@ export class SectionTracker {
     if (features.ticks !== ticks) {
       const { power, beats } = features.getLastTick()
       this.record(t, power, beats)
+      this.changeRow = this.change.tick(power) ?? this.changeRow
     }
     if (row) this.closeSlot(t, row)
   }
@@ -334,6 +372,7 @@ export class SectionTracker {
     this.beatsThisSong += beats
     for (let b = 0; b < beats; b++) this.beatTimes.push(t)
     this.record(t, power, beats)
+    this.changeRow = this.change.tick(power) ?? this.changeRow
     const row = this.features.tick(power, beats)
     if (row) this.closeSlot(t, row)
   }
@@ -348,6 +387,8 @@ export class SectionTracker {
 
   reset = (): void => {
     this.features = new SectionFeatures()
+    this.change = new SongChangeFeatures()
+    this.changeRow = null
     this.slots.length = 0
     this.recording.clear()
     this.beatTimes = []
@@ -360,6 +401,7 @@ export class SectionTracker {
     this.songIndex = 1
     this.startSong(0, false, false)
     this.songStart = null
+    this.changedAt = -Infinity
     this.state = SectionTracker.emptyState()
   }
 
@@ -389,18 +431,28 @@ export class SectionTracker {
     else if (oldestBeat < 0) this.beatTimes = []
 
     this.songStart ??= t
-    const [pBuild, pBreak, pDrop, pBoundary] = this.runModel(row)
+    const [pBuild, pBreak, pDrop, pBoundary, pChange] = this.runModel(row, true)
     const silence = row[F_SILENCE_NOW]!
+    let current = row
 
-    // A new song: a long silence that ends, or the model hearing a song change, or the tempo moving to a different one (never within the
-    // first stretch of a song).
+    // A new song: a long silence that ends, the boundary model hearing the gap or fade between two songs, the change model hearing that
+    // the music no longer sounds like the last few minutes, or the tempo moving to a different one (never within the first stretch of a
+    // song). The first two are heard as they happen; the last two only some seconds on, so the song is started back where the sound changed.
     if (silence >= SILENCE_NEW_SONG_S && this.beatsThisSong >= SONG_MIN_BEATS) this.silenceBoundary = true
-    const settled = t - this.songStart >= MIN_SONG_MS
+    // Counted from when the last change was noticed, not from where that song was taken to start: the cues that are heard late still
+    // hold the old song for a while after they fire.
+    const age = t - Math.max(this.songStart, this.changedAt)
+    const settled = age >= MIN_SONG_MS
     const tempoChanged = this.tempoCue?.push(t, this.bpm, settled) ?? false
+    const { changeThreshold, changeMinSongMs, replayLateChanges } = this.tuning
+    const changed = changeThreshold !== null && pChange >= changeThreshold && age >= changeMinSongMs
     if (this.silenceBoundary && silence === 0) {
       this.startSong(t, true, false)
-    } else if ((pBoundary >= this.boundaryThreshold(t) || tempoChanged) && settled) {
+    } else if (pBoundary >= this.boundaryThreshold(t) && settled) {
       this.startSong(t, this.beatsThisSong >= SONG_MIN_BEATS, true)
+    } else if (changed || (tempoChanged && settled)) {
+      if (replayLateChanges) current = this.startSongEarlier(t, this.beatsThisSong >= SONG_MIN_BEATS) ?? row
+      else this.startSong(t, this.beatsThisSong >= SONG_MIN_BEATS, true)
     } else {
       this.trackStop(t)
       this.phraseOffset = this.phraseLineOffset(row)
@@ -408,7 +460,7 @@ export class SectionTracker {
     }
     this.checkSongPlaying(t)
 
-    const shown = this.show(t, row, silence)
+    const shown = this.show(t, current, silence)
     if (shown !== this.shownSection) {
       this.shownSection = shown
       this.shownStart = t
@@ -428,10 +480,11 @@ export class SectionTracker {
     }
   }
 
-  // Stage 1 (build, break), its short memory, stage 2 (drop) and the boundary model. Returns [build, break, drop, boundary].
-  private runModel = (row: Float64Array): [number, number, number, number] => {
+  // Stage 1 (build, break), its short memory, stage 2 (drop) and the two song change models (left out with `songChange` false, when a
+  // stretch is run again). Returns [build, break, drop, boundary, change].
+  private runModel = (row: Float64Array, songChange: boolean): [number, number, number, number, number] => {
     const { model } = this
-    if (!model) return [0, 0, 0, 0]
+    if (!model) return [0, 0, 0, 0, 0]
     const p1 = softmaxInPlace(boosterScores(model.stage1, row, this.scores))
     const [pOther = 1, pBuild = 0, pBreak = 0] = p1
     const alpha = this.smoothedReady ? 1 - Math.exp(-SLOT_MS / 1000 / SMOOTH_S) : 1
@@ -469,8 +522,18 @@ export class SectionTracker {
       }
     })
     const pDrop = sigmoid(boosterScores(model.stage2, input, this.scores)[0]!)
+    if (!songChange) return [this.smoothed[1]!, this.smoothed[2]!, pDrop, 0, 0]
     const pBoundary = model.boundary ? sigmoid(boosterScores(model.boundary, row, this.scores)[0]!) : 0
-    return [this.smoothed[1]!, this.smoothed[2]!, pDrop, pBoundary]
+    return [this.smoothed[1]!, this.smoothed[2]!, pDrop, pBoundary, this.changeProbability(row)]
+  }
+
+  private changeProbability = (row: Float64Array): number => {
+    const { model, changeRow, changeInput } = this
+    if (!model?.change || !changeRow || this.tuning.changeThreshold === null) return 0
+    this.changeAt.forEach((at, k) => {
+      changeInput[k] = at < FEATURE_COUNT ? row[at]! : changeRow[at - FEATURE_COUNT]!
+    })
+    return sigmoid(boosterScores(model.change, changeInput, this.scores)[0]!)
   }
 
   // Stops, and the turnaround: a stop during a buildup or just after one, until the music comes back, the drop lands or it lasts too long.
@@ -591,6 +654,7 @@ export class SectionTracker {
     if (counts) this.songIndex++
     this.features = new SectionFeatures()
     this.songStart = t
+    this.changedAt = t
     this.songConfirmed = continuous && this.songConfirmed
     this.confirmSlots = 0
     this.beatsThisSong = 0
@@ -613,6 +677,29 @@ export class SectionTracker {
     this.hadBuildupOrDrop = false
     this.outro = false
     this.lastOutro = -Infinity
+  }
+
+  // A song change that was only noticed some seconds on: the song starts back where the sound changed most, and every tick since then goes
+  // through fresh features and the decoder (whole slots, ending now), as if the change had been heard at once. Returns the new features' row.
+  private startSongEarlier = (t: number, counts: boolean): Float64Array | null => {
+    const ago = Math.min(this.change.changedAgoMs(), t - (this.songStart ?? t))
+    const ticks = this.recording.since(t - ago)
+    this.startSong(t, counts, true)
+    const first = ticks.length % TICKS_PER_SLOT
+    if (first === ticks.length) return null
+    this.songStart = ticks[first]!.t - TICK_MS
+    let row: Float64Array | null = null
+    for (let k = first; k < ticks.length; k++) {
+      const tick = ticks[k]!
+      this.beatsThisSong += tick.beats
+      const closed = this.features.tick(tick.power, tick.beats)
+      if (!closed) continue
+      row = closed
+      const [pBuild, pBreak, pDrop] = this.runModel(closed, false)
+      this.trackStop(tick.t)
+      this.decode(tick.t, pBuild, pBreak, pDrop)
+    }
+    return row
   }
 
   // A song is playing when a regular beat has been going: enough beats lately and a steady tempo. A fan, a keyboard or one-off noise has neither.
