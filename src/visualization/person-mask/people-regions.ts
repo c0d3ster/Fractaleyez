@@ -393,3 +393,6 @@ export const canRunPeopleModel = (): boolean => fakeMask !== null || (typeof nav
 
 /** The page's one set of regions, shared by the pipeline and the UI (the pop-out window included). */
 export const peopleRegions = new PeopleRegions(fakeMask === null ? {} : { mask: new FakeMaskModel(fakeMask === 'slow' ? FAKE_LOAD_MS : 0) })
+
+/** Whether people can be found: the model can run here, and neither it nor the camera has failed. */
+export const canFindPeople = (): boolean => canRunPeopleModel() && peopleRegions.getState().phase !== 'failed'
