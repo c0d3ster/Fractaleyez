@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults, LayersConfigSection, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import { LIVE_CLIP } from '../../config/video.config'
-import { effectsUseMask, peopleSourceKind, planLayers, usesFollow, usesLean, usesOutlines, usesPeopleMask, usesRegions, usesTunnel, wantsRegions } from './plan'
+import { effectsUseMask, logoFollows, peopleSourceKind, planLayers, usesFollow, usesLean, usesOutlines, usesPeopleMask, usesRegions, usesThirdEye, usesTunnel, wantsRegions } from './plan'
 
 // The logo layer is switched off here so each test starts from video, fractal and orbit only.
 const makeLayers = (): LayersConfigSection => {
@@ -182,7 +182,7 @@ describe('effectsUseMask', () => {
 })
 
 describe('the Follow effects', () => {
-  const withFollow = (...on: ('tunnel' | 'lean')[]): PeopleConfigSection => {
+  const withFollow = (...on: ('thirdEye' | 'tunnel' | 'lean')[]): PeopleConfigSection => {
     const people = structuredClone(configDefaults.people)
     on.forEach((key) => {
       people[key].value = true
@@ -233,5 +233,33 @@ describe('the Follow effects', () => {
     expect(effectsUseMask(without('orbit', 'fractal'), withFollow('lean'))).toBe(false)
     expect(usesFollow(without('orbit'), withFollow('tunnel', 'lean'))).toBe(true)
     expect(usesFollow(without('orbit', 'fractal'), withFollow('tunnel', 'lean'))).toBe(false)
+  })
+
+  // makeLayers has the Logo layer off.
+  const withLogo = (layers: LayersConfigSection = makeLayers()): LayersConfigSection => {
+    layers.meta.logo.enabled.value = true
+    return layers
+  }
+
+  it('has the Third eye act on the Logo only: with the Logo off nothing is looked for, and it counts as using the mask with it on', () => {
+    expect(usesThirdEye(withLogo(), withFollow('thirdEye'))).toBe(true)
+    expect(usesThirdEye(makeLayers(), withFollow('thirdEye'))).toBe(false)
+    expect(usesThirdEye(withLogo(), withFollow('tunnel', 'lean'))).toBe(false)
+    expect(usesFollow(withLogo(without('orbit', 'fractal')), withFollow('thirdEye'))).toBe(true)
+    expect(effectsUseMask(withLogo(), withFollow('thirdEye'))).toBe(true)
+    expect(usesPeopleMask(withLogo(), withFollow('thirdEye'))).toBe(true)
+    expect(effectsUseMask(makeLayers(), withFollow('thirdEye'))).toBe(false)
+    expect(effectsUseMask(withLogo(without('video')), withFollow('thirdEye'))).toBe(false)
+  })
+
+  it('has the logo follow only with the Third eye on, a Logo layer and a Video layer to find the head in', () => {
+    expect(logoFollows(withLogo(), withFollow('thirdEye'))).toBe(true)
+    expect(logoFollows(withLogo(), withFollow())).toBe(false)
+    expect(logoFollows(withLogo(), withFollow('tunnel', 'lean'))).toBe(false)
+    expect(logoFollows(makeLayers(), withFollow('thirdEye'))).toBe(false)
+    expect(logoFollows(withLogo(without('video')), withFollow('thirdEye'))).toBe(false)
+    const faint = withLogo()
+    faint.meta.video.opacity.value = 0
+    expect(logoFollows(faint, withFollow('thirdEye'))).toBe(true)
   })
 })

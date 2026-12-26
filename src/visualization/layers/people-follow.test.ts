@@ -10,8 +10,9 @@ const MASK_MS = 48
 const CROSSFADE_MS = 400
 const SCREEN = { aspect: ASPECT, crossfadeMs: CROSSFADE_MS }
 const DEGREE = Math.PI / 180
-const BOTH: FollowSettings = { tunnel: true, lean: true }
-const OFF: FollowSettings = { tunnel: false, lean: false }
+const BOTH: FollowSettings = { thirdEye: false, tunnel: true, lean: true }
+const OFF: FollowSettings = { thirdEye: false, tunnel: false, lean: false }
+const EYE: FollowSettings = { thirdEye: true, tunnel: false, lean: false }
 
 // Left of the middle of the frame and leaning to the frame's right.
 const DANCER: DrawnPerson = { x: 0.5, y: 0.9, head: 0.06, lean: 15 * DEGREE }
@@ -19,7 +20,7 @@ const CLIP = { name: 'a clip' }
 
 type Run = { follow: PeopleFollow; clock: { ms: number }; last: Follow }
 
-const start = (): Run => ({ follow: new PeopleFollow(), clock: { ms: 0 }, last: { tunnel: { x: 0, y: 0 }, lean: 0, head: null } })
+const start = (): Run => ({ follow: new PeopleFollow(), clock: { ms: 0 }, last: { tunnel: { x: 0, y: 0 }, lean: 0, eye: 0, head: null } })
 
 /** Draws frames for `ms`, with a new mask of `people` every third one, and returns what the last frame gave. `people` null is no mask at all. */
 const play = (run: Run, ms: number, settings: FollowSettings, people: readonly DrawnPerson[] | null, source: object | null = null): Follow => {
@@ -35,7 +36,7 @@ const play = (run: Run, ms: number, settings: FollowSettings, people: readonly D
 describe('PeopleFollow', () => {
   it('gives nothing, and follows nobody, with both effects off', () => {
     const run = start()
-    expect(play(run, 500, OFF, [DANCER])).toEqual({ tunnel: { x: 0, y: 0 }, lean: 0, head: null })
+    expect(play(run, 500, OFF, [DANCER])).toEqual({ tunnel: { x: 0, y: 0 }, lean: 0, eye: 0, head: null })
   })
 
   it('puts the head where the person is on a clip, which is drawn as it is', () => {
@@ -85,7 +86,7 @@ describe('PeopleFollow', () => {
 
     it('comes in and goes out over the crossfade time when it is switched', () => {
       const run = start()
-      const onlyLean: FollowSettings = { tunnel: false, lean: true }
+      const onlyLean: FollowSettings = { thirdEye: false, tunnel: false, lean: true }
       play(run, 2000, onlyLean, [DANCER], CLIP)
       expect(run.last.tunnel).toEqual({ x: 0, y: 0 })
       const full = 2 * headOfDrawn(DANCER, ASPECT).x - 1
@@ -132,7 +133,7 @@ describe('PeopleFollow', () => {
 
     it('eases back to 0 when it is turned off, with the person still there, and is then exactly 0', () => {
       const run = start()
-      const onlyTunnel: FollowSettings = { tunnel: true, lean: false }
+      const onlyTunnel: FollowSettings = { thirdEye: false, tunnel: true, lean: false }
       const there = play(run, 2000, BOTH, [DANCER], CLIP).lean
       const going = play(run, CROSSFADE_MS / 2, onlyTunnel, [DANCER], CLIP).lean
       expect(going / there).toBeGreaterThan(0.4)
@@ -146,7 +147,65 @@ describe('PeopleFollow', () => {
       const going = play(run, 100, OFF, null).lean
       expect(going).toBeGreaterThan(0)
       expect(going).toBeLessThan(there)
-      expect(play(run, CROSSFADE_MS, OFF, null)).toEqual({ tunnel: { x: 0, y: 0 }, lean: 0, head: null })
+      expect(play(run, CROSSFADE_MS, OFF, null)).toEqual({ tunnel: { x: 0, y: 0 }, lean: 0, eye: 0, head: null })
+    })
+  })
+
+  describe('Third eye', () => {
+    it('runs the tracker alone, and gives the head with nothing for Tunnel and Lean', () => {
+      const { eye, head, tunnel, lean } = play(start(), 2000, EYE, [DANCER], CLIP)
+      const want = headOfDrawn(DANCER, ASPECT)
+      expect(eye).toBeGreaterThan(0.99)
+      expect(head?.x).toBeCloseTo(want.x, 2)
+      expect(head?.y).toBeCloseTo(want.y, 2)
+      expect(tunnel).toEqual({ x: 0, y: 0 })
+      expect(lean).toBe(0)
+    })
+
+    it('is exactly 0 while it is off, with Tunnel and Lean following', () => {
+      expect(play(start(), 2000, BOTH, [DANCER], CLIP).eye).toBe(0)
+    })
+
+    it('gives the head on the mirrored side on the camera, tilted the way it is seen', () => {
+      const clip = play(start(), 2000, EYE, [DANCER], CLIP).head
+      const camera = play(start(), 2000, EYE, [DANCER], null).head
+      expect(camera?.x).toBeCloseTo(1 - (clip?.x ?? 0), 3)
+      expect(camera?.tilt).toBeCloseTo(-(clip?.tilt ?? 0), 3)
+    })
+
+    it('comes in over the crossfade time, and eases back when it is turned off, with the person still there', () => {
+      const run = start()
+      play(run, 2000, BOTH, [DANCER], CLIP)
+      const all: FollowSettings = { ...BOTH, thirdEye: true }
+      const half = play(run, CROSSFADE_MS / 2, all, [DANCER], CLIP).eye
+      expect(half).toBeGreaterThan(0.4)
+      expect(half).toBeLessThan(0.6)
+      expect(play(run, CROSSFADE_MS, all, [DANCER], CLIP).eye).toBeGreaterThan(0.99)
+      const out = play(run, CROSSFADE_MS / 2, BOTH, [DANCER], CLIP).eye
+      expect(out).toBeGreaterThan(0.4)
+      expect(out).toBeLessThan(0.6)
+      expect(play(run, CROSSFADE_MS, BOTH, [DANCER], CLIP).eye).toBe(0)
+    })
+
+    it('eases back when it is turned off alone, where no mask comes any more, from the head it was on', () => {
+      const run = start()
+      const there = play(run, 2000, EYE, [DANCER], CLIP)
+      const going = play(run, 100, OFF, null)
+      expect(going.eye).toBeGreaterThan(0)
+      expect(going.eye).toBeLessThan(there.eye)
+      expect(going.head?.x).toBeCloseTo(there.head?.x ?? 0, 3)
+      expect(play(run, CROSSFADE_MS, OFF, null)).toEqual({ tunnel: { x: 0, y: 0 }, lean: 0, eye: 0, head: null })
+    })
+
+    it('eases back with nobody in frame, and out again when someone comes', () => {
+      const run = start()
+      play(run, 2000, EYE, [DANCER], CLIP)
+      play(run, LOST_MS + MASK_MS, EYE, [], CLIP)
+      const leaving = play(run, 100, EYE, [], CLIP).eye
+      expect(leaving).toBeGreaterThan(0.1)
+      expect(leaving).toBeLessThan(1)
+      expect(play(run, 4000, EYE, [], CLIP).eye).toBe(0)
+      expect(play(run, 2000, EYE, [DANCER], CLIP).eye).toBeGreaterThan(0.99)
     })
   })
 

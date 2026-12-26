@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+
+import { FULL_BOUNDS } from '../../utils/opaqueBounds'
+import { DrawnPerson, drawPerson, headOfDrawn } from '../person-mask/drawn-person'
+import { FollowSettings, PeopleFollow } from './people-follow'
+import { blendPlace, EYE_RAISE, EYE_SPAN, eyePlace, LogoPlace, ThirdEye } from './third-eye'
+
+const ASPECT = 16 / 9
+const DEGREE = Math.PI / 180
+const HEAD = { x: 0.4, y: 0.3, width: 0.12, tilt: 0 }
+const STORED: LogoPlace = { x: 0.5, y: 0.5, height: 0.25, tilt: 0 }
+
+describe('eyePlace', () => {
+  it('puts the logo on the forehead: over the middle of an upright head, above it', () => {
+    const place = eyePlace({ head: HEAD, aspect: ASPECT }, 1, FULL_BOUNDS)
+    expect(place.x).toBeCloseTo(HEAD.x, 6)
+    expect(place.y).toBeCloseTo(HEAD.y - EYE_RAISE * HEAD.width, 6)
+    // Inside the head: under its top, which is about 0.65 widths above its middle.
+    expect(place.y).toBeGreaterThan(HEAD.y - 0.65 * HEAD.width)
+  })
+
+  it('sizes it to the head: twice the head is twice the logo', () => {
+    const near = eyePlace({ head: { ...HEAD, width: 0.24 }, aspect: ASPECT }, 1, FULL_BOUNDS)
+    const far = eyePlace({ head: HEAD, aspect: ASPECT }, 1, FULL_BOUNDS)
+    expect(far.height).toBeCloseTo(EYE_SPAN * HEAD.width, 6)
+    expect(near.height).toBeCloseTo(2 * far.height, 6)
+  })
+
+  it('fits the longer side of a wide image, and of what shows of one with see-through margins', () => {
+    const wide = eyePlace({ head: HEAD, aspect: ASPECT }, 2, FULL_BOUNDS)
+    expect(wide.height * 2).toBeCloseTo(EYE_SPAN * HEAD.width, 6)
+    const margins = eyePlace({ head: HEAD, aspect: ASPECT }, 1, { left: 0.25, right: 0.75, top: 0.25, bottom: 0.75 })
+    expect(margins.height * 0.5).toBeCloseTo(EYE_SPAN * HEAD.width, 6)
+  })
+
+  it('centers what shows of the image on the forehead, not its frame', () => {
+    const bounds = { left: 0.5, right: 1, top: 0, bottom: 0.5 }
+    const place = eyePlace({ head: HEAD, aspect: ASPECT }, 1, bounds)
+    // What shows is the top right quarter: its middle is a quarter of the frame right of and above the frame's.
+    expect(place.x + 0.25 * place.height / ASPECT).toBeCloseTo(HEAD.x, 6)
+    expect(place.y - 0.25 * place.height).toBeCloseTo(HEAD.y - EYE_RAISE * HEAD.width, 6)
+  })
+
+  it('tilts with the head, and goes up along it: a head leaning clockwise has its forehead to the right', () => {
+    const tilt = 20 * DEGREE
+    const place = eyePlace({ head: { ...HEAD, tilt }, aspect: ASPECT }, 1, FULL_BOUNDS)
+    expect(place.tilt).toBe(tilt)
+    expect((place.x - HEAD.x) * ASPECT).toBeCloseTo(EYE_RAISE * HEAD.width * Math.sin(tilt), 6)
+    expect(place.y - HEAD.y).toBeCloseTo(-EYE_RAISE * HEAD.width * Math.cos(tilt), 6)
+    const other = eyePlace({ head: { ...HEAD, tilt: -tilt }, aspect: ASPECT }, 1, FULL_BOUNDS)
+    expect(other.x).toBeLessThan(HEAD.x)
+  })
+
+  it('gives no size for an image with nothing to show', () => {
+    expect(eyePlace({ head: HEAD, aspect: ASPECT }, 1, { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5 }).height).toBe(0)
+  })
+})
+
+describe('blendPlace', () => {
+  const eye = eyePlace({ head: { ...HEAD, tilt: 10 * DEGREE }, aspect: ASPECT }, 1, FULL_BOUNDS)
+
+  it('is the stored place at 0 and the forehead at 1', () => {
+    expect(blendPlace(STORED, eye, 0)).toEqual(STORED)
+    const there = blendPlace(STORED, eye, 1)
+    expect(there.x).toBeCloseTo(eye.x, 9)
+    expect(there.y).toBeCloseTo(eye.y, 9)
+    expect(there.height).toBeCloseTo(eye.height, 9)
+    expect(there.tilt).toBeCloseTo(eye.tilt, 9)
+  })
+
+  it('eases position, size and tilt together in between', () => {
+    const half = blendPlace(STORED, eye, 0.5)
+    expect(half.x).toBeCloseTo((STORED.x + eye.x) / 2, 9)
+    expect(half.y).toBeCloseTo((STORED.y + eye.y) / 2, 9)
+    expect(half.height).toBeCloseTo((STORED.height + eye.height) / 2, 9)
+    expect(half.tilt).toBeCloseTo(eye.tilt / 2, 9)
+  })
+
+  it('never changes the stored place it is given', () => {
+    const stored = { ...STORED }
+    blendPlace(stored, eye, 0.7)
+    expect(stored).toEqual(STORED)
+  })
+})
+
+describe('the Third eye on a drawn person', () => {
+  const EYE: FollowSettings = { thirdEye: true, tunnel: false, lean: false }
+  const DANCER: DrawnPerson = { x: 0.5, y: 0.9, head: 0.06, lean: 15 * DEGREE }
+  const CLIP = { name: 'a clip' }
+
+  /** Follows `person` for two seconds and gives what the logo layer would be handed. */
+  const follow = (person: DrawnPerson, source: object | null): ThirdEye => {
+    const tracker = new PeopleFollow()
+    const people = [drawPerson(person, ASPECT)]
+    let last = tracker.step(16, EYE, null, { aspect: ASPECT, crossfadeMs: 400 })
+    for (let ms = 16; ms <= 2000; ms += 16) {
+      last = tracker.step(16, EYE, { people, isMirrored: source === null, source, arrivedAt: Math.floor(ms / 48) * 48 }, { aspect: ASPECT, crossfadeMs: 400 })
+    }
+    if (!last.head) throw new Error('nobody was followed')
+    return { head: last.head, amount: last.eye, aspect: ASPECT }
+  }
+
+  it('lands on the head of a person on a clip: inside its width, above its middle, tilted their way', () => {
+    const eye = follow(DANCER, CLIP)
+    const place = blendPlace(STORED, eyePlace(eye, 1, FULL_BOUNDS), eye.amount)
+    const head = headOfDrawn(DANCER, ASPECT)
+    expect(Math.abs(place.x - head.x) * ASPECT).toBeLessThan(0.06)
+    expect(place.y).toBeLessThan(head.y)
+    expect(place.y).toBeGreaterThan(head.y - 0.12)
+    expect(place.height).toBeCloseTo(EYE_SPAN * 0.12, 2)
+    expect(Math.abs(place.tilt / DEGREE - 15)).toBeLessThan(2)
+  })
+
+  it('lands on the other side on the mirrored camera, tilted the other way', () => {
+    const clip = blendPlace(STORED, eyePlace(follow(DANCER, CLIP), 1, FULL_BOUNDS), 1)
+    const camera = blendPlace(STORED, eyePlace(follow(DANCER, null), 1, FULL_BOUNDS), 1)
+    expect(camera.x).toBeCloseTo(1 - clip.x, 3)
+    expect(camera.y).toBeCloseTo(clip.y, 3)
+    expect(camera.height).toBeCloseTo(clip.height, 3)
+    expect(camera.tilt).toBeCloseTo(-clip.tilt, 3)
+  })
+})
