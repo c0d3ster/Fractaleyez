@@ -1,10 +1,15 @@
 import type { PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
+import { usesOutlines } from '../../visualization/layers/plan'
 import type { RegionsState } from '../../visualization/person-mask'
 
 // What the Video layer's People tab shows and says, kept apart from the component (PeopleConfigBody.tsx) so it can be tested without a page.
 
-/** Whether a look has a people effect on. */
-export const usesPeopleEffect = (people: PeopleConfigSection): boolean => people.trail.value !== 'off'
+/** Whether a look has a people effect on: a trail or an outline effect. */
+export const usesPeopleEffect = (people: PeopleConfigSection): boolean => people.trail.value !== 'off' || usesOutlines(people)
+
+/** The outline effects, in the order of their chips. Each is a switch, and they combine. */
+export const OUTLINE_KEYS = ['contours', 'shockwave', 'glow'] as const
+export type OutlineKey = typeof OUTLINE_KEYS[number]
 
 type PeopleTabConditions = {
   flagOn: boolean
@@ -65,3 +70,29 @@ export const trailClick = (option: PeopleTrail, picked: PeopleTrail, { isBlocked
   if (option === picked) return canRetry || isCameraDown ? 'retry' : 'none'
   return 'pick'
 }
+
+/** What an outline chip says: its name, with how far the model's download is while the chip is on, since switching it on started it. */
+export const outlineChipText = (label: string, isOn: boolean, regions: RegionsState): string => trailChipText(label, isOn, !isOn, regions)
+
+/**
+ * What a click on an outline chip does: switches it, or with the model failed tries again when it is on. One that is off cannot be
+ * switched on while blocked, and one that is on can always be switched off.
+ */
+export const outlineClick = (isOn: boolean, { isBlocked, canRetry }: PeopleNotice): 'toggle' | 'retry' | 'none' => {
+  if (isOn) return canRetry ? 'retry' : 'toggle'
+  return isBlocked ? 'none' : 'toggle'
+}
+
+/** The outline chips that flash on a beat: the ones that are on, since all three act on it. None while the effects cannot show. */
+export const pulsingOutlines = (people: Pick<PeopleConfigSection, OutlineKey>, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): OutlineKey[] =>
+  isBlocked ? [] : OUTLINE_KEYS.filter((key) => people[key].value)
+
+/**
+ * Which of the People tab's controls have nothing to act on, and so are dimmed (never hidden, so the tab does not jump): Length without a
+ * trail, the Out / In switch without Contours, and Reach without any outline effect. All of them while the effects cannot show.
+ */
+export const peopleDimmed = (people: Pick<PeopleConfigSection, 'trail' | OutlineKey>, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): { length: boolean; direction: boolean; reach: boolean } => ({
+  length: isBlocked || people.trail.value === 'off',
+  direction: isBlocked || !people.contours.value,
+  reach: isBlocked || !usesOutlines(people),
+})

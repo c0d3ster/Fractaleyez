@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import type { RegionsState } from '../../visualization/person-mask'
-import { peopleNotice, showsPeopleTab, trailChipText, trailClick, usesPeopleEffect } from './peopleEffects'
+import { OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, showsPeopleTab, trailChipText, trailClick, usesPeopleEffect } from './peopleEffects'
 
 const withTrail = (trail: PeopleTrail): PeopleConfigSection => ({ ...configDefaults.people, trail: { ...configDefaults.people.trail, value: trail } })
 const state = (changes: Partial<RegionsState> = {}): RegionsState => ({ phase: 'off', percent: 0, message: null, usesCamera: false, ...changes })
@@ -98,5 +98,96 @@ describe('trailClick', () => {
   it('tries the model again from the trail that is on', () => {
     expect(trailClick('color', 'color', retryable)).toBe('retry')
     expect(trailClick('smear', 'color', retryable)).toBe('pick')
+  })
+})
+
+describe('the Outline chips', () => {
+  const withOutlines = (...on: OutlineKey[]): PeopleConfigSection => {
+    const people = structuredClone(configDefaults.people)
+    on.forEach((key) => {
+      people[key].value = true
+    })
+    return people
+  }
+  const free = peopleNotice(state({ phase: 'on' }), true, true)
+  const blocked = peopleNotice(state(), false, true)
+  const retryable = peopleNotice(state({ phase: 'failed', message: 'The people model did not download', canRetry: true }), true, true)
+
+  it('are Contours, Shockwave and Glow, all off by default', () => {
+    expect(OUTLINE_KEYS).toEqual(['contours', 'shockwave', 'glow'])
+    expect(OUTLINE_KEYS.map((key) => configDefaults.people[key].value)).toEqual([false, false, false])
+    expect(configDefaults.people.contoursDirection.value).toBe('out')
+  })
+
+  it('count as a people effect, each alone, so the tab shows for a look that has one with the flag off', () => {
+    OUTLINE_KEYS.forEach((key) => {
+      expect(usesPeopleEffect(withOutlines(key))).toBe(true)
+      expect(showsPeopleTab({ flagOn: false, current: withOutlines(key), loaded: withOutlines() })).toBe(true)
+    })
+    expect(showsPeopleTab({ flagOn: false, current: withOutlines(), loaded: withOutlines('glow') })).toBe(true)
+  })
+
+  it('flash on a beat while they are on, like the beat-driven chips in Effects', () => {
+    expect(pulsingOutlines(withOutlines(), free)).toEqual([])
+    expect(pulsingOutlines(withOutlines('glow'), free)).toEqual(['glow'])
+    expect(pulsingOutlines(withOutlines('shockwave', 'contours', 'glow'), free)).toEqual(['contours', 'shockwave', 'glow'])
+  })
+
+  it('do not flash where the effects cannot show', () => {
+    expect(pulsingOutlines(withOutlines('contours', 'glow'), blocked)).toEqual([])
+  })
+
+  it('switch on and off with a click, each on its own', () => {
+    expect(outlineClick(false, free)).toBe('toggle')
+    expect(outlineClick(true, free)).toBe('toggle')
+  })
+
+  it('cannot be switched on where the model cannot run, but one that is on can still be switched off', () => {
+    expect(outlineClick(false, blocked)).toBe('none')
+    expect(outlineClick(true, blocked)).toBe('toggle')
+  })
+
+  it('try the model again with a click on one that is on, after it failed', () => {
+    expect(outlineClick(true, retryable)).toBe('retry')
+    expect(outlineClick(false, retryable)).toBe('toggle')
+  })
+
+  it('show the download on a chip that is on, and only there', () => {
+    const downloading = state({ phase: 'downloading', percent: 40 })
+    expect(outlineChipText('Glow', true, downloading)).toBe('Glow · 40%')
+    expect(outlineChipText('Glow', false, downloading)).toBe('Glow')
+    expect(outlineChipText('Glow', true, state({ phase: 'starting' }))).toBe('Glow …')
+    expect(outlineChipText('Glow', true, state({ phase: 'on' }))).toBe('Glow')
+  })
+})
+
+describe('peopleDimmed', () => {
+  const free = { isBlocked: false }
+  const people = (change: (target: PeopleConfigSection) => void = () => undefined): PeopleConfigSection => {
+    const made = structuredClone(configDefaults.people)
+    change(made)
+    return made
+  }
+
+  it('dims everything with nothing on', () => {
+    expect(peopleDimmed(people(), free)).toEqual({ length: true, direction: true, reach: true })
+  })
+
+  it('lights Length for a trail only', () => {
+    expect(peopleDimmed(people((section) => { section.trail.value = 'smear' }), free)).toEqual({ length: false, direction: true, reach: true })
+  })
+
+  it('lights the Out / In switch for Contours only, and Reach for any outline effect', () => {
+    expect(peopleDimmed(people((section) => { section.contours.value = true }), free)).toEqual({ length: true, direction: false, reach: false })
+    expect(peopleDimmed(people((section) => { section.glow.value = true }), free)).toEqual({ length: true, direction: true, reach: false })
+    expect(peopleDimmed(people((section) => { section.shockwave.value = true }), free)).toEqual({ length: true, direction: true, reach: false })
+  })
+
+  it('dims them all where the effects cannot show', () => {
+    const all = people((section) => {
+      section.trail.value = 'color'
+      section.contours.value = true
+    })
+    expect(peopleDimmed(all, { isBlocked: true })).toEqual({ length: true, direction: true, reach: true })
   })
 })

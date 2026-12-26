@@ -20,33 +20,74 @@
   color: #ddd;
 }
 
-/* Pick one: the four sit in one row, sharing its width. */
-.people-trail {
+/* A row of chips sharing its width: the four trails (pick one), or the three outline effects (switches that combine). */
+.people-chips {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .4rem;
 }
 
-/* Too narrow for four names in a row (a small sidebar): two rows of two. */
+.people-chips--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.people-chips--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Too narrow for four names in a row (a small sidebar): two rows of two. Three still fit. */
 @container (max-width: 15rem) {
-  .people-trail {
+  .people-chips--four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.people-trail .effect-chip {
+.people-chips .effect-chip {
   font-size: clamp(12px, 4.2cqw, 15px);
 }
 
-.people-trail .effect-chip:focus-visible {
+.people-chips .effect-chip:focus-visible,
+.people-switch__option:focus-visible {
   outline: 2px solid #93c5fd;
   outline-offset: 1px;
 }
 
 /* Cannot be picked here (the model cannot run): greyed out, and it still says why when hovered or focused. */
-.people-trail .effect-chip[aria-disabled='true'] {
+.people-chips .effect-chip[aria-disabled='true'],
+.people-switch__option[aria-disabled='true'] {
   opacity: .45;
   cursor: not-allowed;
+}
+
+/* Out / In for the Contours: two halves of one control under the outline chips, the picked one lit like a chip that is on. */
+.people-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: .5rem;
+  border-radius: .5rem;
+  overflow: hidden;
+}
+
+.people-switch__option {
+  padding: .3rem .5rem;
+  border: 0;
+  background: #EEE;
+  color: #555;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.people-switch__option--on {
+  background: #005500;
+  color: white;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .people-switch__option:not([aria-disabled='true']):hover {
+    background: #004400;
+    color: #ccc;
+  }
 }
 
 /* A slider with nothing to act on is dimmed, not hidden, so the tab never jumps. */
@@ -56,7 +97,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .people-dimmed {
+  .people-dimmed,
+  .people-switch__option {
     transition: none;
   }
 }
