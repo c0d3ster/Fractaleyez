@@ -15,6 +15,8 @@ export type AudioFrame = {
   energy: number
   /** The 40 pooled spectrum bands, for the sweep detector. Only read while the riser and sweep are wanted (`AudioFeed.wantsSpectrum`). */
   spectrum?: ArrayLike<number>
+  /** The notes (frontend/pitch.ts), on the frames that carry them: about two a second. For the key. */
+  pitch?: ArrayLike<number>
 }
 
 /** The settings the beat reads, taken each frame so a slider can change them live. */
@@ -54,6 +56,7 @@ export class AudioFeed {
   private readonly onsetDetector = new OnsetDetector(ONSET_BANDS.length)
   private heardSound = false
   private ranRiserAndSweep = true
+  private songIndex = 0
 
   constructor(private readonly analysers: Analysers, private readonly options: AudioFeedOptions = {}) {}
 
@@ -64,8 +67,8 @@ export class AudioFeed {
   isSilent = (): boolean => !this.heardSound
 
   /** Run one frame through every analyser. */
-  push = ({ t, deltaMs, levels, energy, spectrum }: AudioFrame): FeedResult => {
-    const { beatMonitor, tempoTracker, beatGrid, sectionTracker, drumHits, riserDetector, sweepDetector } = this.analysers
+  push = ({ t, deltaMs, levels, energy, spectrum, pitch }: AudioFrame): FeedResult => {
+    const { beatMonitor, tempoTracker, beatGrid, sectionTracker, drumHits, riserDetector, sweepDetector, keyReader } = this.analysers
     const { sensitivity, ignoreMs, enabledBands, decayMs } = this.options.settings?.() ?? DEFAULT_FEED_SETTINGS
     const onset = this.onsetDetector.update(levels, deltaMs, energy, {
       enabledBands,
@@ -98,6 +101,11 @@ export class AudioFeed {
     // The raw band levels, as the section model was trained and scored on (the onset detector's followed levels blur its tick features), and
     // the BPM now shown, for the tempo-change song cue. Its beats are the analysis beat, on the fixed settings it was trained with (ANALYSIS_ONSET).
     sectionTracker.push({ t, levels, beat: onset.analysisBeat, bpm: tempoTracker.getBpm() })
+    // After the section tracker, so a new song lets go of the last song's notes before this frame's are added.
+    const { songIndex } = sectionTracker.getState()
+    if (songIndex !== this.songIndex) keyReader.songChanged()
+    this.songIndex = songIndex
+    if (pitch && this.heardSound) keyReader.push(pitch)
     return { onset }
   }
 }

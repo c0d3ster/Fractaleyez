@@ -35,7 +35,7 @@ export class AnalysisHost {
     const audioFrame = toAudioFrame(frame)
     this.now = audioFrame.t
     const { onset } = this.feed.push(audioFrame)
-    const { tempoTracker, sectionTracker, riserDetector, sweepDetector } = this.analysers
+    const { tempoTracker, sectionTracker, riserDetector, sweepDetector, keyReader } = this.analysers
     return {
       t: audioFrame.t,
       levels: audioFrame.levels,
@@ -45,6 +45,7 @@ export class AnalysisHost {
       section: sectionTracker.getState().section,
       riser: riserDetector.getScore(),
       sweep: sweepDetector.getScore(),
+      key: keyReader.getKey(),
     }
   }
 }

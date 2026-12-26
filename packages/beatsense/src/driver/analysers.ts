@@ -1,6 +1,7 @@
 import { BEAT_NET_MODEL, BeatGrid } from '../grid'
 import { BeatMonitor } from '../onset'
 import { DrumHits } from '../drums'
+import { KeyReader } from '../key'
 import { RiserDetector, SweepDetector } from '../risers'
 import { SectionTracker, loadSectionModel } from '../sections'
 import { TempoTracker } from '../tempo'
@@ -15,6 +16,8 @@ export type Analysers = {
   drumHits: DrumHits
   riserDetector: RiserDetector
   sweepDetector: SweepDetector
+  /** The key of the music, from the pitch frames the front end sends twice a second. */
+  keyReader: KeyReader
   /** Resolves once the section model has loaded into `sectionTracker`; until then it idles (state `quiet`). Offline callers await it. */
   sectionModelReady: Promise<void>
 }
@@ -31,6 +34,7 @@ export const createAnalysers = (clock?: () => number): Analysers => {
     drumHits: new DrumHits(),
     riserDetector: new RiserDetector(),
     sweepDetector: new SweepDetector(),
+    keyReader: new KeyReader(),
     sectionModelReady: loadSectionModel().then(sectionTracker.setModel),
   }
 }

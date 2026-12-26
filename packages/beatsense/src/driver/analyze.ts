@@ -1,4 +1,5 @@
 import { FrontEnd } from '../frontend'
+import type { MusicalKey } from '../key'
 import type { SongSection } from '../sections'
 import { createAnalysers } from './analysers'
 import type { Analysers } from './analysers'
@@ -30,6 +31,8 @@ export type FrameReading = {
   /** Riser and sweep scores. */
   riser: number
   sweep: number
+  /** The key shown, or null before there is one (and always null from band levels alone, which carry no notes). Not in readings recorded before the key reader. */
+  key?: MusicalKey | null
 }
 
 export type Analysis = {
@@ -64,6 +67,7 @@ export const analyze = async (input: PcmInput | LevelsInput, options: AnalyzeOpt
       section: analysers.sectionTracker.getState().section,
       riser: analysers.riserDetector.getScore(),
       sweep: analysers.sweepDetector.getScore(),
+      key: analysers.keyReader.getKey(),
     })
   }
 
@@ -80,8 +84,8 @@ export const analyze = async (input: PcmInput | LevelsInput, options: AnalyzeOpt
     const end = Math.floor((f * sampleRate) / fps)
     frontEnd.push(pcm.slice(fed, end))
     fed = end
-    const { levels, energy, spectrum } = frontEnd.read()
-    run({ t: f * frameMs, deltaMs: frameMs, levels, energy, spectrum })
+    const { levels, energy, spectrum, pitch } = frontEnd.read()
+    run({ t: f * frameMs, deltaMs: frameMs, levels, energy, spectrum, pitch })
   }
   return { frames, analysers }
 }

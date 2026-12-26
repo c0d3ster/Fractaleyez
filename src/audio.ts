@@ -1,4 +1,4 @@
-import { BEAT_NET_MODEL, BeatGrid, BeatMonitor, DrumHits, RiserDetector, RollReader, SectionTracker, SweepDetector, TempoTracker, loadSectionModel } from 'beatsense'
+import { BEAT_NET_MODEL, BeatGrid, BeatMonitor, DrumHits, KeyReader, RiserDetector, RollReader, SectionTracker, SweepDetector, TempoTracker, loadSectionModel } from 'beatsense'
 import { startupTimeline } from './visualization/perf/startup'
 
 /**
@@ -14,6 +14,7 @@ export type AudioAnalysis = {
   drumHits: DrumHits
   riserDetector: RiserDetector
   sweepDetector: SweepDetector
+  keyReader: KeyReader
   /** The snare roll's note value, ticked every frame (post-effects, read 20 times a second) whatever Auto is doing, so the Beat HUD shows it all the time. */
   snareRoll: RollReader
   /** Resolves once the section model (a lazy chunk) has loaded into `sectionTracker`, which idles until then. Tests await it. */
@@ -35,6 +36,7 @@ export const createAudioAnalysis = (loadAfter: Promise<void> = Promise.resolve()
     drumHits: new DrumHits(),
     riserDetector: new RiserDetector(),
     sweepDetector: new SweepDetector(),
+    keyReader: new KeyReader(),
     snareRoll: new RollReader(),
     sectionModelReady: loadAfter.then(loadSectionModel).then(sectionTracker.setModel),
   }
