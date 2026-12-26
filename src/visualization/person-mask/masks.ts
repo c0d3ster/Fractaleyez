@@ -33,12 +33,10 @@ export type PersonShape = {
   cells: Mask
 }
 
-/** The most people kept apart. Past it the smallest are left out, since nothing follows them. */
-export const MAX_SHAPES = 4
-
-const boxArea = ([left, top, right, bottom]: Detection['box']): number => (right - left) * (bottom - top)
-
-/** Each person's own grid and box, the largest box first. `frameWidth` and `frameHeight` are what the boxes are measured in. */
+/**
+ * Each person's own grid and box. `frameWidth` and `frameHeight` are what the boxes are measured in. Everyone found is kept: whoever is
+ * followed can have a small box (arms down beside others with theirs up), and a grid costs little next to the model.
+ */
 export const shapesFromGrids = (
   people: readonly Pick<Detection, 'query' | 'box'>[],
   logits: Float32Array,
@@ -48,13 +46,10 @@ export const shapesFromGrids = (
   frameHeight: number,
 ): PersonShape[] => {
   const size = width * height
-  return [...people]
-    .sort((a, b) => boxArea(b.box) - boxArea(a.box))
-    .slice(0, MAX_SHAPES)
-    .map(({ query, box: [left, top, right, bottom] }) => ({
-      box: [left / frameWidth, top / frameHeight, right / frameWidth, bottom / frameHeight],
-      cells: { data: Uint8Array.from(logits.subarray(query * size, (query + 1) * size), fromLogit), width, height },
-    }))
+  return people.map(({ query, box: [left, top, right, bottom] }) => ({
+    box: [left / frameWidth, top / frameHeight, right / frameWidth, bottom / frameHeight],
+    cells: { data: Uint8Array.from(logits.subarray(query * size, (query + 1) * size), fromLogit), width, height },
+  }))
 }
 
 /** Whether any of it is a person. */
