@@ -42,7 +42,7 @@ describe('presetPicture', () => {
 describe('presetPaletteStrip', () => {
   // How bright a gray strip is at its two ends, 0 to 255.
   const endsOf = (outline: Record<string, unknown>): number[] => {
-    const reds = [...presetPaletteStrip(outline).matchAll(/rgb\((\d+)/g)].map(([, red]) => Number(red))
+    const reds = [...(presetPaletteStrip(outline) ?? '').matchAll(/rgb\((\d+)/g)].map(([, red]) => Number(red))
     return [reds[0] ?? NaN, reds.at(-1) ?? NaN]
   }
 
@@ -54,6 +54,15 @@ describe('presetPaletteStrip', () => {
     const [reversedFirst = NaN, reversedLast = NaN] = endsOf({ color: { ...color, paletteReverse: true } })
     expect(reversedFirst).toBeGreaterThan(250)
     expect(reversedLast).toBeLessThan(5)
+  })
+
+  it('fades with Saturation, and is gone at 0', () => {
+    const stripAt = (saturation: number): string | null => presetPaletteStrip({ color: { palette: ['custom'], customStops: ['#ff0000', '#ff0000'], saturation } })
+    expect(stripAt(1)).toContain('rgb(255, 0, 0)')
+    expect(stripAt(0.5)).toContain('rgb(166, 38, 38)')
+    expect(stripAt(0)).toBeNull()
+    // Older presets store it with the particles.
+    expect(presetPaletteStrip(toOutline({ particle: { saturation: 0 } }))).toBeNull()
   })
 
   it('shows only the range the preset takes from its palette', () => {
