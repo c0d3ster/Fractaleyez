@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ContoursDirection } from '../../config/configDefaults'
 import { Contours, contourSpeed, EARLY_FADE_MS, energyShare, MAX_CONTOURS, outlineGlow, reachHeights } from './outline-motion'
-import { OutlineWave } from './outline-wave'
+import { OutlineWave, WAVE_REACHES } from './outline-wave'
 
 const REACH = 0.25
 
@@ -23,7 +23,7 @@ const play = (contours: Contours, forMs: number, { beats = [], energy = 0, fps =
     const from = ((frame - 1) * 1000) / fps
     const to = (frame * 1000) / fps
     const beat = beats.find(({ at }) => at > from + 1e-6 && at <= to + 1e-6)
-    contours.step(1000 / fps, { isBeat: beat !== undefined, loudness: beat?.loudness ?? 0.5, energy }, reach, direction)
+    contours.step(1000 / fps, { isBeat: beat !== undefined, loudness: beat?.loudness ?? 0.5, level: 0, energy }, reach, direction)
     onFrame?.()
   }
 }
@@ -64,6 +64,30 @@ describe('Contours', () => {
     const [quiet, loud] = contours.draw(REACH)
     expect(loud?.halfWidth).toBeGreaterThan((quiet?.halfWidth ?? 0) * 1.5)
     expect(loud?.alpha).toBeGreaterThan((quiet?.alpha ?? 0) * 1.5)
+  })
+
+  it('makes a drop\'s line many times as thick as a quiet beat\'s', () => {
+    const widthAt = (loudness: number): number => {
+      const contours = new Contours()
+      contours.step(16, { isBeat: true, loudness, level: 0, energy: 0 }, REACH, 'out')
+      return contours.draw(REACH)[0]?.halfWidth ?? 0
+    }
+    expect(widthAt(1)).toBeGreaterThan(widthAt(0.2) * 3.5)
+    expect(widthAt(1)).toBeGreaterThan(widthAt(0.6) * 1.5)
+  })
+
+  it('goes by the hit at its loudest, just after the beat is detected, and by nothing later', () => {
+    const contours = new Contours()
+    const step = (isBeat: boolean, level: number): number => {
+      contours.step(40, { isBeat, loudness: 0.2, level, energy: 0 }, REACH, 'out')
+      return contours.draw(REACH)[0]?.halfWidth ?? 0
+    }
+    const atDetection = step(true, 0.2)
+    const risen = step(false, 0.9)
+    expect(risen).toBeGreaterThan(atDetection * 3)
+    expect(step(false, 0.3)).toBe(risen)
+    step(false, 0.3)
+    expect(step(false, 1)).toBe(risen)
   })
 
   it('fades a line out by the end of the Reach', () => {
@@ -181,7 +205,7 @@ describe('Contours', () => {
 
 describe('OutlineWave', () => {
   const run = (wave: OutlineWave, frames: number, fps: number, beatOn: number | null = null, energy = 0.5, loudness = 1): void => {
-    for (let frame = 1; frame <= frames; frame++) wave.step(1000 / fps, { isBeat: frame === beatOn, loudness, energy }, REACH)
+    for (let frame = 1; frame <= frames; frame++) wave.step(1000 / fps, { isBeat: frame === beatOn, loudness, level: 0, energy }, REACH, 'out')
   }
 
   it('is not there until a beat, then leaves the outline and weakens as it goes', () => {
@@ -190,20 +214,47 @@ describe('OutlineWave', () => {
     expect(wave.draw(REACH)).toBeNull()
     run(wave, 1, 60, 1)
     const start = wave.draw(REACH)
-    expect(start?.distance).toBe(0)
+    // The ring lies ahead of the outline: its inner edge is on it.
+    expect(start?.distance).toBe(start?.halfWidth)
     expect(start?.bend).toBeGreaterThan(0.03)
     run(wave, 6, 60)
     const later = wave.draw(REACH)
-    expect(later?.distance).toBeGreaterThan(0.05)
+    expect(later?.distance).toBeGreaterThan((start?.distance ?? 0) + 0.05)
     expect(later?.bend).toBeLessThan(start?.bend ?? 0)
     expect(later?.bend).toBeGreaterThan(0)
   })
 
-  it('is gone at the end of the Reach', () => {
+  it('goes well past the Reach, and refracts as the Shockwave in Effects does: its push is larger than its ring is wide, at any Reach', () => {
+    const wave = new OutlineWave()
+    run(wave, 1, 60, 1)
+    run(wave, 15, 60)
+    expect(wave.draw(REACH)?.distance).toBeGreaterThan(REACH)
+    ;[0.05, 0.25, 0.5].forEach((reach) => {
+      const burst = new OutlineWave()
+      burst.step(16, { isBeat: true, loudness: 1, level: 1, energy: 1 }, reach, 'out')
+      const { bend = 0, halfWidth = 1 } = burst.draw(reach) ?? {}
+      expect(bend).toBeGreaterThan(halfWidth * 2)
+      expect(halfWidth).toBeCloseTo(0.0625, 9)
+    })
+  })
+
+  it('is gone at the end of its own way', () => {
+    expect(WAVE_REACHES).toBeGreaterThan(1)
     const wave = new OutlineWave()
     run(wave, 1, 60, 1)
     run(wave, 60, 60)
     expect(wave.draw(REACH)).toBeNull()
+  })
+
+  it('goes in with the switch on In, pushing that way too, and keeps the way it set out', () => {
+    const wave = new OutlineWave()
+    const loud = { loudness: 1, level: 0, energy: 0.5 }
+    wave.step(16, { ...loud, isBeat: true }, REACH, 'in')
+    const start = wave.draw(REACH)
+    expect(start?.distance).toBeLessThan(0)
+    expect(start?.bend).toBeLessThan(0)
+    wave.step(50, { ...loud, isBeat: false }, REACH, 'out')
+    expect(wave.draw(REACH)?.distance).toBeLessThan(start?.distance ?? 0)
   })
 
   it('starts again on a beat while it is out', () => {
@@ -211,7 +262,7 @@ describe('OutlineWave', () => {
     run(wave, 1, 60, 1)
     run(wave, 5, 60)
     run(wave, 1, 60, 1)
-    expect(wave.draw(REACH)?.distance).toBe(0)
+    expect(wave.draw(REACH)?.distance).toBe(wave.draw(REACH)?.halfWidth)
   })
 
   it('bends less for a quiet beat', () => {
@@ -219,7 +270,7 @@ describe('OutlineWave', () => {
     const loud = new OutlineWave()
     run(quiet, 1, 60, 1, 0.5, 0)
     run(loud, 1, 60, 1, 0.5, 1)
-    expect(quiet.draw(REACH)?.bend).toBeCloseTo((loud.draw(REACH)?.bend ?? 0) / 2, 9)
+    expect(quiet.draw(REACH)?.bend).toBeCloseTo((loud.draw(REACH)?.bend ?? 0) * 0.8, 9)
   })
 
   it('is at the same place after the same time at 30 and 120 frames a second', () => {
@@ -234,12 +285,12 @@ describe('OutlineWave', () => {
 })
 
 describe('outlineGlow', () => {
-  it('rests low and narrow, and swells with the beat', () => {
+  it('always shows, and swells with the beat past its full color', () => {
     const rest = outlineGlow(0, 1, REACH)
     const beat = outlineGlow(1, 1, REACH)
     const fading = outlineGlow(0.5, 1, REACH)
-    expect(rest.intensity).toBeGreaterThan(0)
-    expect(beat.intensity).toBe(1)
+    expect(rest.intensity).toBeGreaterThan(0.5)
+    expect(beat.intensity).toBeGreaterThan(1.5)
     expect(beat.width).toBeGreaterThan(rest.width * 2)
     expect(fading.intensity).toBeGreaterThan(rest.intensity)
     expect(fading.intensity).toBeLessThan(beat.intensity)

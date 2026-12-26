@@ -120,9 +120,10 @@ export class PersonOutlines {
     }
     // A beat only starts something from an outline that is there. What is already out goes on either way.
     const isHeard = audio.beat.fresh && frame !== null && frame.strength > 0
-    const heard = { loudness: energyShare(audio.beat.energy), energy: energyShare((audio.energy + audio.energyAverage) / 2) }
-    this.contours.step(deltaMs, { ...heard, isBeat: isHeard && isOn('contours') }, this.reach, settings?.contoursDirection.value ?? 'out')
-    this.wave.step(deltaMs, { ...heard, isBeat: isHeard && isOn('shockwave') }, this.reach)
+    const heard = { loudness: energyShare(audio.beat.energy), level: energyShare(audio.energy), energy: energyShare((audio.energy + audio.energyAverage) / 2) }
+    const direction = settings?.contoursDirection.value ?? 'out'
+    this.contours.step(deltaMs, { ...heard, isBeat: isHeard && isOn('contours') }, this.reach, direction)
+    this.wave.step(deltaMs, { ...heard, isBeat: isHeard && isOn('shockwave') }, this.reach, direction)
     if (this.levels.contours === 0) this.contours.clear()
     if (this.levels.shockwave === 0) this.wave.clear()
     const { uniforms } = this.material
@@ -217,7 +218,7 @@ export class PersonOutlines {
     const wave = level > 0 ? this.wave.draw(this.reach) : null
     const into: THREE.Vector3 = this.material.uniforms.uWave!.value
     into.set(wave?.distance ?? 0, wave?.halfWidth ?? 0, (wave?.bend ?? 0) * level)
-    return into.z > 0
+    return into.z !== 0
   }
 
   private setGlow = (level: number, audio: AudioSnapshot): boolean => {
@@ -226,7 +227,7 @@ export class PersonOutlines {
       into.set(0, 0, 0, 0)
       return false
     }
-    const { intensity, width } = outlineGlow(audio.beat.value, energyShare(audio.beat.energy), this.reach)
+    const { intensity, width } = outlineGlow(audio.beat.value, energyShare(Math.max(audio.beat.energy, audio.energy)), this.reach)
     this.colorAt(0, this.glowColor, intensity * level)
     into.set(this.glowColor.x, this.glowColor.y, this.glowColor.z, width)
     return true

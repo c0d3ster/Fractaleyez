@@ -177,10 +177,10 @@ describe('peopleDimmed', () => {
     expect(peopleDimmed(people((section) => { section.trail.value = 'smear' }), free)).toEqual({ length: false, direction: true, reach: true })
   })
 
-  it('lights the Out / In switch for Contours only, and Reach for any outline effect', () => {
+  it('lights the Out / In switch for Contours and Shockwave, and Reach for any outline effect', () => {
     expect(peopleDimmed(people((section) => { section.contours.value = true }), free)).toEqual({ length: true, direction: false, reach: false })
     expect(peopleDimmed(people((section) => { section.glow.value = true }), free)).toEqual({ length: true, direction: true, reach: false })
-    expect(peopleDimmed(people((section) => { section.shockwave.value = true }), free)).toEqual({ length: true, direction: true, reach: false })
+    expect(peopleDimmed(people((section) => { section.shockwave.value = true }), free)).toEqual({ length: true, direction: false, reach: false })
   })
 
   it('dims them all where the effects cannot show', () => {
