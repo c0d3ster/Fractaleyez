@@ -295,7 +295,6 @@ const startVisuals = (): void => {
       stutters: { display: displayStutters.summary(now), video: videoStutters.summary(now) },
     }
   }
-  // TODO create a message modal here telling the user to click anywhere to connect mic as long as the audio capture has intialized correctly (aka permissions are good)
   analyze()
 }
 

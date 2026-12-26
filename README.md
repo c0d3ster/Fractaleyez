@@ -62,6 +62,7 @@ The Fractal layer shows a Julia set that you fall into forever. The shape of the
   - **Rings**: McMullen maps, `z³ + c / z³`. Rings and carpets of round holes, each hole another copy of the outside.
   - **Bouquet**: the exponential map, `c·eᶻ`. Plumes, feathers and hairs that reach out forever (a "Cantor bouquet").
   - **Ribbon**: the sine map, `c·sin z`. A band of ferns and spiral flowers, repeating left and right forever.
+  - **Bubbles**: an Apollonian packing, inversions in mirrors and a circle. Rings of bubbles streaming out of a black hole, with triangle, square and hex cells.
 - **Tour** slider walks the path of shapes.
 - **Shape pad** shows the Type's map (the Mandelbrot set for Classic). Drag on it to pick any `c` yourself, and double-click to hand control back to the Tour slider. The Julia set for the point you pick is the one the main view shows.
 - **Lock Layout** (on by default) turns the view with the fractal's spiral as it zooms, so the dark areas hold their place on screen and the detail swirls out around them. Off, the view dives straight in and the whole layout turns instead.
@@ -78,7 +79,7 @@ The menu has two sections: Configuration and Presets.
 
 Configuration is split into global sections that cut across layers and one section per layer. Most options change live. The exception is the Particle config (see below).
 
-Each layer's header has its icon (in the layer's color while it is on, grey while it is off; click it to toggle the layer), opacity and a reset button. Double-click any slider to reset it, or use a section's reset button to restore the whole section to where it was when you loaded or last saved the preset. A Log Config button prints (and copies) your current settings in the slim preset format.
+Each layer's header has its icon (in the layer's color while it is on, grey while it is off; click it to toggle the layer), opacity and a reset button. Double-click any slider to reset it, or use a section's reset button to restore the whole section to where it was when you loaded or last saved the preset. The Copy config button, or Ctrl+C (Cmd+C on a Mac), copies your current settings in the slim preset format.
 
 #### User
 
