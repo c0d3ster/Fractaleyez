@@ -1152,6 +1152,50 @@ function layerPageScenarios() {
         && mid.closed.config.particle.particleSize !== before.config.particle.particleSize
     },
   }
+  // While the logo follows someone (the Third eye) the Logo Pad says so. A tap on it moves nothing and leaves the Third eye on; a drag
+  // turns it off, and the stored position stays.
+  scenarios['page-logo-following'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayerPage(cdp, page, 'logo')
+      await page.evaluate(() => window.updateConfigItem('people', 'thirdEye', true))
+      await sleep(400)
+      const stored = () => page.evaluate(() => ({ x: window.config.logo.positionX.value, y: window.config.logo.positionY.value, thirdEye: window.config.people.thirdEye.value }))
+      // The pad is under the sprites, further down the page.
+      await page.evaluate(() => document.querySelector('.layer-page__pad .pad')?.scrollIntoView({ block: 'center' }))
+      await sleep(400)
+      const pad = await page.evaluate(() => {
+        const box = document.querySelector('.layer-page__pad .pad')?.getBoundingClientRect()
+        const label = document.querySelector('.layer-page__pad [data-logo-following]')
+        const says = label?.getBoundingClientRect()
+        return box && {
+          left: box.left, top: box.top, width: box.width, height: box.height,
+          label: label?.textContent ?? null,
+          // The label is on the pad and on the screen, not cut off by the sheet.
+          labelFits: !!says && says.width > 0 && says.left >= box.left && says.right <= box.right && says.bottom <= Math.min(box.bottom, window.innerHeight),
+        }
+      })
+      if (!pad) return { pad: null }
+      const before = await stored()
+      const shown = await snap(cdp, page, 'page-logo-following')
+      const spot = [pad.left + pad.width * 0.2, pad.top + pad.height * 0.25]
+      await tap(cdp, spot[0], spot[1])
+      await sleep(300)
+      const tapped = await stored()
+      await drag(cdp, [spot], [[spot[0] + pad.width * 0.4, spot[1]]])
+      await sleep(400)
+      const dragged = await stored()
+      const labelAfter = await page.evaluate(() => document.querySelector('.layer-page__pad [data-logo-following]')?.textContent ?? null)
+      return { shown, pad, before, tapped, dragged, labelAfter }
+    },
+    expect: (before, after, mid) => {
+      const same = (a, b) => a.x === b.x && a.y === b.y
+      return !!mid.pad && mid.pad.label === 'Following a person' && mid.pad.labelFits && mid.before.thirdEye
+        && mid.tapped.thirdEye && same(mid.tapped, mid.before)
+        && !mid.dragged.thirdEye && same(mid.dragged, mid.before) && mid.labelAfter === null
+    },
+  }
   // A layer button's long-press onto a page visited before restores its sub-tab and setting, after another tab was in between.
   scenarios['page-reopen-layer-button'] = {
     changes: [],
