@@ -41,7 +41,7 @@ Both parts are in `orbit-types/hopalong.ts` and apply to layers of 500 particles
 
 Results on the built-in presets (`docs/screenshots/hopalong-symmetry-square-mandala.png`, `docs/screenshots/hopalong-symmetry-presets.png`, flat plots of the real generator):
 
-- squareMandala draws four circles in every layer on every load.
+- squareMandala drew four circles in every layer in 2,000 sampled loads.
 - edgeChaseSpin gains its eighth oval. circles loses the larger rings a stray layer drew on some loads.
 - default, sideSwirl, crossheirSpin, pointerz, colorPortal and eyePortal look the same.
 - The sprite presets (under 500 particles per layer) are unchanged point for point.
