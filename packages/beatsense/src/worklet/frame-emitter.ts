@@ -40,9 +40,10 @@ export class FrameEmitter {
         from += take
       }
       if (this.samples < this.endOfFrame(this.next)) continue
-      const { levels, energy, spectrum } = this.frontEnd.read(this.wantsSpectrum)
+      const { levels, energy, spectrum, pitch } = this.frontEnd.read(this.wantsSpectrum)
       const frame: CaptureFrame = { index: this.next, levels, energy }
       if (spectrum) frame.spectrum = Uint8Array.from(spectrum)
+      if (pitch) frame.pitch = pitch
       frames.push(frame)
       this.next++
     }
