@@ -40,7 +40,7 @@ const chainBranch = (perturb: string | undefined): string => (perturb === undefi
 
 // The start of every fractal shader's main(): the frame point p (steered, bent by the shockwave), its distance r from the center, and
 // `rotated`, p turned by the view's orientation, spin, the user's Rotation and the Cyclone twist. Uses uCenterOffset, uAspect,
-// uShockStrength, uShockRadius, uOrient, uSpin, uRotation and uCyclone.
+// uShockStrength, uShockRadius, uOrient, uSpin, uRotation, uCyclone and uLean.
 export const FRAME_POINT = /* glsl */ `    // The fixed point sits at screen center until the sway offset moves it. Shifting in normalized
     // frame space keeps the zoom loop self-similar.
     vec2 p = (vUv - (vec2(0.5, 0.5) + uCenterOffset)) * vec2(uAspect, 1.0) * 2.0;
@@ -57,8 +57,8 @@ export const FRAME_POINT = /* glsl */ `    // The fixed point sits at screen cen
     // uOrient turns each shape so the direction from the zoom point toward the origin (into the black
     // region) faces down; uSpin is the zoom's own spiral turn, uRotation is the user's Rotation.
     // Turning the sampling coordinates by +angle turns the picture by -angle, so a positive Rotation (slider to
-    // the right) spins the picture clockwise, matching Hopalong.
-    float angle = uOrient + uSpin + uRotation + uCyclone * 0.7 * sin(uRotation) * cos(r * 2.5);
+    // the right) spins the picture clockwise, matching Hopalong. uLean tilts the whole picture and stays out of the Cyclone twist.
+    float angle = uOrient + uSpin + uRotation + uCyclone * 0.7 * sin(uRotation) * cos(r * 2.5) + uLean;
     float ca = cos(angle);
     float sa = sin(angle);
     vec2 rotated = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
@@ -103,6 +103,7 @@ const buildEscapeTimeShader = ({ glsl, wholeSetCenter, slowEscapeFade }: Fractal
   uniform vec2 uCenterOffset;
   uniform float uIterOffset;
   uniform float uRotation;
+  uniform float uLean;
   uniform vec2 uKoenigs2;
   uniform vec2 uKoenigs3;
   uniform float uCyclone;
