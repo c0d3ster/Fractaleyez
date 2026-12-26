@@ -33,6 +33,6 @@ export const clipUrl = (clip: string, fullRes: boolean = wantsFullRes()): string
 
 export const videoConfig = {
   clips: ['galaxy.mp4', 'earth.mp4'],
-  allClips: ['galaxy.mp4', 'earth.mp4', LIVE_CLIP],
+  allClips: ['galaxy.mp4', 'earth.mp4', 'shuffling.mp4', LIVE_CLIP],
   index: 0,
 }
