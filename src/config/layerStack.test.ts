@@ -51,16 +51,9 @@ describe('removing a layer and adding it again', () => {
     expect(back.layers).toEqual(tuned.layers)
   })
 
-  it('restores them after a preset without the layer was loaded in between', () => {
-    const { config } = readPreset({ orbit: {} }, removed)
+  it('adds a layer the loaded preset does not have with its defaults', () => {
+    const { config } = readPreset({ orbit: {} })
     expect(config.layers.order).toEqual(['orbit'])
-    const back = add(config, 'logo')
-    expect(back.logo.size.value).toBe(1.7)
-    expect(back.layers.meta.logo).toEqual(tuned.layers.meta.logo)
-  })
-
-  it('adds a layer never tuned with its defaults', () => {
-    const { config } = readPreset({ orbit: {} }, configDefaults)
     const back = add(config, 'fractal')
     expect(back.fractal).toEqual(configDefaults.fractal)
     expect(back.layers.meta.fractal).toEqual(configDefaults.layers.meta.fractal)

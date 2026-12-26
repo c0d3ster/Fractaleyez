@@ -18,7 +18,7 @@ import {
   configDefaults,
 } from './configDefaults'
 import { TAU, wrapAngle } from './heading'
-import { DEFAULT_LAYER_ORDER, LAYER_REGISTRY, isLayerType } from './layers'
+import { DEFAULT_LAYER_ORDER, isLayerType } from './layers'
 
 /** Where the camera pad starts when a preset loads, in pad units (within +/- Sway). Absent means centered. */
 export type StoredCamera = { x: number; y: number }
@@ -137,8 +137,8 @@ export const toStoredBearing = (angle: number | undefined): { bearing: number } 
 }
 
 /**
- * Only the layers in the stack are stored: the sections of any other are left out, and the loader keeps whatever the previous preset had for
- * them (see keepDisabledLayerSections). A layer that is off but in the stack is stored like the rest, marked off.
+ * Only the layers in the stack are stored: the sections of any other are left out, and load as their defaults. A layer that is off but in the
+ * stack is stored like the rest, marked off.
  */
 export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing?: number): StoredConfig => {
   const { user, fractal, audio, effects, color, particle, orbit, video, logo, layers, auto } = config
@@ -158,17 +158,3 @@ export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing
     auto: valuesOf(auto),
   }
 }
-
-/**
- * A preset that leaves out a layer's sections keeps the current config's values for them while that layer is off, so switching presets does not
- * wipe what was tuned for a layer and bringing it back finds it as it was. A layer that is not in the loaded stack keeps its opacity,
- * blend mode and region the same way.
- */
-export const keepDisabledLayerSections = (next: AppConfig, stored: Record<string, unknown>, previous: AppConfig): AppConfig =>
-  DEFAULT_LAYER_ORDER.reduce((acc, key) => {
-    if (next.layers.meta[key].enabled.value) return acc
-    const kept = LAYER_REGISTRY[key].popupColumn.reduce((a, section) => (stored[section] === undefined ? { ...a, [section]: previous[section] } : a), acc)
-    if (next.layers.order.includes(key)) return kept
-    const { enabled } = next.layers.meta[key]
-    return { ...kept, layers: { ...kept.layers, meta: { ...kept.layers.meta, [key]: { ...previous.layers.meta[key], enabled } } } }
-  }, next)
