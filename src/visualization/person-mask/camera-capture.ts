@@ -30,8 +30,9 @@ export class CameraCapture {
     const video = document.createElement('video')
     video.muted = true
     video.playsInline = true
-    // On the page, opaque and uncovered, or Chrome stops decoding it.
-    Object.assign(video.style, { position: 'fixed', left: `${OFFSET_PX}px`, top: '0', width: '2px', height: '2px', zIndex: '2147483647', pointerEvents: 'none' })
+    // Never visible: with the Video layer's own, it would be the second video playing on screen, and Chrome then draws the whole page at half
+    // the screen's rate. Unlike a clip, which stalls when it is hidden (createSlot in video-layer.ts), a camera keeps giving new pictures.
+    Object.assign(video.style, { position: 'fixed', left: `${OFFSET_PX}px`, top: '0', width: '2px', height: '2px', zIndex: '2147483647', pointerEvents: 'none', opacity: '0' })
     document.body.appendChild(video)
     this.video = video
     const onFrame = (now: DOMHighResTimeStamp): void => {
