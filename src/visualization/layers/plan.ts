@@ -43,13 +43,23 @@ export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSectio
 /** Whether a look has an outline effect on: Contours, Shockwave or Glow. They are drawn over the finished stack, whatever Video's opacity. */
 export const usesOutlines = ({ contours, shockwave, glow }: Pick<PeopleConfigSection, 'contours' | 'shockwave' | 'glow'>): boolean => contours.value || shockwave.value || glow.value
 
+/** Whether Tunnel has something to move: it is on and so is an Orbit layer, the only one it acts on. */
+export const usesTunnel = (layers: LayersConfigSection, { tunnel }: Pick<PeopleConfigSection, 'tunnel'>): boolean => tunnel.value && isTypeOn(layers, 'orbit')
+
+/** Whether Lean has something to tilt: it is on and so is an Orbit or a Fractal layer. */
+export const usesLean = (layers: LayersConfigSection, { lean }: Pick<PeopleConfigSection, 'lean'>): boolean =>
+  lean.value && (isTypeOn(layers, 'orbit') || isTypeOn(layers, 'fractal'))
+
+/** Whether a look follows someone's head: Tunnel or Lean, with a layer to act on. Without one its chip is dimmed and nothing is looked for. */
+export const usesFollow = (layers: LayersConfigSection, people: Pick<PeopleConfigSection, 'tunnel' | 'lean'>): boolean => usesTunnel(layers, people) || usesLean(layers, people)
+
 /**
  * Whether a people effect of the Video layer needs to know where the people are, with no region set. With Video off or out of the stack
  * there is nobody to find, so nothing does. At opacity 0 Video still counts: an outline can show with no picture. An effect that is added
  * to the People tab adds its own switch here.
  */
 export const effectsUseMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
-  isTypeOn(layers, 'video') && (people.trail.value !== 'off' || usesOutlines(people))
+  isTypeOn(layers, 'video') && (people.trail.value !== 'off' || usesOutlines(people) || usesFollow(layers, people))
 
 /** Whether a look uses the people mask: a layer that is on has a region, or a people effect is on. */
 export const usesPeopleMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>

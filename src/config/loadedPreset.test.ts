@@ -79,7 +79,7 @@ describe('people effects', () => {
 
   it('saves the Trail and its Length with the Video layer and reads them back', () => {
     const stored = toStoredConfig(withTrail('color', 1.5))
-    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true, contours: false, contoursDirection: 'out', shockwave: false, glow: false, reach: 25 })
+    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true, contours: false, contoursDirection: 'out', shockwave: false, glow: false, reach: 25, tunnel: false, lean: false })
     const { people } = readPreset(structuredClone(stored)).config
     expect(people.trail.value).toBe('color')
     expect(people.trailLength.value).toBe(1.5)
@@ -135,7 +135,7 @@ describe('people effects', () => {
     config.people.glow.value = true
     config.people.reach.value = 40
     const stored = toStoredConfig(config)
-    expect(stored.people).toEqual({ trail: 'off', trailLength: 1, trailSilhouette: false, trailMask: true, contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40 })
+    expect(stored.people).toEqual({ trail: 'off', trailLength: 1, trailSilhouette: false, trailMask: true, contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40, tunnel: false, lean: false })
     const { people } = readPreset(structuredClone(stored)).config
     expect(outlineValues(people)).toEqual({ contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40 })
     // Bare values only: the names, options and ranges come from the defaults.
@@ -174,5 +174,59 @@ describe('people effects', () => {
   it('reads the outline effects in the older full-item shape', () => {
     const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { contours: { value: true }, contoursDirection: { value: 'in' }, reach: { value: 10 } } }).config
     expect(outlineValues(people)).toEqual({ ...OUTLINES_OFF, contours: true, contoursDirection: 'in', reach: 10 })
+  })
+  const followValues = ({ tunnel, lean }: typeof configDefaults.people) => ({ tunnel: tunnel.value, lean: lean.value })
+  const FOLLOW_OFF = { tunnel: false, lean: false }
+
+  it.each(['tunnel', 'lean'] as const)('saves %s and reads it back, alone', (key) => {
+    const config = structuredClone(configDefaults)
+    config.people[key].value = true
+    const stored = toStoredConfig(config)
+    expect(stored.people?.[key]).toBe(true)
+    const { people } = readPreset(structuredClone(stored)).config
+    expect(followValues(people)).toEqual({ ...FOLLOW_OFF, [key]: true })
+    // The name and description come from the defaults, not from the preset.
+    expect(people[key]).toEqual({ ...configDefaults.people[key], value: true })
+  })
+
+  it('saves Tunnel and Lean together, with the other people effects as they are', () => {
+    const config = structuredClone(configDefaults)
+    config.people.tunnel.value = true
+    config.people.lean.value = true
+    config.people.glow.value = true
+    const { people } = readPreset(structuredClone(toStoredConfig(config))).config
+    expect(followValues(people)).toEqual({ tunnel: true, lean: true })
+    expect(outlineValues(people)).toEqual({ ...OUTLINES_OFF, glow: true })
+  })
+
+  it('does not store Tunnel and Lean with Video out of the stack', () => {
+    const config = structuredClone(configDefaults)
+    config.people.tunnel.value = true
+    config.people.lean.value = true
+    config.layers.order = config.layers.order.filter((id) => id !== 'video')
+    const stored = toStoredConfig(config)
+    expect(stored.people).toBeUndefined()
+    expect(followValues(readPreset(structuredClone(stored)).config.people)).toEqual(FOLLOW_OFF)
+  })
+
+  it('loads an old preset, saved before Tunnel and Lean or before any people effect, with both off', () => {
+    const outlinesOnly = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { trail: 'echoes', trailLength: 1.2, contours: true, reach: 30 } }).config.people
+    expect(followValues(outlinesOnly)).toEqual(FOLLOW_OFF)
+    expect(outlinesOnly.contours.value).toBe(true)
+    expect(followValues(readPreset({ video: { clips: ['galaxy.mp4'] }, fractal: { tour: 10 } }).config.people)).toEqual(FOLLOW_OFF)
+  })
+
+  it('loads a Tunnel or Lean value of the wrong kind as off, and leaves out a field it does not know', () => {
+    const read = (people: Record<string, unknown>) => followValues(readPreset({ video: { clips: ['galaxy.mp4'] }, people }).config.people)
+    expect(read({ tunnel: 'behind', lean: 0.4 })).toEqual(FOLLOW_OFF)
+    expect(read({ tunnel: 1, lean: null })).toEqual(FOLLOW_OFF)
+    expect(read({ tunnel: true, lean: 'left' })).toEqual({ tunnel: true, lean: false })
+    // A field a newer version added (the Third eye's) is left out, and the rest still loads.
+    expect(read({ lean: true, thirdEye: true, sway: 3 })).toEqual({ tunnel: false, lean: true })
+  })
+
+  it('reads Tunnel and Lean in the older full-item shape', () => {
+    const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { tunnel: { value: true }, lean: { value: true } } }).config
+    expect(followValues(people)).toEqual({ tunnel: true, lean: true })
   })
 })
