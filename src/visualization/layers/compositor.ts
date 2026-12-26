@@ -31,6 +31,9 @@ export type LayerCompositorOptions = {
   isCovered?: () => boolean
 }
 
+/** One layer's Layer.getRegionSpill this frame, and how the regions take it. */
+type Spill = { texture: THREE.Texture; slot: number; isMasking: boolean; isCutOut: boolean }
+
 /**
  * Draws each planned layer into its own render target, then composites them to the screen in one pass. Targets are
  * created on a layer's first visible frame and kept, so a layer that never shows never allocates one. The composite
@@ -105,7 +108,7 @@ export class LayerCompositor {
       vertexShader: compositeVertexShader,
       fragmentShader: compositeSpillFragmentShader,
       // The same uniform objects, so what a frame sets on one is set on both.
-      uniforms: { ...this.material.uniforms, uSpill: { value: this.blank }, uSpillSlot: { value: -1 } },
+      uniforms: { ...this.material.uniforms, uSpill: { value: this.blank }, uSpillSlot: { value: -1 }, uSpillMasks: { value: true }, uSpillCutOut: { value: false } },
       depthTest: false,
       depthWrite: false,
     })
@@ -151,7 +154,7 @@ export class LayerCompositor {
     this.material.uniforms.uMaskMirrored!.value = people?.clip === null
     // Every layer in the stack, not only the planned ones: one at opacity 0 is not drawn, but what it plays goes on.
     order.forEach((key) => this.layers.get(key)?.update?.(deltaTime))
-    let spill: { texture: THREE.Texture; slot: number } | null = null
+    let spill: Spill | null = null
     planned.forEach(({ key, opacity, blendMode }, slot) => {
       const target = this.getTarget(key)
       const layer = this.layers.get(key)
@@ -159,7 +162,7 @@ export class LayerCompositor {
       layer?.render(target, deltaTime, audio)
       perfProbe.end(`layer.${key}`)
       const texture = this.spillMaterial ? layer?.getRegionSpill?.() ?? null : null
-      if (texture) spill ??= { texture, slot }
+      if (texture) spill ??= { texture, slot, isMasking: layer?.isSpillMasking?.() ?? true, isCutOut: layer?.isSpillCutOut?.() ?? false }
       this.material.uniforms[`uLayer${slot}`]!.value = target.texture
       opacities[slot] = opacity
       blends[slot] = BLEND_CODES[blendMode]
@@ -174,12 +177,14 @@ export class LayerCompositor {
   }
 
   /** Draws this frame with the spill's program when a layer has one, and with the plain one otherwise. */
-  private showSpill = (spill: { texture: THREE.Texture; slot: number } | null): void => {
+  private showSpill = (spill: Spill | null): void => {
     const material = spill ? this.spillMaterial : null
     this.quad.material = material ?? this.material
     if (!material || !spill) return
     material.uniforms.uSpill!.value = spill.texture
     material.uniforms.uSpillSlot!.value = spill.slot
+    material.uniforms.uSpillMasks!.value = spill.isMasking
+    material.uniforms.uSpillCutOut!.value = spill.isCutOut
   }
 
   private isActive = (key: LayerId): boolean => {

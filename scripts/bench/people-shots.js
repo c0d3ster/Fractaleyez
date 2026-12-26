@@ -38,6 +38,13 @@ const SHOTS = {
   'everywhere-color': { setup: `${PLAIN};${trail('color')}` },
   // Video behind the fractal: the trail is part of the Video layer, so it shows where Video does, in the fractal's dark areas.
   'behind-fractal': { setup: `${set('effects', 'glow', false)};window.setLayerEnabled('orbit', false);window.setLayerEnabled('logo', false);window.setLayerRegion('video', 'people');${trail('color')}` },
+  // Silhouettes with Video and the fractal on Background: holes neither draws in. Then with Mask Layers off, so the fractal draws in them.
+  silhouette: { setup: `${set('effects', 'glow', false)};window.setLayerEnabled('orbit', false);window.setLayerEnabled('logo', false);window.setLayerRegion('video', 'background');window.setLayerRegion('fractal', 'background');${trail('echoes')};${set('people', 'trailSilhouette', true)}` },
+  'silhouette-unmasked': { setup: `${set('effects', 'glow', false)};window.setLayerEnabled('orbit', false);window.setLayerEnabled('logo', false);window.setLayerRegion('video', 'background');window.setLayerRegion('fractal', 'background');${trail('echoes')};${set('people', 'trailSilhouette', true)};${set('people', 'trailMask', false)}` },
+  // Video and the fractal both on the person, the fractal over the picture: only the person has the fractal, and leaves flat shapes behind.
+  'silhouette-ghost': { setup: `${set('effects', 'glow', false)};window.setLayerEnabled('orbit', false);window.setLayerEnabled('logo', false);window.setLayerRegion('video', 'people');window.setLayerRegion('fractal', 'people');window.setLayerBlendMode?.('fractal', 'over');${trail('color')};${set('people', 'trailSilhouette', true)};${set('people', 'trailMask', false)}` },
+  // The fractal on Background and Mask Layers off: the trail shows only through the fractal's black areas.
+  'trail-behind': { setup: `${set('effects', 'glow', false)};window.setLayerEnabled('orbit', false);window.setLayerEnabled('logo', false);window.setLayerRegion('video', 'people');window.setLayerRegion('fractal', 'background');${trail('smear')};${set('people', 'trailMask', false)}` },
   // The live camera (Chrome's fake one) in place of the clips. It takes longer: the clip fades out and the camera brightens first.
   'camera-smear': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('smear')}`, settle: 10000 },
   'camera-echoes': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('echoes')}`, settle: 10000 },
