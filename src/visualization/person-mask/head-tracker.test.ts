@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { DrawnPerson, drawPerson, headOfDrawn } from './drawn-person'
-import { findHead, Head, HeadTracker, JUMP_MS, LARGER_MS, LARGER_RATIO, LOST_MS, areaOf } from './head-tracker'
+import { findHead, Head, HeadTracker, JUMP_MS, LARGER_MS, LARGER_RATIO, LOST_MS, TILT_HOLD_MS, areaOf } from './head-tracker'
 
 const ASPECT = 16 / 9
 // Masks come about this often.
@@ -128,6 +128,49 @@ describe('HeadTracker', () => {
     const heads = track(tracker, [...times(3, [ALONE]), ...times(Math.ceil(JUMP_MS / MASK_MS) + 2, [moved])])
     expect(off(heads[4] ?? null, ALONE)).toBeLessThan(CLOSE)
     expect(off(heads.at(-1) ?? null, moved)).toBeLessThan(CLOSE)
+  })
+
+  it('takes a head that moved while the person was missed, counting all the time since it was last taken', () => {
+    const tracker = new HeadTracker()
+    // 1.2 head widths on: too far for one mask's time, not for the quarter second that went by.
+    const moved = { ...ALONE, x: ALONE.x + 1.2 * 2 * ALONE.head }
+    const heads = track(tracker, [...times(3, [ALONE]), ...times(5, []), [moved]])
+    expect(off(heads.at(-1) ?? null, moved)).toBeLessThan(CLOSE)
+  })
+
+  it('still refuses that move from one mask to the next', () => {
+    const tracker = new HeadTracker()
+    const moved = { ...ALONE, x: ALONE.x + 1.2 * 2 * ALONE.head }
+    const heads = track(tracker, [...times(3, [ALONE]), [moved]])
+    expect(off(heads.at(-1) ?? null, ALONE)).toBeLessThan(CLOSE)
+  })
+
+  it('keeps the last lean for a moment while only the head shows, then eases it upright', () => {
+    const tracker = new HeadTracker()
+    const leaning = { ...ALONE, lean: 15 * DEGREE }
+    const whole = drawPerson(leaning, ASPECT)
+    // The same mask cut off under the neck: nothing of the chest to read the lean from.
+    const { head: headSize } = leaning
+    const cut = Math.ceil((headOfDrawn(leaning, ASPECT).y + 2 * headSize) * whole.cells.height)
+    const data = whole.cells.data.map((value, index) => (Math.floor(index / whole.cells.width) < cut ? value : 0))
+    const bust = { ...whole, cells: { ...whole.cells, data } }
+    expect(findHead(bust.cells, ASPECT)?.tilt).toBeNull()
+    let at = 0
+    const tiltAfter = (shape: typeof whole, ms: number): number => {
+      for (let elapsed = 0; elapsed < ms; elapsed += MASK_MS) {
+        at += MASK_MS
+        tracker.step([shape], ASPECT, at)
+      }
+      return (tracker.ease(1000).head?.tilt ?? 99) / DEGREE
+    }
+    const read = tiltAfter(whole, 200)
+    expect(read).toBeGreaterThan(13)
+    expect(tiltAfter(bust, TILT_HOLD_MS)).toBeCloseTo(read, 3)
+    const easing = tiltAfter(bust, 300)
+    expect(easing).toBeGreaterThan(0.3 * read)
+    expect(easing).toBeLessThan(0.7 * read)
+    expect(tiltAfter(bust, 3000)).toBeLessThan(0.1)
+    expect(tiltAfter(whole, 200)).toBeCloseTo(read, 1)
   })
 
   describe('with a second person', () => {

@@ -171,6 +171,34 @@ describe('PeopleFollow', () => {
       expect(head?.x).toBeCloseTo(1 - headOfDrawn(DANCER, ASPECT).x, 2)
     })
 
+    it.each([
+      ['a clip to the camera', CLIP, null],
+      ['the camera to a clip', null, CLIP],
+    ])('does not jump the head on show to the other side from %s', (_, from, to) => {
+      const run = start()
+      const before = play(run, 2000, BOTH, [DANCER], from)
+      // The first frame of the new picture: the same person, who is now drawn the other way round.
+      const after = play(run, FRAME_MS, BOTH, [DANCER], to)
+      const moved = Math.abs((after.head?.x ?? 9) - (before.head?.x ?? 0))
+      const across = Math.abs(1 - 2 * (before.head?.x ?? 0))
+      expect(across).toBeGreaterThan(0.2)
+      expect(moved).toBeLessThan(0.5 * across)
+      expect(Math.abs(after.tunnel.x - before.tunnel.x)).toBeLessThan(across)
+      expect(Math.abs(after.lean - before.lean) / DEGREE).toBeLessThan(8)
+      // And then it goes to where the new picture has them.
+      const settled = play(run, 2000, BOTH, [DANCER], to)
+      expect(settled.head?.x).toBeCloseTo(1 - (before.head?.x ?? 0), 2)
+      expect(settled.lean).toBeCloseTo(-before.lean, 2)
+    })
+
+    it('leaves the head on show where it is when the new picture has nobody', () => {
+      const run = start()
+      const before = play(run, 2000, BOTH, [DANCER], CLIP)
+      const after = play(run, FRAME_MS, BOTH, [], null)
+      expect(after.head?.x).toBeCloseTo(before.head?.x ?? 0, 9)
+      expect(after.head?.tilt).toBeCloseTo(before.head?.tilt ?? 0, 9)
+    })
+
     it('starts over after the mask was away (Video off and on again)', () => {
       const run = start()
       play(run, 1000, BOTH, [SMALL], CLIP)
