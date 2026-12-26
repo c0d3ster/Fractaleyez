@@ -10,7 +10,9 @@
   font-weight: normal;
   letter-spacing: .04em;
   text-transform: uppercase;
-  opacity: .7;
+  /* The same ink as a slider's name, a little lighter. */
+  color: #333;
+  opacity: .8;
 }
 
 /* Pick one: the four sit in one row, sharing its width. */
