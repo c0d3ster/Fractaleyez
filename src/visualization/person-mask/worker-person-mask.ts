@@ -28,7 +28,7 @@ export type PersonMaskState =
   | { status: 'failed'; reason: MaskFailure; message: string }
 
 /** A copy of the camera's current frame that a worker can take, or null when it has none to give. Raw pixels (ImageData) are not supported. */
-const captureFrame = (frame: CameraFrame): VideoFrame | null => {
+export const captureFrame = (frame: CameraFrame): VideoFrame | null => {
   if ('data' in frame) return null
   try {
     return new VideoFrame(frame, { timestamp: Math.round(performance.now() * 1000) })
@@ -36,6 +36,9 @@ const captureFrame = (frame: CameraFrame): VideoFrame | null => {
     return null
   }
 }
+
+/** What PeopleRegions asks of the model. The real one is WorkerPersonMask, and FakeMaskModel stands in for it. */
+export type PeopleMaskModel = Pick<WorkerPersonMask, 'start' | 'stop' | 'getState' | 'update' | 'idle' | 'getLatest' | 'preload' | 'prepareOffline'>
 
 /**
  * Finds people with the real model, in a worker. Nothing is downloaded and no worker exists until `start`. It works on one frame at a time

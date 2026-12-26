@@ -2,7 +2,8 @@ import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import { LayerId, LayersConfigSection } from '../../config/configDefaults'
-import { BLEND_CODES, compositeFragmentShader, compositeVertexShader, MAX_COMPOSITE_LAYERS, regionWeights } from './composite.glsl'
+import { BLEND_CODES, compositeFragmentShader, compositeSpillFragmentShader, compositeVertexShader, MAX_COMPOSITE_LAYERS, regionWeights } from './composite.glsl'
+import { compileScene } from './compile-scene'
 import { Layer } from './layer'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { SUPERSAMPLE_MAX_SIDE_PX } from '../../config/quality.config'
@@ -52,6 +53,10 @@ export class LayerCompositor {
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly material: THREE.ShaderMaterial
+  // The composite that also shows one layer's spill (Layer.getRegionSpill). Made when one is first asked for (compileSpill), used only on
+  // frames that have one, so every other frame draws with the same program as before.
+  private spillMaterial: THREE.ShaderMaterial | null = null
+  private spillCompile: Promise<void> | null = null
   private readonly quad: THREE.Mesh
 
   constructor(
@@ -90,6 +95,29 @@ export class LayerCompositor {
 
   getScene = (): THREE.Scene => this.scene
 
+  /**
+   * Compiles the composite that shows a layer's spill, without holding up a frame. A layer that is about to have one asks for this first
+   * and waits; until it has resolved a spill is not drawn, so its first frame compiles nothing.
+   */
+  compileSpill = (): Promise<void> => {
+    if (this.spillCompile) return this.spillCompile
+    const material = new THREE.ShaderMaterial({
+      vertexShader: compositeVertexShader,
+      fragmentShader: compositeSpillFragmentShader,
+      // The same uniform objects, so what a frame sets on one is set on both.
+      uniforms: { ...this.material.uniforms, uSpill: { value: this.blank }, uSpillSlot: { value: -1 } },
+      depthTest: false,
+      depthWrite: false,
+    })
+    const scene = new THREE.Scene()
+    scene.add(new THREE.Mesh(this.quad.geometry, material))
+    const done = (): void => {
+      this.spillMaterial = material
+    }
+    this.spillCompile = compileScene(this.renderer, scene, this.camera).then(done, done)
+    return this.spillCompile
+  }
+
   getCamera = (): THREE.OrthographicCamera => this.camera
 
   /** Whether the last frame had a layer with a region in it, one fading out or fading back to Everywhere included. */
@@ -123,11 +151,15 @@ export class LayerCompositor {
     this.material.uniforms.uMaskMirrored!.value = people?.clip === null
     // Every layer in the stack, not only the planned ones: one at opacity 0 is not drawn, but what it plays goes on.
     order.forEach((key) => this.layers.get(key)?.update?.(deltaTime))
+    let spill: { texture: THREE.Texture; slot: number } | null = null
     planned.forEach(({ key, opacity, blendMode }, slot) => {
       const target = this.getTarget(key)
+      const layer = this.layers.get(key)
       perfProbe.begin(`layer.${key}`, true)
-      this.layers.get(key)?.render(target, deltaTime, audio)
+      layer?.render(target, deltaTime, audio)
       perfProbe.end(`layer.${key}`)
+      const texture = this.spillMaterial ? layer?.getRegionSpill?.() ?? null : null
+      if (texture) spill ??= { texture, slot }
       this.material.uniforms[`uLayer${slot}`]!.value = target.texture
       opacities[slot] = opacity
       blends[slot] = BLEND_CODES[blendMode]
@@ -138,6 +170,16 @@ export class LayerCompositor {
       blends[slot] = BLEND_CODES.mask
     }
     this.material.uniforms.uCount!.value = planned.length
+    this.showSpill(spill)
+  }
+
+  /** Draws this frame with the spill's program when a layer has one, and with the plain one otherwise. */
+  private showSpill = (spill: { texture: THREE.Texture; slot: number } | null): void => {
+    const material = spill ? this.spillMaterial : null
+    this.quad.material = material ?? this.material
+    if (!material || !spill) return
+    material.uniforms.uSpill!.value = spill.texture
+    material.uniforms.uSpillSlot!.value = spill.slot
   }
 
   private isActive = (key: LayerId): boolean => {
@@ -210,6 +252,7 @@ export class LayerCompositor {
     this.layers.forEach((layer) => layer.dispose())
     this.blank.dispose()
     this.material.dispose()
+    this.spillMaterial?.dispose()
     this.quad.geometry.dispose()
   }
 

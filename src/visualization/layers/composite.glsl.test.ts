@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { LAYER_REGIONS, LayerRegion } from '../../config/configDefaults'
-import { regionWeights } from './composite.glsl'
+import { compositeFragmentShader, compositeSpillFragmentShader, regionWeights } from './composite.glsl'
 
 /** A layer's weight at a pixel, as the shader works it out from its `uRegion`. */
 const weightAt = (region: LayerRegion, person: number, hasMask = true): number => {
@@ -22,5 +22,17 @@ describe('regionWeights', () => {
 
   it('draws every region as Everywhere with no mask', () => {
     LAYER_REGIONS.forEach((region) => expect(regionWeights(region, false)).toEqual(regionWeights('everywhere', true)))
+  })
+})
+
+describe('the composite programs', () => {
+  it('leaves the spill out of the plain one, so a look without a trail draws as it always has', () => {
+    expect(compositeFragmentShader).not.toContain('pill')
+    expect(compositeSpillFragmentShader).toContain('uSpillSlot == 0')
+  })
+
+  it('differ only by the spill', () => {
+    const withoutSpill = compositeSpillFragmentShader.split('\n').filter((line) => !/[sS]pill/.test(line)).join('\n')
+    expect(withoutSpill.replace(/\s+/g, ' ')).toBe(compositeFragmentShader.replace(/\s+/g, ' '))
   })
 })

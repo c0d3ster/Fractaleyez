@@ -31,6 +31,11 @@ export type Layer = {
   isActive?: () => boolean
   /** When it returns true the layer fades out even though it is enabled (e.g. video with every clip unselected). */
   isFadingOut?: () => boolean
+  /**
+   * What the layer drew this frame that shows off its region too, behind the people: a picture whose alpha says where (the Video layer's
+   * trails). Asked after `render`. Null or omitted means nothing does, and the compositor draws as it always has.
+   */
+  getRegionSpill?: () => THREE.Texture | null
   /** Called every frame the layer is fully faded out (effective and target opacity 0), e.g. to free its resources. */
   onHidden?: () => void
 }

@@ -23,7 +23,7 @@ import { LayerSet } from './layer-set'
 import { FractalLayer } from './fractal-layer'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
-import { targetOpacity, wantsRegions } from './plan'
+import { effectsUseMask, targetOpacity, wantsRegions } from './plan'
 import { PostEffects } from './post-effects'
 import { VideoLayer } from './video-layer'
 
@@ -107,7 +107,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // A shape picked on the pad before any fractal exists, applied to the first one built.
   let pendingShape: { re: number; im: number } | null = null
   const stack = new LayerSet({
-    video: (id) => new VideoLayer(renderer, layerSections(id), isOn(id)),
+    video: (id) => new VideoLayer(renderer, layerSections(id), isOn(id), { compileSpill: (): Promise<void> => compositor.compileSpill() }),
     fractal: (id) => new FractalLayer(renderer, layerSections(id)),
     orbit: (id) => new OrbitLayer(renderer, layerSections(id), camera.getCamera()),
     logo: (id) => new LogoLayer(renderer, layerSections(id), () => !firstLayerShown),
@@ -164,7 +164,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   })
   // Where the people in the Video layer's picture are, with the picture that goes with them. Null until both are there, and then every region draws as Everywhere.
   let people: PeopleView | null = null
-  const compositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isMaskStarting: peopleRegions.isStarting, isCovered: bootLoader.isCovering })
+  const compositor: LayerCompositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isMaskStarting: peopleRegions.isStarting, isCovered: bootLoader.isCovering })
   // Behind the loading screen a region starts at once, since the screen is waiting for it. Otherwise a preset's region waits for the look to be
   // complete, like the UI: the model is a 32 MB download the first time and a big shader compile
   // every time, and either would hold up the first clip and the layers' own compiles.
@@ -184,9 +184,12 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // Taken once, before anything draws, so the picture and its mask always change in the same frame. A layer that was switched off
   // keeps its region in use until it has faded out, or it would fill the frame on its way.
   const stepPeople = (deltaTime: number): void => {
-    const { order, meta } = window.config.layers
+    const { layers, people: peopleEffects } = window.config
+    const { order, meta } = layers
     const video = stack.frontMost(VideoLayer, isBuilt)
-    const isInUse = (isLookComplete || bootLoader.isCovering()) && (wantsRegions(order, meta) || compositor.drawsRegions())
+    // A people effect uses the mask like a region does, and a trail that is fading out keeps it until it is gone.
+    const usesMask = wantsRegions(order, meta) || effectsUseMask(layers, peopleEffects) || compositor.drawsRegions() || (video?.drawsTrail() ?? false)
+    const isInUse = (isLookComplete || bootLoader.isCovering()) && usesMask
     const view = peopleRegions.step(isInUse, deltaTime, renderer.initTexture, video?.getPeopleSource() ?? null)
     video?.setPeopleView(view)
     // While Video changes what it plays, the outline comes and goes with its own picture.
