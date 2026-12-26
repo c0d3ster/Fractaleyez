@@ -130,7 +130,7 @@ describe('heldAction', () => {
     return [0, ...travels].reduce<Press>((press, travel) => {
       const action = heldAction(held, travel, SLOP)
       if (action === 'release') held.released = true
-      return { writes: press.writes + (action === 'move' ? 1 : 0), releases: press.releases + (action === 'release' ? 1 : 0) }
+      return { writes: press.writes + (action === 'none' ? 0 : 1), releases: press.releases + (action === 'release' ? 1 : 0) }
     }, { writes: 0, releases: 0 })
   }
 
@@ -144,13 +144,13 @@ describe('heldAction', () => {
     expect(play(true, [2, 5, SLOP - 1, 0])).toEqual({ writes: 0, releases: 0 })
   })
 
-  it('turns the Third eye off once the press has moved a tap\'s slop, once, and still writes no position for the rest of that drag', () => {
-    expect(play(true, [SLOP])).toEqual({ writes: 0, releases: 1 })
-    expect(play(true, [4, 30, 80, 200, 3])).toEqual({ writes: 0, releases: 1 })
+  it('turns the Third eye off once the press has moved a tap\'s slop, once, and moves the logo with that step and the rest of the drag', () => {
+    expect(play(true, [SLOP])).toEqual({ writes: 1, releases: 1 })
+    expect(play(true, [4, 30, 80, 200, 3])).toEqual({ writes: 4, releases: 1 })
   })
 
   it('goes by what the logo did when it was pressed: the next press, with the Third eye off, moves it as ever', () => {
-    expect(play(true, [40])).toEqual({ writes: 0, releases: 1 })
+    expect(play(true, [40])).toEqual({ writes: 1, releases: 1 })
     expect(play(false, [40])).toEqual({ writes: 2, releases: 0 })
   })
 })

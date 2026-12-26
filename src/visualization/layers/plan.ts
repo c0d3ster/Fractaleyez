@@ -61,8 +61,8 @@ export const usesFollow = (layers: LayersConfigSection, people: Pick<PeopleConfi
 /**
  * Whether the logo is the Third eye's to place: it is on, with a Logo layer, a Video layer that shows something to find the head in and a
  * people model that can find it (`canFind`, canFindPeople). The Logo Pad then says so, and a drag of the logo turns the Third eye off
- * instead of moving it. True with nobody in frame too, where the logo waits at its stored place. `isOnHead` is whether the logo is drawn
- * off its stored place now, on a head or easing back from one, where a press on the visual cannot move it either.
+ * as it takes the logo along. True with nobody in frame too, where the logo waits at its stored place. `isOnHead` is whether the logo is drawn
+ * off its stored place now, on a head or easing back from one, where a press on the visual takes it from where it is drawn.
  */
 export const logoFollows = (
   layers: LayersConfigSection,

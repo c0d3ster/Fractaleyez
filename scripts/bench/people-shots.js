@@ -107,10 +107,10 @@ const SHOTS = {
   'eye-clip': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, settle: 9000 },
   // The fake camera, which is drawn mirrored: the logo is still on the head.
   'eye-camera': { setup: `${LOGO_OVER};window.toggleLiveVideo();${follow(['thirdEye'])}`, settle: 12000 },
-  // A click on the logo leaves the Third eye on. A drag turns it off, and the stored position stays (`stored` in the report).
+  // A click on the logo leaves the Third eye on. A drag turns it off and stores the logo where it is dropped (`stored` in the report).
   'eye-click': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, settle: 9000, pressLogo: 0 },
   'eye-drag': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, settle: 9000, pressLogo: 160 },
-  // The same on the Logo Pad, which says the logo is following someone: a press on an empty spot moves nothing, and a drag turns it off.
+  // The same on the Logo Pad, which says the logo is following someone: a press on an empty spot moves nothing, and a drag turns it off and moves the logo.
   'eye-pad': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, logoPad: true, settle: 6000 },
   'eye-pad-click': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, logoPad: true, settle: 6000, pressPad: 0 },
   'eye-pad-drag': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, logoPad: true, settle: 6000, pressPad: 60 },

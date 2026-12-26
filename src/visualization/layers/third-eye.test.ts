@@ -4,6 +4,7 @@ import { TAU } from '../../config/heading'
 import { FULL_BOUNDS } from '../../utils/opaqueBounds'
 import { DrawnPerson, drawPerson, headOfDrawn } from '../person-mask/drawn-person'
 import { FollowSettings, PeopleFollow } from './people-follow'
+import { EyeDrop } from './eye-drop'
 import { blendPlace, EYE_RAISE, EYE_SPAN, eyePlace, EyeTurn, LogoPlace, ThirdEye } from './third-eye'
 
 const ASPECT = 16 / 9
@@ -138,7 +139,7 @@ describe('the Third eye on a drawn person', () => {
       last = tracker.step(16, EYE, { people, isMirrored: source === null, source, arrivedAt: Math.floor(ms / 48) * 48 }, { aspect: ASPECT, crossfadeMs: 400 })
     }
     if (!last.head) throw new Error('nobody was followed')
-    return { head: last.head, amount: last.eye, aspect: ASPECT }
+    return { head: last.head, amount: last.eye, placeAmount: last.eye, aspect: ASPECT }
   }
 
   it('lands on the head of a person on a clip: inside its width, above its middle, tilted their way', () => {
@@ -159,5 +160,25 @@ describe('the Third eye on a drawn person', () => {
     expect(camera.y).toBeCloseTo(clip.y, 3)
     expect(camera.height).toBeCloseTo(clip.height, 3)
     expect(camera.tilt).toBeCloseTo(-clip.tilt, 3)
+  })
+})
+
+describe('EyeDrop', () => {
+  it('leaves the position with the rest of the eye until a drag drops it, then takes it off at once while the rest eases out', () => {
+    const drop = new EyeDrop()
+    expect(drop.step(16, true, 0.8, 1000)).toBe(0.8)
+    expect(drop.step(16, false, 0.6, 1000)).toBe(0.6)
+    drop.drop()
+    expect(drop.step(16, false, 0.5, 1000)).toBe(0)
+    expect(blendPlace(STORED, { x: 0.9, y: 0.9, height: 0.1, tilt: 1 }, 0.5, 0)).toMatchObject({ x: STORED.x, y: STORED.y, tilt: 0.5 })
+  })
+
+  it('eases back to the head when the Third eye is on again before it was out, and is as new once it was', () => {
+    const drop = new EyeDrop()
+    drop.drop()
+    expect(drop.step(250, true, 0.5, 1000)).toBeCloseTo(0.125, 9)
+    drop.drop()
+    expect(drop.step(16, false, 0, 1000)).toBe(0)
+    expect(drop.step(16, true, 0.4, 1000)).toBe(0.4)
   })
 })

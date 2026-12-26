@@ -96,12 +96,12 @@ export const moveFocus = (spot: PadSpot, grab: PadSpot, state: LogoPadState, pad
 export type HeldAction = 'move' | 'release' | 'none'
 
 /**
- * A press on a logo that follows someone (the Third eye) never moves it, so its stored position stays as it is: once the pointer has
- * gone `slopPx` from where it landed the press is a drag, which turns the Third eye off, once (`released`), and the logo eases back to
- * its stored place. A click without a drag does nothing. A logo that was not following when pressed moves with the pointer as ever.
+ * A press on a logo that follows someone (the Third eye) does nothing until the pointer has gone `slopPx` from where it landed, so a click
+ * leaves it be. Then it is a drag: it turns the Third eye off, once (`released`), and moves the logo with that step and every one after. A
+ * logo that was not following when pressed moves with the pointer as ever.
  * `travelPx` is how far the pointer is from where it landed, 0 at the press itself.
  */
 export const heldAction = ({ follows, released }: { follows: boolean; released: boolean }, travelPx: number, slopPx: number): HeldAction => {
-  if (!follows) return 'move'
-  return !released && travelPx >= slopPx ? 'release' : 'none'
+  if (!follows || released) return 'move'
+  return travelPx >= slopPx ? 'release' : 'none'
 }

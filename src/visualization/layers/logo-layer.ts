@@ -250,6 +250,7 @@ export class LogoLayer implements Layer {
   private readonly bufferSize = new THREE.Vector2()
   // The Third eye: the head the logo sits on and how far it is there, or null at its stored place (setThirdEye).
   private eye: ThirdEye | null = null
+  private drawnCenter: ScreenPoint | null = null
   // The zoom chain's rigid turn as drawn: zoomRoll, less what the Third eye holds still.
   private shownZoomRoll = 0
   // The logo's turns as the Third eye scales them: in the screen plane, the zoom chain's, and the one around the vertical axis in 3D.
@@ -339,6 +340,9 @@ export class LogoLayer implements Layer {
   setThirdEye = (eye: ThirdEye | null): void => {
     this.eye = eye
   }
+
+  /** Where the middle of the logo was last drawn, as positionX and positionY count: its stored position, or off it with the Third eye. */
+  getScreenCenter = (): ScreenPoint | null => this.drawnCenter
 
   /** The most copies the Bloom draws, from the Quality tier. */
   setBloomCap = (copies: number): void => {
@@ -572,7 +576,9 @@ export class LogoLayer implements Layer {
       { x: logo.positionX.value, y: logo.positionY.value, height: logoConfig.baseHeightFraction * logo.size.value, tilt: 0 },
       eyePlace(eye, aspect, this.visibleBounds),
       eye.amount,
+      eye.placeAmount,
     )
+    this.drawnCenter = { x: place?.x ?? logo.positionX.value, y: place?.y ?? logo.positionY.value }
     const logoSize = place ? place.height / logoConfig.baseHeightFraction : logo.size.value
     // How much of the logo's own turn shows: all of it, less what the Third eye holds upright.
     const own = eye ? 1 - eye.amount : null

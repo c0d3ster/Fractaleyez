@@ -21,7 +21,7 @@ type LogoPadProps = {
 }
 
 // What a press holds. `start` is where it landed, in pixels of the pad. `follows` is whether the logo was following someone then (the
-// Third eye): such a press writes no position, and `released` is set once it has turned the Third eye off (heldAction).
+// Third eye): such a press writes no position until it has turned the Third eye off, which sets `released` (heldAction).
 type Grab = { target: LogoPadTarget, offset: { x: number, y: number }, start: { x: number, y: number }, follows: boolean, released: boolean }
 
 const NO_GRAB: Grab = { target: 'empty', offset: { x: 0, y: 0 }, start: { x: 0, y: 0 }, follows: false, released: false }
@@ -34,7 +34,7 @@ const DOUBLE_CLICK_MS = 500
 // What the pad says while the logo is the Third eye's to place. The label is on the pad itself, so it shows on a phone too, where no
 // tooltip does.
 const FOLLOWING_LABEL = 'Following a person'
-const FOLLOWING_HINT = 'The logo is following a person (Third eye in the Video layer\'s People tab), so it is not where it is stored: the faint shape is. Drag here or on the visual to turn Third eye off, and the logo comes back to that spot.'
+const FOLLOWING_HINT = 'The logo is following a person (Third eye in the Video layer\'s People tab), so it is not where it is stored: the faint shape is. Drag here or on the visual to turn Third eye off and move the logo.'
 
 const toPercent = (fraction: number): string => `${fraction * 100}%`
 // Without the leading zero (.50, not 0.50), so the X, Y and Zoom readouts fit on one line.
@@ -60,8 +60,8 @@ const sizeOf = ({ width, height }: PadPoint): PadSize => ({ width, height })
  * Places the logo on the screen and, with Zoom on, picks the point of the image the zoom dives into. The big square
  * is the logo at its Size, the small dot inside it is the zoom point; drag the dot to move the zoom point, drag the
  * square (or empty pad) to move the logo. Double-click the dot, the square, or empty pad to reset the zoom point, the
- * position, or both. While the logo follows someone (the Third eye) the pad says so and shows where the logo is stored: a press then
- * moves nothing, and a drag turns the Third eye off, so the logo comes back to that spot.
+ * position, or both. While the logo follows someone (the Third eye) the pad says so and shows where the logo is stored: a click then
+ * moves nothing, and a drag turns the Third eye off and moves the logo from that spot.
  */
 const LogoPadInner = ({ updateConfigItem, resetConfigItem }: LogoPadProps): React.ReactElement => {
   const logo = useConfigSelector(selectLogo)
@@ -115,7 +115,7 @@ const LogoPadInner = ({ updateConfigItem, resetConfigItem }: LogoPadProps): Reac
       grab.current.released = true
       updateConfigItem('people', 'thirdEye', false)
     }
-    if (action !== 'move') return
+    if (action === 'none') return
     const position = moveLogo(point, offset)
     setValues({ positionX: position.x, positionY: position.y })
   }, [state, zoomOn, follows, setValues, updateConfigItem])

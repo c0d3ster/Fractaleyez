@@ -27,6 +27,7 @@ import { OrbitLayer } from './orbit-layer'
 import { Follow, PeopleFollow } from './people-follow'
 import { effectsUseMask, targetOpacity, usesLean, usesThirdEye, usesTunnel, wantsRegions } from './plan'
 import { PostEffects } from './post-effects'
+import { EyeDrop } from './eye-drop'
 import { TunnelBend } from './tunnel-projection'
 import { VideoLayer } from './video-layer'
 
@@ -42,6 +43,10 @@ export type LayerPipeline = {
   getLogoOutline: () => ScreenPoint[] | null
   /** Whether the Third eye has the logo off its stored place: on a head, or still easing back from one. */
   isLogoOnHead: () => boolean
+  /** Where the middle of the front-most logo is drawn, in positionX and positionY's fractions, or null while none is. */
+  getLogoCenter: () => ScreenPoint | null
+  /** A drag took the logo off a head and is storing it where it is drawn: it is drawn at its stored position once `isStored` says the config has it (EyeDrop). */
+  dropLogo: (isStored: () => boolean) => void
   dispose: () => void
 }
 
@@ -208,6 +213,14 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   let leaning = false
   let eyed = false
   let tunnelling = false
+  const eyeDrop = new EyeDrop()
+  // A drag's drop that the config does not have yet: until it does, the logo would show at the position stored before.
+  let dropping: (() => boolean) | null = null
+  const stepDrop = (): void => {
+    if (!dropping?.()) return
+    dropping = null
+    eyeDrop.drop()
+  }
   let followed: Follow | null = null
   window.getPeopleFollow = () => followed
   const stepFollow = (deltaTime: number): void => {
@@ -216,7 +229,8 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     const settings = { thirdEye: isVideoOn && usesThirdEye(layers, peopleEffects), tunnel: isVideoOn && usesTunnel(layers, peopleEffects), lean: isVideoOn && usesLean(layers, peopleEffects) }
     const frame = people && { people: people.people, isMirrored: people.clip === null, source: people.clip, arrivedAt: people.arrivedAt }
     const aspect = window.innerWidth / Math.max(1, window.innerHeight)
-    followed = follow.step(deltaTime, settings, frame, { aspect, crossfadeMs: getParticleCrossfadeDurationMs() })
+    const crossfadeMs = getParticleCrossfadeDurationMs()
+    followed = follow.step(deltaTime, settings, frame, { aspect, crossfadeMs })
     const { tunnel, lean, eye, head } = followed
     tunnelBend.apply(camera.getCamera(), tunnel.x, tunnel.y)
     const isTunnelling = tunnel.x !== 0 || tunnel.y !== 0
@@ -226,8 +240,10 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
         if (layer instanceof FractalLayer) layer.setTunnel(tunnel.x, tunnel.y)
       })
     }
+    stepDrop()
+    const placeAmount = eyeDrop.step(deltaTime, settings.thirdEye, eye, crossfadeMs)
     // The logo is drawn on the forehead, never written there: its stored position and size stay as they are.
-    const thirdEye = eye !== 0 && head ? { head, amount: eye, aspect } : null
+    const thirdEye = eye !== 0 && head ? { head, amount: eye, placeAmount, aspect } : null
     if (thirdEye || eyed) {
       eyed = thirdEye !== null
       stack.layers.forEach((layer) => {
@@ -367,6 +383,10 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     canvas: renderer.domElement,
     getLogoOutline: () => stack.frontMost(LogoLayer, isVisible)?.getScreenOutline() ?? null,
     isLogoOnHead: () => eyed,
+    getLogoCenter: () => stack.frontMost(LogoLayer, isVisible)?.getScreenCenter() ?? null,
+    dropLogo: (isStored) => {
+      dropping = isStored
+    },
     getCameraSteer: () => (stack.frontMost(OrbitLayer, isOn) ? null : steeringFractal())?.getSteerPosition() ?? camera.getTrailPosition(),
     dispose: () => {
       stopBackgroundWarm?.()
