@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults, LayersConfigSection, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import { LIVE_CLIP } from '../../config/video.config'
-import { effectsUseMask, peopleSourceKind, planLayers, usesOutlines, usesPeopleMask, usesRegions, wantsRegions } from './plan'
+import { effectsUseMask, peopleSourceKind, planLayers, usesFollow, usesLean, usesOutlines, usesPeopleMask, usesRegions, usesTunnel, wantsRegions } from './plan'
 
 // The logo layer is switched off here so each test starts from video, fractal and orbit only.
 const makeLayers = (): LayersConfigSection => {
@@ -169,5 +169,59 @@ describe('effectsUseMask', () => {
     const layers = makeLayers()
     layers.meta.fractal.region = 'people'
     expect(usesPeopleMask(layers, withTrail('off'))).toBe(true)
+  })
+})
+
+describe('the Follow effects', () => {
+  const withFollow = (...on: ('tunnel' | 'lean')[]): PeopleConfigSection => {
+    const people = structuredClone(configDefaults.people)
+    on.forEach((key) => {
+      people[key].value = true
+    })
+    return people
+  }
+  const without = (...off: ('orbit' | 'fractal' | 'video')[]): LayersConfigSection => {
+    const layers = makeLayers()
+    off.forEach((key) => {
+      layers.meta[key].enabled.value = false
+    })
+    return layers
+  }
+
+  it('count as using the mask, each alone, so a preset with only one starts the model and waits for it on load', () => {
+    const layers = makeLayers()
+    expect(effectsUseMask(layers, withFollow())).toBe(false)
+    expect(effectsUseMask(layers, withFollow('tunnel'))).toBe(true)
+    expect(effectsUseMask(layers, withFollow('lean'))).toBe(true)
+    expect(usesPeopleMask(layers, withFollow('tunnel'))).toBe(true)
+    expect(usesPeopleMask(layers, withFollow('lean'))).toBe(true)
+  })
+
+  it('count with Video at 0%, but not with it off or out of the stack, where there is nobody to follow', () => {
+    const faint = makeLayers()
+    faint.meta.video.opacity.value = 0
+    expect(effectsUseMask(faint, withFollow('tunnel', 'lean'))).toBe(true)
+    expect(effectsUseMask(without('video'), withFollow('tunnel', 'lean'))).toBe(false)
+    const out = makeLayers()
+    out.order = ['fractal', 'orbit']
+    expect(effectsUseMask(out, withFollow('tunnel', 'lean'))).toBe(false)
+  })
+
+  it('has Tunnel act on the Orbit only: with Orbit off nothing is looked for', () => {
+    expect(usesTunnel(makeLayers(), withFollow('tunnel'))).toBe(true)
+    expect(usesTunnel(without('fractal'), withFollow('tunnel'))).toBe(true)
+    expect(usesTunnel(without('orbit'), withFollow('tunnel'))).toBe(false)
+    expect(usesTunnel(makeLayers(), withFollow('lean'))).toBe(false)
+    expect(effectsUseMask(without('orbit'), withFollow('tunnel'))).toBe(false)
+  })
+
+  it('has Lean act on Orbit and the fractal: it stops only with both off', () => {
+    expect(usesLean(without('orbit'), withFollow('lean'))).toBe(true)
+    expect(usesLean(without('fractal'), withFollow('lean'))).toBe(true)
+    expect(usesLean(without('orbit', 'fractal'), withFollow('lean'))).toBe(false)
+    expect(usesLean(makeLayers(), withFollow('tunnel'))).toBe(false)
+    expect(effectsUseMask(without('orbit', 'fractal'), withFollow('lean'))).toBe(false)
+    expect(usesFollow(without('orbit'), withFollow('tunnel', 'lean'))).toBe(true)
+    expect(usesFollow(without('orbit', 'fractal'), withFollow('tunnel', 'lean'))).toBe(false)
   })
 })
