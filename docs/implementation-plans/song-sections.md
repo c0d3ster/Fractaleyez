@@ -9,11 +9,11 @@ Code: `src/audioanalysis/section-features.ts` (features), `section-model.ts` and
 ## How it works
 
 1. **Features** (every 250 ms, causal). The five onset-band levels the app already measures are pooled into 50 ms ticks (so the frame rate does not matter) and 250 ms slots. 85 numbers describe the last couple of minutes, every level in dB against the song's own top level (the 90th percentile of its 2 s means over the last 90 s), so a quiet mic and a loud feed read the same. Per band: level now and over 8 s, the step from a few seconds ago, 8 and 16 s trends, how much it pumps tick to tick (a kick, sidechain), how often it jumps (snare rolls), the lowest it went lately, and the last half second against the 2 s before (a drop often lands straight out of a short stop). Plus beat rate, song age, how long the bass has been out or in, brightness tilt, silence and quiet runs, and how different the band shape is from the song's usual shape.
-2. **Model** (gradient-boosted trees, about a thousand tree walks per slot, well under a millisecond). Stage 1: how much the last stretch looks like a buildup or a break. Stage 2: whether a drop just landed, from the features plus a 4, 10 and 20 s memory of stage 1. Boundary: whether a new song just started.
+2. **Model** (gradient-boosted trees, about a thousand tree walks per slot, well under a millisecond). Stage 1: how much the last stretch looks like a buildup or a break. Stage 2: whether a drop just landed, from the features plus a 4, 10 and 20 s memory of stage 1. Boundary: whether a new song just started, after a gap or a fade. Change: whether a new song took over in the last 20 s with nothing going quiet (a blend, a crossfade, a cut), from the section features and the song change features (`song-change-features.ts`, see "Song changes with no gap").
 3. **Decoder** (`sections.ts`, mirrored in `decode.py`, every threshold tuned on out-of-fold output). Stage 1 is smoothed (0.5 s), buildup and break are entered at 0.3 held for two slots and left under 0.2 / 0.25. A drop fires at 0.3 (0.5 while a buildup or break is still showing, because the end of a build already looks like a drop is coming and an early one would hold off the real one), at most every 6 s. After a drop the section is **drop** (the full-energy part) until the next buildup or break, for 64 s at most.
 4. **Turnaround.** While a buildup is showing, the whole mix falling 10 dB or more under the song's top level with the bass 15 dB under, for half a second, is a turnaround (the music cutting out). It lasts until the music is back (over -6 dB), a drop lands, or 6 s pass. It takes priority over the short-silence quiet, since a turnaround is often near silent. It does not change drop detection (see below).
-5. **Song rules.** Nothing is labelled (quiet) until a regular beat is confirmed; that also gates the song clock. Intro is the start of a song until its first buildup or drop (60 s at most). Outro is a fade late in a song that has had a drop (10 dB under, falling, after 150 s; tuned against where songs actually end). A new song starts on the boundary model (0.9, or 0.7 while an outro shows and for 20 s after it), on a change of tempo (below), or after 6 s of silence, never within 45 s of the last change; features, decoder and clock start over.
-6. **Tempo change** (`tempo-change.ts`). The BPM the tempo tracker shows (`TempoTracker`, `tempo.md`) is passed in with every frame. Once a song is 45 s old its tempo is the one shown (following small drifts); the shown BPM moving more than 5% away from it, not to within 3% of 2:1, 1:2, 3:2, 2:3, 4:3 or 3:4 (the same beat read at another level), and staying there for 4 s, is a new song. The BPM is recorded with each tick, so an exported session replays the same way.
+5. **Song rules.** Nothing is labelled (quiet) until a regular beat is confirmed; that also gates the song clock. Intro is the start of a song until its first buildup or drop (60 s at most). Outro is a fade late in a song that has had a drop (10 dB under, falling, after 150 s; tuned against where songs actually end). A new song starts on the boundary model (0.9, or 0.7 while an outro shows and for 20 s after it), on the change model (0.9, at most once a minute), or after 6 s of silence, never within 45 s of the last change; features, decoder and clock start over. The change model hears a change some seconds after it happened, so that song starts back where the sound changed and the music since then is run again (below).
+6. **Tempo change** (`tempo-change.ts`, off by default since the change model, `tempoMinChange` turns it on). The BPM the tempo tracker shows (`TempoTracker`, `tempo.md`) is passed in with every frame. Once a song is 45 s old its tempo is the one shown (following small drifts); the shown BPM moving more than 5% away from it, not to within 3% of 2:1, 1:2, 3:2, 2:3, 4:3 or 3:4 (the same beat read at another level), and staying there for 4 s, is a new song. The BPM is recorded with each tick, so an exported session replays the same way.
 
 `SectionState` carries `section`, `intensity`, `buildupProgress`, `sinceMs`, `songIndex`, `songMs`, plus `dropCount` (a change in it is the drop event), `sinceDropMs` and `confidence`.
 
@@ -81,6 +81,42 @@ Tried and left out:
 - **A separate cue for a sharp cut** (band shape and tempo changing together): the tempo shows up about 20 s after the band shape changes, so the two are not together in time; the tempo cue and the outro threshold already take cuts from 17% to 35%.
 
 Songs of about the same tempo (under 3% apart) are no better found than before: in a DJ blend of matched tempos only the boundary model and the outro can hear the change, and the boundary model misses most blends.
+
+## Song changes with no gap
+
+Measured 2026-12-25. The boundary model only hears a gap: at a join with nothing quiet in it (a crossfade, a cut) it passed 0.9 at 2% of joins on GiantSteps excerpts, so every such change was left to the tempo cue, a median 16 to 18 s late, and to nothing at all when the two songs had about the same tempo. A change noticed late also started the song at the moment it was noticed: the features, the intro rule and the 8 s with no drops all restarted in the middle of the new song.
+
+**Song change features** (`song-change-features.ts`, 29 numbers a slot from the same 50 ms ticks). Every 4 s a snapshot of the last 12 s goes into a bank of three minutes: the balance of the five bands, how far each swings, and the rhythm of the low and of the high bands (the autocorrelation of their rises up to 4 s, which holds the tempo and the drum pattern). Each slot the last 12 s are compared with every snapshot that ended at least 30 s ago: the closest match, the average and the newest, for each kind of distance and all together, and how long the music has gone without a match. A new section of a song usually matches an earlier one; a new song matches nothing. The bank is never reset, so the numbers are the same live as in training. Cost: 0.37 ms of CPU per second of audio.
+
+**Change model** (`train_change.py`): 120 trees on the section features (without the song's age, which restarts live with every change heard and does not in a training stream) and the change features. Positive from 3 to 18 s after the last song is gone.
+
+**Starting back where the sound changed** (`replayLateChanges`). On a change from the change model (or the tempo cue) the tracker looks back 45 s for the moment the band balance changed most (`changedAgoMs`), starts the song there, and runs every recorded tick since then through fresh features and the decoder. The song clock, the intro rule and the drop count are then what they would be had the change been heard at once.
+
+**Data.** 307 full electronic tracks from the Free Music Archive under CC BY and CC BY-SA licenses (`data/fma-song-change-tracks.json`), clean and through the laptop mic simulation, joined by `make-streams.py` into streams of four songs with one kind of join each: gap, crossfade (4 to 12 s), blend (16 to 48 s), dj (16 to 64 s, the next song at the same tempo and on the beat when within 8%, mids and highs faded, the bass swapped at one moment), cut and cut into the middle; once as whole songs and once as stretches of 60 to 150 s (a model trained on whole songs alone learned that songs last four minutes and found 50% on the excerpts below, where this one finds 67%). Folds are by artist. GiantSteps' 230 two-minute excerpts were not trained on.
+
+The real tracker with each fold's model (`run.mts --fold-models`, `score-streams.py`). Found: a change from 5 s before the next song is heard to 30 s after the last one is gone. Before is the same code with `changeThreshold: null`, `replayLateChanges: false` and the tempo cue on.
+
+| | Full songs, clean (459 joins) | Full songs, laptop mic (231) | GiantSteps excerpts, never trained on (339) |
+| --- | --- | --- | --- |
+| Changes found, before to after | 60% to 83% | 57% to 85% | 46% to 67% |
+| Gap | 96% to 99% | 97% to 100% | 60% to 84% |
+| Crossfade | 59% to 88% | 69% to 95% | 51% to 70% |
+| Blend | 64% to 82% | 67% to 92% | 49% to 74% |
+| DJ blend | 43% to 73% | 33% to 79% | 32% to 51% |
+| Cut | 47% to 81% | 36% to 64% | 47% to 63% |
+| Cut into the middle | 51% to 76% | 44% to 82% | 37% to 57% |
+| Same tempo (under 3% apart) | 29% to 56% | 13% to 50% | 14% to 36% |
+| Other changes in the stream, per hour | 2.6 to 1.8 | 1.8 to 1.6 | 2.3 to 1.2 |
+| Median delay after the last song is gone | 3.6 s to 0.6 s | 3.7 s to 0.5 s | 16.3 s to 4.7 s |
+| Song clock error 40 s on (median) | 15 s to 2.4 s | 15 s to 2.5 s | 20 s to 5.6 s |
+
+What the join does to the next song (full songs, clean; its first 90 s against the same song played alone through the same tracker): the same section shown 55% to 67% of the time, intro shown where it should not be 18% to 13%, the solo run's drops also found 9 of 20 to 13 of 20.
+
+**The cost: more false changes inside a song.** On the 307 single songs: 0.117 a song before, 0.160 after (0.075 to 0.098 not counting the last 30 s of a song, where the next song is about to start anyway). The boundary model alone makes 0.052; the tempo cue made the rest before, the change model does now. At 0.95 the change model makes fewer (0.098 a song with an earlier model) and finds about ten points less. In the streams the count of other changes still falls, because many of the old ones were real changes found too late to count.
+
+**The tempo cue** is off by default: with the change model on, turning it on found no more changes on full songs (84.0% against 83.5% on half the streams) and doubled the other changes (2.4 against 1.1 an hour). The change model hears a change of tempo within seconds, as a rhythm that no longer matches.
+
+Not done: key. A first test on the excerpts (chroma from an 8192-point FFT, same genre and tempo) separated blends far better than band balance (AUC 0.86 against 0.65), but the app's 512-point FFT cannot resolve pitch, so it needs a new front-end output, and recorded sessions would not replay without it. Songs at the same tempo are still the weak spot (36 to 56% found), which is where key should help most.
 
 ## Turnaround
 
@@ -158,7 +194,8 @@ If the slot frame ever matters on a slow machine, the percentile sort is the pla
 - The labels are subjective at the edges (when a build starts), and some builds and drops are marked by feel with no change in the band levels at all; about 16% of labelled drops have no clear level step. That caps slot-level agreement.
 - A drop is detected by reacting to it, about a second late. Auto mode should prefer the buildup (shown before 84% of drops) to get ready, and treat a single drop event as a cue that is right about 4 times in 10.
 - Outro and a late break look alike while they happen; outro is shown only on a deep, falling fade after 150 s.
-- Crossfades and DJ mixes: a change of tempo is now found (about 20 to 30 s late), but most blends of songs at the same tempo are still missed (sections still work across them).
+- Crossfades and DJ mixes: most are now found within seconds, but only about half of the blends between songs at the same tempo (sections still work across a missed one), and the joins they were measured on are simulated from band levels, not real DJ sets.
+- About one song in six gets a false song change, most often near its end or at a section that sounds like nothing before it.
 - Trained on EDM. Other genres are untested.
 - The mic conditions are simulations. Real sessions can be checked with `exportSectionLog()` (50 ms ticks, replayed exactly by `replay-log.mts`).
 
@@ -179,7 +216,7 @@ Still rising, about 0.03 of mean F1 per doubling: twice the songs would be worth
 
 1. Done and not shipped: the beat grid as features and as a drop prior, and Raveform's tracks in training (above). The grid would need to find the 8-bar line far more reliably (and on a laptop mic) before it can help; Raveform's labels would need mapping closer to SSME's (its breakdowns split into break and build by the level trend, say) before they can be pooled.
 2. Label a handful of real mic sessions (export, mark sections) and score them, to confirm the simulations.
-3. Song changes at the same tempo (DJ blends): a boundary detector trained on longer, tempo-matched blends, or the bar and phrase grid (a new song restarts the phrase count), and a faster tempo switch right after the band shape changes, to call tempo changes sooner.
+3. Song changes: done for blends, crossfades and cuts ("Song changes with no gap"). Left: key as a front-end output for songs at the same tempo, real DJ sets and real crossfaded playlists recorded in the lab to confirm the simulated joins, and the threshold against false changes on the user's own songs.
 4. Auto (`docs/prd/auto-director.md`).
 5. Optional: load `section-model.json` lazily (about 100 KB gzipped) to keep it off the first paint.
 

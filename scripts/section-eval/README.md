@@ -46,6 +46,18 @@ python score.py out/single.json x --singles --folds 2,3,4
 python tune_tempo_change.py out/pl-before.json out/single-before.json --folds 0,1
 ```
 
+```sh
+# 6. The song change model (blends, crossfades, cuts): streams of full songs and of short stretches, their features, the model, the real tracker out of fold.
+python make-streams.py levels/clean,levels/laptop folds.json streams
+python make-streams.py levels/clean,levels/laptop folds.json xstreams --seed 3 --excerpts 60,150
+../../node_modules/.bin/tsx dump-change.mts streams/clean sf/clean        # and streams/laptop, xstreams/clean, xstreams/laptop
+python train_change.py sf/clean:0,sf/laptop:0,xsf/clean:1,xsf/laptop:1 streams/streams.json,xstreams/streams.json --export-folds out-change --export ../../packages/beatsense/src/sections/section-model.json
+../../node_modules/.bin/tsx run.mts streams/clean out/streams.json --fold-models out-change --folds stream-folds.json --no-grid
+python score-streams.py out/streams.json streams/streams.json [--solo out/singles.json]
+```
+
+`stream-folds.json` is `{ stream id: fold }` from `streams.json`. The songs are the Free Music Archive tracks in `data/fma-song-change-tracks.json` (CC BY and CC BY-SA, from `fma_full.zip`, folds by artist).
+
 `tempos.json` is `{ id: bpm }`: the GiantSteps labels, or for songs without labels the tracker's most common reading (`bpm` in a `run.mts` output).
 
 `folds.json` is `{ id: id mod 5 }`. Fold models for `train_boundary.py` come from the same folds.
@@ -54,12 +66,13 @@ python tune_tempo_change.py out/pl-before.json out/single-before.json --folds 0,
 
 - `levels.py`: decode, optional mic simulation (room: reverb, noise floor at -48 dB, low cut at 40 Hz; laptop: almost no bass under 200 Hz, 10 kHz top, more reverb, noise at -40 dB), the five onset-band filters, RMS per frame.
 - `dump-features.mts`, `dump-playlists.mts`: the real `OnsetDetector` and `SectionFeatures` over saved levels (`--cuts` adds playlists cut off mid-song). `stream.mts` joins songs with gaps, crossfades or cuts (`segments`: the part of each song that is played).
+- `make-streams.py`, `dump-change.mts`, `train_change.py`, `score-streams.py`: the song change model. Streams with one kind of join each (gap, crossfade, blend, a DJ's tempo-matched blend with a bass swap, cut, cut into the middle), the section and song change features of each, the model scored out of fold, and the real tracker's song changes scored by join kind and tempo difference, with what a join does to the next song's sections (`--solo`).
 - `make-playlists.py`: playlists for `run.mts` with known tempos at every join (back to back, crossfade, cut, cut into the middle), picked to cover tempo differences under 3%, 3 to 8% and over 8%.
 - `tune_tempo_change.py`: a quick grid over the tempo-change cue's settings, replayed over the shown BPM a `--no-tempo` run recorded; the chosen setting is then checked with the real tracker.
 - `train.py`: stage 1 (other / build / break per slot) and stage 2 (a drop just landed), gradient-boosted trees, out-of-fold probabilities to `oof.npz`, exports for the app.
 - `decode.py`: the state machine that turns probabilities into labels (mirrors `sections.ts`), with a coordinate search over its thresholds on out-of-fold output.
 - `train_boundary.py`: the song change detector, scored on playlists (changes found, changes invented per hour) and on single songs (every change is a false clock reset). `--test` scores on other playlists than it trained on, to compare detectors on the same ones.
-- `run.mts`: replays levels through any tracker module (`--tracker`), single songs, fold models or playlists, with a `TempoTracker` feeding the shown BPM as `AudioFeed` does (`--no-tempo` leaves it out; `--shard k/n` splits a run over processes). Works on the old rule-based tracker too, which is how the before and after numbers were made.
+- `run.mts`: replays levels through any tracker module (`--tracker`) with the shipped model (`--model` for another), single songs, fold models or playlists, with a `TempoTracker` feeding the shown BPM as `AudioFeed` does (`--no-tempo` leaves it out; `--shard k/n` splits a run over processes). Works on the old rule-based tracker too, which is how the before and after numbers were made.
 - `score.py`: drop P/R/F1 (a drop counts within 1 s before to 3 s after a labelled one), build and break agreement slot by slot, how many drops had a buildup shown in the 10 s before, false song changes, and playlist boundary recall (by join kind and tempo difference when the playlist carries `joins`). `--singles` counts false resets on songs without labels; outputs can be passed comma-separated.
 - `chart.py`: one song's band levels with the expert labels and each tracker's sections underneath.
 - `replay-log.mts`: replays a session exported from the app (`exportSectionLog()` in the console, 50 ms ticks) through the current tracker, exactly as it ran.

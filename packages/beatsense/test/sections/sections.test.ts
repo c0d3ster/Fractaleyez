@@ -253,3 +253,47 @@ describe('section model inference', () => {
     expect(sigmoid(0)).toBe(0.5)
   })
 })
+
+describe('SectionTracker song change with no gap', () => {
+  // Another song: a slower beat, the weight in the mids, no pumping bass.
+  const other = (seconds: number, start: number): SectionSample[] => {
+    const beatMs = 60000 / 97
+    return Array.from({ length: (seconds * 1000) / FRAME_MS }, (_, k) => {
+      const local = k * FRAME_MS
+      const hit = Math.exp(-((local % beatMs) / beatMs) * 9)
+      const offbeat = Math.exp(-(((local + beatMs / 2) % beatMs) / beatMs) * 12)
+      return { t: start + local, levels: [3 + hit * 2, 14 * (0.4 + hit), 16 * (0.5 + offbeat), 2, 9 * (0.2 + offbeat)], beat: local % beatMs < FRAME_MS }
+    })
+  }
+
+  it('starts the next song when the music cuts straight into another one, and counts it from the cut', () => {
+    const first = render(150, groove)
+    const frames = [...first, ...other(40, end(first))]
+    const states = play(new SectionTracker(shipped), frames)
+    const noticed = states.findIndex((s) => s.songIndex === 2) / 60
+    expect(noticed).toBeGreaterThan(150)
+    expect(noticed).toBeLessThan(175)
+    const last = states[states.length - 1]!
+    expect(last.songIndex).toBe(2)
+    expect(Math.abs(last.songMs! / 1000 - 40)).toBeLessThan(6)
+  })
+
+  it('starts the song where it is noticed with the replay off, and keeps one song with the change model off', () => {
+    const first = render(150, groove)
+    const frames = [...first, ...other(40, end(first))]
+    const late = play(new SectionTracker(shipped, { replayLateChanges: false }), frames)
+    const noticed = late.findIndex((s) => s.songIndex === 2) / 60
+    expect(late[late.length - 1]!.songMs! / 1000).toBeCloseTo(190 - noticed, 0)
+    expect(play(new SectionTracker(shipped, { changeThreshold: null }), frames).at(-1)!.songIndex).toBe(1)
+  })
+
+  it('replays a recording with a late change to the same states', () => {
+    const first = render(150, groove)
+    const live = new SectionTracker(shipped)
+    const liveStates = play(live, [...first, ...other(40, end(first))])
+    const replay = new SectionTracker(shipped)
+    live.getRecording().forEach((tick) => replay.pushTick(tick))
+    expect(replay.getState().songIndex).toBe(liveStates[liveStates.length - 1]!.songIndex)
+    expect(replay.getState().songMs).toBe(liveStates[liveStates.length - 1]!.songMs)
+  })
+})
