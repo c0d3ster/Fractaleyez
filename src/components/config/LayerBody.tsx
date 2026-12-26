@@ -9,6 +9,7 @@ import { FractalTypePicker } from './FractalTypePicker'
 import { LayerTabs, useLayerSubTabs } from './LayerTabs'
 import { LogoConfigBody } from './LogoConfigBody'
 import { OrbitTypePicker } from './OrbitTypePicker'
+import { PeopleConfigBody } from './PeopleConfigBody'
 import { ShapePad } from './ShapePad'
 import type { LayerSubTab } from './subTabs'
 
@@ -41,11 +42,23 @@ const OrbitBody = ({ onChange, expanded }: BodyProps): React.ReactElement => {
   )
 }
 
+/** The clips, and beside them the People tab when the layer has it. */
+const VideoBody = (): React.ReactElement => {
+  const [picked, setPicked] = useState<LayerSubTab | null>(null)
+  const { tabs, current } = useLayerSubTabs('video', picked)
+  return (
+    <>
+      <LayerTabs layer='video' tabs={tabs} current={current} onPick={setPicked} />
+      {current === 'people' ? <PeopleConfigBody /> : <ConfigVideoBody />}
+    </>
+  )
+}
+
 /** What a layer holds, in its sidebar row and its column in the expanded view alike: its picker, then its sub-tabs. */
 export const LayerBody = ({ type, onChange, expanded }: BodyProps & { type: LayerType }): React.ReactElement => {
   switch (type) {
   case 'video':
-    return <ConfigVideoBody />
+    return <VideoBody />
   case 'fractal':
     return <FractalBody onChange={onChange} expanded={expanded} />
   case 'orbit':

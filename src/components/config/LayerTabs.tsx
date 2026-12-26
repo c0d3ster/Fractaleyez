@@ -1,14 +1,22 @@
-import React from 'react'
+import React, { useSyncExternalStore } from 'react'
 import './LayerTabs.css'
 
-import type { LayerType } from '../../config/configDefaults'
+import type { AppConfig, LayerType } from '../../config/configDefaults'
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { LAYER_REGISTRY } from '../../config/layers'
+import { presetBaselineStore, useConfigSelector } from './context/useConfigSelector'
+import { showsPeopleTab } from './peopleEffects'
 import { type LayerSubTab, layerSubTabs, resolveSubTab, showsSubTabs, SUB_TAB_LABELS } from './subTabs'
+
+const selectPeople = (config: AppConfig): AppConfig['people'] => config.people
+const readLoadedPeople = (): AppConfig['people'] => presetBaselineStore.get().people
 
 /** A layer's sub-tabs and the one on show. */
 export const useLayerSubTabs = (layer: LayerType, picked: LayerSubTab | null): { tabs: readonly LayerSubTab[]; current: LayerSubTab | null } => {
-  const tabs = layerSubTabs(layer, isFeatureEnabled('fractalTypes'))
+  const current = useConfigSelector(selectPeople)
+  const loaded = useSyncExternalStore(presetBaselineStore.subscribe, readLoadedPeople)
+  const peopleTab = showsPeopleTab({ flagOn: isFeatureEnabled('peopleEffects'), current, loaded })
+  const tabs = layerSubTabs(layer, { fractalTypes: isFeatureEnabled('fractalTypes'), peopleTab })
   return { tabs, current: resolveSubTab(tabs, picked) }
 }
 

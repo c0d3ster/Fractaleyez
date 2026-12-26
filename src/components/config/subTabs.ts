@@ -3,7 +3,7 @@ import type { LayerType } from '../../config/configDefaults'
 // The sub-tabs a layer's settings are split into: the same ones on its column in the expanded view, its page in the mobile menu and,
 // for the logo, its sidebar body (docs/prd/layer-picker.md). Pure, so the flag's effect is tested without a DOM.
 
-export type LayerSubTab = 'type' | 'shape' | 'particles' | 'sprites' | 'image' | 'motion'
+export type LayerSubTab = 'type' | 'shape' | 'particles' | 'sprites' | 'image' | 'motion' | 'clips' | 'people'
 
 export const SUB_TAB_LABELS: Record<LayerSubTab, string> = {
   type: 'Type',
@@ -12,14 +12,18 @@ export const SUB_TAB_LABELS: Record<LayerSubTab, string> = {
   sprites: 'Sprites',
   image: 'Image',
   motion: 'Motion',
+  clips: 'Clips',
+  people: 'People',
 }
 
 /**
  * A layer's sub-tabs, in order; the first is the one it opens on. Without the fractal Types (the `fractalTypes` flag) the fractal is its
- * Shape alone. Video has none.
+ * Shape alone. Video is its clips alone, with no sub-tabs, unless it has its People tab (showsPeopleTab).
  */
-export const layerSubTabs = (layer: LayerType, fractalTypes: boolean): readonly LayerSubTab[] => {
+export const layerSubTabs = (layer: LayerType, { fractalTypes, peopleTab }: { fractalTypes: boolean; peopleTab: boolean }): readonly LayerSubTab[] => {
   switch (layer) {
+  case 'video':
+    return peopleTab ? ['clips', 'people'] : []
   case 'fractal':
     return fractalTypes ? ['type', 'shape'] : ['shape']
   case 'orbit':
