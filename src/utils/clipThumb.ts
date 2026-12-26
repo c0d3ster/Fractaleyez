@@ -1,6 +1,7 @@
 import clipThumbs from '../config/clipThumbs.json'
 
-type ClipThumb = { thumb: string; duration: number }
+/** `people` is the same picture with everything but the people in it cut away, for a clip that has some. */
+type ClipThumb = { thumb: string; duration: number; people?: string }
 
 const CLIP_THUMBS: ReadonlyMap<string, ClipThumb> = new Map(Object.entries(clipThumbs))
 

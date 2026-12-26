@@ -1,8 +1,10 @@
 // Makes the Video picker's clip screenshots: a small JPG of each clip in public/ (a frame from 30% in, cropped to 16:9) in
 // public/clip-thumbs/, and src/config/clipThumbs.json with each clip's thumbnail and length, so the picker shows both without
-// loading any clip. Run `pnpm clip-thumbs` after adding or replacing a clip. Needs ffmpeg and ffprobe on the PATH.
+// loading any clip. A clip with people in it can also have them cut out of that screenshot, by hand (the mask from the dev server's
+// /person-mask-check page), as clip-thumbs/<clip>-people.webp: it is listed when it is there, and needs making again when its clip
+// changes. Run `pnpm clip-thumbs` after adding or replacing a clip. Needs ffmpeg and ffprobe on the PATH.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const root = join(import.meta.dirname, '..')
@@ -35,12 +37,13 @@ for (const clip of readdirSync(publicDir).filter((file) => file.endsWith('.mp4')
     '-q:v', '5',
     join(publicDir, thumb),
   ])
-  manifest[clip] = { thumb, duration: Math.round(seconds * 10) / 10 }
+  const people = thumb.replace(/\.jpg$/, '-people.webp')
+  manifest[clip] = { thumb, duration: Math.round(seconds * 10) / 10, ...(existsSync(join(publicDir, people)) && { people }) }
   console.log(`${clip} → ${thumb} (${manifest[clip].duration}s)`)
 }
 
 // A screenshot whose clip is gone (removed or renamed) goes too, so the site stops serving it.
-const kept = new Set(Object.values(manifest).map(({ thumb }) => thumb.replace('clip-thumbs/', '')))
+const kept = new Set(Object.values(manifest).flatMap(({ thumb, people }) => [thumb, people]).filter(Boolean).map((file) => file.replace('clip-thumbs/', '')))
 for (const file of readdirSync(thumbDir).filter((name) => !kept.has(name))) {
   rmSync(join(thumbDir, file))
   console.log(`removed clip-thumbs/${file}`)

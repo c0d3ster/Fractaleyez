@@ -19,11 +19,11 @@ export type PresetMeta = {
  * type, and the few values its feel is told from. MongoDB returns a section the preset stores as `{}` even when none of these fields are in it, so a layer's presence still shows.
  */
 const OUTLINE_FIELDS = [
-  'config.layers config.fractal.family config.orbit.kind config.particle.particles config.logo.type config.logo.zoom config.video.clips',
+  'config.layers config.fractal.family config.fractal.tour config.orbit.kind config.particle.particles config.logo.type config.logo.zoom config.logo.sprite config.video.clips',
   // Its feel: pace, colors and the effects that are on.
   'config.user.speed config.user.rotationSpeed config.color.palette config.color.saturation config.color.paletteHardEdge',
-  // With the palette, what its color strip in the list is drawn from.
-  'config.color.customStops config.color.rangeStart config.color.rangeEnd config.color.paletteReverse',
+  // With the palette, what its color strip and its fractal's small picture in the list are drawn from.
+  'config.color.customStops config.color.rangeStart config.color.rangeEnd config.color.paletteReverse config.color.paletteCycles config.color.palettePhase',
   'config.effects.kaleidoscope config.effects.kaleidoscopeCount config.effects.shockwave config.effects.glow config.effects.cyclone',
   'config.effects.wobWob config.effects.switcheroo config.effects.colorShift',
 ].join(' ')

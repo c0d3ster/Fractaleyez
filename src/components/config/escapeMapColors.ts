@@ -17,10 +17,13 @@ const COLOR_LUT_SIZE = 2048
 export const MAP_MAX_ITER = 120
 const COLOR_LUT_SCALE = (COLOR_LUT_SIZE - 1) / MAP_MAX_ITER
 
+/** How far through the palette one more step before escaping moves the color, at one cycle. */
+export const PALETTE_PER_COUNT = 0.05
+
 // The map's colors for one escape count: the same palette lookup as the Julia shader, dimmed toward the set.
 const colorAt = (nu: number, hue: number, color: ColorState): [number, number, number] => {
   const glow = 0.18 + 0.82 * Math.exp(-nu * 0.16)
-  const [red, green, blue] = sampleLut(color.lut, nu * 0.05 * color.cycles + hue + color.phase)
+  const [red, green, blue] = sampleLut(color.lut, nu * PALETTE_PER_COUNT * color.cycles + hue + color.phase)
   return [red * 255 * glow, green * 255 * glow, blue * 255 * glow]
 }
 

@@ -8,45 +8,13 @@ import { useConfigContext } from './context/ConfigProvider'
 import { useScrollFades } from '../mobile/useScrollFades'
 import { useConfigSelector } from './context/useConfigSelector'
 import { useInfo } from './info/info'
-import { MAP_MAX_ITER, MIN_RECOLOR_HUE_STEP, MIN_RECOLOR_INTERVAL_MS, drawEscapeCounts } from './escapeMapColors'
+import { MIN_RECOLOR_HUE_STEP, MIN_RECOLOR_INTERVAL_MS, drawEscapeCounts } from './escapeMapColors'
+import { thumbnailCounts } from './fractalThumbnail'
 import { mainWindow } from './Pad'
 import './FractalTypePicker.css'
 
 const THUMB_W = 90
 const THUMB_H = 60
-const THUMB_MAX_ITER = 60
-
-/**
- * Escape counts for a small picture of the family: its Julia set at the middle of its tour (where the Tour slider starts), framed like
- * the widest Scale. Computed once per thumbnail; the colors are painted from them like the shape pad's map, so they follow the palette.
- */
-const thumbnailCounts = (family: FractalFamily): Float32Array => {
-  const counts = new Float32Array(THUMB_W * THUMB_H)
-  const [cRe, cIm] = family.tour[Math.floor(family.tour.length / 2)] ?? [0, 0]
-  const radius = family.wholeSetRadius
-  const orbit: [number, number] = [0, 0]
-  const { thumbnailPixel } = family
-  for (let y = 0; y < THUMB_H; y++) {
-    for (let x = 0; x < THUMB_W; x++) {
-      if (thumbnailPixel) {
-        counts[y * THUMB_W + x] = thumbnailPixel(((x / (THUMB_W - 1)) * 2 - 1) * (THUMB_W / THUMB_H), 1 - (y / (THUMB_H - 1)) * 2, 2 / (THUMB_H - 1), { re: cRe, im: cIm })
-        continue
-      }
-      orbit[0] = family.wholeSetCenter.re + ((x / (THUMB_W - 1)) * 2 - 1) * radius * (THUMB_W / THUMB_H)
-      orbit[1] = family.wholeSetCenter.im + (1 - (y / (THUMB_H - 1)) * 2) * radius
-      let escapedAt = -1
-      for (let n = 0; n < THUMB_MAX_ITER; n++) {
-        family.step(orbit, cRe, cIm)
-        if (family.escaped(orbit[0], orbit[1])) {
-          escapedAt = Math.min(n, MAP_MAX_ITER)
-          break
-        }
-      }
-      counts[y * THUMB_W + x] = escapedAt
-    }
-  }
-  return counts
-}
 
 type TypeButtonProps = {
   family: FractalFamily
@@ -62,7 +30,7 @@ const TypeButton = ({ family, index, selected, inRow, onPick }: TypeButtonProps)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The picture waits until startup has settled (it is in a closed category then anyway); the button shows without it until then.
   const ready = useAfterStartup()
-  const counts = useMemo(() => (ready ? thumbnailCounts(family) : null), [family, ready])
+  const counts = useMemo(() => (ready ? thumbnailCounts(family, THUMB_W, THUMB_H) : null), [family, ready])
 
   // Repaint when the visualizer's hue moves a visible step or the Color config changes, rate limited like the shape pad.
   useEffect(() => {

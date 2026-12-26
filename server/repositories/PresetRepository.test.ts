@@ -34,11 +34,11 @@ describe('PresetRepository preset outlines', () => {
       config: {
         user: { speed: 2, sway: 1 },
         effects: { glow: true, kaleidoscopeSource: 'x' },
-        color: { palette: ['custom'], customStops: ['#000000', '#ffffff'], rangeStart: 0.1, rangeEnd: 0.9, paletteReverse: true, palettePhase: 0.5 },
-        fractal: { family: 3, tour: 50 },
+        color: { palette: ['custom'], customStops: ['#000000', '#ffffff'], rangeStart: 0.1, rangeEnd: 0.9, paletteReverse: true, palettePhase: 0.5, paletteCycles: 2, other: 1 },
+        fractal: { family: 3, tour: 50, lockLayout: true },
         particle: { particles: 7500, sprites: ['a.png'] },
         orbit: { kind: 1, a: 5 },
-        logo: { type: 'zoom', size: 1 },
+        logo: { type: 'zoom', size: 1, sprite: ['a.png'] },
         video: { clips: ['galaxy.mp4'] },
         layers: { order: ['logo', 'fractal'], meta: { logo: { opacity: 0.5 } } },
       },
@@ -47,18 +47,18 @@ describe('PresetRepository preset outlines', () => {
     expect(found?.config).toEqual({
       user: { speed: 2 },
       effects: { glow: true },
-      color: { palette: ['custom'], customStops: ['#000000', '#ffffff'], rangeStart: 0.1, rangeEnd: 0.9, paletteReverse: true },
-      fractal: { family: 3 },
+      color: { palette: ['custom'], customStops: ['#000000', '#ffffff'], rangeStart: 0.1, rangeEnd: 0.9, paletteReverse: true, palettePhase: 0.5, paletteCycles: 2 },
+      fractal: { family: 3, tour: 50 },
       particle: { particles: 7500 },
       orbit: { kind: 1 },
-      logo: { type: 'zoom' },
+      logo: { type: 'zoom', sprite: ['a.png'] },
       video: { clips: ['galaxy.mp4'] },
       layers: { order: ['logo', 'fractal'], meta: { logo: { opacity: 0.5 } } },
     })
   })
 
   it('keeps a layer section that holds none of the outline fields, so the layer still reads as present', async () => {
-    await Preset.create({ name: 'old', sprite: 's.png', config: { fractal: { tour: 50 }, user: { sway: 1 } } })
+    await Preset.create({ name: 'old', sprite: 's.png', config: { fractal: { lockLayout: true }, user: { sway: 1 } } })
     const [found] = await presetRepository.findVisibleTo(null)
     expect(found?.config).toEqual({ fractal: {}, user: {} })
   })
@@ -66,6 +66,6 @@ describe('PresetRepository preset outlines', () => {
   it('reads the same outline for a preset found by id, as a shared link does', async () => {
     const { _id } = await Preset.create({ name: 'linked', sprite: 's.png', userId: 'someone', config: { fractal: { family: 2, tour: 50 } } })
     const [found] = await presetRepository.findByIds([_id])
-    expect(found?.config).toEqual({ fractal: { family: 2 } })
+    expect(found?.config).toEqual({ fractal: { family: 2, tour: 50 } })
   })
 })

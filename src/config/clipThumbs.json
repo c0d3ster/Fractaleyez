@@ -9,6 +9,7 @@
   },
   "shuffling.mp4": {
     "thumb": "clip-thumbs/shuffling.jpg",
-    "duration": 22
+    "duration": 22,
+    "people": "clip-thumbs/shuffling-people.webp"
   }
 }
