@@ -46,7 +46,8 @@ const slots = (hasSpill: boolean): string => Array.from({ length: MAX_COMPOSITE_
       vec4 texel = texture2D(uLayer${i}, vUv);
       vec3 color = texel.rgb * uOpacity[${i}];
       float weight = uRegion[${i}].x + uRegion[${i}].y * person;${hasSpill ? `
-      if (uSpillSlot == ${i}) weight = max(weight, spill);` : ''}
+      float spillWeight = weight + (1.0 - weight) * spill;
+      if (uSpillSlot == ${i} && spillWeight > 0.0) { color = mix(spillColor, texel.rgb, weight) * uOpacity[${i}] / spillWeight; weight = spillWeight; }` : ''}
       float blendCode = uBlend[${i}];
       if (blendCode > ${BLEND_CODES.over + 0.5}) {
         differenced = abs(differenced - color * visible * weight);
@@ -86,7 +87,8 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * here, after the texture's own smoothing. uPersonStrength fades everyone in and out (see PeopleView).
  *
  * With `hasSpill` one layer (uSpillSlot) also shows off its region wherever uSpill's alpha says, except on a person: what it draws behind
- * the people (the Video layer's trails, Layer.getRegionSpill). That is a program of its own, so the one without it is unchanged.
+ * the people (the Video layer's trails, Layer.getRegionSpill). Off the region only uSpill's own premultiplied color shows, not the layer's
+ * picture, which has the spill already blended over its background. That is a program of its own, so the one without it is unchanged.
  */
 const fragmentShader = (hasSpill: boolean): string => /* glsl */ `
   precision highp float;
@@ -114,7 +116,9 @@ const fragmentShader = (hasSpill: boolean): string => /* glsl */ `
     vec3 differenced = vec3(0.0);
     float cover = 0.0;
     float visible = 1.0;${hasSpill ? `
-    float spill = texture2D(uSpill, vUv).a * (1.0 - person);` : ''}
+    vec4 spillTexel = texture2D(uSpill, vUv) * (1.0 - person);
+    vec3 spillColor = spillTexel.rgb;
+    float spill = spillTexel.a;` : ''}
     ${slots(hasSpill)}
     vec3 base = min(masked, vec3(1.0));
     vec3 lit = 1.0 - (1.0 - base) * (1.0 - screened);

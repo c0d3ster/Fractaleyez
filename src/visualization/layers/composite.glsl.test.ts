@@ -31,6 +31,11 @@ describe('the composite programs', () => {
     expect(compositeSpillFragmentShader).toContain('uSpillSlot == 0')
   })
 
+  it('shows off the region the spill\'s own color, not the picture it is blended into', () => {
+    expect(compositeSpillFragmentShader).toContain('vec3 spillColor = spillTexel.rgb;')
+    expect(compositeSpillFragmentShader).toContain('color = mix(spillColor, texel.rgb, weight) * uOpacity[0] / spillWeight;')
+  })
+
   it('differ only by the spill', () => {
     const withoutSpill = compositeSpillFragmentShader.split('\n').filter((line) => !/[sS]pill/.test(line)).join('\n')
     expect(withoutSpill.replace(/\s+/g, ' ')).toBe(compositeFragmentShader.replace(/\s+/g, ' '))
