@@ -63,3 +63,12 @@ describe('the HUDs', () => {
     expect(markup).toContain('— BPM')
   })
 })
+
+describe('BeatHud key', () => {
+  it('shows the dash for no key, and takes the confidences switch', () => {
+    const plain = renderToStaticMarkup(<HudProvider source={{}}><BeatHud /></HudProvider>)
+    expect(plain).toContain('beat-hud-key')
+    expect(plain).not.toContain('cons')
+    expect(renderToStaticMarkup(<HudProvider source={{}}><BeatHud confidences /></HudProvider>)).toContain('how sure the key model is')
+  })
+})

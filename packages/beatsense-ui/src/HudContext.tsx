@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useMemo } from 'react'
 
-import type { BeatTimeline, DrumKind, GridState, RhythmLabel, RollLevel, SectionSlot, SectionState, TempoReading } from 'beatsense'
+import type { BeatTimeline, DrumKind, GridState, MusicalKey, RhythmLabel, RollLevel, SectionSlot, SectionState, TempoReading } from 'beatsense'
 import { animationFrameTicker, type Ticker } from './ticker'
 
 /**
@@ -12,10 +12,12 @@ export type AnalysisSource = {
   now?: () => number
   /** The beat monitor's recent samples (`BeatMonitor.getTimeline`): the Beat HUD's waveform and the Frequency HUD's bars. */
   getBeatTimeline?: () => BeatTimeline | null
-  /** When the recent beats landed (`BeatMonitor.getBeatTimes`), for the Beat HUD's consistency figure. */
+  /** When the recent beats landed (`BeatMonitor.getBeatTimes`), for the Beat HUD's consistency figure (shown with `confidences`). */
   getBeatTimes?: () => readonly number[]
   /** The steady tempo (`TempoTracker.getReading`), for the Beat HUD's BPM. */
   getTempo?: () => TempoReading | null
+  /** The key of the music (`KeyReader.getKey`), for the Beat HUD's Camelot code. */
+  getKey?: () => MusicalKey | null
   /** Where the beats, bars and phrases fall (`BeatGrid.getState`), for the Beat HUD's ruler. */
   getBeatGrid?: () => GridState | null
   /** The held rhythm name (`RhythmLabeler.read`), under the Beat HUD. */

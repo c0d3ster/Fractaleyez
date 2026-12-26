@@ -2,7 +2,7 @@ import type { AppConfig, LayerId, LayerRegion } from '../config/configDefaults'
 import type { ConfigSectionKey } from '../components/config/context/ConfigProvider'
 import type { ActiveGesture } from '../input/touchController'
 import type { ControlsMode } from '../config/mobileControls.config'
-import type { BeatTimeline, DrumKind, GridState, SectionSlot, SectionState, TempoReading, RhythmLabel, RhythmPattern, RollLevel } from 'beatsense'
+import type { BeatTimeline, DrumKind, GridState, MusicalKey, SectionSlot, SectionState, TempoReading, RhythmLabel, RhythmPattern, RollLevel } from 'beatsense'
 import type { LagEstimate } from '../audioanalysis/lag-estimate'
 import type { LagMeasurement } from '../audioanalysis/lag-probe'
 import type { QualityStatus } from '../visualization/quality-controller'
@@ -72,6 +72,8 @@ declare global {
     getSongSection?: () => SectionState
     /** The steady tempo (TempoTracker), or null when there is no rhythm to read. */
     getTempo?: () => TempoReading | null
+    /** The key of the music (KeyReader), or null for the first seconds of music. */
+    getMusicalKey?: () => MusicalKey | null
     /** Where the beats, bars and 8-bar phrases fall (BeatGrid), as of the last beat, or null before the grid has locked. */
     getBeatGrid?: () => GridState | null
     /** The rhythm the drums make right now (rhythm-pattern.ts, from each band's own onsets at the tracker's tempo), or null when no name is confident enough. Unheld. */

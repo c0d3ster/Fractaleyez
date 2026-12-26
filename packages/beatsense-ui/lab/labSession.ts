@@ -80,7 +80,7 @@ const errorText = (stage: Stage, err: unknown): string => {
  * the audio clock: the analysers stamp theirs from the frames, and `now`, the rhythm name's hold and the snare roll read that clock too.
  */
 const createSource = (host: AnalysisHost, clock: AudioClock, snareRoll: RollReader, settings: () => FeedSettings): AnalysisSource => {
-  const { beatMonitor, tempoTracker, beatGrid, sectionTracker, drumHits, riserDetector, sweepDetector } = host.analysers
+  const { beatMonitor, tempoTracker, beatGrid, sectionTracker, drumHits, riserDetector, sweepDetector, keyReader } = host.analysers
   const rhythmLabeler = new RhythmLabeler()
   const rhythmInput = (): RhythmInput => {
     const bpm = tempoTracker.getBpm()
@@ -91,6 +91,7 @@ const createSource = (host: AnalysisHost, clock: AudioClock, snareRoll: RollRead
     getBeatTimeline: beatMonitor.getTimeline,
     getBeatTimes: beatMonitor.getBeatTimes,
     getTempo: tempoTracker.getReading,
+    getKey: keyReader.getKey,
     getBeatGrid: beatGrid.getState,
     getRhythmLabel: () => rhythmLabeler.read(rhythmInput(), clock.now()),
     getSnareRoll: snareRoll.current,

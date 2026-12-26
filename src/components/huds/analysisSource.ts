@@ -13,6 +13,7 @@ export const appAnalysisSource: AnalysisSource = {
   getBeatTimeline: () => mainWindow().getBeatTimeline?.() ?? null,
   getBeatTimes: () => mainWindow().getBeatTimes?.() ?? [],
   getTempo: () => mainWindow().getTempo?.() ?? null,
+  getKey: () => mainWindow().getMusicalKey?.() ?? null,
   getBeatGrid: () => mainWindow().getBeatGrid?.() ?? null,
   getRhythmLabel: () => mainWindow().getRhythmLabel?.() ?? null,
   getSnareRoll: () => mainWindow().getSnareRoll?.() ?? null,
