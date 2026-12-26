@@ -229,6 +229,11 @@
   object-fit: cover;
 }
 
+.preset-sprite--over {
+  position: absolute;
+  inset: 0;
+}
+
 /* Pagination */
 .presets-pagination {
   display: flex;

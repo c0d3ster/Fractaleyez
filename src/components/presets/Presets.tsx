@@ -4,16 +4,16 @@ import '../upgrade/PremiumRing.css'
 
 import { connectConfigActions } from '../config/context/ConfigProvider'
 import { ConfigSnapshot, PresetRetrieveEvent, PresetMeta, PackMeta } from '../config/context/ConfigProvider'
-import { presetSpriteSrc } from '../../utils/presetSpriteSrc'
 import { resolveUserName } from '../../utils/userReference'
 import { presetsForViewer } from './guestPresets'
+import { PresetPicture } from './PresetPicture'
 import { usePremiumTrial } from './usePremiumTrial'
 import { PremiumTrialModal } from './PremiumTrialModal'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { useMoreBelow } from '../../utils/moreBelow'
 import { HotkeyBadge } from '../common/HotkeyBadge'
 import { useInfo } from '../config/info/info'
-import { describeFeel, describeLayers, describePack, type LayerSummary, packLayers, presetPaletteStrip, presetVideoThumb, summarizeLayers } from './presetSummary'
+import { describeFeel, describeLayers, describePack, type LayerSummary, packLayers, presetPaletteStrip, presetPicture, type PresetPictureSource, summarizeLayers } from './presetSummary'
 
 export type PresetSelection = { name: string; label: string; pack: string; isOwn: boolean; isBuiltIn?: boolean }
 
@@ -58,12 +58,12 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   // Each preset's layers and feel for the hover line, worked out once per list (a preset without an outline, from a list cached before it
   // existed, is described by its name alone).
   const summaries = useMemo(() => {
-    return new Map<PresetMeta, { layers: LayerSummary[]; text: string; feel: string; videoThumb: string | null; paletteStrip: string } | undefined>(presets.map((preset) => {
+    return new Map<PresetMeta, { layers: LayerSummary[]; text: string; feel: string; picture: PresetPictureSource; paletteStrip: string } | undefined>(presets.map((preset) => {
       if (!preset.outline) return [preset, undefined]
       // A malformed stored preset (anyone can save one) is described by its name alone, never taking the whole list down.
       try {
         const layers = summarizeLayers(preset.outline)
-        return [preset, { layers, text: describeLayers(layers), feel: describeFeel(preset.outline), videoThumb: presetVideoThumb(preset.outline, layers), paletteStrip: presetPaletteStrip(preset.outline) }]
+        return [preset, { layers, text: describeLayers(layers), feel: describeFeel(preset.outline), picture: presetPicture(preset.outline, layers), paletteStrip: presetPaletteStrip(preset.outline) }]
       } catch {
         return [preset, undefined]
       }
@@ -205,7 +205,6 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                 const isPremium = isPremiumPreset(preset)
                 const hotkey = index < 9 ? index + 1 : null
                 const summary = summaries.get(preset)
-                const videoThumb = summary?.videoThumb
                 return (
                   <button
                     key={id ?? name}
@@ -222,7 +221,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                     {isPremium && <span className='premium-ring' aria-hidden />}
                     {hotkey !== null && <HotkeyBadge hotkey={String(hotkey)} corner />}
                     <span className='preset-preview'>
-                      <img src={videoThumb ?? presetSpriteSrc(sprite, userSprite)} alt='' className={`preset-sprite${videoThumb ? ' preset-sprite--video' : ''}`} />
+                      <PresetPicture source={summary?.picture} sprite={sprite} userSprite={userSprite} />
                       {summary && <span className='preset-palette' style={{ background: summary.paletteStrip }} aria-hidden />}
                     </span>
                     <span>{resolveUserName(label, userName)}</span>

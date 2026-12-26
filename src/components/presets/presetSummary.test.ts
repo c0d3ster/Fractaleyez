@@ -1,19 +1,41 @@
 import { describe, expect, it } from 'vitest'
 
-import { describeFeel, describeLayers, describePack, packLayers, presetPaletteStrip, presetVideoThumb, summarizeLayers, toOutline } from './presetSummary'
+import { describeFeel, describeLayers, describePack, packLayers, presetPaletteStrip, presetPicture, type PresetPictureSource, summarizeLayers, toOutline } from './presetSummary'
 
-describe('presetVideoThumb', () => {
-  const thumbOf = (outline: Record<string, unknown>): string | null => presetVideoThumb(outline, summarizeLayers(outline))
+describe('presetPicture', () => {
+  const pictureOf = (outline: Record<string, unknown>): PresetPictureSource => presetPicture(outline, summarizeLayers(outline))
+  const stored = { kind: 'sprite', sprite: null }
 
-  it('is the first clip that has a screenshot, for a preset with Video and no Orbit', () => {
-    expect(thumbOf({ fractal: {}, video: { clips: ['shuffling.mp4', 'earth.mp4'] } })).toBe('/clip-thumbs/shuffling.jpg')
-    expect(thumbOf({ fractal: {}, video: { clips: ['gone.mp4', 'earth.mp4'] } })).toBe('/clip-thumbs/earth.jpg')
+  it('is the stored sprite with Orbit on, or with nothing else to show', () => {
+    expect(pictureOf({ orbit: {}, fractal: {}, video: { clips: ['earth.mp4'] } })).toEqual(stored)
+    expect(pictureOf({ logo: {} })).toEqual(stored)
+    expect(pictureOf({ video: { clips: ['realtime'] } })).toEqual(stored)
   })
 
-  it('is none with Orbit on, with Video off, and for the live camera', () => {
-    expect(thumbOf({ orbit: {}, video: { clips: ['earth.mp4'] } })).toBeNull()
-    expect(thumbOf({ fractal: {}, video: { clips: ['earth.mp4'] }, layers: { meta: { video: { enabled: false } } } })).toBeNull()
-    expect(thumbOf({ fractal: {}, video: { clips: ['realtime'] } })).toBeNull()
+  it('is a logo of its own, but not the stock eye', () => {
+    expect(pictureOf({ fractal: {}, logo: { sprite: ['kaiber.png'] } })).toEqual({ kind: 'sprite', sprite: 'kaiber.png' })
+    expect(pictureOf({ fractal: { family: 2 }, logo: { sprite: ['fractaleye.png'] } })).toMatchObject({ kind: 'fractal', family: 2 })
+  })
+
+  it('is the first clip that has a screenshot', () => {
+    expect(pictureOf({ fractal: {}, video: { clips: ['shuffling.mp4', 'earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/shuffling.jpg' })
+    expect(pictureOf({ video: { clips: ['gone.mp4', 'earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
+  })
+
+  it('puts the people of a clip in front of a fractal that is only behind them', () => {
+    const outline = { fractal: { family: 1, tour: 20 }, layers: { meta: { fractal: { region: 'background' } } } }
+    expect(pictureOf({ ...outline, video: { clips: ['shuffling.mp4'] } })).toMatchObject({ kind: 'fractal', family: 1, tour: 20, people: '/clip-thumbs/shuffling-people.webp' })
+    expect(pictureOf({ ...outline, video: { clips: ['earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
+  })
+
+  it('is the fractal for the live camera, with where it shows and whether the room does', () => {
+    const camera = { fractal: { family: 5 }, video: { clips: ['realtime'] } }
+    expect(pictureOf({ ...camera, layers: { meta: { fractal: { region: 'people' } } } })).toMatchObject({ shows: 'people', showsRoom: true, people: null })
+    expect(pictureOf({ ...camera, layers: { meta: { fractal: { region: 'people' }, video: { region: 'people' } } } })).toMatchObject({ shows: 'people', showsRoom: false })
+  })
+
+  it('ignores a region with Video off, as the visuals do', () => {
+    expect(pictureOf({ fractal: {}, layers: { meta: { fractal: { region: 'people' } } } })).toMatchObject({ kind: 'fractal', shows: 'everywhere' })
   })
 })
 
@@ -98,21 +120,21 @@ describe('toOutline', () => {
   it('keeps only the fields the preset list carries, and each layer section it has', () => {
     const stored = {
       user: { speed: 2 },
-      fractal: { family: 4, tour: 50 },
+      fractal: { family: 4, tour: 50, lockLayout: true },
       particle: { particles: 7500, sprites: ['a.png'] },
       orbit: { kind: 0, a: 5 },
       logo: { type: 'ring', size: 1 },
       layers: { order: ['logo'] },
-      color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8, palettePhase: 0.5 },
+      color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8, palettePhase: 0.5, other: 1 },
       effects: { glow: true, kaleidoscopeSource: 'fractal' },
       audio: { soundThreshold: 1 },
     }
     expect(toOutline(stored)).toEqual({
       user: { speed: 2 },
-      color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8 },
+      color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8, palettePhase: 0.5 },
       effects: { glow: true },
       layers: { order: ['logo'] },
-      fractal: { family: 4 },
+      fractal: { family: 4, tour: 50 },
       particle: { particles: 7500 },
       orbit: { kind: 0 },
       logo: { type: 'ring' },

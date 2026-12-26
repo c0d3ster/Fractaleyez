@@ -1,4 +1,4 @@
-import type { LayerType } from '../../config/configDefaults'
+import { type ColorConfigSection, configDefaults, type LayerRegion, type LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
 import { buildRangeLut } from '../../config/colorState'
 import { lutToCssGradient } from '../../config/paletteLut'
@@ -27,13 +27,13 @@ const pick = (section: unknown, keys: readonly string[]): Record<string, unknown
 export const toOutline = (stored: Outline): Outline => {
   const sections: Record<string, Record<string, unknown> | undefined> = {
     layers: isRecord(stored.layers) ? stored.layers : undefined,
-    fractal: pick(stored.fractal, ['family']),
+    fractal: pick(stored.fractal, ['family', 'tour']),
     particle: pick(stored.particle, ['particles']),
     orbit: pick(stored.orbit, ['kind']),
-    logo: pick(stored.logo, ['type', 'zoom']),
+    logo: pick(stored.logo, ['type', 'zoom', 'sprite']),
     video: pick(stored.video, ['clips']),
     user: pick(stored.user, ['speed', 'rotationSpeed']),
-    color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge', 'customStops', 'rangeStart', 'rangeEnd', 'paletteReverse']),
+    color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge', 'customStops', 'rangeStart', 'rangeEnd', 'paletteReverse', 'paletteCycles', 'palettePhase']),
     effects: pick(stored.effects, ['kaleidoscope', 'kaleidoscopeCount', 'shockwave', 'glow', 'cyclone', 'wobWob', 'switcheroo', 'colorShift']),
   }
   return Object.fromEntries(Object.entries(sections).filter(([, value]) => value !== undefined))
@@ -68,16 +68,43 @@ export const summarizeLayers = (outline: Outline): LayerSummary[] => {
   return [...new Set(on)].map((layer) => ({ layer, detail: detail(layer) }))
 }
 
+/** A small drawing of a preset's fractal Type, at its Tour position and in its colors. */
+export type FractalPicture = {
+  kind: 'fractal'
+  family: number
+  tour: number
+  color: ColorConfigSection
+  /** Where the fractal shows. The camera has no picture to show in a list, so a drawn person stands in for it. */
+  shows: LayerRegion
+  /** Whether the camera's picture shows around a fractal that is only on people. */
+  showsRoom: boolean
+  /** The people cut out of the preset's clip, to put in front of a fractal that is only behind them. */
+  people: string | null
+}
+
+/** What stands for a preset in the list. A `sprite` of null is the one stored with it. */
+export type PresetPictureSource = { kind: 'sprite'; sprite: string | null } | { kind: 'clip'; src: string } | FractalPicture
+
+const DEFAULT_LOGO = configDefaults.logo.sprite.defaultValue[0]
+
 /**
- * The clip screenshot that stands for a preset in the list: with Video on and no Orbit there are no particles, so its sprite says nothing
- * about the look. Null when Orbit is on, Video is off, or none of its clips has a screenshot (the live camera).
+ * Picks what a preset's small picture shows, from what is most its own: its particles, then a logo that is not the stock eye, then its
+ * clip (the people cut out in front of the fractal when that is what the preset does), then its fractal.
  */
-export const presetVideoThumb = (outline: Outline, layers: readonly LayerSummary[]): string | null => {
+export const presetPicture = (outline: Outline, layers: readonly LayerSummary[]): PresetPictureSource => {
   const has = (type: LayerType): boolean => layers.some(({ layer }) => layer === type)
-  if (has('orbit') || !has('video')) return null
-  const { clips } = normalizeLoadedPreset(outline).video
-  const [thumb] = clips.flatMap((clip) => (typeof clip === 'string' ? clipThumbOf(clip)?.thumb ?? [] : []))
-  return thumb ? `/${thumb}` : null
+  const stored: PresetPictureSource = { kind: 'sprite', sprite: null }
+  if (has('orbit')) return stored
+  const { color, fractal, layers: { meta }, logo, video } = normalizeLoadedPreset(outline)
+  const [logoSprite] = logo.sprite.value
+  if (has('logo') && logoSprite && logoSprite !== DEFAULT_LOGO) return { kind: 'sprite', sprite: logoSprite }
+  const clip = has('video') ? video.clips.map((name) => (typeof name === 'string' ? clipThumbOf(name) : undefined)).find((thumb) => thumb !== undefined) : undefined
+  // With no Video layer there is nobody to find, so a region draws as Everywhere.
+  const shows = has('video') ? meta.fractal.region : 'everywhere'
+  const people = has('fractal') && shows === 'background' && clip?.people ? `/${clip.people}` : null
+  if (clip && !people) return { kind: 'clip', src: `/${clip.thumb}` }
+  if (!has('fractal')) return stored
+  return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
 }
 
 /** The colors a preset uses as a CSS gradient, for the strip under its image: the range it takes from its palette, at full strength like the palette picker. */

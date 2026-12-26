@@ -33,19 +33,20 @@ const stopsFor = (color: ColorConfigSection): readonly string[] => {
 export const buildRangeLut = (color: ColorConfigSection): Uint8Array =>
   buildPaletteLut(stopsFor(color), { reverse: color.paletteReverse.value, hardEdge: true, start: color.rangeStart.value, end: color.rangeEnd.value })
 
-let cached: ColorState | null = null
+const keyOf = (color: ColorConfigSection): string => {
+  const { saturation, rangeStart, rangeEnd, palettePhase, paletteCycles, paletteReverse, paletteHardEdge } = color
+  return [
+    saturation.value, rangeStart.value, rangeEnd.value, palettePhase.value, paletteCycles.value,
+    paletteReverse.value, paletteHardEdge.value, stopsFor(color).join(','),
+  ].join('|')
+}
 
-/** Resolves the live Color config. Cheap enough to call every frame: the palette is only rebuilt when something changed. */
-export const resolveColorState = (color: ColorConfigSection): ColorState => {
+/** Resolves any Color config, a preset's in the list for one. The live one goes through resolveColorState, which remembers it. */
+export const buildColorState = (color: ColorConfigSection): ColorState => {
   const { saturation, rangeStart, rangeEnd, palettePhase, paletteCycles, paletteReverse, paletteHardEdge } = color
   const stops = stopsFor(color)
-  const key = [
-    saturation.value, rangeStart.value, rangeEnd.value, palettePhase.value, paletteCycles.value,
-    paletteReverse.value, paletteHardEdge.value, stops.join(','),
-  ].join('|')
-  if (cached?.key === key) return cached
-  cached = {
-    key,
+  return {
+    key: keyOf(color),
     saturation: saturation.value,
     rangeStart: rangeStart.value,
     rangeEnd: rangeEnd.value,
@@ -55,5 +56,12 @@ export const resolveColorState = (color: ColorConfigSection): ColorState => {
     baseLut: buildPaletteLut(stops, { reverse: paletteReverse.value, hardEdge: true }),
     rangeLut: buildRangeLut(color),
   }
+}
+
+let cached: ColorState | null = null
+
+/** Resolves the live Color config. Cheap enough to call every frame: the palette is only rebuilt when something changed. */
+export const resolveColorState = (color: ColorConfigSection): ColorState => {
+  if (cached?.key !== keyOf(color)) cached = buildColorState(color)
   return cached
 }
