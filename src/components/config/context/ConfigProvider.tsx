@@ -831,13 +831,15 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     changeLayerMeta(id, (layer) => (layer.region === region ? layer : { ...layer, region }))
   }, [changeLayerMeta])
 
-  // Bridge for setting regions from a script (scripts/bench).
+  // Bridges for setting a layer's region and opacity from a script (scripts/bench).
   useEffect(() => {
     window.setLayerRegion = setLayerRegion
+    window.setLayerOpacity = setLayerOpacity
     return () => {
       delete window.setLayerRegion
+      delete window.setLayerOpacity
     }
-  }, [setLayerRegion])
+  }, [setLayerRegion, setLayerOpacity])
 
   const moveLayer = useCallback(
     (id: LayerId, toIndex: number): void => changeLayers((layers) => moveInStack(layers, id, toIndex)),
