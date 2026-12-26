@@ -6,5 +6,9 @@
   "galaxy.mp4": {
     "thumb": "clip-thumbs/galaxy.jpg",
     "duration": 15
+  },
+  "shuffling.mp4": {
+    "thumb": "clip-thumbs/shuffling.jpg",
+    "duration": 22
   }
 }
