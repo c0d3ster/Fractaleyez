@@ -20,8 +20,8 @@ export type PresetMeta = {
  */
 const OUTLINE_FIELDS = [
   'config.layers config.fractal.family config.fractal.tour config.orbit.kind config.particle.particles config.logo.type config.logo.zoom config.logo.sprite config.video.clips',
-  // Its feel: pace, colors and the effects that are on.
-  'config.user.speed config.user.rotationSpeed config.color.palette config.color.saturation config.color.paletteHardEdge',
+  // Its feel: pace, colors and the effects that are on. Saturation used to live in the particle section, and older presets still store it there.
+  'config.user.speed config.user.rotationSpeed config.color.palette config.color.saturation config.particle.saturation config.color.paletteHardEdge',
   // With the palette, what its color strip and its fractal's small picture in the list are drawn from.
   'config.color.customStops config.color.rangeStart config.color.rangeEnd config.color.paletteReverse config.color.paletteCycles config.color.palettePhase',
   'config.effects.kaleidoscope config.effects.kaleidoscopeCount config.effects.shockwave config.effects.glow config.effects.cyclone',

@@ -58,7 +58,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   // Each preset's layers and feel for the hover line, worked out once per list (a preset without an outline, from a list cached before it
   // existed, is described by its name alone).
   const summaries = useMemo(() => {
-    return new Map<PresetMeta, { layers: LayerSummary[]; text: string; feel: string; picture: PresetPictureSource; paletteStrip: string } | undefined>(presets.map((preset) => {
+    return new Map<PresetMeta, { layers: LayerSummary[]; text: string; feel: string; picture: PresetPictureSource; paletteStrip: string | null } | undefined>(presets.map((preset) => {
       if (!preset.outline) return [preset, undefined]
       // A malformed stored preset (anyone can save one) is described by its name alone, never taking the whole list down.
       try {
@@ -222,7 +222,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                     {hotkey !== null && <HotkeyBadge hotkey={String(hotkey)} corner />}
                     <span className='preset-preview'>
                       <PresetPicture source={summary?.picture} sprite={sprite} userSprite={userSprite} />
-                      {summary && <span className='preset-palette' style={{ background: summary.paletteStrip }} aria-hidden />}
+                      {summary?.paletteStrip && <span className='preset-palette' style={{ background: summary.paletteStrip }} aria-hidden />}
                     </span>
                     <span>{resolveUserName(label, userName)}</span>
                     {isTrialing && <span className='preset-trial-countdown'>{secondsLeft}</span>}

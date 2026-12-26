@@ -28,7 +28,7 @@ export const toOutline = (stored: Outline): Outline => {
   const sections: Record<string, Record<string, unknown> | undefined> = {
     layers: isRecord(stored.layers) ? stored.layers : undefined,
     fractal: pick(stored.fractal, ['family', 'tour']),
-    particle: pick(stored.particle, ['particles']),
+    particle: pick(stored.particle, ['particles', 'saturation']),
     orbit: pick(stored.orbit, ['kind']),
     logo: pick(stored.logo, ['type', 'zoom', 'sprite']),
     video: pick(stored.video, ['clips']),
@@ -107,8 +107,14 @@ export const presetPicture = (outline: Outline, layers: readonly LayerSummary[])
   return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
 }
 
-/** The colors a preset uses as a CSS gradient, for the strip under its image: the range it takes from its palette, at full strength like the palette picker. */
-export const presetPaletteStrip = (outline: Outline): string => lutToCssGradient(buildRangeLut(normalizeLoadedPreset(outline).color))
+/**
+ * The colors a preset uses as a CSS gradient, for the strip along its image: the range it takes from its palette, as strong as its Saturation
+ * makes it. Null at Saturation 0, where no palette color is left and particles show in their image's own colors.
+ */
+export const presetPaletteStrip = (outline: Outline): string | null => {
+  const { color } = normalizeLoadedPreset(outline)
+  return color.saturation.value > 0 ? lutToCssGradient(buildRangeLut(color), 0, 1, color.saturation.value) : null
+}
 
 /** How fast it moves: Speed sets the pace (0 to 20, default 2), and a strong Rotation either way spins it. */
 const paceOf = (speed: number, rotation: number): string => {
