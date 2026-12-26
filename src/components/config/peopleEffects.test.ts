@@ -47,7 +47,7 @@ describe('peopleNotice', () => {
     const notice = peopleNotice(state({ phase: 'failed', message: 'The people model did not download', canRetry: true }), true, true)
     expect(notice.isBlocked).toBe(false)
     expect(notice.canRetry).toBe(true)
-    expect(notice.text).toContain('Switch the effect on again to try again')
+    expect(notice.text).toContain('Click the effect to try again')
   })
 
   it('lets the trail that is on open a failed camera again, with the chips not greyed out', () => {
@@ -149,7 +149,7 @@ describe('the Outline chips', () => {
 
   it('still switch off after a failure that another try may fix, and try the model again when switched on', () => {
     expect(outlineClick(true, retryable)).toBe('toggle')
-    expect(outlineClick(false, retryable)).toBe('toggleAndRetry')
+    expect(outlineClick(false, retryable)).toBe('retry')
   })
 
   it('show the download on a chip that is on, and only there', () => {
