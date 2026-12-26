@@ -206,6 +206,26 @@ describe('PersonTrail', () => {
     expect(lastLayers().length).toBeGreaterThan(1)
   })
 
+  it('is drawn as far as its picture is on screen', async () => {
+    await compiled()
+    run(FADE_FRAMES, 'smear')
+    draws = []
+    expect(trail.draw(frameOf(), 1, 0.25)).toBe(true)
+    expect(draws.find(({ alpha }) => alpha !== undefined)?.alpha).toBeCloseTo(0.25)
+    expect(trail.draw(frameOf(), 1, 0)).toBe(false)
+    expect(trail.getTexture()).toBeNull()
+  })
+
+  it('brings back no ghost after a long time without being drawn', async () => {
+    await compiled()
+    run(60, 'echoes')
+    // As at 0% opacity: the fades move on, nothing is drawn.
+    trail.step(10_000, 'echoes', false, CROSSFADE_MS)
+    draws = []
+    run(1, 'echoes')
+    expect(lastLayers()).toEqual([])
+  })
+
   it('puts the renderer back as it found it', async () => {
     const renderer = makeRenderer()
     const other = new PersonTrail(renderer)

@@ -10,6 +10,9 @@ export const ECHO_COUNT = 6
 /** How far back the history goes, whatever Length says, so a longer Length has its pictures at once. */
 export const HISTORY_MAX_MS = peopleConfig.trailLength_MAX * 1000
 
+/** The oldest a picture can get at all, for the one kept past HISTORY_MAX_MS: the room a slow model's masks need. */
+export const HISTORY_STALE_MS = HISTORY_MAX_MS + 1000
+
 /**
  * The least time between two pictures kept. A little under the 33.3 ms of a model that makes 30 masks a second, so the jitter in when its
  * masks come never drops one, and a faster model has some of its masks skipped.
@@ -32,14 +35,15 @@ export const isCaptureDue = (lastAt: number | null, now: number): boolean => las
 
 /**
  * How many of the oldest pictures to let go. One is kept past HISTORY_MAX_MS, since the last echo shows the newest picture that is at least
- * Length old. `times` is when each was taken, oldest first.
+ * Length old. Not one older than HISTORY_STALE_MS: after a stretch with nobody in the picture, or with the trail not drawn, it would come
+ * back as a ghost. `times` is when each was taken, oldest first.
  */
 export const countExpired = (times: readonly number[], now: number): number => {
-  const firstKept = times.findIndex((_, i) => {
+  const firstKept = times.findIndex((at, i) => {
     const next = times[i + 1]
-    return next === undefined || now - next < HISTORY_MAX_MS
+    return now - at < HISTORY_STALE_MS && (next === undefined || now - next < HISTORY_MAX_MS)
   })
-  return firstKept === -1 ? 0 : firstKept
+  return firstKept === -1 ? times.length : firstKept
 }
 
 /**

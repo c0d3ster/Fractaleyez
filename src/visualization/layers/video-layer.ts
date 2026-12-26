@@ -400,7 +400,7 @@ export class VideoLayer implements Layer {
     this.renderer.setRenderTarget(null)
     if (!trail) return
     const frame = this.trailFrame()
-    if (trail.draw(frame, this.sections.people.trailLength.value)) trail.drawOver(target, frame)
+    if (trail.draw(frame, this.sections.people.trailLength.value, this.outlineShare)) trail.drawOver(target, frame)
   }
 
   resize = (): void => {}
