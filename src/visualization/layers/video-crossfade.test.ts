@@ -1,0 +1,223 @@
+import * as THREE from 'three'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { LayersConfigSection } from '../../config/configDefaults'
+import { configDefaults } from '../../config/configDefaults'
+import { LIVE_CLIP } from '../../config/video.config'
+import { CAMERA_LINGER_MS } from '../camera-source'
+import { LayerCompositor } from './compositor'
+import { VideoLayer } from './video-layer'
+
+vi.mock('../../config/visualizer.config', async (original) => ({ ...(await original<object>()), getParticleCrossfadeDurationMs: (): number => 1000 }))
+
+const FRAME_MS = 100
+// The crossfade is 1000 ms, so it is over well within this many frames.
+const FADE_FRAMES = 15
+
+type OnFrame = (now: number, metadata: { mediaTime: number }) => void
+
+/** A <video> that always has a frame to copy; the test says when a new one comes. */
+const createFakeVideo = () => {
+  const video = {
+    style: {},
+    readyState: 4,
+    paused: false,
+    duration: Number.POSITIVE_INFINITY,
+    currentTime: 0,
+    srcObject: null,
+    play: vi.fn(async () => undefined),
+    pause: vi.fn(),
+    load: vi.fn(),
+    remove: vi.fn(),
+    removeAttribute: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    onFrame: (_now: number, _metadata: { mediaTime: number }): void => undefined,
+    requestVideoFrameCallback: (callback: OnFrame): number => {
+      video.onFrame = callback
+      return 1
+    },
+    cancelVideoFrameCallback: (): void => {
+      video.onFrame = () => undefined
+    },
+  }
+  return video
+}
+type FakeVideo = ReturnType<typeof createFakeVideo>
+
+let videos: FakeVideo[] = []
+let stops: ReturnType<typeof vi.fn>[] = []
+let layers: VideoLayer[] = []
+let clock = 0
+
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+const openCamera = async (): Promise<unknown> => {
+  const track = { stop: vi.fn(), addEventListener: () => undefined }
+  stops.push(track.stop)
+  return { getTracks: () => [track], getVideoTracks: () => [track] }
+}
+const frameOf = (video?: FakeVideo): void => {
+  clock += FRAME_MS
+  video?.onFrame(clock, { mediaTime: clock / 1000 })
+}
+/** Whether the layer has handed over from this one: it stops a clip or camera only then. */
+const isLeft = (video?: FakeVideo): boolean => (video?.pause.mock.calls.length ?? 0) > 0
+
+const metaAt = (opacity: number): LayersConfigSection['meta'] => {
+  const { meta } = configDefaults.layers
+  const { video } = meta
+  return { ...meta, video: { ...video, enabled: { ...video.enabled, value: true }, opacity: { ...video.opacity, value: opacity } } }
+}
+
+/**
+ * A Video layer on these clips, drawn by the compositor as the pipeline does each frame (see stepPeople): where to look for people is asked
+ * first, then the mask's picture is handed back, then the layers are drawn. The mask is made up, of whatever `maskOf` says.
+ */
+const makeScene = (clips: string[], startOpacity: number) => {
+  const renderer: THREE.WebGLRenderer = Object.assign(Object.create(null), {
+    getDrawingBufferSize: (size: THREE.Vector2) => size.set(4, 4),
+    setRenderTarget: vi.fn(),
+    setClearColor: vi.fn(),
+    clear: vi.fn(),
+    initTexture: vi.fn(),
+    render: vi.fn(),
+  })
+  const sections = { ...configDefaults, video: { ...configDefaults.video, clips } }
+  const layer = new VideoLayer(renderer, sections, true)
+  layers.push(layer)
+  const compositor = new LayerCompositor(renderer, new Map([['video', layer]]), { isJoined: () => true })
+  const picture = new THREE.Texture()
+  const scene = {
+    layer,
+    opacity: startOpacity,
+    /** How many people the mask finds, 0 or 1. */
+    people: 0,
+    /** With false the mask stays on what it was made from last, as while the model is busy. */
+    maskFollows: true,
+    maskClip: null as HTMLVideoElement | null,
+    frames: (count = 1): void => {
+      for (let i = 0; i < count; i++) {
+        videos.forEach((video) => frameOf(video))
+        const source = layer.getPeopleSource()
+        if (scene.maskFollows) scene.maskClip = source?.kind === 'clip' ? source.video : null
+        layer.setPeopleView(source && { picture, clip: scene.maskClip, strength: scene.people, arrivedAt: clock })
+        layer.stepOutline(FRAME_MS)
+        compositor.renderLayers(FRAME_MS, Object.create(null), ['video'], metaAt(scene.opacity))
+      }
+    },
+    /** How often the layer was drawn. */
+    draws: (): number => vi.mocked(renderer.render).mock.calls.length,
+    select: (next: string[]): FakeVideo | undefined => {
+      sections.video.clips = next
+      vi.mocked(window.addEventListener).mock.calls
+        .filter(([type]) => type === 'videoClipsChanged')
+        .forEach(([, listener]) => typeof listener === 'function' && listener(new CustomEvent('videoClipsChanged', { detail: { clips: next } })))
+      return videos.at(-1)
+    },
+  }
+  return scene
+}
+
+beforeEach(() => {
+  videos = []
+  stops = []
+  layers = []
+  clock = 0
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(openCamera), enumerateDevices: async () => [], addEventListener: () => undefined } })
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), config: configDefaults })
+  vi.stubGlobal('document', {
+    visibilityState: 'visible',
+    body: { appendChild: vi.fn() },
+    createElement: () => {
+      const video = createFakeVideo()
+      videos.push(video)
+      return video
+    },
+  })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  layers.forEach((layer) => layer.dispose())
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('Video at 0% opacity: changing what it shows', () => {
+  it('moves the mask from one clip to the next', () => {
+    const scene = makeScene(['dancer.mp4'], 0)
+    const [first] = videos
+    scene.frames(3)
+    const second = scene.select(['earth.mp4'])
+    scene.frames(FADE_FRAMES)
+    expect(scene.draws()).toBe(0)
+    expect(isLeft(first)).toBe(true)
+    expect(scene.layer.getPeopleSource()).toMatchObject({ kind: 'clip', video: second, isCameraNext: false })
+  })
+
+  it('moves the mask from the camera to a clip, and lets go of the camera 10 seconds later', async () => {
+    const scene = makeScene([LIVE_CLIP], 0)
+    await flush()
+    scene.frames(3)
+    expect(scene.layer.getPeopleSource()).toEqual({ kind: 'camera' })
+    vi.useFakeTimers()
+    const clip = scene.select(['dancer.mp4'])
+    scene.frames(FADE_FRAMES)
+    expect(scene.draws()).toBe(0)
+    expect(scene.layer.getPeopleSource()).toMatchObject({ kind: 'clip', video: clip })
+    vi.advanceTimersByTime(CAMERA_LINGER_MS - 1)
+    expect(stops[0]).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(stops[0]).toHaveBeenCalledOnce()
+  })
+
+  it('moves the mask from a clip to the camera', async () => {
+    const scene = makeScene(['dancer.mp4'], 0)
+    const [clip] = videos
+    scene.frames(3)
+    scene.select([LIVE_CLIP])
+    expect(scene.layer.getPeopleSource()).toMatchObject({ kind: 'clip', video: clip, isCameraNext: true })
+    await flush()
+    scene.frames(FADE_FRAMES)
+    expect(scene.draws()).toBe(0)
+    expect(isLeft(clip)).toBe(true)
+    expect(scene.layer.getPeopleSource()).toEqual({ kind: 'camera' })
+    expect(stops[0]).not.toHaveBeenCalled()
+  })
+
+  it('finishes a fade through black that the opacity reached 0% in the middle of', () => {
+    const scene = makeScene(['dancer.mp4'], 1)
+    const [first] = videos
+    scene.people = 1
+    scene.frames(FADE_FRAMES)
+    // The next clip's mask is not there yet, so the fade stays black halfway while the layer fades out.
+    scene.maskFollows = false
+    scene.select(['earth.mp4'])
+    scene.opacity = 0
+    scene.frames(10)
+    expect(isLeft(first)).toBe(false)
+    const drawn = scene.draws()
+    scene.maskFollows = true
+    scene.frames(FADE_FRAMES)
+    expect(scene.draws()).toBe(drawn)
+    expect(isLeft(first)).toBe(true)
+  })
+
+  it('takes as many frames over a crossfade as when it is drawn', () => {
+    const framesToChange = (opacity: number): number => {
+      const scene = makeScene(['dancer.mp4'], opacity)
+      const first = videos.at(-1)
+      scene.frames(FADE_FRAMES)
+      scene.select(['earth.mp4'])
+      let frames = 0
+      while (!isLeft(first) && frames < 100) {
+        scene.frames()
+        frames++
+      }
+      return frames
+    }
+    const drawn = framesToChange(1)
+    expect(drawn).toBeGreaterThanOrEqual(10)
+    expect(framesToChange(0)).toBe(drawn)
+  })
+})

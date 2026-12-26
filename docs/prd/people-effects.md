@@ -139,9 +139,18 @@ Open decision: none
 
 ### M3: People in clips
 
-Status: todo
+Status: code built, 2026-12-26. Owner checks and the effects' side are left.
 The mask follows the Video layer's picture.
 Acceptance: a clip with a person drives regions and effects without opening the camera; region buttons show whenever Video is on; the mask changes over once during a crossfade between clips; switching between camera and clips keeps the effects on; with Video off nothing runs. **Owner check:** clip playback looks smooth enough while held to its mask.
+
+Built:
+- #468: the mask is made from what Video shows, the camera or the clip that is playing, and a clip never opens the camera. A clip with someone in it is held to its mask. The mask changes over once, halfway through a crossfade, and a picture with an outline fades through black. Region buttons show whenever Video is on. With Video off, or nothing selected, nothing runs. The camera stays on for 10 s after a switch to a clip.
+- #481: Video at 0% opacity. The compositor does not draw a layer at 0%, and the crossfade only moved when the layer was drawn, so a change of clip or camera never finished there. The crossfade now moves once per frame, drawn or not (`Layer.update`), so the mask and the camera follow every switch at 0%.
+
+Left:
+- The effects' half of the acceptance (a clip drives effects, and a switch keeps them on) can only be checked once M1 and M2 are in. Nothing more is expected to be needed here: the effects read the same mask.
+- **Owner check**, not run yet: clip playback looks smooth enough while held to its mask; the real model on a clip with a person in it; the real webcam going to a clip and back, at 0% too.
+- A clip of a person that we have the rights to.
 Depends on: M1. Also needs a clip of a person that we have the rights to.
 Open decision: none
 
