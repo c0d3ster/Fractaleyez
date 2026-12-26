@@ -142,9 +142,22 @@ Open decision: none
 
 ### M2: Outline effects
 
-Status: todo
+Status: code built, 2026-12-26 (#483). The owner check is left.
 The distance pass, Contours, Shockwave and Glow.
 Acceptance: the distance matches a computed one for a known shape in a test; effects combine; Shockwave fires on the same loud beats as the one in Effects; with a scripted run of beats, Contours starts one line per beat and none in silence, a louder beat's line is brighter, lines travel further in the same time at higher energy, and they move the same at 30 and 120 fps; with Video at 0% only the outlines show. **Owner check:** contours look smooth on a real person, not stepped or jittery, and read as echoing out with the music.
+
+Built (#483):
+- The distance from the outline (`outlineDistance`, `src/visualization/person-mask/outline-distance.ts`): made on the CPU once per new mask, in screen heights, positive off a person and negative on one. The outline is found between cells from the soft mask values, and the result is smoothed. It is kept in a 78 by 78 texture, read through a cubic lookup so lines have no corners at a cell's border.
+- Contours, Shockwave and Glow (`src/visualization/layers/person-outlines.ts`) are one pass over the finished stack, before the kaleidoscope and the other effects. The pass, its program and its texture exist only while one of them is on or fading out.
+- Contours: a line per beat in the next palette color, thicker and brighter for a louder beat, 0.05 to 0.45 screen heights a second by the energy. At most 8: the oldest starts to fade as the eighth leaves. In sends them toward the middle of the body.
+- Shockwave fires on every detected beat, like the one in Effects, and not on Auto's drop wave. Glow rests at a third of its brightness and swells with the beat.
+- Reach is 5 to 50 hundredths of the screen's height, 25 by default, and sets how far all three go.
+- The people section has `contours`, `contoursDirection`, `shockwave`, `glow` and `reach`. An outline effect counts as using the mask, with Video at 0% too.
+- `scripts/bench/people-shots.js` has the outline shots (`docs/screenshots/people-effects/outline-*.png`), on the beeps of Chrome's fake microphone.
+
+Left:
+- **Owner check**, not run yet: contours look smooth on a real person, not stepped or jittery, and read as echoing out with the music.
+- The speeds, widths and brightness are first guesses, tuned on the fake outline only.
 Depends on: M1
 Open decision: none
 

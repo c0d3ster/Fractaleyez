@@ -197,6 +197,11 @@ the trail is the only thing outside the outline.
 Length at both ends, Video on People and on Everywhere, and the People tab in the sidebar, worked by keyboard there and in the expanded
 view, and while the model downloads. `mobile-check.js --scenarios=sheet-video-people` covers the tab on the mobile Video page.
 
+The `outline-*` shots are the outline effects (Contours, Shockwave, Glow): over Video alone, with a trail and a region, with Video at 0%
+(`window.setLayerOpacity`), under the kaleidoscope, over the whole stack and on the fake camera. Contours and Shockwave need beats, which
+the beeps of Chrome's fake microphone give, about two a second. A wave is only out for a moment, so `outline-shockwave` is taken right
+after a beat. `tab-outline` is the tab with two of them on.
+
 ## Mobile gestures (`mobile-check.js`)
 
 ```sh
