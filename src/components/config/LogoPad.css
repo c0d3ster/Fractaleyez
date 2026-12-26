@@ -47,3 +47,23 @@
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6);
   pointer-events: none;
 }
+
+/* While the logo follows someone (the Third eye) the shape is where the logo is stored, not where it is drawn. */
+.logo-pad-shape--stored {
+  opacity: 0.4;
+}
+
+.logo-pad-following {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #ff5db1;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}

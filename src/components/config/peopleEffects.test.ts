@@ -204,10 +204,10 @@ describe('the Follow chips', () => {
   const blocked = peopleNotice(state(), false, true)
   const retryable = peopleNotice(state({ phase: 'failed', message: 'The people model did not download', canRetry: true }), true, true)
 
-  it('are Tunnel and Lean, both off by default', () => {
-    expect(FOLLOW_KEYS).toEqual(['tunnel', 'lean'])
-    expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].name)).toEqual(['Tunnel', 'Lean'])
-    expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].value)).toEqual([false, false])
+  it('are Third eye, Tunnel and Lean, all off by default', () => {
+    expect(FOLLOW_KEYS).toEqual(['thirdEye', 'tunnel', 'lean'])
+    expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].name)).toEqual(['Third eye', 'Tunnel', 'Lean'])
+    expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].value)).toEqual([false, false, false])
   })
 
   it('count as a people effect, each alone, so the tab shows for a look that has one with the flag off', () => {
@@ -239,19 +239,29 @@ describe('the Follow chips', () => {
   })
 
   it('dim Tunnel only when Orbit and Fractal are both off', () => {
-    expect(followDimmed({ orbit: true, fractal: false }, free).tunnel).toBe(false)
-    expect(followDimmed({ orbit: false, fractal: true }, free).tunnel).toBe(false)
-    expect(followDimmed({ orbit: false, fractal: false }, free).tunnel).toBe(true)
+    expect(followDimmed({ logo: true, orbit: true, fractal: false }, free).tunnel).toBe(false)
+    expect(followDimmed({ logo: true, orbit: false, fractal: true }, free).tunnel).toBe(false)
+    expect(followDimmed({ logo: true, orbit: false, fractal: false }, free).tunnel).toBe(true)
   })
 
   it('dim Lean only when Orbit and Fractal are both off', () => {
-    expect(followDimmed({ orbit: true, fractal: true }, free).lean).toBe(false)
-    expect(followDimmed({ orbit: true, fractal: false }, free).lean).toBe(false)
-    expect(followDimmed({ orbit: false, fractal: true }, free).lean).toBe(false)
-    expect(followDimmed({ orbit: false, fractal: false }, free).lean).toBe(true)
+    expect(followDimmed({ logo: true, orbit: true, fractal: true }, free).lean).toBe(false)
+    expect(followDimmed({ logo: true, orbit: true, fractal: false }, free).lean).toBe(false)
+    expect(followDimmed({ logo: true, orbit: false, fractal: true }, free).lean).toBe(false)
+    expect(followDimmed({ logo: true, orbit: false, fractal: false }, free).lean).toBe(true)
   })
 
-  it('dim both where the effects cannot show', () => {
-    expect(followDimmed({ orbit: true, fractal: true }, blocked)).toEqual({ tunnel: true, lean: true })
+  it('dim Third eye when the Logo layer is off, whatever else is on', () => {
+    expect(followDimmed({ logo: true, orbit: false, fractal: false }, free).thirdEye).toBe(false)
+    expect(followDimmed({ logo: false, orbit: true, fractal: true }, free).thirdEye).toBe(true)
+  })
+
+  it('still switch Third eye on with the Logo layer off: the chip is dimmed, not disabled', () => {
+    expect(followDimmed({ logo: false, orbit: true, fractal: true }, free).thirdEye).toBe(true)
+    expect(followClick(false, free)).toBe('toggle')
+  })
+
+  it('dim them all where the effects cannot show', () => {
+    expect(followDimmed({ logo: true, orbit: true, fractal: true }, blocked)).toEqual({ thirdEye: true, tunnel: true, lean: true })
   })
 })

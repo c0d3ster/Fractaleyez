@@ -15,13 +15,14 @@ import { createPulse, whileMotionAllowed } from './effectPulse'
 import { useInfo, useInfoUpdate } from './info/info'
 import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, trailChipText, trailClick } from './peopleEffects'
 
-type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'tunnel' | 'lean'>
+type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'thirdEye' | 'tunnel' | 'lean'>
 
 // What the chips and switches draw. The sliders read their own values (ConfigSectionItems), so moving one does not draw these again.
-const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow, tunnel, lean } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow, tunnel, lean })
+const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow, thirdEye, tunnel, lean } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow, thirdEye, tunnel, lean })
 const selectIsVideoOn = ({ layers, video }: AppConfig): boolean => peopleSourceKind(layers, video.clips) !== null
-// The layers the Follow effects act on. Two booleans, so a change of opacity or order does not draw the tab again.
+// The layers the Follow effects act on. Booleans, so a change of opacity or order does not draw the tab again.
 const selectIsOrbitOn = ({ layers }: AppConfig): boolean => isTypeOn(layers, 'orbit')
+const selectIsLogoOn = ({ layers }: AppConfig): boolean => isTypeOn(layers, 'logo')
 const selectIsFractalOn = ({ layers }: AppConfig): boolean => isTypeOn(layers, 'fractal')
 
 const LENGTH_ONLY = ['trailLength'] as const
@@ -31,7 +32,7 @@ const REACH_ONLY = ['reach'] as const
 /**
  * The Video layer's People tab: the effects that react to the people in its picture (docs/prd/people-effects.md). A Trail is picked with
  * its chips, one at a time. The Outline chips are switches that combine, and flash on a beat while they are on, like the chips in
- * Effects. The Follow chips are switches too: Tunnel and Lean follow the head of the largest person. A slider, switch or Follow chip with
+ * Effects. The Follow chips are switches too: the Third eye, Tunnel and Lean follow the head of the largest person. A slider, switch or Follow chip with
  * nothing to act on is dimmed, not hidden. Switching an effect on starts the people model like a region
  * does, and its chip shows the download. Where the model cannot run the chips are greyed out and say why in the info strip.
  */
@@ -49,7 +50,8 @@ export const PeopleConfigBody = (): React.ReactElement => {
   const dimmed = peopleDimmed(people, notice)
   const isOrbitOn = useConfigSelector(selectIsOrbitOn)
   const isFractalOn = useConfigSelector(selectIsFractalOn)
-  const followDim = followDimmed({ orbit: isOrbitOn, fractal: isFractalOn }, notice)
+  const isLogoOn = useConfigSelector(selectIsLogoOn)
+  const followDim = followDimmed({ logo: isLogoOn, orbit: isOrbitOn, fractal: isFractalOn }, notice)
   const outlineChips = useRef<Partial<Record<OutlineKey, HTMLButtonElement | null>>>({})
   const outlineGroup = useRef<HTMLDivElement>(null)
   const flash = useRef(createPulse())
