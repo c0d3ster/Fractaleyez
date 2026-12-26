@@ -11,7 +11,12 @@ import {
   GOLDEN_ANGLE,
   getOrbitType,
   goldenType,
+  completeLayer,
+  fillGrid,
   hopalongType,
+  layerSeeds,
+  turnCentre,
+  sharedBounds,
   ORBIT_KNOBS,
   ORBIT_TYPES,
   orbitKnobText,
@@ -111,12 +116,142 @@ describe('orbit types', () => {
 })
 
 describe('Hopalong', () => {
-  it('draws the same orbit as before the types', () => {
+  it('draws a layer of a few sprites exactly as before the types', () => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom())
-    const before = originalHopalong(DEFAULTS, 3, 500)
+    const before = originalHopalong(DEFAULTS, 3, 400)
     vi.spyOn(Math, 'random').mockImplementation(seededRandom())
-    const after = collect(hopalongType, DEFAULTS, 3, 500).flatMap(({ x, y }) => [x, y])
+    const after = collect(hopalongType, DEFAULTS, 3, 400).flatMap(({ x, y }) => [x, y])
     expect(after).toEqual(before)
+  })
+
+  it('places every particle on the original orbit or on its half-turn image', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    const before = originalHopalong(DEFAULTS, 3, 2000)
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    const after = collect(hopalongType, DEFAULTS, 3, 2000)
+    const [centreX, centreY] = turnCentre(DEFAULTS)!
+    let moved = 0
+    after.forEach(({ x, y }, index) => {
+      const wasX = before[index * 2]!
+      const wasY = before[index * 2 + 1]!
+      if (x === wasX && y === wasY) return
+      moved++
+      expect(x).toBeCloseTo(2 * centreX - wasX, 9)
+      expect(y).toBeCloseTo(2 * centreY - wasY, 9)
+    })
+    expect(moved).toBeLessThan(after.length / 2)
+  })
+
+  // The squareMandala preset: a chain of three circles, where a seed a hair off lands on the ring of circles around it instead.
+  const SQUARE_MANDALA: OrbitParams = { a: 2.5, b: 0.06, c: 5.9, d: 1, e: 0.5 }
+
+  const layerBoxes = (points: { s: number; x: number; y: number }[], layers: number): { xMin: number; xMax: number; yMin: number; yMax: number }[] =>
+    Array.from({ length: layers }, (_, layer) => {
+      const own = points.filter(({ s }) => s === layer)
+      return {
+        xMin: Math.min(...own.map(({ x }) => x)),
+        xMax: Math.max(...own.map(({ x }) => x)),
+        yMin: Math.min(...own.map(({ y }) => y)),
+        yMax: Math.max(...own.map(({ y }) => y)),
+      }
+    })
+
+  it('has every layer draw the same figure when the setting has one', () => {
+    // Without the reseeding, some of these 20 layers land on the outer ring (about twice as wide) on most draws.
+    for (let run = 0; run < 5; run++) {
+      const random = seededRandom()
+      for (let skip = 0; skip < run * 7; skip++) random()
+      vi.spyOn(Math, 'random').mockImplementation(random)
+      const boxes = layerBoxes(collect(hopalongType, SQUARE_MANDALA, 20, 4832), 20).slice(1)
+      const widths = boxes.map(({ xMin, xMax }) => xMax - xMin)
+      const heights = boxes.map(({ yMin, yMax }) => yMax - yMin)
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(0.3)
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.3)
+      // The figure mirrors across a diagonal, so its box is square.
+      expect(Math.abs(widths[0]! - heights[0]!)).toBeLessThan(0.01)
+    }
+  })
+
+  it('draws all four circles of the square mandala in every layer', () => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    const points = collect(hopalongType, SQUARE_MANDALA, 20, 4832)
+    const [centreX, centreY] = turnCentre(SQUARE_MANDALA)!
+    for (let layer = 1; layer < 20; layer++) {
+      const quarters = [0, 0, 0, 0]
+      points.filter(({ s }) => s === layer).forEach(({ x, y }) => {
+        quarters[(x > centreX ? 1 : 0) + (y > centreY ? 2 : 0)]!++
+      })
+      // Without the completion the top left quarter (index 2) holds only the small lobes where the circles meet, under 4% of the layer.
+      quarters.forEach((count) => expect(count).toBeGreaterThan(4832 * 0.12))
+    }
+  })
+
+  it('leaves a figure that is already whole untouched and fills an empty half', () => {
+    // A full ring around the centre: every image lands on the ring, so nothing moves.
+    const ring = new Float64Array(2000)
+    for (let i = 0; i < 1000; i++) {
+      ring[i * 2] = 3 + Math.cos(i * 2.399963)
+      ring[i * 2 + 1] = 1 + Math.sin(i * 2.399963)
+    }
+    const whole = Float64Array.from(ring)
+    completeLayer(whole, 1000, [3, 1])
+    expect([...whole]).toEqual([...ring])
+
+    // The right half of that ring only: about half of its particles move to the left half, and the rest stay.
+    const half = new Float64Array(2000)
+    for (let i = 0; i < 1000; i++) {
+      const turn = -Math.PI / 2 + ((i * 0.6180339887) % 1) * Math.PI
+      half[i * 2] = 3 + Math.cos(turn)
+      half[i * 2 + 1] = 1 + Math.sin(turn)
+    }
+    completeLayer(half, 1000, [3, 1])
+    let left = 0
+    for (let i = 0; i < 1000; i++) if (half[i * 2]! < 3) left++
+    expect(left).toBeGreaterThan(350)
+    expect(left).toBeLessThan(550)
+
+    expect(fillGrid(4)).toBe(8)
+    expect(fillGrid(4832)).toBe(128)
+    // No turning point on the right of the flip line: the layer's own box centre is used instead.
+    expect(turnCentre({ a: 1, b: 0, c: 10, d: 1, e: 0 })).toBeUndefined()
+  })
+
+  it('reseeds only the layers that strayed, after the usual draws', () => {
+    const draws: number[] = []
+    const random = seededRandom()
+    vi.spyOn(Math, 'random').mockImplementation(() => {
+      const value = random()
+      draws.push(value)
+      return value
+    })
+    const seeds = layerSeeds(SQUARE_MANDALA, 20, 4832)
+    expect(seeds[0]).toEqual([0, 0])
+    const kept = seeds.filter(([x, y], s) => x === s * 0.005 * (1 - draws[s * 2]!) && y === s * 0.005 * (1 - draws[s * 2 + 1]!))
+    expect(kept.length).toBeGreaterThanOrEqual(15)
+    expect(kept.length).toBeLessThan(20)
+  })
+
+  it('leaves a setting with no shared figure alone', () => {
+    const box = (size: number): { xMin: number; xMax: number; yMin: number; yMax: number } => ({ xMin: -size, xMax: size, yMin: -size, yMax: size })
+    expect(sharedBounds([box(1), box(10), box(14), box(19), box(25), box(31)])).toBeUndefined()
+    expect(sharedBounds([box(1), box(10), box(10), box(10.1), box(25), box(10)])?.bounds).toEqual(box(10))
+    // Too few layers to tell which is the odd one out.
+    expect(sharedBounds([box(1), box(10), box(10)])).toBeUndefined()
+
+    // A few sprites per layer are not a figure: the seeds are the first draws and nothing more is drawn.
+    const sprites: OrbitParams = { a: 2, b: 0.69, c: 5.6, d: 0.6, e: 0.8 }
+    let draws = 0
+    const random = seededRandom()
+    vi.spyOn(Math, 'random').mockImplementation(() => {
+      draws++
+      return random()
+    })
+    layerSeeds(sprites, 10, 20)
+    expect(draws).toBe(20)
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    const before = originalHopalong(sprites, 10, 20)
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    expect(collect(hopalongType, sprites, 10, 20).flatMap(({ x, y }) => [x, y])).toEqual(before)
   })
 
   it('keeps the default knob names and defaults', () => {
