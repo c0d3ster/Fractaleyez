@@ -5,7 +5,7 @@ import { ORBIT_KNOBS, type KnobText, type OrbitKnob, type OrbitParams, type Orbi
 
 export * from './orbit-type'
 export { armCount, armPlace, armsValue, FIBONACCI, GOLDEN_ANGLE, goldenDrawn, goldenType, openingOf, PHI, seedAngle, seedPull, seedShrink, wrapTurn } from './golden'
-export { AGREE_SHARE, FIGURE_POINTS, hopalongType, layerSeeds, RESEED_TRIES, sharedBounds, type OrbitBounds } from './hopalong'
+export { AGREE_SHARE, completeLayer, FIGURE_POINTS, fillGrid, FILL_GRID_MAX, hopalongType, layerSeeds, RESEED_TRIES, sharedBounds, turnCentre, type OrbitBounds } from './hopalong'
 
 /** Every type the orbit Type picker offers, in its order. A preset stores the index, so only ever append. */
 export const ORBIT_TYPES: readonly OrbitType[] = [hopalongType, goldenType]

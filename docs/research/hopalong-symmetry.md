@@ -28,18 +28,28 @@ Two things follow. The stray layers draw circles the others don't, in one color 
 
 ## What the figure's symmetry really is
 
-One orbit has a single mirror, across the diagonal `x + y = constant`. It has no four fold symmetry. For squareMandala the mirror runs from the top left to the bottom right, through the empty top left quarter. The three circle chain is the whole orbit: no seed draws four circles in a square.
+Hopalong hops a quarter turn around one point (`turnCentre`), and its rule flips at `x = 0`. If that line passed through the point, every figure would mirror across both diagonals. It doesn't (Radius and Drift move the point away from it), so one mirror is lost and only the mirror across `x + y = a` is left. The figure comes out with a part missing at one end of the mirror it kept: three circles of four for squareMandala, seven of a ring of eight for the default orbit, galaxySalad and edgeChaseSpin. No seed and no setting draws the missing part: about 80,000 knob combinations were searched for four circles in a square and none has them.
+
+Moving the flip line through the turning point does make every figure whole, but they all become similar dotted diamonds and the circles and ovals are gone. The lopsided line is what gives Hopalong its shapes, so the formula stays.
 
 ## Fix
 
-`layerSeeds` (`orbit-types/hopalong.ts`) draws the seeds as before, then measures each layer's box. When more than half of the layers after the first cover the same box (within 2% of its larger side), a layer outside it gets up to eight new seeds until it draws the shared figure. Layer 0 (always on the origin), layers of under 500 particles (sprites, not a figure) and settings where the layers share no box (most chaotic ones) are left alone, and the random draws are unchanged whenever nothing strays.
+Both parts are in `orbit-types/hopalong.ts` and apply to layers of 500 particles or more. A layer of fewer is a handful of sprites and is placed exactly as before.
 
-Measured over the built-in presets, 40 loads each: squareMandala, circles and edgeChaseSpin had every layer on the shared figure on every load. Presets that sometimes have a shared figure (default, crossheirSpin, pointerz, sideSwirl) are reseeded on those loads only. Cost: the seeds are tested in a pass of their own, so generating takes about twice as long (3.5 ms for squareMandala's 96,640 points, on a cloud CPU).
+1. **Every layer on the same figure** (`placeLayers`). The seeds are drawn as before, then each layer's box is measured. When at least three in four of the layers after the first cover the same box (within 2% of its larger side), a layer outside it gets up to eight new seeds until it draws the shared figure. Layer 0 (always on the origin) and settings whose layers share no box (the chaotic ones, where the spread is the look) are left alone.
+2. **The missing part drawn back in** (`completeLayer`). About half of a layer's particles, spread evenly along the orbit, are looked at, and each one whose half-turn image around the turning point lands where the layer has drawn nothing is placed at its image. Parts that already have their partner stay exactly as they were, so a figure that is whole does not change.
+
+Results on the built-in presets (`docs/screenshots/hopalong-symmetry-square-mandala.png`, `docs/screenshots/hopalong-symmetry-presets.png`, flat plots of the real generator):
+
+- squareMandala draws four circles in every layer on every load.
+- edgeChaseSpin gains its eighth oval. circles loses the larger rings a stray layer drew on some loads.
+- default, sideSwirl, crossheirSpin, pointerz, colorPortal and eyePortal look the same.
+- The sprite presets (under 500 particles per layer) are unchanged point for point.
+
+Cost: generating takes about three times as long (squareMandala's 96,640 points: 1.7 ms before, 4.7 ms now; the default's 30,000: 0.6 ms before, 1.8 ms now, on a cloud CPU). It runs on a shape change and on each Switcheroo beat.
 
 ## Open
 
-After the fix squareMandala is the three circle chain on every load, with the top left quarter empty (bottom row of the screenshot). Filling it needs a decision, since no single orbit covers it:
-
-- Leave it: the chain is what the setting draws.
-- Share the layers between the chain and the ring on purpose (say every fourth layer on the ring), so the ten circle figure appears on every load with several layers on each circle.
-- Add a symmetry option that turns alternate layers a quarter turn, which gives four circles in a square but is no longer the plain attractor and would change other presets if on by default.
+- Not checked in the running app: depth copies, Rotation and Cyclone, and how the fuller figures read with the default particle counts.
+- The filled part holds half the particles of the part it mirrors, and that part keeps the other half, so those two are thinner than the rest.
+- Four sprites in a square is still not reachable: a layer of a few sprites is left alone, and layer 0 starts on the origin, which at these settings hops a 3 by 3 grid. It needs its own look (where a sprite layer starts), not this fix.
