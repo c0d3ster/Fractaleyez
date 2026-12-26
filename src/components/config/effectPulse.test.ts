@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { BEAT_DRIVEN, pulsingEffects } from './effectPulse'
+import { BEAT_DRIVEN, pulsingEffects, whileMotionAllowed } from './effectPulse'
 import type { MotionEffects } from './useGalaxyMotion'
 
 const ALL: MotionEffects = { cyclone: true, wobWob: true, switcheroo: true, colorShift: true, shockwave: true, glow: true }
@@ -18,5 +18,41 @@ describe('pulsingEffects', () => {
 
   it('keeps the order of the keys given', () => {
     expect(pulsingEffects(ALL, ['shockwave', 'glow'])).toEqual(['shockwave', 'glow'])
+  })
+})
+
+describe('whileMotionAllowed', () => {
+  const preference = (isReduced: boolean): { query: EventTarget & { matches: boolean }; set: (next: boolean) => void } => {
+    const query = Object.assign(new EventTarget(), { matches: isReduced })
+    return {
+      query,
+      set: (next) => {
+        query.matches = next
+        query.dispatchEvent(new Event('change'))
+      },
+    }
+  }
+
+  it('does not subscribe while less motion is asked for, and follows a change either way', () => {
+    const unsubscribe = vi.fn()
+    const subscribe = vi.fn(() => unsubscribe)
+    const { query, set } = preference(true)
+    whileMotionAllowed(query, subscribe)
+    expect(subscribe).not.toHaveBeenCalled()
+    set(false)
+    expect(subscribe).toHaveBeenCalledOnce()
+    set(true)
+    expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('unsubscribes and stops following the preference when it is stopped', () => {
+    const unsubscribe = vi.fn()
+    const subscribe = vi.fn(() => unsubscribe)
+    const { query, set } = preference(false)
+    whileMotionAllowed(query, subscribe)()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+    set(true)
+    set(false)
+    expect(subscribe).toHaveBeenCalledOnce()
   })
 })

@@ -10,7 +10,7 @@ import { ConfigSectionItems } from './ConfigSectionItems'
 import { shallowEqual } from './context/configStore'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
-import { createPulse } from './effectPulse'
+import { createPulse, whileMotionAllowed } from './effectPulse'
 import { useInfo, useInfoUpdate } from './info/info'
 import { OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, trailChipText, trailClick } from './peopleEffects'
 
@@ -43,6 +43,7 @@ export const PeopleConfigBody = (): React.ReactElement => {
   const isOff = picked === 'off'
   const dimmed = peopleDimmed(people, notice)
   const outlineChips = useRef<Partial<Record<OutlineKey, HTMLButtonElement | null>>>({})
+  const outlineGroup = useRef<HTMLDivElement>(null)
   const flash = useRef(createPulse())
   // The flash reads the latest switches from here, so a beat never has to wait for a render.
   const latest = useRef({ people, notice })
@@ -52,14 +53,15 @@ export const PeopleConfigBody = (): React.ReactElement => {
   })
 
   useEffect(() => {
-    // The beats are the main window's, also when this is drawn in the pop-out.
+    // The beats are the main window's, also when this is drawn in the pop-out. The motion preference is that of the window drawing this.
     const main: Window = window.opener ?? window
-    return main.subscribeBeat?.(() => {
+    const view = outlineGroup.current?.ownerDocument.defaultView ?? window
+    return whileMotionAllowed(view.matchMedia('(prefers-reduced-motion: reduce)'), () => main.subscribeBeat?.(() => {
       pulsingOutlines(latest.current.people, latest.current.notice).forEach((key) => {
         const chip = outlineChips.current[key]
         if (chip) flash.current(chip)
       })
-    })
+    }))
   }, [])
 
   const withNotice = (text: string): string => [text, notice.text].filter(Boolean).join('\n')
@@ -76,8 +78,8 @@ export const PeopleConfigBody = (): React.ReactElement => {
 
   const clickOutline = (key: OutlineKey): void => {
     const action = outlineClick(people[key].value, notice)
-    if (action === 'retry') peopleRegions.retry()
-    if (action === 'toggle') updateConfigItem('people', key, !people[key].value)
+    if (action === 'toggleAndRetry') peopleRegions.retry()
+    if (action !== 'none') updateConfigItem('people', key, !people[key].value)
     updateInfo(describeOutline(key))
   }
 
@@ -119,7 +121,7 @@ export const PeopleConfigBody = (): React.ReactElement => {
       </div>
       <div className='people-group'>
         <h4 className='people-group__name' id='people-outline-name'>Outline</h4>
-        <div className='people-chips people-chips--three' role='group' aria-labelledby='people-outline-name'>
+        <div ref={outlineGroup} className='people-chips people-chips--three' role='group' aria-labelledby='people-outline-name'>
           {OUTLINE_KEYS.map((key) => {
             const isOn = people[key].value
             return (
