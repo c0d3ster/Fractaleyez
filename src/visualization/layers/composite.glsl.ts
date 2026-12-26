@@ -38,9 +38,9 @@ const slots = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => /* glsl */ 
       float weight = uRegion[${i}].x + uRegion[${i}].y * person;
       float blendCode = uBlend[${i}];
       if (blendCode > ${BLEND_CODES.over + 0.5}) {
-        differenced = abs(differenced - color * weight);
+        differenced = abs(differenced - color * visible * weight);
       } else if (blendCode > ${BLEND_CODES.mask + 0.5} && blendCode < ${BLEND_CODES.screen + 0.5}) {
-        screened = 1.0 - (1.0 - screened) * (1.0 - color * weight);
+        screened = 1.0 - (1.0 - screened) * (1.0 - color * visible * weight);
       } else {
         float alpha = blendCode > ${BLEND_CODES.screen + 0.5} ? texel.a * uOpacity[${i}] : 0.0;
         float covered = cover + (1.0 - cover) * alpha;
@@ -60,10 +60,11 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * adds in full. `over`: like mask, but the layer also covers what is behind it by its own alpha (its target is cleared
  * transparent, colors premultiplied by that alpha), so a dark logo still hides the layers behind it. `screen`:
  * `1-(1-a)(1-b)` over the result. Screen layers never feed the key or the coverage, so they don't knock out what is
- * behind them (Orbit particles keep the fractal glowing through their soft edges, as the old canvas blend did), and
- * one lands the same wherever it sits in `layers.order`. `difference`: `|a-b|` against the finished result, so
- * bright over bright goes dark and colors invert where layers cross. Difference layers are first combined among
- * themselves the same way; like screen they stay out of the key and coverage, and order barely matters.
+ * behind them (Orbit particles keep the fractal glowing through their soft edges, as the old canvas blend did).
+ * `difference`: `|a-b|` against the finished result, so bright over bright goes dark and colors invert where layers
+ * cross. Difference layers are first combined among themselves the same way, and like screen they stay out of the key
+ * and coverage. Both only reach what the `mask` and `over` layers in front of them leave visible, so a layer in front
+ * stays in front.
  *
  * A layer's region (uRegion, see REGION_WEIGHTS) scales its color and how much it hides of what is behind it, coverage and key alike, so
  * off its region a layer is simply not there. On a soft edge of the mask the picture on a person and the one off them are each composited
