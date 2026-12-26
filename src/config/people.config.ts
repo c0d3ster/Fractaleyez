@@ -12,4 +12,19 @@ export const peopleConfig = {
   // Whether a trail is the person's flat shape instead of their picture, and whether the other layers' regions take it for the person.
   trailSilhouette_DEFAULT: false,
   trailMask_DEFAULT: true,
+
+  // The outline effects, each a switch of its own, so they combine.
+  contours_DEFAULT: false,
+  shockwave_DEFAULT: false,
+  glow_DEFAULT: false,
+
+  // Which way the Contours' lines travel: out from the outline, or in toward the middle of the body.
+  contoursDirection_OPTIONS: ['out', 'in'],
+  contoursDirection_DEFAULT: 'out',
+
+  // How far from the outline its effects reach, in hundredths of the screen's height. The renderer clamps a stored value to these.
+  reach_MIN: 5,
+  reach_MAX: 50,
+  reach_DEFAULT: 25,
+  reach_STEP_SIZE: 1,
 } as const

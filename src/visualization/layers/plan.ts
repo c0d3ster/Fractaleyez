@@ -40,12 +40,16 @@ export const planLayers = (
 export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSection['meta']): boolean =>
   order.some((key) => targetOpacity(meta, key) > 0 && meta[key]?.region !== 'everywhere')
 
+/** Whether a look has an outline effect on: Contours, Shockwave or Glow. They are drawn over the finished stack, whatever Video's opacity. */
+export const usesOutlines = ({ contours, shockwave, glow }: Pick<PeopleConfigSection, 'contours' | 'shockwave' | 'glow'>): boolean => contours.value || shockwave.value || glow.value
+
 /**
  * Whether a people effect of the Video layer needs to know where the people are, with no region set. With Video off or out of the stack
- * there is nobody to find, so nothing does. An effect that is added to the People tab adds its own switch here.
+ * there is nobody to find, so nothing does. At opacity 0 Video still counts: an outline can show with no picture. An effect that is added
+ * to the People tab adds its own switch here.
  */
 export const effectsUseMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
-  isTypeOn(layers, 'video') && people.trail.value !== 'off'
+  isTypeOn(layers, 'video') && (people.trail.value !== 'off' || usesOutlines(people))
 
 /** Whether a look uses the people mask: a layer that is on has a region, or a people effect is on. */
 export const usesPeopleMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
