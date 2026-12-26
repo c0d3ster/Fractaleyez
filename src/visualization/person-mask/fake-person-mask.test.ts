@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { CameraFrame } from './person-mask-source'
 import { FakePersonMask } from './fake-person-mask'
+import { findHead } from './head-tracker'
 
 const makeFrame = (): CameraFrame => ({ data: new Uint8ClampedArray(4), width: 1, height: 1, colorSpace: 'srgb' })
 
@@ -71,5 +72,20 @@ describe('the fake person on their own', () => {
     expect(maskAt(source, (left + right) / 2, top - 0.02)).toBe(0)
     expect(maskAt(source, left - 0.02, 0.9)).toBe(0)
     expect(maskAt(source, left + 0.04, 0.95)).toBe(1)
+  })
+
+  it('sways as it walks, so there is a head and a lean to follow, and stands upright at the start and at each end', () => {
+    const tiltAt = (elapsedMs: number): number => {
+      const source = new FakePersonMask()
+      source.update(makeFrame(), elapsedMs)
+      const [person] = source.getLatest()?.people ?? []
+      if (!person) throw new Error('No person')
+      return findHead(person.cells, 128 / 72)?.tilt ?? 99
+    }
+    // The walk takes 8 s there and back, and the sway goes once each way in 4 s.
+    expect(Math.abs(tiltAt(0))).toBeLessThan(0.02)
+    expect(tiltAt(1000)).toBeGreaterThan(0.1)
+    expect(Math.abs(tiltAt(2000))).toBeLessThan(0.02)
+    expect(tiltAt(3000)).toBeCloseTo(-tiltAt(1000), 2)
   })
 })

@@ -12,6 +12,8 @@ const WALK_PERIOD_MS = 8000
 // The outline, in frame heights from the top: a round head over an oval body that runs off the bottom edge.
 const HEAD = { y: 0.3, radiusX: 0.11, radiusY: 0.14 }
 const BODY = { y: 0.95, radiusX: 0.24, radiusY: 0.52 }
+// The head sways to either side of the body by up to this much (in frame heights), twice per walk, so there is a lean to follow.
+const HEAD_LEAN = 0.08
 // How far around the outline the mask fades from 1 to 0, as a share of each oval's radius.
 const EDGE = 0.08
 
@@ -21,7 +23,10 @@ const insideOval = (x: number, y: number, centerX: number, oval: typeof HEAD): n
   return Math.min(Math.max((1 + EDGE - distance) / (2 * EDGE), 0), 1)
 }
 
-/** Stands in for the model: one person-shaped outline walking from side to side, whatever the camera shows. Each frame's mask is ready at once. */
+/**
+ * Stands in for the model: one person-shaped outline walking from side to side and swaying as it goes, whatever the camera shows. Each
+ * frame's mask is ready at once.
+ */
 export class FakePersonMask implements PersonMaskSource {
   private readonly pixels = new Uint8Array(WIDTH * HEIGHT)
   private readonly mask = new THREE.DataTexture(this.pixels, WIDTH, HEIGHT, THREE.RedFormat)
@@ -39,10 +44,15 @@ export class FakePersonMask implements PersonMaskSource {
       this.latest = null
       return
     }
-    const personX = this.draw()
+    const { personX, headX } = this.draw()
     const cells: Mask = { data: this.pixels, width: WIDTH, height: HEIGHT }
-    const reach = BODY.radiusX * (1 + EDGE)
-    const box: [number, number, number, number] = [(personX - reach) / ASPECT, HEAD.y - HEAD.radiusY * (1 + EDGE), (personX + reach) / ASPECT, 1]
+    const [body, head] = [BODY.radiusX * (1 + EDGE), HEAD.radiusX * (1 + EDGE)]
+    const box: [number, number, number, number] = [
+      Math.min(personX - body, headX - head) / ASPECT,
+      HEAD.y - HEAD.radiusY * (1 + EDGE),
+      Math.max(personX + body, headX + head) / ASPECT,
+      1,
+    ]
     this.latest = { frame, takenFrom: frame, mask: this.mask, cells, people: [{ box, cells }], hasPeople: true, arrivedAt }
   }
 
@@ -53,19 +63,21 @@ export class FakePersonMask implements PersonMaskSource {
     this.mask.dispose()
   }
 
-  /** Draws the outline and returns where its middle is, in frame heights from the left. */
-  private draw = (): number => {
+  /** Draws the outline and returns where the middles of its body and its head are, in frame heights from the left. */
+  private draw = (): { personX: number; headX: number } => {
     const aspect = ASPECT
-    const personX = (0.5 + WALK_REACH * Math.sin((this.elapsedMs / WALK_PERIOD_MS) * 2 * Math.PI)) * aspect
+    const phase = (this.elapsedMs / WALK_PERIOD_MS) * 2 * Math.PI
+    const personX = (0.5 + WALK_REACH * Math.sin(phase)) * aspect
+    const headX = personX + HEAD_LEAN * Math.sin(2 * phase)
     for (let row = 0; row < HEIGHT; row++) {
       const y = (row + 0.5) / HEIGHT
       for (let column = 0; column < WIDTH; column++) {
         const x = ((column + 0.5) / WIDTH) * aspect
-        const person = Math.max(insideOval(x, y, personX, HEAD), insideOval(x, y, personX, BODY))
+        const person = Math.max(insideOval(x, y, headX, HEAD), insideOval(x, y, personX, BODY))
         this.pixels[row * WIDTH + column] = Math.round(person * 255)
       }
     }
     this.mask.needsUpdate = true
-    return personX
+    return { personX, headX }
   }
 }

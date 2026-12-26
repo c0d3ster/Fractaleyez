@@ -9,6 +9,7 @@ import type { QualityStatus } from '../visualization/quality-controller'
 import type { StutterSummary } from '../visualization/stutter-monitor'
 import type { JuliaShape } from '../visualization/julia-visualizer'
 import type { PerfProbeControls } from '../visualization/perf'
+import type { Follow } from '../visualization/layers/people-follow'
 
 // Window Management API — not yet in TypeScript's lib.dom.d.ts.
 // https://developer.mozilla.org/en-US/docs/Web/API/Window_Management_API
@@ -51,6 +52,8 @@ declare global {
     setLayerRegion?: (id: LayerId, region: LayerRegion) => void
     /** Sets a layer's opacity, 0 to 1 (0 leaves it on but not drawn), for scripts/bench. */
     setLayerOpacity?: (id: LayerId, opacity: number) => void
+    /** What Tunnel and Lean give this frame, with the head they follow on the screen (PeopleFollow), for scripts/bench. Null before the first frame. */
+    getPeopleFollow?: () => Follow | null
     updateConfigItem?: (category: string, item: string, value: string | boolean | number) => void
     /** Restores one item to the active preset's baseline (what double-clicking its slider does). */
     resetConfigItem?: (category: ConfigSectionKey, item: string) => void
