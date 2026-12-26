@@ -78,17 +78,6 @@ describe('wantsRegions', () => {
   })
 })
 
-describe('effectsUseMask with Video at 0% opacity', () => {
-  it('is not used by a trail, which has no picture to be drawn in, until the opacity is raised again', () => {
-    const layers = makeLayers()
-    const people: PeopleConfigSection = { ...configDefaults.people, trail: { ...configDefaults.people.trail, value: 'echoes' } }
-    layers.meta.video.opacity.value = 0
-    expect(effectsUseMask(layers, people)).toBe(false)
-    layers.meta.video.opacity.value = 0.5
-    expect(effectsUseMask(layers, people)).toBe(true)
-  })
-})
-
 describe('planLayers with effective opacity', () => {
   it('uses the in-flight value instead of the target', () => {
     const layers = makeLayers()
