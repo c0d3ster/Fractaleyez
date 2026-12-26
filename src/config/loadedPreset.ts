@@ -111,6 +111,8 @@ export const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig =
     },
     orbit: mergeConfigSection('orbit', cfg.orbit as Record<string, unknown> | undefined),
     video,
+    // An unknown Trail (one a newer version saved) is not an option, so it loads as the default; a Length out of range is kept.
+    people: mergeConfigSection('people', cfg.people as Record<string, unknown> | undefined),
     layers: mergeLayers(cfg.layers, presentLayers(cfg, video.clips.length), video.clips.length > 0),
     logo: mergeConfigSection('logo', logoSectionFrom(cfg)),
     // A preset that stores no `auto` (every one saved before it existed) gets every area on.
@@ -130,6 +132,6 @@ export type ReadPreset = { config: AppConfig; start: PresetStart }
  */
 export const readPreset = (stored: Record<string, unknown>): ReadPreset => {
   const loaded = normalizeLoadedPreset(stored)
-  const config = stored.video === undefined && !isTypeOn(loaded.layers, 'video') ? { ...loaded, video: configDefaults.video } : loaded
+  const config = stored.video === undefined && !isTypeOn(loaded.layers, 'video') ? { ...loaded, video: configDefaults.video, people: configDefaults.people } : loaded
   return { config, start: { camera: cameraStart(stored.user, config.user.sway.value), bearing: bearingStart(stored.user) } }
 }

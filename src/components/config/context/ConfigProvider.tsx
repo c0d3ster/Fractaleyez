@@ -3,7 +3,7 @@ import { perfProbe } from '../../../visualization/perf'
 import { autoAreaOf, autoAreaValues, autoMode, withAllAutoAreas, withAutoArea } from '../../../automode'
 import { configStore, presetBaselineStore } from './useConfigSelector'
 import { peopleRegions, type RegionsHold } from '../../../visualization/person-mask'
-import { peopleSourceKind, wantsRegions } from '../../../visualization/layers/plan'
+import { peopleSourceKind, usesPeopleMask } from '../../../visualization/layers/plan'
 import { layerUndoStore } from './layerUndoStore'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
@@ -121,7 +121,7 @@ const DEFAULT_PRESET_META: PresetMeta = {
   isOwn: false,
 }
 
-export type ConfigSectionKey = 'user' | 'fractal' | 'audio' | 'effects' | 'color' | 'particle' | 'orbit' | 'logo'
+export type ConfigSectionKey = 'user' | 'fractal' | 'audio' | 'effects' | 'color' | 'particle' | 'orbit' | 'logo' | 'people'
 
 /** The sections that are a layer's own (video is not a plain section and resets through resetVideoClips). */
 const SECTION_LAYER: Partial<Record<ConfigSectionKey, LayerType>> = { fractal: 'fractal', orbit: 'orbit', logo: 'logo' }
@@ -973,9 +973,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     if (overtaken()) return
 
-    // A look with a people region is wrong until the model (and the camera, if it shows it) runs, so the one on screen plays on until then.
-    const { layers, video } = readPreset(cfg).config
-    const source = wantsRegions(layers.order, layers.meta) ? peopleSourceKind(layers, video.clips) : null
+    // A look with a people region or effect is wrong until the model (and the camera, if it shows it) runs, so the one on screen plays on until then.
+    const { layers, video, people } = readPreset(cfg).config
+    const source = usesPeopleMask(layers, people) ? peopleSourceKind(layers, video.clips) : null
     if (source) {
       const hold = peopleRegions.hold(source)
       regionsHoldRef.current = hold
@@ -1124,7 +1124,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [restoreLayerLook])
 
   const resetVideoClips = useCallback(() => {
-    updateVideoClips(presetBaselineStore.get().video.clips)
+    const baseline = presetBaselineStore.get()
+    updateVideoClips(baseline.video.clips)
+    // Video's second section, the people effects, goes back with its clips. As a value, like the layer's look below, which would replace a
+    // change still queued.
+    const withPeople: AppConfig = { ...window.config, people: baseline.people }
+    window.config = withPeople
+    setConfig(withPeople)
     restoreLayerLook('video')
   }, [updateVideoClips, restoreLayerLook])
 

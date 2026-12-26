@@ -52,6 +52,7 @@ const SLIDER_DISPLAY_FORMATTERS: Partial<Record<string, (value: number) => strin
   sway: (value) => (value / 100).toFixed(1),
   // A named shape sets the Tour to its stop exactly, which is rarely a whole step.
   tour: (value) => String(Math.round(value * 10) / 10),
+  trailLength: (value) => `${value} s`,
 }
 
 /** The text a slider shows for its value (the mobile one-slider buttons show the same). */
@@ -94,7 +95,7 @@ const HEADINGS: Partial<Record<string, Heading>> = {
 
 // Sections whose items live in the preset and can be reset to its loaded values (video is reset by ConfigCategory, since
 // its clip list is not a plain section).
-const RESETTABLE_SECTIONS: readonly ConfigSectionKey[] = ['user', 'fractal', 'audio', 'effects', 'color', 'particle', 'orbit', 'logo']
+const RESETTABLE_SECTIONS: readonly ConfigSectionKey[] = ['user', 'fractal', 'audio', 'effects', 'color', 'particle', 'orbit', 'logo', 'people']
 export const isResettableSection = (name: string): name is ConfigSectionKey => RESETTABLE_SECTIONS.some((section) => section === name)
 
 // A load-slider change held back at the red zone's edge until the user confirms it.
