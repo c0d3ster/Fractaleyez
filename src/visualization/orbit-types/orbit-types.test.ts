@@ -214,6 +214,8 @@ describe('Hopalong', () => {
     expect(fillGrid(4832)).toBe(128)
     // No turning point on the right of the flip line.
     expect(turnCentre({ a: 1, b: 0, c: 10, d: 1, e: 0 })).toBeUndefined()
+    // Two points right of the line satisfy the equation here, both too steep to turn about.
+    expect(turnCentre({ a: 1.3, b: 1, c: 0.1, d: 1, e: 0 })).toBeUndefined()
   })
 
   it('reseeds only the layers that strayed, after the usual draws', () => {

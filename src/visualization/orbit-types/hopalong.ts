@@ -145,7 +145,8 @@ export const layerSeeds = (params: OrbitParams, layers: number, particlesPerLaye
 
 /**
  * The point the figure turns around: the fixed point of the hop on the right of the flip line, where x = y - z + e and y = a - x.
- * Undefined when that point would lie left of the line (very small Radius and Drift), where the right-hand rule does not apply.
+ * Undefined when the right-hand rule already overshoots at the line (very small Radius and Drift): any such point right of the line then
+ * pushes the orbit away instead of turning it.
  * Found by halving an interval, since hopping towards it does not settle where b * x comes close to c.
  */
 export const turnCentre = ({ a, b, c, d, e }: OrbitParams): [number, number] | undefined => {
