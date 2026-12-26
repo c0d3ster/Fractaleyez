@@ -68,3 +68,53 @@ describe('logo Type', () => {
     expect(normalizeLoadedPreset(stored as Record<string, unknown>).logo.bloomTwist.value).toBe(20)
   })
 })
+
+describe('people effects', () => {
+  const withTrail = (trail: 'smear' | 'echoes' | 'color', length: number) => {
+    const config = structuredClone(configDefaults)
+    config.people.trail.value = trail
+    config.people.trailLength.value = length
+    return config
+  }
+
+  it('saves the Trail and its Length with the Video layer and reads them back', () => {
+    const stored = toStoredConfig(withTrail('color', 1.5))
+    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5 })
+    const { people } = readPreset(structuredClone(stored)).config
+    expect(people.trail.value).toBe('color')
+    expect(people.trailLength.value).toBe(1.5)
+    // Bare values only: the names and ranges come from the defaults.
+    expect(people.trailLength).toEqual({ ...configDefaults.people.trailLength, value: 1.5 })
+  })
+
+  it('does not store them with Video out of the stack, and such a preset loads with every effect off', () => {
+    const config = withTrail('smear', 2)
+    config.layers.order = config.layers.order.filter((id) => id !== 'video')
+    const stored = toStoredConfig(config)
+    expect(stored.people).toBeUndefined()
+    expect(readPreset(structuredClone(stored)).config.people).toEqual(configDefaults.people)
+  })
+
+  it('loads a preset saved before the effects with everything off', () => {
+    const { people, layers } = readPreset({ video: { clips: ['galaxy.mp4'] }, fractal: { tour: 10 } }).config
+    expect(layers.order).toContain('video')
+    expect(people).toEqual(configDefaults.people)
+    expect(people.trail.value).toBe('off')
+  })
+
+  it('loads an unknown Trail, or a value of the wrong kind, as the default', () => {
+    const read = (people: Record<string, unknown>) => readPreset({ video: { clips: ['galaxy.mp4'] }, people }).config.people
+    expect(read({ trail: 'sparkles', trailLength: 0.5 }).trail.value).toBe('off')
+    expect(read({ trail: 'sparkles', trailLength: 0.5 }).trailLength.value).toBe(0.5)
+    expect(read({ trail: 3, trailLength: 'long' })).toEqual(configDefaults.people)
+  })
+
+  it('keeps a Length out of range, as loading does for every slider', () => {
+    expect(readPreset({ video: { clips: ['galaxy.mp4'] }, people: { trail: 'echoes', trailLength: 9 } }).config.people.trailLength.value).toBe(9)
+  })
+
+  it('reads the older full-item shape', () => {
+    const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { trail: { value: 'smear' }, trailLength: { value: 0.3 } } }).config
+    expect([people.trail.value, people.trailLength.value]).toEqual(['smear', 0.3])
+  })
+})

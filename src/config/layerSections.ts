@@ -15,6 +15,7 @@ const liveConfig = (): AppConfig => window.config
  */
 export const layerSections = (id: LayerId, config: () => AppConfig = liveConfig): LayerSections => ({
   get video() { return config().instances?.[id]?.video ?? config().video },
+  get people() { return config().instances?.[id]?.people ?? config().people },
   get fractal() { return config().instances?.[id]?.fractal ?? config().fractal },
   get orbit() { return config().instances?.[id]?.orbit ?? config().orbit },
   get particle() { return config().instances?.[id]?.particle ?? config().particle },

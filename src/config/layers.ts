@@ -35,7 +35,7 @@ export type LayerDescriptor = {
 export const LAYER_REGISTRY: Record<LayerType, LayerDescriptor> = {
   video: {
     key: 'video', label: 'Video', hotkey: 'v', hasBody: true, category: 'media', icon: 'video',
-    description: 'Clips or live camera, solo or mixed', popupColumn: ['video'],
+    description: 'Clips or live camera, solo or mixed', popupColumn: ['video', 'people'],
   },
   fractal: {
     key: 'fractal', label: 'Fractal', hotkey: 'a', hasBody: true, category: 'shapes', icon: 'fractal',

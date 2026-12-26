@@ -13,11 +13,11 @@ import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { bootLoader } from './loader'
-import { peopleSourceKind, wantsRegions } from './visualization/layers/plan'
+import { peopleSourceKind, usesPeopleMask } from './visualization/layers/plan'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
-import { peopleRegions } from './visualization/person-mask'
+import { canRunPeopleModel, peopleRegions } from './visualization/person-mask'
 import { FRAME_GAP_MS, motionStepMs, shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
 import { loadTracker } from './visualization/load-tracker'
 import { logStartupReport, perfProbe, STARTUP_WATCH_MS, startupTimeline } from './visualization/perf'
@@ -435,9 +435,9 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   if (preset) {
     bootOnPreset(preset.id, preset.config)
     startupTimeline.mark('boot-preset')
-    // Without WebGPU no region can show, and with Video off there is nobody to find, so there is nothing to wait for.
-    const { layers, video } = preset.config
-    const source = 'gpu' in navigator && wantsRegions(layers.order, layers.meta) ? peopleSourceKind(layers, video.clips) : null
+    // Without WebGPU no region or people effect can show, and with Video off there is nobody to find, so there is nothing to wait for.
+    const { layers, video, people } = preset.config
+    const source = canRunPeopleModel() && usesPeopleMask(layers, people) ? peopleSourceKind(layers, video.clips) : null
     if (source) bootLoader.start(source)
   }
   try {
