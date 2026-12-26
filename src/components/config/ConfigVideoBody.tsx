@@ -7,12 +7,7 @@ import { useConfigSelector } from './context/useConfigSelector'
 import { AppConfig } from '../../config/configDefaults'
 import { isLiveClip, LIVE_CLIP } from '../../config/video.config'
 import { cameraSource, CameraState } from '../../visualization/camera-source'
-import clipThumbs from '../../config/clipThumbs.json'
-
-type ClipThumb = { thumb: string, duration: number }
-
-/** Each clip's screenshot and length, made ahead of time by `pnpm clip-thumbs`, so the picker loads no clip to show them. */
-const CLIP_THUMBS: Record<string, ClipThumb | undefined> = clipThumbs
+import { clipThumbOf } from '../../utils/clipThumb'
 
 type ClipRowProps = {
   clip: string
@@ -71,7 +66,7 @@ const CameraIcon = (): React.ReactElement => (
 )
 
 const ClipRow = ({ clip, active, onToggle }: ClipRowProps): React.ReactElement => {
-  const known = CLIP_THUMBS[clip]
+  const known = clipThumbOf(clip)
   const metadataDuration = useMetadataDuration(clip, known !== undefined)
   const duration = known ? formatDuration(known.duration) : metadataDuration
   const name = clip.replace(/\.[^.]+$/, '')
