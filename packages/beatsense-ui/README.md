@@ -80,7 +80,8 @@ yet returns null (or an empty list). The times they report are on the `now` cloc
 | --- | --- | --- |
 | `now` | the clock, ms (defaults to `performance.now()`) | all |
 | `getBeatTimeline` | `BeatTimeline \| null` (`BeatMonitor.getTimeline`) | Beat, Frequency |
-| `getBeatTimes` | `readonly number[]` (`BeatMonitor.getBeatTimes`) | Beat (consistency) |
+| `getBeatTimes` | `readonly number[]` (`BeatMonitor.getBeatTimes`) | Beat (consistency, with `confidences`) |
+| `getKey` | `MusicalKey \| null` (`KeyReader.getKey`) | Beat (Camelot code) |
 | `getTempo` | `TempoReading \| null` (`TempoTracker.getReading`) | Beat (BPM) |
 | `getBeatGrid` | `GridState \| null` (`BeatGrid.getState`) | Beat (ruler) |
 | `getRhythmLabel` | `RhythmLabel \| null` (`RhythmLabeler.read`) | Beat |

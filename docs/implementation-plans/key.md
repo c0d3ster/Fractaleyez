@@ -1,10 +1,14 @@
 # Key
 
-Status: the reading and the model are in beatsense (2026-12-25); nothing shows it yet. Owner: Dakota.
+Status: the reading and the model are in beatsense and the Beat HUD shows it (2026-12-25). Owner: Dakota.
 
 ## What it is
 
 `KeyReader` (`packages/beatsense/src/key/`) names the key of the music playing: a tonic, major or minor, a name ("F minor") and the Camelot code DJs mix by ("4A"), with the model's confidence. `AudioFeed` feeds it; `analysers.keyReader.getKey()` and `FrameReading.key` read it.
+
+## Where it shows
+
+The Beat HUD's top right shows the Camelot code where the beats' consistency was. With `confidences` (the lab page) the HUD shows how sure both readings are: the consistency after the BPM, and the key's name and the model's confidence after its code.
 
 ## How it works
 
@@ -38,6 +42,5 @@ The shown key changed 0.46 times a minute; on 54% of the excerpts it never chang
 
 ## Next
 
-1. Show it: the Beat HUD next to the BPM, in place of the consistency figure or beside it (open).
-2. Give the song change model the notes (how alike the last 12 s and the bank are in key): songs blended at the same tempo are its weak spot.
-3. Measure through the laptop microphone simulation and a real room.
+1. Give the song change model the notes (how alike the last 12 s and the bank are in key): songs blended at the same tempo are its weak spot.
+2. Measure through the laptop microphone simulation and a real room.

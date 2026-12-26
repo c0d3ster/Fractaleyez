@@ -51,7 +51,7 @@ const BOOT_PRESET_WAIT_MS = 2500
 const FFT_SIZE = 512
 
 // Create the audio components required for analysis
-const { beatMonitor, tempoTracker, beatGrid, sectionTracker, drumHits, riserDetector, sweepDetector, snareRoll } = audioAnalysis
+const { beatMonitor, tempoTracker, beatGrid, sectionTracker, drumHits, riserDetector, sweepDetector, snareRoll, keyReader } = audioAnalysis
 const audioContext = new (window.AudioContext || window.webkitAudioContext)()
 // Measures for the detectors in an AudioWorklet at a fixed 60 frames a second (the bundle is its own webpack entry, see webpack.config.js).
 const capture = new AudioSource({ context: audioContext, workletUrl: '/beatsense-worklet.js' })
@@ -267,6 +267,7 @@ const startVisuals = (): void => {
   window.getBeatTimes = beatMonitor.getBeatTimes
   window.getSongSection = sectionTracker.getState
   window.getTempo = tempoTracker.getReading
+  window.getMusicalKey = keyReader.getKey
   window.getBeatGrid = beatGrid.getState
   const rhythmInput = (): { bandOnsets: ReadonlyArray<readonly number[]>; periodMs: number | null } => {
     const bpm = tempoTracker.getBpm()

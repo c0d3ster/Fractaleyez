@@ -90,7 +90,7 @@ export const LabPage = (): React.ReactElement => {
               <LabelButtons controls={recording} actions={DRUM_LABEL_KINDS} name='Drum labels' />
             </div>
             <div className='lab-hud lab-hud-beat'>
-              <BeatHud onViewChange={setBeatViewMs} />
+              <BeatHud confidences onViewChange={setBeatViewMs} />
               <DrumStrip session={session} windowMs={beatViewMs} />
             </div>
             <div className='lab-hud lab-hud-section'>

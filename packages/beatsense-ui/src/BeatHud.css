@@ -40,7 +40,7 @@
 }
 
 .beat-hud-bpm,
-.beat-hud-consistency {
+.beat-hud-key {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
@@ -52,7 +52,7 @@
   justify-self: start;
 }
 
-.beat-hud-consistency {
+.beat-hud-key {
   justify-self: end;
 }
 
