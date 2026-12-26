@@ -57,6 +57,10 @@ const SHOTS = {
   'outline-contours-in': { setup: `${PLAIN};${outline(['contours'], { direction: 'in' })}`, settle: 9000 },
   'outline-glow': { setup: `${PLAIN};${outline(['glow'])}` },
   'outline-shockwave': { setup: `${PLAIN};${outline(['shockwave'], { reach: 50 })}`, settle: 9000, onBeat: true },
+  // The Out / In switch turns the Shockwave as it does Contours.
+  'outline-shockwave-in': { setup: `${PLAIN};${outline(['shockwave'], { direction: 'in', reach: 50 })}`, settle: 9000, onBeat: true },
+  // The Shockwave in Effects on the same picture, to compare how the two refract.
+  'effects-shockwave': { setup: `${PLAIN};${set('effects', 'shockwave', true)}`, settle: 9000, onBeat: true },
   'outline-all': { setup: `${PLAIN};${outline(['contours', 'shockwave', 'glow'])}`, settle: 9000 },
   // With a trail and a region: Video only on the people, a Color trail behind them and the outlines over both.
   'outline-trail-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('color')};${outline(['contours', 'glow'])}`, settle: 9000 },

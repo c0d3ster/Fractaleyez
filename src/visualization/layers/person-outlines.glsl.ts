@@ -23,7 +23,8 @@ export const outlineVertexShader = /* glsl */ `
  * Shockwave first, since it moves the picture: a ring at `uWave.x` from the outline pushes what is behind it along the way the distance
  * grows. That slope is about 1 long (the distance and the step are both in screen heights), and shrinks to nothing along the middle of an
  * arm or a gap, where it turns around: the push shrinks with it, so the picture does not tear there. Glow then adds its color, falling off away from the outline and much faster into the person, so it is a rim of light around
- * them. Each of the Contours is a line where the distance equals its own, a pixel soft at its sides. All of them add to the picture.
+ * them. Each of the Contours is a line where the distance equals its own, a pixel soft at its sides: it
+ * lights the picture up to its own color, so lines close together keep their colors instead of adding up to white.
  */
 export const outlineFragmentShader = /* glsl */ `
   precision highp float;
@@ -39,7 +40,7 @@ export const outlineFragmentShader = /* glsl */ `
   uniform vec3 uLines[${MAX_CONTOURS}];
   uniform vec3 uLineColors[${MAX_CONTOURS}];
   uniform int uLineCount;
-  // Where the ring is, half its width and how far it pushes. No wave at a push of 0.
+  // Where the ring is, half its width and how far it pushes, negative toward the inside. No wave at a push of 0.
   uniform vec3 uWave;
   // The glow's color at its brightness, and how far it spreads. None at 0.
   uniform vec4 uGlow;
@@ -66,7 +67,7 @@ export const outlineFragmentShader = /* glsl */ `
     vec2 at = ${MASK_UV};
     float reach = distanceAt(at);
     vec2 uv = vUv;
-    if (uWave.z > 0.0) {
+    if (uWave.z != 0.0) {
       vec2 texel = 1.0 / uFieldSize;
       // The way the distance grows on screen: the field's first row is the top, and its columns run the other way for the camera.
       vec2 slope = vec2(
@@ -74,7 +75,7 @@ export const outlineFragmentShader = /* glsl */ `
         (reach - distanceAt(at + vec2(0.0, texel.y))) / texel.y
       );
       vec2 away = slope / max(length(slope), 1.0);
-      float ring = 1.0 - smoothstep(0.0, uWave.y, abs(reach - uWave.x));
+      float ring = 0.5 + 0.5 * cos(3.14159265 * min(abs(reach - uWave.x) / uWave.y, 1.0));
       uv -= away * ring * uWave.z * vec2(1.0 / uAspect, 1.0);
     }
     vec3 color = texture2D(uPicture, uv).rgb;
@@ -84,7 +85,8 @@ export const outlineFragmentShader = /* glsl */ `
     for (int i = 0; i < ${MAX_CONTOURS}; i++) {
       if (i >= uLineCount) break;
       vec3 contour = uLines[i];
-      color += uLineColors[i] * contour.z * (1.0 - smoothstep(contour.y - uPixel, contour.y + uPixel, abs(reach - contour.x)));
+      float line = contour.z * (1.0 - smoothstep(contour.y - uPixel, contour.y + uPixel, abs(reach - contour.x)));
+      color = mix(color, max(color, uLineColors[i]), line);
     }
     gl_FragColor = vec4(min(color, vec3(1.0)), 1.0);
   }

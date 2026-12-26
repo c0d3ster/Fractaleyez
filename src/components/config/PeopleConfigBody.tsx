@@ -144,7 +144,7 @@ export const PeopleConfigBody = (): React.ReactElement => {
         <div
           className={classNames('people-switch', { 'people-dimmed': dimmed.direction })}
           role='group'
-          aria-label={`Contours ${contoursDirection.name.toLowerCase()}`}
+          aria-label={`Contours and Shockwave ${contoursDirection.name.toLowerCase()}`}
           data-people-direction
         >
           {contoursDirection.options.map((option, index) => {

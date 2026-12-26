@@ -89,11 +89,11 @@ export const pulsingOutlines = (people: Pick<PeopleConfigSection, OutlineKey>, {
   isBlocked ? [] : OUTLINE_KEYS.filter((key) => people[key].value)
 
 /**
- * Which of the People tab's controls have nothing to act on, and so are dimmed (never hidden, so the tab does not jump): Length without a
- * trail, the Out / In switch without Contours, and Reach without any outline effect. All of them while the effects cannot show.
+ * Which of the People tab's controls have nothing to act on, and so are dimmed (never hidden, so the tab does not jump): Length, Silhouette
+ * and Mask Layers without a trail, the Out / In switch without Contours or Shockwave, and Reach without any outline effect. All of them while the effects cannot show.
  */
 export const peopleDimmed = (people: Pick<PeopleConfigSection, 'trail' | OutlineKey>, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): { length: boolean; direction: boolean; reach: boolean } => ({
   length: isBlocked || people.trail.value === 'off',
-  direction: isBlocked || !people.contours.value,
+  direction: isBlocked || !(people.contours.value || people.shockwave.value),
   reach: isBlocked || !usesOutlines(people),
 })
