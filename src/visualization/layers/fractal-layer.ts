@@ -31,6 +31,9 @@ export class FractalLayer implements Layer {
 
   getSteerPosition = (): { x: number; y: number } => this.visualizer.getSteerPosition()
 
+  /** Tilts the fractal with a person's body (JuliaVisualizer.setLean). Set before the frame's render. */
+  setLean = (angle: number): void => this.visualizer.setLean(angle)
+
   /** The shape pad's side of the fractal (see JuliaVisualizer); the pipeline gives it to the front-most one. */
   setShape = (re: number, im: number): void => this.visualizer.setShape(re, im)
 

@@ -1,0 +1,109 @@
+import { HeadTracker } from '../person-mask'
+import type { PersonShape } from '../person-mask'
+import { stepOpacity } from './fade'
+
+/** The picture the people were found in: PeopleView's side of it. */
+export type FollowFrame = {
+  people: readonly PersonShape[]
+  /** The picture is drawn mirrored (the camera's), so left and right swap on the screen. */
+  isMirrored: boolean
+  /** What the picture is from: the clip's element, or null for the camera. Another one starts the tracking over. */
+  source: object | null
+  /** When that picture came. The same time again is the same mask. */
+  arrivedAt: number
+}
+
+/** Which Follow effects have something to act on (usesTunnel and usesLean in plan.ts). */
+export type FollowSettings = { tunnel: boolean; lean: boolean }
+
+export type FollowScreen = {
+  /** The screen's width over its height, which the mask is stretched over. */
+  aspect: number
+  /** How long an effect takes to come in or go out. */
+  crossfadeMs: number
+}
+
+/** The head as it lies on the screen. The Third eye reads it. */
+export type ScreenHead = {
+  /** Its middle, as shares of the screen's width and height from the top left. */
+  x: number
+  y: number
+  /** How wide it is, in screen heights. */
+  width: number
+  /** The body's lean, in radians clockwise as seen. */
+  tilt: number
+  /** How much it counts, from 0 with nobody there to 1. */
+  presence: number
+}
+
+export type Follow = {
+  /** Where the far end of the Orbit tunnel goes, from the middle of the screen: -1 to 1 across and up. 0 with Tunnel off or nobody there. */
+  tunnel: { x: number; y: number }
+  /** How far Orbit and the fractal tilt, in radians clockwise. 0 with Lean off or nobody there. */
+  lean: number
+  /** The head that is followed, or null with nothing following or nobody found yet. */
+  head: ScreenHead | null
+}
+
+const NOTHING: Follow = { tunnel: { x: 0, y: 0 }, lean: 0, head: null }
+/** `value` as far as an effect is in. Exactly 0 while it is out (never -0), which is what tells the layers there is nothing to do. */
+const scaled = (value: number, amount: number): number => (amount === 0 ? 0 : value * amount)
+// Below this a fading head no longer shows, so it is let go and everything is exactly as with the effects off.
+const GONE = 0.001
+
+/**
+ * Follows the head of the largest person for the Follow effects (docs/prd/people-effects.md): steps the tracker once per new mask, eases
+ * it once per drawn frame, and turns the head into what each effect needs on the screen. Each effect comes in and goes out over the
+ * crossfade time, and with nobody in frame, or the effect off, what it gave eases back to nothing. With every effect off and faded out no
+ * tracker runs.
+ */
+export class PeopleFollow {
+  private tracker: HeadTracker | null = null
+  private source: object | null | undefined
+  private arrivedAt: number | null = null
+  private isMirrored = false
+  private tunnel = 0
+  private lean = 0
+
+  /** Once per drawn frame. `frame` is null while there is no mask: Video is off, or the model is not there yet. */
+  step = (deltaMs: number, settings: FollowSettings, frame: FollowFrame | null, { aspect, crossfadeMs }: FollowScreen): Follow => {
+    this.tunnel = stepOpacity(this.tunnel, settings.tunnel ? 1 : 0, deltaMs, crossfadeMs)
+    this.lean = stepOpacity(this.lean, settings.lean ? 1 : 0, deltaMs, crossfadeMs)
+    const isWanted = settings.tunnel || settings.lean
+    if (!isWanted && this.tunnel === 0 && this.lean === 0) {
+      this.tracker = null
+      this.source = undefined
+      return NOTHING
+    }
+    this.tracker ??= new HeadTracker()
+    if (!frame || !isWanted) this.forget()
+    else this.look(frame, aspect)
+    const { head, presence } = this.tracker.ease(deltaMs)
+    if (!head || presence < GONE) return NOTHING
+    const side = this.isMirrored ? -1 : 1
+    const x = this.isMirrored ? 1 - head.x : head.x
+    const tilt = side * head.tilt
+    return {
+      tunnel: { x: scaled(2 * x - 1, presence * this.tunnel), y: scaled(1 - 2 * head.y, presence * this.tunnel) },
+      lean: scaled(tilt, presence * this.lean),
+      head: { x, y: head.y, width: head.width, tilt, presence },
+    }
+  }
+
+  private look = ({ people, isMirrored, source, arrivedAt }: FollowFrame, aspect: number): void => {
+    // Another clip, or the camera after one: its people are not these, so nobody is followed over.
+    if (source !== this.source) this.tracker?.reset()
+    if (source !== this.source || arrivedAt !== this.arrivedAt) this.tracker?.step(people, aspect, arrivedAt)
+    this.source = source
+    this.arrivedAt = arrivedAt
+    this.isMirrored = isMirrored
+  }
+
+  /** No picture to look at: whoever was followed is let go, so the next picture starts over, and what is drawn eases back. */
+  private forget = (): void => {
+    if (this.source === undefined) return
+    this.tracker?.reset()
+    this.source = undefined
+    this.arrivedAt = null
+  }
+}

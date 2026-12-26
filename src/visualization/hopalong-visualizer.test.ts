@@ -99,3 +99,108 @@ describe('HopalongVisualizer geometry sharing', () => {
     expect(snapshot(viz)).toEqual(before)
   })
 })
+
+describe('HopalongVisualizer lean', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => {
+    made.splice(0).forEach((viz) => viz.destroyVisualization())
+    vi.useRealTimers()
+  })
+
+  const quiet: AudioSnapshot = { beat: { fresh: false, active: false, value: 0, energy: 0 }, energy: 0, energyAverage: 0, bands: [] }
+  const LEAN = 0.3
+
+  /** How far each system is turned as it is drawn, in radians clockwise: its own turn under the scene's. */
+  const drawnTurns = (viz: HopalongVisualizer): number[] => {
+    viz.getScene().updateMatrixWorld(true)
+    return viz.objects.map((obj) => {
+      const { elements } = obj.matrixWorld
+      return -Math.atan2(elements[1] ?? 0, elements[0] ?? 1)
+    })
+  }
+
+  /** The smallest signed difference between two angles. */
+  const turnBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
+
+  const buildWith = (rotationSpeed: number, cyclone = false): HopalongVisualizer => {
+    const viz = build(3, 3)
+    window.config.user.rotationSpeed.value = rotationSpeed
+    window.config.effects.cyclone.value = cyclone
+    window.config.effects.switcheroo.value = false
+    return viz
+  }
+
+  it('tilts every system the same way and by the same angle, with Rotation at 0', () => {
+    const viz = buildWith(0)
+    const before = drawnTurns(viz)
+    viz.setLean(LEAN)
+    viz.update(16, quiet)
+    drawnTurns(viz).forEach((turn, index) => expect(turnBetween(before[index] ?? 0, turn)).toBeCloseTo(LEAN, 6))
+    viz.setLean(-LEAN)
+    drawnTurns(viz).forEach((turn, index) => expect(turnBetween(before[index] ?? 0, turn)).toBeCloseTo(-LEAN, 6))
+  })
+
+  it('keeps the Rotation speed and adds the tilt to it', () => {
+    const [plain, leaning] = [buildWith(2), buildWith(2)]
+    leaning.setLean(LEAN)
+    for (let frame = 0; frame < 30; frame++) {
+      plain.update(16, quiet)
+      leaning.update(16, quiet)
+    }
+    const [plainTurns, leaningTurns] = [drawnTurns(plain), drawnTurns(leaning)]
+    // The spin has moved them, and the leaning ones are the same picture turned by the tilt.
+    expect(plain.objects.some((obj) => Math.abs(obj.rotation.z) > 0.01)).toBe(true)
+    leaningTurns.forEach((turn, index) => expect(turnBetween(plainTurns[index] ?? 0, turn)).toBeCloseTo(LEAN, 6))
+  })
+
+  it('never changes the turn each system has built up, or the bearing the Rotation dial draws', async () => {
+    const { userHeading } = await import('../config/heading')
+    const [plain, leaning] = [buildWith(2), buildWith(2)]
+    leaning.setLean(LEAN)
+    const bearings: number[][] = []
+    for (let frame = 0; frame < 30; frame++) {
+      plain.update(16, quiet)
+      const plainBearing = userHeading.angle
+      leaning.update(16, quiet)
+      bearings.push([plainBearing, userHeading.angle])
+    }
+    expect(leaning.objects.map((obj) => obj.rotation.z)).toEqual(plain.objects.map((obj) => obj.rotation.z))
+    bearings.forEach(([plainBearing, leaningBearing]) => expect(leaningBearing).toBe(plainBearing))
+  })
+
+  it('still follows a drag on the Rotation dial, by the angle that was dragged', async () => {
+    const { userHeading } = await import('../config/heading')
+    const viz = buildWith(0)
+    viz.setLean(LEAN)
+    viz.update(16, quiet)
+    const before = drawnTurns(viz)
+    userHeading.set(userHeading.angle + 0.5)
+    viz.update(16, quiet)
+    drawnTurns(viz).forEach((turn, index) => expect(turnBetween(before[index] ?? 0, turn)).toBeCloseTo(0.5, 6))
+    expect(userHeading.angle).toBeCloseTo(userHeading.requested, 6)
+  })
+
+  it('leans all the systems the same way with Cyclone on, where some turn the other way', () => {
+    const [plain, leaning] = [buildWith(2, true), buildWith(2, true)]
+    leaning.setLean(LEAN)
+    for (let frame = 0; frame < 30; frame++) {
+      plain.update(16, quiet)
+      leaning.update(16, quiet)
+    }
+    // Cyclone has them turning both ways.
+    const own = plain.objects.map((obj) => obj.rotation.z)
+    expect(own.some((turn) => turn > 0.01)).toBe(true)
+    expect(own.some((turn) => turn < -0.01)).toBe(true)
+    const plainTurns = drawnTurns(plain)
+    drawnTurns(leaning).forEach((turn, index) => expect(turnBetween(plainTurns[index] ?? 0, turn)).toBeCloseTo(LEAN, 6))
+  })
+
+  it('is back to the plain picture once the tilt is 0', () => {
+    const viz = buildWith(0)
+    const before = drawnTurns(viz)
+    viz.setLean(LEAN)
+    viz.setLean(0)
+    expect(viz.getScene().rotation.z).toBe(0)
+    expect(drawnTurns(viz)).toEqual(before)
+  })
+})

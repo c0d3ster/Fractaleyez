@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import type { LayerId, LayerType } from '../../config/configDefaults'
 import { layerSections } from '../../config/layerSections'
+import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { isLayerOn, isTypeOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
@@ -23,8 +24,10 @@ import { LayerSet } from './layer-set'
 import { FractalLayer } from './fractal-layer'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
-import { effectsUseMask, targetOpacity, wantsRegions } from './plan'
+import { PeopleFollow } from './people-follow'
+import { effectsUseMask, targetOpacity, usesLean, usesTunnel, wantsRegions } from './plan'
 import { PostEffects } from './post-effects'
+import { TunnelBend } from './tunnel-projection'
 import { VideoLayer } from './video-layer'
 
 export type LayerPipeline = {
@@ -195,6 +198,24 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     // While Video changes what it plays, the outline comes and goes with its own picture.
     people = view && video ? { ...view, strength: view.strength * video.stepOutline(deltaTime) } : view
   }
+  // Tunnel and Lean follow the head of the largest person: the far end of the Orbit tunnel goes behind it, and Orbit and the fractal tilt
+  // with the body. Both are added on top of what the layers do themselves, and with neither on nothing here touches them.
+  const follow = new PeopleFollow()
+  const tunnelBend = new TunnelBend()
+  let leaning = false
+  const stepFollow = (deltaTime: number): void => {
+    const { layers, people: peopleEffects } = window.config
+    const isVideoOn = isTypeOn(layers, 'video')
+    const settings = { tunnel: isVideoOn && usesTunnel(layers, peopleEffects), lean: isVideoOn && usesLean(layers, peopleEffects) }
+    const frame = people && { people: people.people, isMirrored: people.clip === null, source: people.clip, arrivedAt: people.arrivedAt }
+    const { tunnel, lean } = follow.step(deltaTime, settings, frame, { aspect: window.innerWidth / Math.max(1, window.innerHeight), crossfadeMs: getParticleCrossfadeDurationMs() })
+    tunnelBend.apply(camera.getCamera(), tunnel.x, tunnel.y)
+    if (lean === 0 && !leaning) return
+    leaning = lean !== 0
+    stack.layers.forEach((layer) => {
+      if (layer instanceof OrbitLayer || layer instanceof FractalLayer) layer.setLean(lean)
+    })
+  }
   perfProbe.addGauge('people.masksPerSecond', () => peopleRegions.getMaskRate() ?? 0)
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
@@ -292,6 +313,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       const { order, meta } = window.config.layers
       stack.sync(order)
       stepPeople(deltaTime)
+      stepFollow(deltaTime)
       startCompiles()
       join.beginFrame()
       if (!firstLayerShown && stack.joinOrder.some(join.has)) {
