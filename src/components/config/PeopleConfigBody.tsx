@@ -1,54 +1,96 @@
-import React, { useSyncExternalStore } from 'react'
+import React, { useEffect, useRef, useSyncExternalStore } from 'react'
 import classNames from 'classnames'
 import './EffectChips.css'
 import './PeopleConfigBody.css'
 
-import type { AppConfig, PeopleTrail } from '../../config/configDefaults'
+import type { AppConfig, ContoursDirection, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import { peopleSourceKind } from '../../visualization/layers/plan'
 import { canRunPeopleModel, peopleRegions } from '../../visualization/person-mask'
 import { ConfigSectionItems } from './ConfigSectionItems'
+import { shallowEqual } from './context/configStore'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
+import { createPulse } from './effectPulse'
 import { useInfo, useInfoUpdate } from './info/info'
-import { peopleNotice, trailChipText, trailClick } from './peopleEffects'
+import { OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, trailChipText, trailClick } from './peopleEffects'
 
-const selectTrail = (config: AppConfig): AppConfig['people']['trail'] => config.people.trail
+type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirection' | 'shockwave' | 'glow'>
+
+// What the chips and switches draw. The sliders read their own values (ConfigSectionItems), so moving one does not draw these again.
+const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow })
 const selectIsVideoOn = ({ layers, video }: AppConfig): boolean => peopleSourceKind(layers, video.clips) !== null
 
 const LENGTH_ONLY = ['trailLength'] as const
 const TRAIL_SWITCHES = ['trailSilhouette', 'trailMask'] as const
+const REACH_ONLY = ['reach'] as const
 
 /**
  * The Video layer's People tab: the effects that react to the people in its picture (docs/prd/people-effects.md). A Trail is picked with
- * its chips, one at a time, and its Length slider is dimmed while there is none. Picking one starts the people model like a region does, and
- * its chip shows the download. Where the model cannot run the chips are greyed out and say why in the info strip.
+ * its chips, one at a time. The Outline chips are switches that combine, and flash on a beat while they are on, like the chips in
+ * Effects. A slider or switch with nothing to act on is dimmed, not hidden. Switching an effect on starts the people model like a region
+ * does, and its chip shows the download. Where the model cannot run the chips are greyed out and say why in the info strip.
  */
 export const PeopleConfigBody = (): React.ReactElement => {
   const info = useInfo()
   const updateInfo = useInfoUpdate()
   const { updateConfigItem } = useConfigContext()
-  const trail = useConfigSelector(selectTrail)
+  const people = useConfigSelector(selectPicked, shallowEqual)
   const isVideoOn = useConfigSelector(selectIsVideoOn)
   const regions = useSyncExternalStore(peopleRegions.subscribe, peopleRegions.getState)
   const notice = peopleNotice(regions, canRunPeopleModel(), isVideoOn)
+  const { trail, contoursDirection } = people
   const picked = trail.value
   const isOff = picked === 'off'
+  const dimmed = peopleDimmed(people, notice)
+  const outlineChips = useRef<Partial<Record<OutlineKey, HTMLButtonElement | null>>>({})
+  const flash = useRef(createPulse())
+  // The flash reads the latest switches from here, so a beat never has to wait for a render.
+  const latest = useRef({ people, notice })
 
-  const describe = (index: number): string =>
-    [`${trail.labels[index] ?? ''}: ${trail.optionDescriptions?.[index] ?? ''}`, notice.text].filter(Boolean).join('\n')
+  useEffect(() => {
+    latest.current = { people, notice }
+  })
 
-  const click = (option: PeopleTrail, index: number): void => {
+  useEffect(() => {
+    // The beats are the main window's, also when this is drawn in the pop-out.
+    const main: Window = window.opener ?? window
+    return main.subscribeBeat?.(() => {
+      pulsingOutlines(latest.current.people, latest.current.notice).forEach((key) => {
+        const chip = outlineChips.current[key]
+        if (chip) flash.current(chip)
+      })
+    })
+  }, [])
+
+  const withNotice = (text: string): string => [text, notice.text].filter(Boolean).join('\n')
+  const describeTrail = (index: number): string => withNotice(`${trail.labels[index] ?? ''}: ${trail.optionDescriptions?.[index] ?? ''}`)
+  const describeOutline = (key: OutlineKey): string => withNotice(`${people[key].name}: ${people[key].description ?? ''}`)
+  const describeDirection = (index: number): string => withNotice(`${contoursDirection.labels[index] ?? ''}: ${contoursDirection.optionDescriptions?.[index] ?? ''}`)
+
+  const clickTrail = (option: PeopleTrail, index: number): void => {
     const action = trailClick(option, picked, notice)
     if (action === 'retry') peopleRegions.retry()
     if (action === 'pick') updateConfigItem('people', 'trail', option)
-    updateInfo(describe(index))
+    updateInfo(describeTrail(index))
+  }
+
+  const clickOutline = (key: OutlineKey): void => {
+    const action = outlineClick(people[key].value, notice)
+    if (action === 'retry') peopleRegions.retry()
+    if (action === 'toggle') updateConfigItem('people', key, !people[key].value)
+    updateInfo(describeOutline(key))
+  }
+
+  const clickDirection = (option: ContoursDirection, index: number): void => {
+    if (!notice.isBlocked && option !== contoursDirection.value) updateConfigItem('people', 'contoursDirection', option)
+    updateInfo(describeDirection(index))
   }
 
   return (
     <>
       <div className='people-group'>
         <h4 className='people-group__name' id='people-trail-name'>{trail.name}</h4>
-        <div className='people-trail' role='group' aria-labelledby='people-trail-name'>
+        <div className='people-chips people-chips--four' role='group' aria-labelledby='people-trail-name'>
           {trail.options.map((option, index) => {
             const isPicked = option === picked
             const isDisabled = notice.isBlocked && option !== 'off'
@@ -60,8 +102,8 @@ export const PeopleConfigBody = (): React.ReactElement => {
                 aria-pressed={isPicked}
                 aria-disabled={isDisabled}
                 data-people-trail={option}
-                {...info(describe(index))}
-                onClick={() => click(option, index)}
+                {...info(describeTrail(index))}
+                onClick={() => clickTrail(option, index)}
               >
                 <span className='effect-chip__label'>{trailChipText(trail.labels[index] ?? option, isPicked, isOff, regions)}</span>
               </button>
@@ -69,11 +111,61 @@ export const PeopleConfigBody = (): React.ReactElement => {
           })}
         </div>
       </div>
-      <div className={classNames({ 'people-dimmed': isOff || notice.isBlocked })} data-people-length>
+      <div className={classNames({ 'people-dimmed': dimmed.length })} data-people-length>
         <ConfigSectionItems name='people' only={LENGTH_ONLY} onChange={updateConfigItem} />
         <div className='config-checkbox-row'>
           <ConfigSectionItems name='people' only={TRAIL_SWITCHES} onChange={updateConfigItem} />
         </div>
+      </div>
+      <div className='people-group'>
+        <h4 className='people-group__name' id='people-outline-name'>Outline</h4>
+        <div className='people-chips people-chips--three' role='group' aria-labelledby='people-outline-name'>
+          {OUTLINE_KEYS.map((key) => {
+            const isOn = people[key].value
+            return (
+              <button
+                key={key}
+                ref={(element) => { outlineChips.current[key] = element }}
+                type='button'
+                className={classNames('effect-chip', { 'effect-chip--on': isOn })}
+                aria-pressed={isOn}
+                aria-disabled={notice.isBlocked && !isOn}
+                data-people-outline={key}
+                {...info(describeOutline(key))}
+                onClick={() => clickOutline(key)}
+              >
+                <span className='effect-chip__label'>{outlineChipText(people[key].name, isOn, regions)}</span>
+              </button>
+            )
+          })}
+        </div>
+        <div
+          className={classNames('people-switch', { 'people-dimmed': dimmed.direction })}
+          role='group'
+          aria-label={`Contours ${contoursDirection.name.toLowerCase()}`}
+          data-people-direction
+        >
+          {contoursDirection.options.map((option, index) => {
+            const isPicked = option === contoursDirection.value
+            return (
+              <button
+                key={option}
+                type='button'
+                className={classNames('people-switch__option', { 'people-switch__option--on': isPicked })}
+                aria-pressed={isPicked}
+                aria-disabled={notice.isBlocked}
+                data-people-direction-option={option}
+                {...info(describeDirection(index))}
+                onClick={() => clickDirection(option, index)}
+              >
+                {contoursDirection.labels[index] ?? option}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className={classNames({ 'people-dimmed': dimmed.reach })} data-people-reach>
+        <ConfigSectionItems name='people' only={REACH_ONLY} onChange={updateConfigItem} />
       </div>
     </>
   )
