@@ -127,6 +127,7 @@ export type VideoConfigSection = {
 export type StoredVideoSection = Pick<VideoConfigSection, 'clips'> & Partial<Pick<VideoConfigSection, 'index'>>
 
 export type PeopleTrail = typeof peopleConfig.trail_OPTIONS[number]
+export type ContoursDirection = typeof peopleConfig.contoursDirection_OPTIONS[number]
 
 /** The effects that react to the people in the Video layer's picture (docs/prd/people-effects.md). They belong to the Video layer. */
 export type PeopleConfigSection = {
@@ -134,6 +135,12 @@ export type PeopleConfigSection = {
   trailLength: SliderItem // seconds
   trailSilhouette: CheckboxItem // the trail is the person's flat shape, not their picture
   trailMask: CheckboxItem // the trail counts as the person for the other layers' regions
+  // The outline effects, drawn over the finished stack from the distance to the people's outline. Chips on the People tab, which combine.
+  contours: CheckboxItem
+  contoursDirection: SelectItem<ContoursDirection> // the Out / In switch
+  shockwave: CheckboxItem
+  glow: CheckboxItem
+  reach: SliderItem // hundredths of the screen's height
 }
 
 export type LayerType = 'video' | 'fractal' | 'orbit' | 'logo' // widened as layer types are added
@@ -390,6 +397,20 @@ export const configDefaults: AppConfig = {
     trailLength: { name: 'Length', description: 'How far back the trail reaches, in seconds.', type: 'slider', defaultValue: peopleConfig.trailLength_DEFAULT, value: peopleConfig.trailLength_DEFAULT, min: peopleConfig.trailLength_MIN, max: peopleConfig.trailLength_MAX, step: peopleConfig.trailLength_STEP_SIZE },
     trailSilhouette: { name: 'Silhouette', description: 'The trail is the flat shape of the person instead of their picture: in palette colors with Color, dark with the others.', type: 'checkbox', defaultValue: peopleConfig.trailSilhouette_DEFAULT, value: peopleConfig.trailSilhouette_DEFAULT },
     trailMask: { name: 'Mask Layers', description: 'The other layers take the trail for the person: one on Background stays out of it and one on People shows in it. Off, they go by the person alone.', type: 'checkbox', defaultValue: peopleConfig.trailMask_DEFAULT, value: peopleConfig.trailMask_DEFAULT },
+    contours: { name: 'Contours', description: 'The outline echoes with the music: every beat sends out a new line in the next palette color.', type: 'checkbox', defaultValue: peopleConfig.contours_DEFAULT, value: peopleConfig.contours_DEFAULT },
+    contoursDirection: {
+      name: 'Direction',
+      description: 'Which way the Contours travel.',
+      type: 'select',
+      defaultValue: peopleConfig.contoursDirection_DEFAULT,
+      value: peopleConfig.contoursDirection_DEFAULT,
+      options: peopleConfig.contoursDirection_OPTIONS,
+      labels: ['Out', 'In'],
+      optionDescriptions: ['The lines travel out from the outline.', 'The lines close in on the middle of the body.'],
+    },
+    shockwave: { name: 'Shockwave', description: 'On a beat, a ring in the shape of the outline bursts out and bends everything behind it.', type: 'checkbox', defaultValue: peopleConfig.shockwave_DEFAULT, value: peopleConfig.shockwave_DEFAULT },
+    glow: { name: 'Glow', description: 'Light around the outline that swells with the beat.', type: 'checkbox', defaultValue: peopleConfig.glow_DEFAULT, value: peopleConfig.glow_DEFAULT },
+    reach: { name: 'Reach', description: 'How far from the outline its effects reach, as a share of the height of the screen.', type: 'slider', defaultValue: peopleConfig.reach_DEFAULT, value: peopleConfig.reach_DEFAULT, min: peopleConfig.reach_MIN, max: peopleConfig.reach_MAX, step: peopleConfig.reach_STEP_SIZE },
   },
   layers: {
     order: [...layerConfig.ORDER_DEFAULT],

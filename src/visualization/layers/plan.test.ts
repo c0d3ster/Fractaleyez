@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults, LayersConfigSection, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import { LIVE_CLIP } from '../../config/video.config'
-import { effectsUseMask, peopleSourceKind, planLayers, usesPeopleMask, usesRegions, wantsRegions } from './plan'
+import { effectsUseMask, peopleSourceKind, planLayers, usesOutlines, usesPeopleMask, usesRegions, wantsRegions } from './plan'
 
 // The logo layer is switched off here so each test starts from video, fractal and orbit only.
 const makeLayers = (): LayersConfigSection => {
@@ -126,6 +126,43 @@ describe('effectsUseMask', () => {
     const out = makeLayers()
     out.order = ['fractal', 'orbit']
     expect(effectsUseMask(out, withTrail('echoes'))).toBe(false)
+  })
+
+  it('counts each outline effect, alone, so a preset with only one starts the model and waits for it on load', () => {
+    const layers = makeLayers()
+    ;(['contours', 'shockwave', 'glow'] as const).forEach((key) => {
+      const people = structuredClone(configDefaults.people)
+      expect(usesOutlines(people)).toBe(false)
+      people[key].value = true
+      expect(usesOutlines(people)).toBe(true)
+      expect(effectsUseMask(layers, people)).toBe(true)
+      // What main.ts and ConfigProvider.loadPreset ask before they hold a look back for the model.
+      expect(usesPeopleMask(layers, people)).toBe(true)
+      expect(peopleSourceKind(layers, ['earth.mp4'])).toBe('clip')
+    })
+  })
+
+  it('counts an outline with Video at 0%, where only the outline shows', () => {
+    const layers = makeLayers()
+    layers.meta.video.opacity.value = 0
+    const people = structuredClone(configDefaults.people)
+    people.contours.value = true
+    expect(wantsRegions(layers.order, layers.meta)).toBe(false)
+    expect(effectsUseMask(layers, people)).toBe(true)
+    expect(usesPeopleMask(layers, people)).toBe(true)
+  })
+
+  it('counts no outline with Video off or out of the stack, so nothing runs', () => {
+    const people = structuredClone(configDefaults.people)
+    people.contours.value = true
+    people.shockwave.value = true
+    people.glow.value = true
+    const off = makeLayers()
+    off.meta.video.enabled.value = false
+    expect(usesPeopleMask(off, people)).toBe(false)
+    const out = makeLayers()
+    out.order = ['fractal', 'orbit']
+    expect(usesPeopleMask(out, people)).toBe(false)
   })
 
   it('still counts a region with every effect off', () => {

@@ -79,7 +79,7 @@ describe('people effects', () => {
 
   it('saves the Trail and its Length with the Video layer and reads them back', () => {
     const stored = toStoredConfig(withTrail('color', 1.5))
-    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true })
+    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true, contours: false, contoursDirection: 'out', shockwave: false, glow: false, reach: 25 })
     const { people } = readPreset(structuredClone(stored)).config
     expect(people.trail.value).toBe('color')
     expect(people.trailLength.value).toBe(1.5)
@@ -122,5 +122,57 @@ describe('people effects', () => {
   it('reads the older full-item shape', () => {
     const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { trail: { value: 'smear' }, trailLength: { value: 0.3 } } }).config
     expect([people.trail.value, people.trailLength.value]).toEqual(['smear', 0.3])
+  })
+
+  const outlineValues = ({ contours, contoursDirection, shockwave, glow, reach }: typeof configDefaults.people) =>
+    ({ contours: contours.value, contoursDirection: contoursDirection.value, shockwave: shockwave.value, glow: glow.value, reach: reach.value })
+  const OUTLINES_OFF = { contours: false, contoursDirection: 'out', shockwave: false, glow: false, reach: 25 }
+
+  it('saves the outline effects, the Out / In switch and the Reach with the Video layer and reads them back', () => {
+    const config = structuredClone(configDefaults)
+    config.people.contours.value = true
+    config.people.contoursDirection.value = 'in'
+    config.people.glow.value = true
+    config.people.reach.value = 40
+    const stored = toStoredConfig(config)
+    expect(stored.people).toEqual({ trail: 'off', trailLength: 1, trailSilhouette: false, trailMask: true, contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40 })
+    const { people } = readPreset(structuredClone(stored)).config
+    expect(outlineValues(people)).toEqual({ contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40 })
+    // Bare values only: the names, options and ranges come from the defaults.
+    expect(people.reach).toEqual({ ...configDefaults.people.reach, value: 40 })
+    expect(people.contoursDirection).toEqual({ ...configDefaults.people.contoursDirection, value: 'in' })
+    expect(people.shockwave).toEqual(configDefaults.people.shockwave)
+  })
+
+  it('does not store the outline effects with Video out of the stack', () => {
+    const config = structuredClone(configDefaults)
+    config.people.shockwave.value = true
+    config.layers.order = config.layers.order.filter((id) => id !== 'video')
+    const stored = toStoredConfig(config)
+    expect(stored.people).toBeUndefined()
+    expect(outlineValues(readPreset(structuredClone(stored)).config.people)).toEqual(OUTLINES_OFF)
+  })
+
+  it('loads a preset saved with trails only, before the outline effects, with them off', () => {
+    const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { trail: 'echoes', trailLength: 1.2 } }).config
+    expect([people.trail.value, people.trailLength.value]).toEqual(['echoes', 1.2])
+    expect(outlineValues(people)).toEqual(OUTLINES_OFF)
+  })
+
+  it('loads an unknown direction, or outline values of the wrong kind, as the defaults', () => {
+    const read = (people: Record<string, unknown>) => outlineValues(readPreset({ video: { clips: ['galaxy.mp4'] }, people }).config.people)
+    expect(read({ contours: true, contoursDirection: 'sideways' })).toEqual({ ...OUTLINES_OFF, contours: true })
+    expect(read({ contours: 'yes', shockwave: 1, glow: null, contoursDirection: 2, reach: 'far' })).toEqual(OUTLINES_OFF)
+    // A field a newer version added is left out, and the rest still loads.
+    expect(read({ glow: true, sparkle: true, outlineColor: '#fff' })).toEqual({ ...OUTLINES_OFF, glow: true })
+  })
+
+  it('keeps a Reach out of range, which the renderer clamps', () => {
+    expect(readPreset({ video: { clips: ['galaxy.mp4'] }, people: { glow: true, reach: 200 } }).config.people.reach.value).toBe(200)
+  })
+
+  it('reads the outline effects in the older full-item shape', () => {
+    const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { contours: { value: true }, contoursDirection: { value: 'in' }, reach: { value: 10 } } }).config
+    expect(outlineValues(people)).toEqual({ ...OUTLINES_OFF, contours: true, contoursDirection: 'in', reach: 10 })
   })
 })
