@@ -1,8 +1,9 @@
 import type { ConfigSectionKey } from '../components/config/context/ConfigProvider'
 import { AppConfig, ConfigItem, ParticleConfigSection, configDefaults } from './configDefaults'
+import { isTypeOn } from './layerStack'
 import { mergeLayers, presentLayers } from './mergeLayers'
 import { particleConfig } from './particle.config'
-import { StoredCamera, bearingStart, cameraStart, keepDisabledLayerSections } from './storedConfig'
+import { StoredCamera, bearingStart, cameraStart } from './storedConfig'
 import { normalizeClips } from './video.config'
 
 // Turning a stored preset config into a live one. Kept out of ConfigProvider so the visuals can load a preset before the UI exists
@@ -124,9 +125,11 @@ export type ReadPreset = { config: AppConfig; start: PresetStart }
 
 /**
  * A stored preset, read the one way every load uses (clicking one in ConfigProvider, booting on a shared link in bootPreset.ts): the
- * live config, with a switched-off layer's sections kept from `previous`, and where the view starts (applied with applyPresetStart).
+ * live config, and where the view starts (applied with applyPresetStart). A layer the preset does not have gets its defaults, whatever was
+ * loaded before, so adding it always starts the same. That includes the default clips, which an off Video layer does not play.
  */
-export const readPreset = (stored: Record<string, unknown>, previous: AppConfig): ReadPreset => {
-  const config = keepDisabledLayerSections(normalizeLoadedPreset(stored), stored, previous)
+export const readPreset = (stored: Record<string, unknown>): ReadPreset => {
+  const loaded = normalizeLoadedPreset(stored)
+  const config = stored.video === undefined && !isTypeOn(loaded.layers, 'video') ? { ...loaded, video: configDefaults.video } : loaded
   return { config, start: { camera: cameraStart(stored.user, config.user.sway.value), bearing: bearingStart(stored.user) } }
 }

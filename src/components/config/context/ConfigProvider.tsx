@@ -974,7 +974,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (overtaken()) return
 
     // A look with a people region is wrong until the model (and the camera, if it shows it) runs, so the one on screen plays on until then.
-    const { layers, video } = readPreset(cfg, window.config).config
+    const { layers, video } = readPreset(cfg).config
     const source = wantsRegions(layers.order, layers.meta) ? peopleSourceKind(layers, video.clips) : null
     if (source) {
       const hold = peopleRegions.hold(source)
@@ -983,7 +983,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       if (overtaken()) return
     }
 
-    const { config: loaded, start } = readPreset(cfg, window.config)
+    const { config: loaded, start } = readPreset(cfg)
     const { config: resolved, active } = resolveUserReferenceIn(loaded, userContextRef.current)
     // A stored focus belongs to the image it was set on, and an `@user` logo is a different image for every viewer.
     const next = active.logo ? await withSuggestedLogoFocus(resolved) : resolved

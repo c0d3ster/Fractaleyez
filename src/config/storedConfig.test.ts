@@ -3,7 +3,7 @@ import { AppConfig, LayerType, configDefaults } from './configDefaults'
 import { DEFAULT_LAYER_ORDER } from './layers'
 import { normalizeLoadedPreset } from './loadedPreset'
 import { mergeLayers, presentLayers } from './mergeLayers'
-import { bearingStart, cameraStart, keepDisabledLayerSections, toStoredConfig } from './storedConfig'
+import { bearingStart, cameraStart, toStoredConfig } from './storedConfig'
 
 // The stack holds exactly the layers given as true, all on.
 const withLayers = (stacked: Record<LayerType, boolean>, bound = configDefaults.user.sway.value): AppConfig => {
@@ -159,52 +159,5 @@ describe('cameraStart', () => {
     expect(cameraStart({ cameraX: 120, cameraY: -40 }, 200)).toEqual({ x: 120, y: -40 })
     expect(cameraStart({ cameraX: 900, cameraY: -900 }, 200)).toEqual({ x: 200, y: -200 })
     expect(cameraStart({ cameraX: 120 }, 200)).toEqual({ x: 120, y: 0 })
-  })
-})
-
-describe('keepDisabledLayerSections', () => {
-  const previous = withLayers({ video: true, fractal: true, orbit: true, logo: true })
-  previous.fractal.tour.value = 77
-  previous.orbit.a.value = 9
-  previous.particle.particleSize.value = 321
-  previous.logo.size.value = 1.5
-
-  it('carries the previous values for an off layer the preset left out', () => {
-    const next = withLayers({ video: false, fractal: false, orbit: false, logo: false })
-    const out = keepDisabledLayerSections(next, { user: {}, layers: {} }, previous)
-    expect(out.fractal.tour.value).toBe(77)
-    expect(out.orbit.a.value).toBe(9)
-    expect(out.particle.particleSize.value).toBe(321)
-    expect(out.logo.size.value).toBe(1.5)
-    expect(out.layers.meta.fractal.enabled.value).toBe(false)
-  })
-
-  it('keeps the opacity, blend mode and region of a layer the preset does not have, but not of one it does', () => {
-    const tuned = structuredClone(previous)
-    tuned.layers.meta.fractal.opacity.value = 0.3
-    tuned.layers.meta.fractal.blendMode = 'over'
-    tuned.layers.meta.fractal.region = 'people'
-    tuned.layers.meta.logo.opacity.value = 0.3
-    const next = withLayers({ ...allOff, orbit: true, logo: true })
-    next.layers.meta.logo.enabled.value = false
-    const { meta } = keepDisabledLayerSections(next, { logo: {} }, tuned).layers
-    expect(meta.fractal.opacity.value).toBe(0.3)
-    expect(meta.fractal.blendMode).toBe('over')
-    expect(meta.fractal.region).toBe('people')
-    expect(meta.fractal.enabled.value).toBe(false)
-    expect(meta.logo.opacity.value).toBe(1)
-  })
-
-  it('uses the preset own values when it stores the section', () => {
-    const next = withLayers({ video: false, fractal: false, orbit: false, logo: false })
-    next.fractal.tour.value = 10
-    const out = keepDisabledLayerSections(next, { fractal: { tour: 10 } }, previous)
-    expect(out.fractal.tour.value).toBe(10)
-  })
-
-  it('leaves an enabled layer on defaults when the preset omits it', () => {
-    const next = withLayers({ video: false, fractal: true, orbit: false, logo: false })
-    const out = keepDisabledLayerSections(next, {}, previous)
-    expect(out.fractal.tour.value).toBe(configDefaults.fractal.tour.value)
   })
 })

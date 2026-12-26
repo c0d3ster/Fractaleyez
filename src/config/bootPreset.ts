@@ -1,4 +1,4 @@
-import { AppConfig, configDefaults } from './configDefaults'
+import { AppConfig } from './configDefaults'
 import { PresetStart, readPreset } from './loadedPreset'
 import { isCurrent, readCachedPresetBody, writeCachedPresetBody } from '../utils/presetBodyCache'
 import { isApiPack, isApiPreset } from '../utils/presetListCache'
@@ -59,7 +59,7 @@ export const loadBootPreset = async (search: string, signal?: AbortSignal): Prom
   if (!preset?.id) return null
   const stored = await storedConfigOf(preset.id, preset.updatedAt, signal)
   if (!stored) return null
-  const { config, start } = readPreset(stored, configDefaults)
+  const { config, start } = readPreset(stored)
   return usesUserReference(config) ? null : { id: preset.id, start, config }
 }
 
