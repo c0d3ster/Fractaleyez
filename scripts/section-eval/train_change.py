@@ -90,8 +90,9 @@ def main() -> None:
     fold_dir = sys.argv[sys.argv.index('--export-folds') + 1] if '--export-folds' in sys.argv else None
     p = np.zeros(len(X))
     for f in range(0 if '--no-score' in sys.argv else FOLDS):
+        # Left-out slots get no weight instead of being taken out, so the features are not copied (they are 2 GB with three ways of hearing).
         train = (F != f) & K
-        model = HistGradientBoostingClassifier(**PARAMS, random_state=0).fit(X[train], Y[train])
+        model = HistGradientBoostingClassifier(**PARAMS, random_state=0).fit(X, Y, sample_weight=train.astype(np.float64))
         p[F == f] = model.predict_proba(X[F == f])[:, 1]
         if fold_dir:
             os.makedirs(fold_dir, exist_ok=True)
@@ -124,7 +125,7 @@ def main() -> None:
               f" median {np.median(delays) if delays else 0:.1f} s after the join ends | {parts}")
 
     if '--export' in sys.argv:
-        model = HistGradientBoostingClassifier(**PARAMS, random_state=0).fit(X if K.all() else X[K], Y[K])
+        model = HistGradientBoostingClassifier(**PARAMS, random_state=0).fit(X, Y, sample_weight=K.astype(np.float64))
         data = json.load(open(base))
         data['change'] = export_hgb(model)
         data['changeFeatures'] = [names[i] for i in cols]

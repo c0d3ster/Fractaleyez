@@ -79,3 +79,45 @@ describe('TickRecorder', () => {
     expect(recorder.since(1000)).toHaveLength(0)
   })
 })
+
+describe('SongChangeFeatures notes', () => {
+  // A pitch frame with these notes (semitones over A1).
+  const chord = (semitones: number[]): Float32Array => {
+    const out = new Float32Array(193)
+    semitones.forEach((s) => {
+      out[s * 3]! += 1
+    })
+    return out
+  }
+  const A_MINOR = [0, 12, 24, 27, 31, 36]
+  const E_FLAT = [6, 18, 30, 34, 37, 42]
+
+  // The same drums throughout; the notes change (or not) after `seconds`.
+  const playNotes = (first: number[], second: number[], seconds: number, total: number): number[][] => {
+    const features = new SongChangeFeatures()
+    const rows: number[][] = []
+    for (let k = 0; k < total * TICKS_PER_SECOND; k++) {
+      if (k % 10 === 0) features.notes(chord(k < seconds * TICKS_PER_SECOND ? first : second))
+      const row = features.tick(tickOf(songA, k))
+      if (row) rows.push(Array.from(row))
+    }
+    return rows
+  }
+
+  it('is zero without pitch frames', () => {
+    const rows = play(new SongChangeFeatures(), [[songA, 100]])
+    const last = rows[rows.length - 1]!
+    expect(last[at('chgNotes')]).toBe(0)
+    expect(last[at('chgNotesMin')]).toBe(0)
+  })
+
+  it('hears the notes change under the same drums', () => {
+    const same = playNotes(A_MINOR, A_MINOR, 120, 140)
+    const changed = playNotes(A_MINOR, E_FLAT, 120, 140)
+    expect(same[same.length - 1]![at('chgNotes')]).toBe(1)
+    expect(same[same.length - 1]![at('chgNotesMin')]).toBeLessThan(0.05)
+    expect(changed[changed.length - 1]![at('chgNotesMin')]).toBeGreaterThan(0.5)
+    // The levels did not change, so the other distances stay small.
+    expect(changed[changed.length - 1]![at('chgJointMin')]).toBeLessThan(0.3)
+  })
+})

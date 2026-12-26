@@ -100,7 +100,7 @@ export class AudioFeed {
     beatGrid.push(t, levels)
     // The raw band levels, as the section model was trained and scored on (the onset detector's followed levels blur its tick features), and
     // the BPM now shown, for the tempo-change song cue. Its beats are the analysis beat, on the fixed settings it was trained with (ANALYSIS_ONSET).
-    sectionTracker.push({ t, levels, beat: onset.analysisBeat, bpm: tempoTracker.getBpm() })
+    sectionTracker.push({ t, levels, beat: onset.analysisBeat, bpm: tempoTracker.getBpm(), pitch })
     // After the section tracker, so a new song lets go of the last song's notes before this frame's are added.
     const { songIndex } = sectionTracker.getState()
     if (songIndex !== this.songIndex) keyReader.songChanged()

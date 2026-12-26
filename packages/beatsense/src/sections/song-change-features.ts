@@ -11,7 +11,12 @@
 // not reached it. A new section of the same song usually sounds like an earlier one (the second drop like the first); a new song matches
 // nothing in the bank, and keeps not matching.
 //
+// With the front end's pitch frames (frontend/pitch.ts, twice a second) a snapshot also holds the notes of its 12 s, folded into one octave
+// at a third of a semitone: two songs at the same tempo with the same kind of drums still differ in their notes and their tuning. The
+// note features are zero without pitch frames (band levels alone, a recording replayed), and the model is trained on both.
+//
 // Nothing here is reset when a song starts: the bank simply rolls on, so the model sees the same numbers live as in training.
+import { PITCH_BINS } from '../frontend/pitch'
 import { SLOT_MS, TICK_MS } from './section-features'
 
 const BANDS = 5
@@ -41,6 +46,11 @@ const HISTORY_SLOTS = 240
 const SEARCH_SLOTS = 180
 const SIDE_SLOTS = 32
 const MIN_AFTER_SLOTS = 8
+// The notes: an octave of thirds of a semitone, from the pitch frames of the last 12 s (24 of them); at least 4 s of frames to count.
+const NOTES = 36
+const NOTE_FRAMES = 24
+const MIN_NOTE_FRAMES = 8
+const WINDOW_SLOTS = WINDOW_TICKS / TICKS_PER_SLOT
 
 const FAMILIES = ['Shape', 'Swing', 'Low', 'High', 'Joint'] as const
 
@@ -50,6 +60,7 @@ export const CHANGE_FEATURE_NAMES: readonly string[] = [
   'chgJointShape', 'chgJointSwing', 'chgJointLow', 'chgJointHigh',
   'chgJointHeld8', 'chgJointHeld16', 'chgShapeHeld8', 'chgLowHeld8', 'chgHighHeld8',
   'chgUsual', 'chgLevel', 'chgBeatLow', 'chgBeatHigh',
+  'chgNotesMin', 'chgNotesMean', 'chgNotesLast', 'chgJointNotes', 'chgNotesHeld8', 'chgNotes',
 ]
 export const CHANGE_FEATURE_COUNT = CHANGE_FEATURE_NAMES.length
 
@@ -78,6 +89,14 @@ export class SongChangeFeatures {
   // The joint, shape, low and high minimums of the last 16 s.
   private readonly held = new Float64Array(HELD_SLOTS * 4)
   private heldHead = 0
+  private readonly heldNotes = new Float64Array(HELD_SLOTS)
+
+  // The last pitch frames folded into an octave, the slot each came on, and each snapshot's notes.
+  private readonly noteFrames = new Float64Array(NOTE_FRAMES * NOTES)
+  private readonly noteSlots = new Float64Array(NOTE_FRAMES).fill(-Infinity)
+  private noteHead = 0
+  private readonly currentNotes = new Float64Array(NOTES)
+  private readonly bankNotes = new Float64Array(BANK_SIZE * NOTES)
 
   private readonly current = new Float64Array(PROFILE)
   private readonly window = new Float64Array(WINDOW_TICKS)
@@ -102,6 +121,54 @@ export class SongChangeFeatures {
     if (this.ticksInSlot < TICKS_PER_SLOT) return null
     this.closeSlot()
     return this.compute()
+  }
+
+  /** One pitch frame (PITCH_BINS strengths), as they come twice a second. Optional: without them the note features stay zero. */
+  notes = (pitch: ArrayLike<number>): void => {
+    const at = this.noteHead * NOTES
+    this.noteFrames.fill(0, at, at + NOTES)
+    let total = 0
+    for (let b = 0; b < PITCH_BINS; b++) {
+      this.noteFrames[at + (b % NOTES)]! += pitch[b]!
+      total += pitch[b]!
+    }
+    // Scaled to sum to one, so a loud moment counts like a quiet one; a silent frame is left out.
+    if (total > 0) for (let k = at; k < at + NOTES; k++) this.noteFrames[k]! /= total
+    this.noteSlots[this.noteHead] = total > 0 ? this.slots : -Infinity
+    this.noteHead = (this.noteHead + 1) % NOTE_FRAMES
+  }
+
+  // The notes of the last 12 s as a unit vector with its mean taken out (two compare by their dot product), or all zero and false when
+  // there are under 4 s of pitch frames in it.
+  private noteProfile = (out: Float64Array): boolean => {
+    out.fill(0)
+    let frames = 0
+    for (let n = 0; n < NOTE_FRAMES; n++) {
+      if (this.noteSlots[n]! <= this.slots - WINDOW_SLOTS) continue
+      frames++
+      for (let k = 0; k < NOTES; k++) out[k]! += this.noteFrames[n * NOTES + k]!
+    }
+    if (frames < MIN_NOTE_FRAMES) {
+      out.fill(0)
+      return false
+    }
+    let mean = 0
+    for (let k = 0; k < NOTES; k++) {
+      out[k] = Math.sqrt(out[k]! / frames)
+      mean += out[k]! / NOTES
+    }
+    let norm = 0
+    for (let k = 0; k < NOTES; k++) {
+      out[k]! -= mean
+      norm += out[k]! ** 2
+    }
+    norm = Math.sqrt(norm)
+    if (norm < 1e-9) {
+      out.fill(0)
+      return false
+    }
+    for (let k = 0; k < NOTES; k++) out[k]! /= norm
+    return true
   }
 
   /**
@@ -223,10 +290,16 @@ export class SongChangeFeatures {
     const heldAt = this.heldHead * 4
     this.heldHead = (this.heldHead + 1) % HELD_SLOTS
     this.held.fill(0, heldAt, heldAt + 4)
+    this.heldNotes[heldAt / 4] = 0
     if (this.tickCount < MIN_TICKS) return f
 
     const { current, bank } = this
     const { level, beatLow, beatHigh } = this.profile(current)
+    const hasNotes = this.noteProfile(this.currentNotes)
+    let notesMin = Infinity
+    let notesSum = 0
+    let notesLast = 0
+    let notesAtJoint = 0
     // Against every snapshot that ended long enough ago: the closest, the average and the newest of them, for each kind of distance.
     const mins = [Infinity, Infinity, Infinity, Infinity, Infinity]
     const sums = [0, 0, 0, 0, 0]
@@ -263,7 +336,20 @@ export class SongChangeFeatures {
       distances[2] = Math.max(beatLow > 0 ? 1 : 0, lowThen) - low
       distances[3] = Math.max(beatHigh > 0 ? 1 : 0, highThen) - high
       distances[4] = distances[0] / SHAPE_SCALE_DB + distances[1] / SWING_SCALE_DB + (distances[2] + distances[3]) / RHYTHM_SCALE
-      if (distances[4] < mins[4]!) for (let d = 0; d < 4; d++) atJoint[d] = distances[d]!
+      // The notes: alike when neither stretch has any, apart when only one does.
+      let notes = 0
+      let notesThen = 0
+      for (let k = 0; k < NOTES; k++) {
+        notes += this.currentNotes[k]! * this.bankNotes[r * NOTES + k]!
+        notesThen += this.bankNotes[r * NOTES + k]! ** 2
+      }
+      const notesApart = Math.max(hasNotes ? 1 : 0, notesThen) - notes
+      if (distances[4] < mins[4]!) {
+        for (let d = 0; d < 4; d++) atJoint[d] = distances[d]!
+        notesAtJoint = notesApart
+      }
+      notesMin = Math.min(notesMin, notesApart)
+      notesSum += notesApart
       for (let d = 0; d < 5; d++) {
         mins[d] = Math.min(mins[d]!, distances[d]!)
         sums[d]! += distances[d]!
@@ -271,6 +357,7 @@ export class SongChangeFeatures {
       if (this.bankSlot[r]! > newest) {
         newest = this.bankSlot[r]!
         for (let d = 0; d < 5; d++) last[d] = distances[d]!
+        notesLast = notesApart
       }
       if (this.bankNovelty[r]! >= 0) {
         usual += this.bankNovelty[r]!
@@ -293,6 +380,7 @@ export class SongChangeFeatures {
       this.held[heldAt + 1] = mins[0]!
       this.held[heldAt + 2] = mins[2]!
       this.held[heldAt + 3] = mins[3]!
+      this.heldNotes[heldAt / 4] = notesMin
       // How new the music has sounded without a break: the lowest of each minimum over the last 8 and 16 s.
       const heldMin = (column: number, slots: number): number => {
         let lowest = Infinity
@@ -312,9 +400,22 @@ export class SongChangeFeatures {
     }
     f[i++] = beatLow
     f[i++] = beatHigh
+    if (refs > 0) {
+      f[i++] = notesMin
+      f[i++] = notesSum / refs
+      f[i++] = notesLast
+      f[i++] = notesAtJoint
+      let lowest = Infinity
+      for (let k = 0; k < 32; k++) lowest = Math.min(lowest, this.heldNotes[(this.heldHead - 1 - k + HELD_SLOTS * 2) % HELD_SLOTS]!)
+      f[i++] = lowest
+    } else {
+      i += 5
+    }
+    f[i++] = hasNotes ? 1 : 0
 
     if (this.slots % SNAPSHOT_SLOTS === 0) {
       bank.set(current, this.bankHead * PROFILE)
+      this.bankNotes.set(this.currentNotes, this.bankHead * NOTES)
       this.bankSlot[this.bankHead] = this.slots
       this.bankLevel[this.bankHead] = level
       this.bankNovelty[this.bankHead] = refs > 0 ? mins[4]! : -1
