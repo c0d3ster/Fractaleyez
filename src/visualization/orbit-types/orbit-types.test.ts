@@ -212,7 +212,7 @@ describe('Hopalong', () => {
 
     expect(fillGrid(4)).toBe(8)
     expect(fillGrid(4832)).toBe(128)
-    // No turning point on the right of the flip line: the layer's own box centre is used instead.
+    // No turning point on the right of the flip line.
     expect(turnCentre({ a: 1, b: 0, c: 10, d: 1, e: 0 })).toBeUndefined()
   })
 
@@ -231,10 +231,66 @@ describe('Hopalong', () => {
     expect(kept.length).toBeLessThan(20)
   })
 
+  it('tells the odd one out among four layers', () => {
+    // Four layers is the app's default: three seeded ones, so two that agree are the figure.
+    for (let run = 0; run < 20; run++) {
+      const random = seededRandom()
+      for (let skip = 0; skip < run * 8; skip++) random()
+      vi.spyOn(Math, 'random').mockImplementation(random)
+      const widths = layerBoxes(collect(hopalongType, SQUARE_MANDALA, 4, 4832), 4).slice(1).map(({ xMin, xMax }) => xMax - xMin)
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(0.3)
+    }
+  })
+
+  it('reseeds a layer whose own range lies on the neighbouring orbit', () => {
+    // Here nearly every seed within layer 1's range lands off the figure the other layers draw.
+    const params: OrbitParams = { a: 6.3, b: 0.71, c: 9.4, d: 0.5, e: 0.4 }
+    let found = 0
+    for (let run = 0; run < 5; run++) {
+      const random = seededRandom()
+      for (let skip = 0; skip < run * 40; skip++) random()
+      vi.spyOn(Math, 'random').mockImplementation(random)
+      const boxes = layerBoxes(collect(hopalongType, params, 20, 4832), 20)
+      const shared = sharedBounds(boxes)
+      // Some draws split the layers too evenly for any figure to be the shared one.
+      if (!shared) continue
+      found++
+      expect(Math.abs(boxes[1]!.xMin - shared.bounds.xMin)).toBeLessThanOrEqual(shared.slack)
+      expect(Math.abs(boxes[1]!.xMax - shared.bounds.xMax)).toBeLessThanOrEqual(shared.slack)
+      expect(Math.abs(boxes[1]!.yMin - shared.bounds.yMin)).toBeLessThanOrEqual(shared.slack)
+      expect(Math.abs(boxes[1]!.yMax - shared.bounds.yMax)).toBeLessThanOrEqual(shared.slack)
+    }
+    expect(found).toBeGreaterThanOrEqual(3)
+  })
+
+  it('moves nothing when there is no point to turn about', () => {
+    const params: OrbitParams = { a: 1.31, b: 0.9, c: 6.32, d: 0.69, e: 0.59 }
+    expect(turnCentre(params)).toBeUndefined()
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    const before = originalHopalong(params, 3, 2000)
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    expect(collect(hopalongType, params, 3, 2000).flatMap(({ x, y }) => [x, y])).toEqual(before)
+  })
+
+  it('finds the turning point where hopping towards it does not settle', () => {
+    const cusp: OrbitParams = { a: 3.5, b: 1, c: 1.5, d: 0, e: 0 }
+    const [x, y] = turnCentre(cusp)!
+    expect(x).toBeCloseTo(1.535, 3)
+    expect(y).toBeCloseTo(cusp.a - x, 12)
+    expect(2 * x + Math.abs(cusp.b * x - cusp.c) ** 0.25).toBeCloseTo(cusp.a + cusp.e - cusp.d, 9)
+    // Three points satisfy the equation here: the first is the one hopping from 0 settles on.
+    let first = 0
+    for (let i = 0; i < 200; i++) first = (2.2 - Math.abs(first - 1) ** 0.25) / 2
+    expect(turnCentre({ a: 2.2, b: 1, c: 1, d: 0, e: 0 })![0]).toBeCloseTo(first, 9)
+  })
+
   it('leaves a setting with no shared figure alone', () => {
     const box = (size: number): { xMin: number; xMax: number; yMin: number; yMax: number } => ({ xMin: -size, xMax: size, yMin: -size, yMax: size })
     expect(sharedBounds([box(1), box(10), box(14), box(19), box(25), box(31)])).toBeUndefined()
     expect(sharedBounds([box(1), box(10), box(10), box(10.1), box(25), box(10)])?.bounds).toEqual(box(10))
+    // Two of three seeded layers are enough to tell the third is off.
+    expect(sharedBounds([box(1), box(10), box(10), box(25)])?.bounds).toEqual(box(10))
+    expect(sharedBounds([box(1), box(10), box(18), box(25)])).toBeUndefined()
     // Too few layers to tell which is the odd one out.
     expect(sharedBounds([box(1), box(10), box(10)])).toBeUndefined()
 
