@@ -114,3 +114,14 @@
     transition: none;
   }
 }
+
+/* A Follow chip with no layer to act on: dimmed like a slider, and it keeps the chip's own transitions. */
+.people-chips .effect-chip.people-dimmed {
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .people-chips .effect-chip.people-dimmed {
+    transition: none;
+  }
+}

@@ -4,6 +4,7 @@ import './EffectChips.css'
 import './PeopleConfigBody.css'
 
 import type { AppConfig, ContoursDirection, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
+import { isTypeOn } from '../../config/layerStack'
 import { peopleSourceKind } from '../../visualization/layers/plan'
 import { canRunPeopleModel, peopleRegions } from '../../visualization/person-mask'
 import { ConfigSectionItems } from './ConfigSectionItems'
@@ -12,13 +13,16 @@ import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { createPulse, whileMotionAllowed } from './effectPulse'
 import { useInfo, useInfoUpdate } from './info/info'
-import { OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, trailChipText, trailClick } from './peopleEffects'
+import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, trailChipText, trailClick } from './peopleEffects'
 
-type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirection' | 'shockwave' | 'glow'>
+type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'tunnel' | 'lean'>
 
 // What the chips and switches draw. The sliders read their own values (ConfigSectionItems), so moving one does not draw these again.
-const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow })
+const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow, tunnel, lean } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow, tunnel, lean })
 const selectIsVideoOn = ({ layers, video }: AppConfig): boolean => peopleSourceKind(layers, video.clips) !== null
+// The layers the Follow effects act on. Two booleans, so a change of opacity or order does not draw the tab again.
+const selectIsOrbitOn = ({ layers }: AppConfig): boolean => isTypeOn(layers, 'orbit')
+const selectIsFractalOn = ({ layers }: AppConfig): boolean => isTypeOn(layers, 'fractal')
 
 const LENGTH_ONLY = ['trailLength'] as const
 const TRAIL_SWITCHES = ['trailSilhouette', 'trailMask'] as const
@@ -27,7 +31,8 @@ const REACH_ONLY = ['reach'] as const
 /**
  * The Video layer's People tab: the effects that react to the people in its picture (docs/prd/people-effects.md). A Trail is picked with
  * its chips, one at a time. The Outline chips are switches that combine, and flash on a beat while they are on, like the chips in
- * Effects. A slider or switch with nothing to act on is dimmed, not hidden. Switching an effect on starts the people model like a region
+ * Effects. The Follow chips are switches too: Tunnel and Lean follow the head of the largest person. A slider, switch or Follow chip with
+ * nothing to act on is dimmed, not hidden. Switching an effect on starts the people model like a region
  * does, and its chip shows the download. Where the model cannot run the chips are greyed out and say why in the info strip.
  */
 export const PeopleConfigBody = (): React.ReactElement => {
@@ -42,6 +47,9 @@ export const PeopleConfigBody = (): React.ReactElement => {
   const picked = trail.value
   const isOff = picked === 'off'
   const dimmed = peopleDimmed(people, notice)
+  const isOrbitOn = useConfigSelector(selectIsOrbitOn)
+  const isFractalOn = useConfigSelector(selectIsFractalOn)
+  const followDim = followDimmed({ orbit: isOrbitOn, fractal: isFractalOn }, notice)
   const outlineChips = useRef<Partial<Record<OutlineKey, HTMLButtonElement | null>>>({})
   const outlineGroup = useRef<HTMLDivElement>(null)
   const flash = useRef(createPulse())
@@ -67,6 +75,7 @@ export const PeopleConfigBody = (): React.ReactElement => {
   const withNotice = (text: string): string => [text, notice.text].filter(Boolean).join('\n')
   const describeTrail = (index: number): string => withNotice(`${trail.labels[index] ?? ''}: ${trail.optionDescriptions?.[index] ?? ''}`)
   const describeOutline = (key: OutlineKey): string => withNotice(`${people[key].name}: ${people[key].description ?? ''}`)
+  const describeFollow = (key: FollowKey): string => withNotice(`${people[key].name}: ${people[key].description ?? ''}`)
   const describeDirection = (index: number): string => withNotice(`${contoursDirection.labels[index] ?? ''}: ${contoursDirection.optionDescriptions?.[index] ?? ''}`)
 
   const clickTrail = (option: PeopleTrail, index: number): void => {
@@ -81,6 +90,13 @@ export const PeopleConfigBody = (): React.ReactElement => {
     if (action === 'retry') peopleRegions.retry()
     if (action !== 'none') updateConfigItem('people', key, !people[key].value)
     updateInfo(describeOutline(key))
+  }
+
+  const clickFollow = (key: FollowKey): void => {
+    const action = followClick(people[key].value, notice)
+    if (action === 'retry') peopleRegions.retry()
+    if (action === 'toggle') updateConfigItem('people', key, !people[key].value)
+    updateInfo(describeFollow(key))
   }
 
   const clickDirection = (option: ContoursDirection, index: number): void => {
@@ -168,6 +184,28 @@ export const PeopleConfigBody = (): React.ReactElement => {
       </div>
       <div className={classNames({ 'people-dimmed': dimmed.reach })} data-people-reach>
         <ConfigSectionItems name='people' only={REACH_ONLY} onChange={updateConfigItem} />
+      </div>
+      <div className='people-group'>
+        <h4 className='people-group__name' id='people-follow-name'>Follow</h4>
+        <div className='people-chips people-chips--three' role='group' aria-labelledby='people-follow-name'>
+          {FOLLOW_KEYS.map((key) => {
+            const isOn = people[key].value
+            return (
+              <button
+                key={key}
+                type='button'
+                className={classNames('effect-chip', { 'effect-chip--on': isOn, 'people-dimmed': followDim[key] })}
+                aria-pressed={isOn}
+                aria-disabled={notice.isBlocked && !isOn}
+                data-people-follow={key}
+                {...info(describeFollow(key))}
+                onClick={() => clickFollow(key)}
+              >
+                <span className='effect-chip__label'>{followChipText(people[key].name, isOn, regions)}</span>
+              </button>
+            )
+          })}
+        </div>
       </div>
     </>
   )
