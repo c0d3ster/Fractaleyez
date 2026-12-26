@@ -29,6 +29,7 @@ export const peopleConfig = {
   reach_STEP_SIZE: 1,
 
   // The Follow effects, which follow the head of the largest person. Each is a switch of its own.
+  thirdEye_DEFAULT: false,
   tunnel_DEFAULT: false,
   lean_DEFAULT: false,
 } as const

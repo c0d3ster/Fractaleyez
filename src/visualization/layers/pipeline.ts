@@ -25,7 +25,7 @@ import { FractalLayer } from './fractal-layer'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
 import { Follow, PeopleFollow } from './people-follow'
-import { effectsUseMask, targetOpacity, usesLean, usesTunnel, wantsRegions } from './plan'
+import { effectsUseMask, targetOpacity, usesLean, usesThirdEye, usesTunnel, wantsRegions } from './plan'
 import { PostEffects } from './post-effects'
 import { TunnelBend } from './tunnel-projection'
 import { VideoLayer } from './video-layer'
@@ -198,27 +198,38 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     // While Video changes what it plays, the outline comes and goes with its own picture.
     people = view && video ? { ...view, strength: view.strength * video.stepOutline(deltaTime) } : view
   }
-  // Tunnel and Lean follow the head of the largest person: the far end of the Orbit tunnel goes behind it, and Orbit and the fractal tilt
-  // with the body. Both are added on top of what the layers do themselves, and with neither on nothing here touches them.
+  // The Third eye, Tunnel and Lean follow the head of the largest person: the logo sits on its forehead, the far end of the Orbit tunnel
+  // and the fractal's center go behind it, and Orbit and the fractal tilt with the body. Each is added on top of what the layers do themselves, and with none on
+  // nothing here touches them.
   const follow = new PeopleFollow()
   const tunnelBend = new TunnelBend()
   let leaning = false
+  let eyed = false
   let tunnelling = false
   let followed: Follow | null = null
   window.getPeopleFollow = () => followed
   const stepFollow = (deltaTime: number): void => {
     const { layers, people: peopleEffects } = window.config
     const isVideoOn = isTypeOn(layers, 'video')
-    const settings = { tunnel: isVideoOn && usesTunnel(layers, peopleEffects), lean: isVideoOn && usesLean(layers, peopleEffects) }
+    const settings = { thirdEye: isVideoOn && usesThirdEye(layers, peopleEffects), tunnel: isVideoOn && usesTunnel(layers, peopleEffects), lean: isVideoOn && usesLean(layers, peopleEffects) }
     const frame = people && { people: people.people, isMirrored: people.clip === null, source: people.clip, arrivedAt: people.arrivedAt }
-    followed = follow.step(deltaTime, settings, frame, { aspect: window.innerWidth / Math.max(1, window.innerHeight), crossfadeMs: getParticleCrossfadeDurationMs() })
-    const { tunnel, lean } = followed
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight)
+    followed = follow.step(deltaTime, settings, frame, { aspect, crossfadeMs: getParticleCrossfadeDurationMs() })
+    const { tunnel, lean, eye, head } = followed
     tunnelBend.apply(camera.getCamera(), tunnel.x, tunnel.y)
     const isTunnelling = tunnel.x !== 0 || tunnel.y !== 0
     if (isTunnelling || tunnelling) {
       tunnelling = isTunnelling
       stack.layers.forEach((layer) => {
         if (layer instanceof FractalLayer) layer.setTunnel(tunnel.x, tunnel.y)
+      })
+    }
+    // The logo is drawn on the forehead, never written there: its stored position and size stay as they are.
+    const thirdEye = eye !== 0 && head ? { head, amount: eye, aspect } : null
+    if (thirdEye || eyed) {
+      eyed = thirdEye !== null
+      stack.layers.forEach((layer) => {
+        if (layer instanceof LogoLayer) layer.setThirdEye(thirdEye)
       })
     }
     if (lean === 0 && !leaning) return

@@ -51,8 +51,19 @@ export const usesTunnel = (layers: LayersConfigSection, { tunnel }: Pick<PeopleC
 export const usesLean = (layers: LayersConfigSection, { lean }: Pick<PeopleConfigSection, 'lean'>): boolean =>
   lean.value && (isTypeOn(layers, 'orbit') || isTypeOn(layers, 'fractal'))
 
-/** Whether a look follows someone's head: Tunnel or Lean, with a layer to act on. Without one its chip is dimmed and nothing is looked for. */
-export const usesFollow = (layers: LayersConfigSection, people: Pick<PeopleConfigSection, 'tunnel' | 'lean'>): boolean => usesTunnel(layers, people) || usesLean(layers, people)
+/** Whether the Third eye has a logo to place: it is on and so is a Logo layer. It never adds or enables one. */
+export const usesThirdEye = (layers: LayersConfigSection, { thirdEye }: Pick<PeopleConfigSection, 'thirdEye'>): boolean => thirdEye.value && isTypeOn(layers, 'logo')
+
+/** Whether a look follows someone's head: the Third eye, Tunnel or Lean, with a layer to act on. Without one its chip is dimmed and nothing is looked for. */
+export const usesFollow = (layers: LayersConfigSection, people: Pick<PeopleConfigSection, 'thirdEye' | 'tunnel' | 'lean'>): boolean =>
+  usesThirdEye(layers, people) || usesTunnel(layers, people) || usesLean(layers, people)
+
+/**
+ * Whether the logo is the Third eye's to place: it is on, with a Logo layer and a Video layer to find the head in. The Logo Pad then says
+ * so, and a drag of the logo turns the Third eye off instead of moving it. True with nobody in frame too, where the logo waits at its
+ * stored place.
+ */
+export const logoFollows = (layers: LayersConfigSection, people: Pick<PeopleConfigSection, 'thirdEye'>): boolean => isTypeOn(layers, 'video') && usesThirdEye(layers, people)
 
 /**
  * Whether a people effect of the Video layer needs to know where the people are, with no region set. With Video off or out of the stack

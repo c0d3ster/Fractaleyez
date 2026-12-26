@@ -18,6 +18,7 @@ import { createBicubicUniforms, enableBicubicMap } from './bicubic-map'
 import { Layer } from './layer'
 import { LogoSolid } from './logo-solid'
 import { shiftProjection } from './logo-projection'
+import { blendPlace, eyePlace, type LogoPlace, type ThirdEye } from './third-eye'
 import { copyMatrix, followTwist, rigidTurn, twistForSpin } from './logo-spiral'
 import { BLOOM_CAPACITY, LogoBloomMesh } from './logo-bloom-mesh'
 import {
@@ -247,6 +248,10 @@ export class LogoLayer implements Layer {
   private readonly outlineMatrix = new THREE.Matrix4()
   private readonly outlineCorner = new THREE.Vector3()
   private readonly bufferSize = new THREE.Vector2()
+  // The Third eye: the head the logo sits on and how far it is there, or null at its stored place (setThirdEye).
+  private eye: ThirdEye | null = null
+  // The zoom chain's rigid turn as drawn: zoomRoll, less what the Third eye holds still.
+  private shownZoomRoll = 0
 
   // Its opaque caps and walls hide the far face and the inside of the 3D solid.
   readonly needsDepth = true
@@ -323,6 +328,14 @@ export class LogoLayer implements Layer {
     this.bicubic.uBicubic.value = amount
   }
 
+  /**
+   * The Third eye (third-eye.ts): the logo is drawn that far from its stored position and size toward the forehead of `head`, tilted with
+   * it, and its Spin stands still and eases upright meanwhile. Null draws it as stored. Nothing here writes the config.
+   */
+  setThirdEye = (eye: ThirdEye | null): void => {
+    this.eye = eye
+  }
+
   /** The most copies the Bloom draws, from the Quality tier. */
   setBloomCap = (copies: number): void => {
     this.bloomCap = Math.min(BLOOM_CAPACITY, copies)
@@ -351,7 +364,7 @@ export class LogoLayer implements Layer {
     if (bloomed) {
       this.outlineMatrix.fromArray(copyMatrix(1, this.bloomRoll, aspect, 0, 0))
     } else if (zoomed) {
-      this.outlineMatrix.fromArray(copyMatrix(1, this.zoomRoll, aspect, logo.focusX.value - 0.5, 0.5 - logo.focusY.value))
+      this.outlineMatrix.fromArray(copyMatrix(1, this.shownZoomRoll, aspect, logo.focusX.value - 0.5, 0.5 - logo.focusY.value))
     } else {
       this.outlineMatrix.copy(this.plain.group.matrix)
     }
@@ -548,21 +561,34 @@ export class LogoLayer implements Layer {
     const viewHeight = 2 * LOGO_DISTANCE * Math.tan((camera.fov / 2) * (Math.PI / 180))
     // The beat only swells the logo while the Effects Wob Wob switch is on, like the particles' recoil.
     const swell = window.config.effects.wobWob.value ? beat.value * logoConfig.beatScale : 0
-    const size = viewHeight * logoConfig.baseHeightFraction * logo.size.value * (1 + swell)
-    this.logo.scale.set(size * (image.width / image.height), size, size * DEPTH_FRACTION)
+    const aspect = image.width / image.height
+    // The Third eye draws the logo between its stored place and the forehead. With it away every value below is the stored one, untouched.
+    const { eye } = this
+    const place: LogoPlace | null = eye && blendPlace(
+      { x: logo.positionX.value, y: logo.positionY.value, height: logoConfig.baseHeightFraction * logo.size.value, tilt: 0 },
+      eyePlace(eye, aspect, this.visibleBounds),
+      eye.amount,
+    )
+    const logoSize = place ? place.height / logoConfig.baseHeightFraction : logo.size.value
+    // How much of the logo's own turn shows: all of it, less what the Third eye holds upright.
+    const own = eye ? 1 - eye.amount : 1
+    const size = viewHeight * logoConfig.baseHeightFraction * logoSize * (1 + swell)
+    this.logo.scale.set(size * aspect, size, size * DEPTH_FRACTION)
     this.logo.visible = true
 
     // The pad's spot on the screen, 0..1 across the view with y down. The logo stays straight ahead of the camera and the
     // projection is shifted to put it there, so it is seen head-on wherever it sits: moved to a corner, a face-on logo
     // still shows no walls (it would look turned) and its face fade below reads the angle it is really seen at.
-    shiftProjection(camera, (logo.positionX.value - 0.5) * 2, (0.5 - logo.positionY.value) * 2)
+    shiftProjection(camera, ((place?.x ?? logo.positionX.value) - 0.5) * 2, (0.5 - (place?.y ?? logo.positionY.value)) * 2)
 
     const shake = beat.value * logo.shake.value * viewHeight * SHAKE_VIEWPORT_FRACTION
     this.logo.position.x = shake ? (Math.random() - 0.5) * 2 * shake : 0
     this.logo.position.y = shake ? (Math.random() - 0.5) * 2 * shake : 0
 
     // Speed 0 is still, negative turns the other way, and the music speeds it up by the same multiplier Orbit uses.
-    const spin = logo.spinSpeed.value * getMusicSpeedMultiplier(audio) * (deltaTime / 1000)
+    // On a head the Spin stands still, so the head's tilt shows; it carries on from where it stopped once the logo is back.
+    const spinSpeed = eye ? 0 : logo.spinSpeed.value
+    const spin = spinSpeed * getMusicSpeedMultiplier(audio) * (deltaTime / 1000)
     const is3D = logo.threeD.value
     // Flat: only the near face draws and the image rolls in the screen plane (positive is clockwise, like Rotation).
     // 3D: turns around the vertical axis through the logo's center, like a planet on its axis.
@@ -593,7 +619,7 @@ export class LogoLayer implements Layer {
     const levelsPerSecond = window.config.user.speed.value * ZOOM_DOUBLINGS_PER_SPEED / Math.log2(ZOOM_RATIO) * getMusicSpeedMultiplier(audio)
     const levelStep = isZooming ? levelsPerSecond * (deltaTime / 1000) : 0
     // With Zoom on, Spin twists the chain into a spiral; the spin the twist does not cover turns the chain rigidly (logo-spiral.ts).
-    this.twist = followTwist(this.twist, zoomOn ? twistForSpin(logo.spinSpeed.value) : 0, deltaTime / 1000)
+    this.twist = followTwist(this.twist, zoomOn ? twistForSpin(spinSpeed) : 0, deltaTime / 1000)
     // The chain turns about the focus point, so the dive stays on it: the rigid turn is zoomRoll and the twist adds a turn per level
     // (logo-spiral.ts). The plain logo turns about its middle. Flat, both are set in each solid's own matrix and the group never turns;
     // in 3D the group turns on its vertical axis, easing face-on while the chain is in.
@@ -608,7 +634,8 @@ export class LogoLayer implements Layer {
     if (isZooming) this.zoomRoll = wrapAngle(this.zoomRoll + dialTurn + rigidTurn(spin, this.twist, levelStep))
     // The bloom is always flat and turns in the screen plane by the logo's own heading, so the Spin dial's true north stands it upright
     // whatever its turn when it came in, and Spin and the dial turn it like the plain logo.
-    this.bloomRoll = this.bearing
+    this.bloomRoll = this.bearing * own
+    this.shownZoomRoll = this.zoomRoll * own
     // Back to Single and still fading: start from the bearing (scaled by the fade, so the logo leaves face-on) and follow the spin without
     // wrapping, so the fade ends exactly on the bearing.
     if (!flatOn && this.wasFlatOn) this.releaseTilt = this.bearing - dialTurn - spin
@@ -617,9 +644,8 @@ export class LogoLayer implements Layer {
     this.wasFlatOn = flatOn
     this.releaseTilt = flatOn ? this.heldTilt : this.releaseTilt + dialTurn + spin
     logoHeading.report(this.bearing)
-    this.logo.rotation.y = is3D ? (isFlat ? this.releaseTilt * (1 - flatMix) : this.bearing) : 0
-    const aspect = image.width / image.height
-    this.plain.group.matrix.fromArray(copyMatrix(1, is3D ? 0 : this.bearing, aspect, 0, 0))
+    this.logo.rotation.y = is3D ? (isFlat ? this.releaseTilt * (1 - flatMix) : this.bearing) * own : 0
+    this.plain.group.matrix.fromArray(copyMatrix(1, is3D ? 0 : this.bearing * own, aspect, 0, 0))
     this.plain.group.matrixWorldNeedsUpdate = true
     // Turns toward where the camera has got to: its direction sets the way the logo leans (pad units, y down) and how
     // far it is through its swing sets how far. The angle at the edge of the swing also grows with Sway, but on a
@@ -634,7 +660,9 @@ export class LogoLayer implements Layer {
     this.pivot.rotation.set(
       clamp(steer.y, -range, range) * lean,
       clamp(steer.x, -range, range) * lean,
-      0,
+      // The head's tilt, on the pivot since a turn of the logo itself would shear it (its scale carries the image's shape). Three turns
+      // counter-clockwise, and the lean above is applied after it.
+      place ? -place.tilt : 0,
     )
     // Fades by how edge-on the faces are to the viewer, whether the turn came from the spin or the lean.
     this.faceNormal.set(0, 0, 1).applyQuaternion(this.logo.quaternion).applyQuaternion(this.pivot.quaternion)
@@ -644,10 +672,10 @@ export class LogoLayer implements Layer {
     this.plain.update({ is3D, hasWalls: this.hasWalls, opacity: 1 - flatMix, faceOpacity })
     if (isZooming) this.zoomPhase = wrap01(this.zoomPhase + levelStep)
     // Run at zoomMix 0 too, which hides the chain.
-    this.updateZoom({ x: logo.focusX.value, y: logo.focusY.value }, aspect, this.zoomRoll, this.zoomMix, faceOpacity)
+    this.updateZoom({ x: logo.focusX.value, y: logo.focusY.value }, aspect, this.shownZoomRoll, this.zoomMix, faceOpacity)
     // The root's size on screen without the beat's swell, so a copy at the pixel cutoff does not flicker with the beat.
     const bufferHeight = this.renderer.getDrawingBufferSize(this.bufferSize).y
-    const rootPx = bufferHeight * logoConfig.baseHeightFraction * logo.size.value * Math.max(1, aspect)
+    const rootPx = bufferHeight * logoConfig.baseHeightFraction * logoSize * Math.max(1, aspect)
     this.updateBloom(aspect, rootPx, deltaTime, audio)
     // The Effects glow switch drives the logo too, with the same formula as the global bloom.
     const glow = window.config.effects.glow.value ? Math.min(1, beat.value * beat.energy) : 0

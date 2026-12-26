@@ -79,7 +79,7 @@ describe('people effects', () => {
 
   it('saves the Trail and its Length with the Video layer and reads them back', () => {
     const stored = toStoredConfig(withTrail('color', 1.5))
-    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true, contours: false, contoursDirection: 'out', shockwave: false, glow: false, reach: 25, tunnel: false, lean: false })
+    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true, contours: false, contoursDirection: 'out', shockwave: false, glow: false, reach: 25, thirdEye: false, tunnel: false, lean: false })
     const { people } = readPreset(structuredClone(stored)).config
     expect(people.trail.value).toBe('color')
     expect(people.trailLength.value).toBe(1.5)
@@ -135,7 +135,7 @@ describe('people effects', () => {
     config.people.glow.value = true
     config.people.reach.value = 40
     const stored = toStoredConfig(config)
-    expect(stored.people).toEqual({ trail: 'off', trailLength: 1, trailSilhouette: false, trailMask: true, contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40, tunnel: false, lean: false })
+    expect(stored.people).toEqual({ trail: 'off', trailLength: 1, trailSilhouette: false, trailMask: true, contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40, thirdEye: false, tunnel: false, lean: false })
     const { people } = readPreset(structuredClone(stored)).config
     expect(outlineValues(people)).toEqual({ contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40 })
     // Bare values only: the names, options and ranges come from the defaults.
@@ -175,10 +175,10 @@ describe('people effects', () => {
     const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { contours: { value: true }, contoursDirection: { value: 'in' }, reach: { value: 10 } } }).config
     expect(outlineValues(people)).toEqual({ ...OUTLINES_OFF, contours: true, contoursDirection: 'in', reach: 10 })
   })
-  const followValues = ({ tunnel, lean }: typeof configDefaults.people) => ({ tunnel: tunnel.value, lean: lean.value })
-  const FOLLOW_OFF = { tunnel: false, lean: false }
+  const followValues = ({ thirdEye, tunnel, lean }: typeof configDefaults.people) => ({ thirdEye: thirdEye.value, tunnel: tunnel.value, lean: lean.value })
+  const FOLLOW_OFF = { thirdEye: false, tunnel: false, lean: false }
 
-  it.each(['tunnel', 'lean'] as const)('saves %s and reads it back, alone', (key) => {
+  it.each(['thirdEye', 'tunnel', 'lean'] as const)('saves %s and reads it back, alone', (key) => {
     const config = structuredClone(configDefaults)
     config.people[key].value = true
     const stored = toStoredConfig(config)
@@ -195,7 +195,7 @@ describe('people effects', () => {
     config.people.lean.value = true
     config.people.glow.value = true
     const { people } = readPreset(structuredClone(toStoredConfig(config))).config
-    expect(followValues(people)).toEqual({ tunnel: true, lean: true })
+    expect(followValues(people)).toEqual({ thirdEye: false, tunnel: true, lean: true })
     expect(outlineValues(people)).toEqual({ ...OUTLINES_OFF, glow: true })
   })
 
@@ -220,13 +220,43 @@ describe('people effects', () => {
     const read = (people: Record<string, unknown>) => followValues(readPreset({ video: { clips: ['galaxy.mp4'] }, people }).config.people)
     expect(read({ tunnel: 'behind', lean: 0.4 })).toEqual(FOLLOW_OFF)
     expect(read({ tunnel: 1, lean: null })).toEqual(FOLLOW_OFF)
-    expect(read({ tunnel: true, lean: 'left' })).toEqual({ tunnel: true, lean: false })
-    // A field a newer version added (the Third eye's) is left out, and the rest still loads.
-    expect(read({ lean: true, thirdEye: true, sway: 3 })).toEqual({ tunnel: false, lean: true })
+    expect(read({ tunnel: true, lean: 'left' })).toEqual({ ...FOLLOW_OFF, tunnel: true })
+    // A field a newer version added is left out, and the rest still loads.
+    expect(read({ lean: true, skeleton: true, sway: 3 })).toEqual({ ...FOLLOW_OFF, lean: true })
+  })
+
+  it('loads a Third eye value of the wrong kind as off', () => {
+    const read = (people: Record<string, unknown>) => followValues(readPreset({ video: { clips: ['galaxy.mp4'] }, people }).config.people)
+    expect(read({ thirdEye: 'forehead' })).toEqual(FOLLOW_OFF)
+    expect(read({ thirdEye: 1 })).toEqual(FOLLOW_OFF)
+    expect(read({ thirdEye: null, tunnel: true })).toEqual({ ...FOLLOW_OFF, tunnel: true })
+    expect(read({ thirdEye: { x: 0.4, y: 0.2 } })).toEqual(FOLLOW_OFF)
+  })
+
+  it('loads a preset saved with Tunnel and Lean, before the Third eye, with it off and the logo where it was stored', () => {
+    const { people, logo } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { tunnel: true, lean: true }, logo: { positionX: 0.2, positionY: 0.7, size: 1.5 } }).config
+    expect(followValues(people)).toEqual({ thirdEye: false, tunnel: true, lean: true })
+    expect([logo.positionX.value, logo.positionY.value, logo.size.value]).toEqual([0.2, 0.7, 1.5])
+  })
+
+  it('saves the logo as it is stored with the Third eye on: following is drawn, never written, so the switch is all a preset gets', () => {
+    const config = structuredClone(configDefaults)
+    config.logo.positionX.value = 0.2
+    config.logo.positionY.value = 0.7
+    config.logo.size.value = 1.5
+    const before = toStoredConfig(structuredClone(config)).logo
+    config.people.thirdEye.value = true
+    const stored = toStoredConfig(config)
+    expect(stored.logo).toEqual(before)
+    expect(stored.logo).toMatchObject({ positionX: 0.2, positionY: 0.7, size: 1.5 })
+    expect(stored.people?.thirdEye).toBe(true)
+    const loaded = readPreset(structuredClone(stored)).config
+    expect(loaded.people.thirdEye.value).toBe(true)
+    expect([loaded.logo.positionX.value, loaded.logo.positionY.value, loaded.logo.size.value]).toEqual([0.2, 0.7, 1.5])
   })
 
   it('reads Tunnel and Lean in the older full-item shape', () => {
-    const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { tunnel: { value: true }, lean: { value: true } } }).config
-    expect(followValues(people)).toEqual({ tunnel: true, lean: true })
+    const { people } = readPreset({ video: { clips: ['galaxy.mp4'] }, people: { thirdEye: { value: true }, tunnel: { value: true }, lean: { value: true } } }).config
+    expect(followValues(people)).toEqual({ thirdEye: true, tunnel: true, lean: true })
   })
 })

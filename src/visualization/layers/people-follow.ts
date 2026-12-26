@@ -13,8 +13,8 @@ export type FollowFrame = {
   arrivedAt: number
 }
 
-/** Which Follow effects have something to act on (usesTunnel and usesLean in plan.ts). */
-export type FollowSettings = { tunnel: boolean; lean: boolean }
+/** Which Follow effects have something to act on (usesThirdEye, usesTunnel and usesLean in plan.ts). */
+export type FollowSettings = { thirdEye: boolean; tunnel: boolean; lean: boolean }
 
 export type FollowScreen = {
   /** The screen's width over its height, which the mask is stretched over. */
@@ -41,18 +41,20 @@ export type Follow = {
   tunnel: { x: number; y: number }
   /** How far Orbit and the fractal tilt, in radians clockwise. 0 with Lean off or nobody there. */
   lean: number
+  /** How far the logo is on the forehead: 0 at its stored place (the Third eye off, or nobody there), 1 on the head. */
+  eye: number
   /** The head that is followed, or null with nothing following or nobody found yet. */
   head: ScreenHead | null
 }
 
-const NOTHING: Follow = { tunnel: { x: 0, y: 0 }, lean: 0, head: null }
+const NOTHING: Follow = { tunnel: { x: 0, y: 0 }, lean: 0, eye: 0, head: null }
 /** `value` as far as an effect is in. Exactly 0 while it is out (never -0), which is what tells the layers there is nothing to do. */
 const scaled = (value: number, amount: number): number => (amount === 0 ? 0 : value * amount)
 // Below this a fading head no longer shows, so it is let go and everything is exactly as with the effects off.
 const GONE = 0.001
 
 /**
- * Follows the head of the largest person for the Follow effects (docs/prd/people-effects.md): steps the tracker once per new mask, eases
+ * Follows the head of the largest person for the Follow effects (docs/prd/people-effects.md), the Third eye, Tunnel and Lean: steps the tracker once per new mask, eases
  * it once per drawn frame, and turns the head into what each effect needs on the screen. Each effect comes in and goes out over the
  * crossfade time, and with nobody in frame, or the effect off, what it gave eases back to nothing. With every effect off and faded out no
  * tracker runs.
@@ -64,13 +66,15 @@ export class PeopleFollow {
   private isMirrored = false
   private tunnel = 0
   private lean = 0
+  private eye = 0
 
   /** Once per drawn frame. `frame` is null while there is no mask: Video is off, or the model is not there yet. */
   step = (deltaMs: number, settings: FollowSettings, frame: FollowFrame | null, { aspect, crossfadeMs }: FollowScreen): Follow => {
     this.tunnel = stepOpacity(this.tunnel, settings.tunnel ? 1 : 0, deltaMs, crossfadeMs)
     this.lean = stepOpacity(this.lean, settings.lean ? 1 : 0, deltaMs, crossfadeMs)
-    const isWanted = settings.tunnel || settings.lean
-    if (!isWanted && this.tunnel === 0 && this.lean === 0) {
+    this.eye = stepOpacity(this.eye, settings.thirdEye ? 1 : 0, deltaMs, crossfadeMs)
+    const isWanted = settings.thirdEye || settings.tunnel || settings.lean
+    if (!isWanted && this.tunnel === 0 && this.lean === 0 && this.eye === 0) {
       this.tracker = null
       this.source = undefined
       return NOTHING
@@ -86,6 +90,7 @@ export class PeopleFollow {
     return {
       tunnel: { x: scaled(2 * x - 1, presence * this.tunnel), y: scaled(1 - 2 * head.y, presence * this.tunnel) },
       lean: scaled(tilt, presence * this.lean),
+      eye: scaled(presence, this.eye),
       head: { x, y: head.y, width: head.width, tilt, presence },
     }
   }
