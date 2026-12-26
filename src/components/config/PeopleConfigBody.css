@@ -15,6 +15,11 @@
   opacity: .8;
 }
 
+/* On the phone's sheet the page is dark, like the slider names there. */
+.menu-config-items .people-group__name {
+  color: #ddd;
+}
+
 /* Pick one: the four sit in one row, sharing its width. */
 .people-trail {
   display: grid;

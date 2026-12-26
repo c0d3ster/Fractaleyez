@@ -45,6 +45,10 @@ const SHOTS = {
   // The People tab while the model downloads: the chip that was clicked shows how far it is.
   'tab-downloading': { mask: 'slow', setup: PLAIN, tab: true, click: 'color', settle: 2500 },
   'tab-on': { setup: PLAIN, tab: true, click: 'echoes' },
+  // The same tab worked by keyboard alone, in the sidebar and in the expanded view (M): Enter on People, Tab to the chips, Space on
+  // Echoes, Tab on to Length and an arrow key to lengthen it.
+  'tab-keyboard': { setup: PLAIN, tab: true, keyboard: true },
+  'expanded-keyboard': { setup: PLAIN, expanded: true, keyboard: true },
 }
 
 // Opens the sidebar's Video row on its People tab. The sidebar itself is opened with its hotkey first.
@@ -78,6 +82,15 @@ const run = async () => {
     // Long enough for what the app fetches on start to settle (the preset lists, which put the default look back when they land).
     await sleep(5000)
     await page.evaluate(`window.setQuality('quality'); ${shot.setup}`)
+    // The surface with the config on it: the page's sidebar, or the expanded view's own window.
+    let surface = page
+    if (shot.expanded) {
+      const opened = context.waitForEvent('page', { timeout: 30000 })
+      await page.keyboard.press('m')
+      surface = await opened
+      await surface.waitForSelector('.category-container--video', { timeout: 30000 })
+      await sleep(1000)
+    }
     if (shot.tab) {
       await page.keyboard.press('n')
       await page.waitForSelector('.category-container--video', { timeout: 30000 })
@@ -85,6 +98,21 @@ const run = async () => {
       // A real click: the row's header is also its opacity slider, and tells a click from a drag by the pointer.
       if (await page.$('.category-container--video .hide-content')) await page.click('.category-container--video .layer-header__title')
       await sleep(500)
+    }
+    if (shot.keyboard) {
+      const focused = () => surface.evaluate(() => {
+        const el = document.activeElement
+        return el?.dataset.peopleTrail ?? (el?.getAttribute('type') === 'range' ? `range:${el.getAttribute('name')}` : el?.textContent ?? null)
+      })
+      await surface.evaluate(() => [...document.querySelectorAll('.category-container--video [role=tab]')].find((el) => el.textContent === 'People')?.focus())
+      const steps = [await focused()]
+      await surface.keyboard.press('Enter')
+      for (const key of ['Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab', 'ArrowRight']) {
+        await surface.keyboard.press(key)
+        steps.push(`${key}: ${await focused()}`)
+      }
+      report[name] = { keyboard: steps }
+    } else if (shot.tab) {
       report[name] = { tab: await page.evaluate(OPEN_TAB) }
       await sleep(300)
       if (shot.click) await page.click(`[data-people-trail="${shot.click}"]`)
@@ -94,11 +122,11 @@ const run = async () => {
       trail: window.config.people.trail.value,
       length: window.config.people.trailLength.value,
       clips: window.config.video.clips,
-      chips: [...document.querySelectorAll('[data-people-trail]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`),
       status: document.querySelector('.people-status')?.textContent ?? null,
     }))
-    report[name] = { ...report[name], ...state }
-    await page.screenshot({ path: path.join(outDir, `${name}.png`) })
+    const chips = await surface.evaluate(() => [...document.querySelectorAll('[data-people-trail]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
+    report[name] = { ...report[name], ...state, chips }
+    await surface.screenshot({ path: path.join(outDir, `${name}.png`) })
     console.log(name, JSON.stringify(report[name]))
     await context.close()
   }
