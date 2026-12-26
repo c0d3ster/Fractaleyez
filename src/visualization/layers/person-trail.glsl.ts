@@ -56,20 +56,23 @@ export const trailSmearShader = /* glsl */ `
   }
 `
 
-/** One picture of the trail, drawn over the ones before it at `uAlpha`. `uTint.a` is how far its colors go to its brightness times the tint. */
+/** One picture of the trail, drawn over the ones before it at `uAlpha`. `uTint.a` is how far its colors go to its brightness times the tint. With
+ * `uIsFlat` it is only its shape, in the tint, which is black without one. */
 export const trailLayerShader = /* glsl */ `
   precision highp float;
 
   uniform sampler2D uMap;
   uniform float uAlpha;
   uniform vec4 uTint;
+  uniform bool uIsFlat;
 
   varying vec2 vUv;
 
   void main() {
     vec4 texel = texture2D(uMap, vUv);
     float brightness = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
-    gl_FragColor = vec4(mix(texel.rgb, uTint.rgb * brightness, uTint.a), texel.a) * uAlpha;
+    vec3 picture = mix(texel.rgb, uTint.rgb * brightness, uTint.a);
+    gl_FragColor = vec4(uIsFlat ? min(uTint.rgb, 1.0) * texel.a : picture, texel.a) * uAlpha;
   }
 `
 

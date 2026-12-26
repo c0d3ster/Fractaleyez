@@ -79,10 +79,16 @@ describe('people effects', () => {
 
   it('saves the Trail and its Length with the Video layer and reads them back', () => {
     const stored = toStoredConfig(withTrail('color', 1.5))
-    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5 })
+    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true })
     const { people } = readPreset(structuredClone(stored)).config
     expect(people.trail.value).toBe('color')
     expect(people.trailLength.value).toBe(1.5)
+    expect(people.trailMask.value).toBe(true)
+    const unmasked = structuredClone(configDefaults)
+    unmasked.people.trailMask.value = false
+    unmasked.people.trailSilhouette.value = true
+    expect(readPreset(toStoredConfig(unmasked)).config.people).toMatchObject({ trailMask: { value: false }, trailSilhouette: { value: true } })
+    expect(readPreset({ video: { clips: ['galaxy.mp4'] }, people: { trail: 'echoes', trailMask: 'no' } }).config.people.trailMask.value).toBe(true)
     // Bare values only: the names and ranges come from the defaults.
     expect(people.trailLength).toEqual({ ...configDefaults.people.trailLength, value: 1.5 })
   })

@@ -36,6 +36,12 @@ export type Layer = {
    * trails). Asked after `render`. Null or omitted means nothing does, and the compositor draws as it always has.
    */
   getRegionSpill?: () => THREE.Texture | null
+
+  /** Whether what getRegionSpill gives counts as the people for the other layers' regions (Mask Layers). Omitted means it does. */
+  isSpillMasking?: () => boolean
+
+  /** Whether it goes by this layer's own region as the people do, so it is cut out where they are (a silhouette). Omitted means it always shows. */
+  isSpillCutOut?: () => boolean
   /** Called every frame the layer is fully faded out (effective and target opacity 0), e.g. to free its resources. */
   onHidden?: () => void
 }

@@ -42,7 +42,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 | Group | Controls | How it works |
 |---|---|---|
-| Trail | Off, Smear, Echoes, Color | Pick one. A Length slider, 0.3 to 2 s |
+| Trail | Off, Smear, Echoes, Color | Pick one. A Length slider, 0.3 to 2 s, and the Silhouette and Mask Layers switches |
 | Outline | Contours, Shockwave, Glow | Chips that combine. An Out / In switch for Contours, and a Reach slider |
 | Follow | Third eye, Tunnel | Two chips |
 
@@ -68,7 +68,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Tunnel | The far end of the orbit tunnel stays behind the head |
 | Skeleton (M5) | The person is hidden and a skeleton dances in their place, matching their moves |
 
-- **Trails belong to the Video layer:** they sit right behind the person and use Video's opacity and blend mode. They show outside the person even when Video's region is People.
+- **Trails belong to the Video layer:** they sit right behind the person and use Video's opacity and blend mode. With People it shows on its own, with none of the clipped background around it. Two switches: **Silhouette** (off by default) makes the trail the person's flat shape instead of their picture, in palette colors with Color and dark with Smear and Echoes, which on a Background Video are holes like the person's own. **Mask Layers** (on by default) has the other layers' regions take the trail for the person: one on Background stays out of it and one on People shows in it. Off, they go by the person alone.
 - **Outline effects draw over the finished stack,** before the regular effects, so the kaleidoscope mirrors them. They don't use Video's opacity.
 - This Shockwave is separate from the one in Effects, which leaves from the center. Both can be on.
 - **Nobody in frame:** outlines and trails fade out, and the logo and tunnel ease back to where they were.
@@ -96,7 +96,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 ## Data
 
-A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `echoes`, `color`), `trailLength`, `contours`, `contoursDirection` (`out`, `in`), `shockwave`, `glow`, `reach`, `thirdEye`, `tunnel`. Bare values, stored only when Video is in the stack. Old presets load with everything off, and an unknown value loads as the default.
+A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `echoes`, `color`), `trailLength`, `trailSilhouette`, `trailMask`, `contours`, `contoursDirection` (`out`, `in`), `shockwave`, `glow`, `reach`, `thirdEye`, `tunnel`. Bare values, stored only when Video is in the stack. Old presets load with everything off, and an unknown value loads as the default.
 
 ## How it draws
 

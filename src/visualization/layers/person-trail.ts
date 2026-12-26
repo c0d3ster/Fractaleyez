@@ -67,6 +67,7 @@ export class PersonTrail {
   private isCompiled = false
   private isDrawn = false
   private opacity = 1
+  private isSilhouette = false
   // Its own time, which only moves while a trail shows.
   private clock = 0
   private smearPendingMs = 0
@@ -95,7 +96,7 @@ export class PersonTrail {
       uHasStamp: { value: false },
       uDrop: { value: 0 },
     })
-    this.layer = this.makePass(trailLayerShader, { uMap: { value: null }, uAlpha: { value: 0 }, uTint: { value: NO_TINT } }, OVER)
+    this.layer = this.makePass(trailLayerShader, { uMap: { value: null }, uAlpha: { value: 0 }, uTint: { value: NO_TINT }, uIsFlat: { value: false } }, OVER)
     this.over = this.makePass(trailOverShader, {
       uTrail: { value: null },
       uHasMask: { value: false },
@@ -136,9 +137,11 @@ export class PersonTrail {
    * Takes this frame's people into the trail and draws it. Returns whether there is a trail to show: not while it is faded out. `frame` is
    * null with nobody to cut out (no mask yet, or a picture it was not made from), and `lengthSeconds` is the Length as set. `opacity` is how
    * much of the picture the trail came from is on screen, so a change of clip takes the trail out with it.
+   * With `isSilhouette` it is the people's flat shape, in the palette colors for Color and black for the others, not their picture.
    */
-  draw = (frame: TrailFrame | null, lengthSeconds: number, opacity = 1): boolean => {
+  draw = (frame: TrailFrame | null, lengthSeconds: number, opacity = 1, isSilhouette = false): boolean => {
     if (this.shown === 'off') return false
+    this.isSilhouette = isSilhouette
     this.opacity = this.fade * opacity
     this.withState(() => {
       if (frame && frame.source !== this.source) {
@@ -166,6 +169,9 @@ export class PersonTrail {
     uniforms.uMaskMirrored!.value = frame?.isMirrored ?? false
     this.withState(() => this.drawTo(target, this.over))
   }
+
+  /** Whether the trail has nothing to show of its own, a black silhouette, so where the people are cut out it is a hole like theirs. */
+  isCutOut = (): boolean => this.isSilhouette && this.shown !== 'color'
 
   /** The trail drawn this frame: its alpha is where it shows. Null when there is none. */
   getTexture = (): THREE.Texture | null => (this.isDrawn ? this.out?.texture ?? null : null)
@@ -297,6 +303,7 @@ export class PersonTrail {
     this.renderer.setRenderTarget(this.out)
     this.renderer.clear()
     const { uniforms } = this.layer.material
+    uniforms.uIsFlat!.value = this.isSilhouette
     layers.forEach(({ texture, alpha, tint }) => {
       uniforms.uMap!.value = texture
       uniforms.uAlpha!.value = alpha * this.opacity

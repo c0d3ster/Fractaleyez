@@ -16,6 +16,7 @@ const selectTrail = (config: AppConfig): AppConfig['people']['trail'] => config.
 const selectIsVideoOn = ({ layers, video }: AppConfig): boolean => peopleSourceKind(layers, video.clips) !== null
 
 const LENGTH_ONLY = ['trailLength'] as const
+const TRAIL_SWITCHES = ['trailSilhouette', 'trailMask'] as const
 
 /**
  * The Video layer's People tab: the effects that react to the people in its picture (docs/prd/people-effects.md). A Trail is picked with
@@ -70,6 +71,9 @@ export const PeopleConfigBody = (): React.ReactElement => {
       </div>
       <div className={classNames({ 'people-dimmed': isOff || notice.isBlocked })} data-people-length>
         <ConfigSectionItems name='people' only={LENGTH_ONLY} onChange={updateConfigItem} />
+        <div className='config-checkbox-row'>
+          <ConfigSectionItems name='people' only={TRAIL_SWITCHES} onChange={updateConfigItem} />
+        </div>
       </div>
     </>
   )

@@ -132,6 +132,8 @@ export type PeopleTrail = typeof peopleConfig.trail_OPTIONS[number]
 export type PeopleConfigSection = {
   trail: SelectItem<PeopleTrail> // picked with the Trail chips on the People tab
   trailLength: SliderItem // seconds
+  trailSilhouette: CheckboxItem // the trail is the person's flat shape, not their picture
+  trailMask: CheckboxItem // the trail counts as the person for the other layers' regions
 }
 
 export type LayerType = 'video' | 'fractal' | 'orbit' | 'logo' // widened as layer types are added
@@ -386,6 +388,8 @@ export const configDefaults: AppConfig = {
       ],
     },
     trailLength: { name: 'Length', description: 'How far back the trail reaches, in seconds.', type: 'slider', defaultValue: peopleConfig.trailLength_DEFAULT, value: peopleConfig.trailLength_DEFAULT, min: peopleConfig.trailLength_MIN, max: peopleConfig.trailLength_MAX, step: peopleConfig.trailLength_STEP_SIZE },
+    trailSilhouette: { name: 'Silhouette', description: 'The trail is the flat shape of the person instead of their picture: in palette colors with Color, dark with the others.', type: 'checkbox', defaultValue: peopleConfig.trailSilhouette_DEFAULT, value: peopleConfig.trailSilhouette_DEFAULT },
+    trailMask: { name: 'Mask Layers', description: 'The other layers take the trail for the person: one on Background stays out of it and one on People shows in it. Off, they go by the person alone.', type: 'checkbox', defaultValue: peopleConfig.trailMask_DEFAULT, value: peopleConfig.trailMask_DEFAULT },
   },
   layers: {
     order: [...layerConfig.ORDER_DEFAULT],

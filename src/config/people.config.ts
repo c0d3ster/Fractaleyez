@@ -8,4 +8,8 @@ export const peopleConfig = {
   trailLength_MAX: 2,
   trailLength_DEFAULT: 1,
   trailLength_STEP_SIZE: 0.1,
+
+  // Whether a trail is the person's flat shape instead of their picture, and whether the other layers' regions take it for the person.
+  trailSilhouette_DEFAULT: false,
+  trailMask_DEFAULT: true,
 } as const

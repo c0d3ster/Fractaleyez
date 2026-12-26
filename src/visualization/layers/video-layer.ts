@@ -276,6 +276,10 @@ export class VideoLayer implements Layer {
 
   getRegionSpill = (): THREE.Texture | null => this.trail?.getTexture() ?? null
 
+  isSpillMasking = (): boolean => this.sections.people.trailMask.value
+
+  isSpillCutOut = (): boolean => this.trail?.isCutOut() ?? false
+
   /** The people the newest mask found, for the trail: null with no mask, or one made from a picture the layer no longer plays. */
   private trailFrame = (): TrailFrame | null => {
     const view = this.peopleView
@@ -407,7 +411,8 @@ export class VideoLayer implements Layer {
     this.renderer.setRenderTarget(null)
     if (!trail) return
     const frame = this.trailFrame()
-    if (trail.draw(frame, this.sections.people.trailLength.value, this.outlineShare)) trail.drawOver(target, frame)
+    const { trailLength, trailSilhouette } = this.sections.people
+    if (trail.draw(frame, trailLength.value, this.outlineShare, trailSilhouette.value)) trail.drawOver(target, frame)
   }
 
   resize = (): void => {}

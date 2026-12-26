@@ -46,8 +46,10 @@ const slots = (hasSpill: boolean): string => Array.from({ length: MAX_COMPOSITE_
       vec4 texel = texture2D(uLayer${i}, vUv);
       vec3 color = texel.rgb * uOpacity[${i}];
       float weight = uRegion[${i}].x + uRegion[${i}].y * person;${hasSpill ? `
-      float spillWeight = weight + (1.0 - weight) * spill;
-      if (uSpillSlot == ${i} && spillWeight > 0.0) { color = mix(spillColor, texel.rgb, weight) * uOpacity[${i}] / spillWeight; weight = spillWeight; }` : ''}
+      float spillShown = (uSpillSlot == ${i} ? uSpillCutOut : uSpillMasks) ? uRegion[${i}].x + uRegion[${i}].y : (uSpillSlot == ${i} ? 1.0 : weight);
+      float spillWeight = mix(weight, spillShown, spill);
+      if (uSpillSlot == ${i}) { color = (spillColor * spillShown + max(texel.rgb - spillColor, 0.0) * weight) * uOpacity[${i}] / max(spillWeight, 0.0001); }
+      weight = spillWeight; // of the spill's layer and every other` : ''}
       float blendCode = uBlend[${i}];
       if (blendCode > ${BLEND_CODES.over + 0.5}) {
         differenced = abs(differenced - color * visible * weight);
@@ -86,9 +88,14 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * screen (VideoLayer), so it is read flipped both ways to land on the picture. It is much coarser than the screen, so its edge is sharpened
  * here, after the texture's own smoothing. uPersonStrength fades everyone in and out (see PeopleView).
  *
- * With `hasSpill` one layer (uSpillSlot) also shows off its region wherever uSpill's alpha says, except on a person: what it draws behind
- * the people (the Video layer's trails, Layer.getRegionSpill). Off the region only uSpill's own premultiplied color shows, not the layer's
- * picture, which has the spill already blended over its background. That is a program of its own, so the one without it is unchanged.
+ * With `hasSpill` one layer (uSpillSlot) has something of the people drawn off them: what it leaves behind them (the Video layer's trails,
+ * Layer.getRegionSpill), where uSpill's alpha says, except on a person. In its own layer it shows whatever the region, in uSpill's own
+ * premultiplied color with none of a clipped background around it; with uSpillCutOut (a trail that is a silhouette) it goes by the region as
+ * the people do, so on Background, where they are cut out, it is cut out too and what is behind the layer shows through. With uSpillMasks
+ * (Mask Layers) it counts as the people for the regions of all the other layers: one on Background stays out of it and one on People shows
+ * in it, as far as it has faded. Without, those go by the people alone. The layer's own picture has the spill
+ * blended over it, so its background there is the picture less uSpill's color. That is a program of its own, so the one without it is
+ * unchanged.
  */
 const fragmentShader = (hasSpill: boolean): string => /* glsl */ `
   precision highp float;
@@ -103,7 +110,9 @@ const fragmentShader = (hasSpill: boolean): string => /* glsl */ `
   uniform bool uMaskMirrored;
   uniform int uCount;${hasSpill ? `
   uniform sampler2D uSpill;
-  uniform int uSpillSlot;` : ''}
+  uniform int uSpillSlot;
+  uniform bool uSpillCutOut;
+  uniform bool uSpillMasks;` : ''}
 
   varying vec2 vUv;
 
