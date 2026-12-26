@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 
+import type { Mask } from './masks'
 import type { CameraFrame, MaskedFrame, PersonMaskSource } from './person-mask-source'
 
 const WIDTH = 128
 const HEIGHT = 72
+const ASPECT = WIDTH / HEIGHT
 // The person walks from side to side around the middle, this far each way (a share of the frame's width) and this long there and back.
 const WALK_REACH = 0.25
 const WALK_PERIOD_MS = 8000
@@ -37,8 +39,11 @@ export class FakePersonMask implements PersonMaskSource {
       this.latest = null
       return
     }
-    this.draw()
-    this.latest = { frame, takenFrom: frame, mask: this.mask, cells: { data: this.pixels, width: WIDTH, height: HEIGHT }, hasPeople: true, arrivedAt }
+    const personX = this.draw()
+    const cells: Mask = { data: this.pixels, width: WIDTH, height: HEIGHT }
+    const reach = BODY.radiusX * (1 + EDGE)
+    const box: [number, number, number, number] = [(personX - reach) / ASPECT, HEAD.y - HEAD.radiusY * (1 + EDGE), (personX + reach) / ASPECT, 1]
+    this.latest = { frame, takenFrom: frame, mask: this.mask, cells, people: [{ box, cells }], hasPeople: true, arrivedAt }
   }
 
   getLatest = (): MaskedFrame | null => this.latest
@@ -48,8 +53,9 @@ export class FakePersonMask implements PersonMaskSource {
     this.mask.dispose()
   }
 
-  private draw = (): void => {
-    const aspect = WIDTH / HEIGHT
+  /** Draws the outline and returns where its middle is, in frame heights from the left. */
+  private draw = (): number => {
+    const aspect = ASPECT
     const personX = (0.5 + WALK_REACH * Math.sin((this.elapsedMs / WALK_PERIOD_MS) * 2 * Math.PI)) * aspect
     for (let row = 0; row < HEIGHT; row++) {
       const y = (row + 0.5) / HEIGHT
@@ -60,5 +66,6 @@ export class FakePersonMask implements PersonMaskSource {
       }
     }
     this.mask.needsUpdate = true
+    return personX
   }
 }

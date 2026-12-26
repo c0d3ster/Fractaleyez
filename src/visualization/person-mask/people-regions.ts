@@ -6,7 +6,7 @@ import { perfProbe } from '../perf'
 import { CameraCapture, CameraPicture } from './camera-capture'
 import type { MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
-import type { Mask } from './masks'
+import type { Mask, PersonShape } from './masks'
 import { MaskReading, ModelRate } from './model-rate'
 import { FakeMaskModel } from './fake-mask-model'
 import { PeopleMaskModel, WorkerPersonMask } from './worker-person-mask'
@@ -31,6 +31,8 @@ export type PeopleView = {
   mask: THREE.Texture
   /** The values in `mask` (MaskedFrame.cells), for the distance from the people's outline. */
   cells: Mask
+  /** Each person on their own (MaskedFrame.people), for whoever follows one of them. */
+  people: readonly PersonShape[]
   /** How much the mask counts, from 0 (as if nobody were there) to 1. It fades as the first person comes in and the last one leaves. */
   strength: number
   /** When that frame came (a requestVideoFrameCallback time). */
@@ -312,7 +314,7 @@ export class PeopleRegions {
   private show = (deltaTime: number, isNewPicture: boolean, upload: (texture: THREE.Texture) => void): void => {
     const latest = this.mask.getLatest()
     if (!latest) return this.clearView()
-    const { frame, takenFrom, mask, cells, hasPeople, arrivedAt } = latest
+    const { frame, takenFrom, mask, cells, people, hasPeople, arrivedAt } = latest
     this.hasRetried = false
     const target = hasPeople ? 1 : 0
     const isNew = frame !== this.shownFrame
@@ -330,7 +332,7 @@ export class PeopleRegions {
     const clip = this.clips.get(takenFrom) ?? null
     // The people of another clip or the camera are not these: they do not fade into each other (VideoLayer.stepOutline fades both with their pictures).
     const before = this.view?.clip === clip ? this.view.strength : target
-    this.view = { picture: this.picture, arrivedAt, clip, mask, cells, strength: stepOpacity(before, target, deltaTime, FADE_MS) }
+    this.view = { picture: this.picture, arrivedAt, clip, mask, cells, people, strength: stepOpacity(before, target, deltaTime, FADE_MS) }
   }
 
   private clearView = (): void => {

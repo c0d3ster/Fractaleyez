@@ -22,6 +22,41 @@ export const maskFromGrids = (people: readonly Pick<Detection, 'query'>[], logit
   return { data, width, height }
 }
 
+/**
+ * One person on their own: the model's grid for them alone, which `maskFromGrids` merges away, and the box it found them in. Whoever
+ * follows one person out of several (HeadTracker) reads these.
+ */
+export type PersonShape = {
+  /** Left, top, right and bottom, as shares of the frame's width and height. Not mirrored. */
+  box: [number, number, number, number]
+  /** Laid out like the mask of everyone: the whole frame, first row at the top, 128 on the outline. */
+  cells: Mask
+}
+
+/** The most people kept apart. Past it the smallest are left out, since nothing follows them. */
+export const MAX_SHAPES = 4
+
+const boxArea = ([left, top, right, bottom]: Detection['box']): number => (right - left) * (bottom - top)
+
+/** Each person's own grid and box, the largest box first. `frameWidth` and `frameHeight` are what the boxes are measured in. */
+export const shapesFromGrids = (
+  people: readonly Pick<Detection, 'query' | 'box'>[],
+  logits: Float32Array,
+  width: number,
+  height: number,
+  frameWidth: number,
+  frameHeight: number,
+): PersonShape[] => {
+  const size = width * height
+  return [...people]
+    .sort((a, b) => boxArea(b.box) - boxArea(a.box))
+    .slice(0, MAX_SHAPES)
+    .map(({ query, box: [left, top, right, bottom] }) => ({
+      box: [left / frameWidth, top / frameHeight, right / frameWidth, bottom / frameHeight],
+      cells: { data: Uint8Array.from(logits.subarray(query * size, (query + 1) * size), fromLogit), width, height },
+    }))
+}
+
 /** Whether any of it is a person. */
 export const hasPeople = ({ data }: Mask): boolean => data.some((value) => value >= EDGE)
 

@@ -26,8 +26,8 @@ const handle = async (request: MaskRequest): Promise<void> => {
   }
   if (!model) throw new MaskError('worker', 'A frame came before the model was ready')
   const { frame } = request
-  const mask = await model.findPeople(frame)
-  post({ type: 'mask', frame, mask }, [frame, mask.data.buffer])
+  const { mask, people } = await model.findPeople(frame)
+  post({ type: 'mask', frame, mask, people }, [frame, mask.data.buffer, ...people.map(({ cells }) => cells.data.buffer)])
 }
 
 self.onmessage = ({ data }: MessageEvent<unknown>): void => {

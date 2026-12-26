@@ -206,7 +206,7 @@ export class WorkerPersonMask implements PersonMaskSource {
     const kept = this.texture && this.latest && !isAnyone ? { mask: this.texture, cells: this.latest.cells } : null
     const { mask, cells } = kept ?? { mask: this.show(response.mask), cells: response.mask }
     this.dropLatest()
-    this.latest = { frame: response.frame, takenFrom: this.sentFrame, mask, cells, hasPeople: isAnyone, arrivedAt: this.sentArrival }
+    this.latest = { frame: response.frame, takenFrom: this.sentFrame, mask, cells, people: isAnyone ? response.people : [], hasPeople: isAnyone, arrivedAt: this.sentArrival }
     // The camera picture changes with it, so the draw loop may draw it ahead of the frame cap like a clip's new frame.
     videoFrameSignal.mark()
   }
