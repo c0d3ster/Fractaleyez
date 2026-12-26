@@ -291,6 +291,8 @@ export class JuliaVisualizer {
   private smoothEnergy = 0
   // Starts where the dial points, so a fractal layer created after a preset set the bearing starts on it.
   private rotation = userHeading.angle
+  // How far the view tilts on top of `rotation` (the People tab's Lean), in radians clockwise. Never added into `rotation`, so the dial does not see it.
+  private lean = 0
   private readonly headingFollower = new HeadingFollower(userHeading)
   private steerX = 0
   private steerY = 0
@@ -854,6 +856,11 @@ export class JuliaVisualizer {
     return { re: this.manualRe, im: this.manualIm }
   }
 
+  /** Tilts the view by `angle`, in radians clockwise, on top of the bearing Rotation turns (the People tab's Lean). Applied on the next update. */
+  setLean(angle: number): void {
+    this.lean = angle
+  }
+
   // Where the steering has actually got to, in the camera pad's units (the pad shows the target instantly;
   // this trails it).
   getSteerPosition(): { x: number; y: number } {
@@ -1108,7 +1115,7 @@ export class JuliaVisualizer {
     this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
     uniforms.uWStart!.value = this.viewRadius
     uniforms.uIterOffset!.value = this.loopT * this.loopPeriods * (1 - blend) + breathIterOffset * blend
-    uniforms.uRotation!.value = this.rotation
+    uniforms.uRotation!.value = this.rotation + this.lean
     uniforms.uKoenigs2!.value.set(koenigs2.re, koenigs2.im)
     uniforms.uKoenigs3!.value.set(koenigs3.re, koenigs3.im)
     uniforms.uC!.value.set(effectiveCx, effectiveCy)

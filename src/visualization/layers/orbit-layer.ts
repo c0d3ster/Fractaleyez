@@ -23,6 +23,8 @@ export class OrbitLayer implements Layer {
   private crossfades: ParticleCrossfade[] = []
   /** Current (newest) visualizer's own fade-in progress. */
   private incomingElapsedMs = getParticleCrossfadeDurationMs()
+  /** How far the orbit tilts with a person's body, in radians clockwise (the People tab's Lean). */
+  private lean = 0
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -43,8 +45,15 @@ export class OrbitLayer implements Layer {
     this.renderer.setRenderTarget(target)
     this.renderer.setClearColor(0x000000, 1)
     this.renderer.clear()
+    // Here, not in setLean: a crossfade may just have made a new visualizer, whose scene is the one drawn.
+    this.visualizer.setLean(this.lean)
     this.renderer.render(this.visualizer.getScene(), this.camera)
     this.renderer.setRenderTarget(null)
+  }
+
+  /** Tilts the orbit with a person's body (HopalongVisualizer.setLean). Set before the frame's render. */
+  setLean = (angle: number): void => {
+    this.lean = angle
   }
 
   // The camera is the pipeline's (SteeredCamera), which resizes it.

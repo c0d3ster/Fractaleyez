@@ -408,6 +408,17 @@ export class HopalongVisualizer {
     return this.scene
   }
 
+  /**
+   * Tilts everything by `angle`, in radians clockwise, on top of the bearing Rotation turns (the People tab's Lean). It turns the scene,
+   * not the systems: their own `rotation.z` is what builds up each frame, and with Cyclone half of them turn the other way, but all of
+   * them lean the same way. The bearing and the Rotation dial never see it.
+   */
+  setLean = (angle: number): void => {
+    // rotation.z grows counter-clockwise. With no tilt it is the 0 the scene was made with, never -0.
+    const turn = angle === 0 ? 0 : -angle
+    if (this.scene.rotation.z !== turn) this.scene.rotation.z = turn
+  }
+
   updateOrbit(): void {
     if (this.frozen) return
 
