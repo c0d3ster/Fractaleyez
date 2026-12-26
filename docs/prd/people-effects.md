@@ -214,10 +214,11 @@ Built (#484):
 Built (#485):
 - Third eye (`src/visualization/layers/third-eye.ts`): the logo is drawn on the forehead, 0.28 head widths above the middle of the head along its tilt, with the longer side of what shows of the image 0.4 head widths, and turned with the head. Both numbers are first guesses from the drawn outline.
 - It is drawn there, never written: `LogoLayer.setThirdEye` blends between the stored position and size and the forehead, so the config, the pad's readouts and a preset saved meanwhile keep the stored ones. The tilt is on the logo's pivot.
-- The logo's Spin stands still while it is on a head and the logo eases upright, in 3D face-on. It carries on from where it stopped once the logo is back.
+- The logo's Spin stands still while it is on a head and the logo eases upright by the shortest way, in 3D face-on. It carries on from where it stopped once the logo is back.
+- A Bloom on a followed head takes its depth from the logo's stored Size, so a head that changes size fades single copies and never pops a whole generation in or out.
 - It comes in and goes out over the Crossfade Duration, and eases back with nobody in frame. The beat's swell and shake, the stack order and the logo's region work as before.
 - The people section has `thirdEye`, and it is the first Follow chip. It is dimmed with the Logo layer off, and switching it on never adds or enables a layer. It counts as using the mask while a Logo layer is on.
-- While the logo is the Third eye's to place (`logoFollows`: it is on, with a Logo and a Video layer), the Logo Pad says "Following a person" and shows the stored spot faintly. A press on the logo, on the pad or on the visual, writes no position: once it has moved 10 px it turns Third eye off, and the logo eases back to where it is stored. A click does nothing. The next drag moves the logo as usual. The zoom point's dot and the double-click reset work as before.
+- While the logo is the Third eye's to place (`logoFollows`: it is on, with a Logo layer, a Video layer that shows a clip or the camera, and a people model that can run and has not failed), the Logo Pad says "Following a person" and shows the stored spot faintly. A press on the logo, on the pad or on the visual, writes no position: once it has moved 10 px it turns Third eye off, and the logo eases back to where it is stored. A click does nothing. A press on the visual while the logo is still easing back writes no position either. Once it is back, the next drag moves the logo as usual. The zoom point's dot and the double-click reset work as before.
 - `scripts/bench/people-shots.js` has the `eye-*` shots (`docs/screenshots/people-effects/eye-*.png`), and `mobile-check.js` has `page-logo-following`.
 
 Left:
