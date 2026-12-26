@@ -28,7 +28,7 @@ const CANNOT_RUN = 'This browser or graphics card cannot run the people model'
 export type PeopleNotice = {
   /** The effects cannot show here, so their controls are greyed out. */
   isBlocked: boolean
-  /** A click on the effect that is on tries the model again. */
+  /** The model can be tried again: by a click on the trail that is on, or by switching an outline effect on. */
   canRetry: boolean
   /**
    * The camera failed: a click on the trail that is on opens it again. Kept apart from `canRetry`, since this can be tried any number of
@@ -75,12 +75,13 @@ export const trailClick = (option: PeopleTrail, picked: PeopleTrail, { isBlocked
 export const outlineChipText = (label: string, isOn: boolean, regions: RegionsState): string => trailChipText(label, isOn, !isOn, regions)
 
 /**
- * What a click on an outline chip does: switches it, or with the model failed tries again when it is on. One that is off cannot be
- * switched on while blocked, and one that is on can always be switched off.
+ * What a click on an outline chip does: switches it. One that is on can always be switched off. One that is off cannot be switched on
+ * while blocked, and after a failure that another try may fix, switching it on also tries the model again.
  */
-export const outlineClick = (isOn: boolean, { isBlocked, canRetry }: PeopleNotice): 'toggle' | 'retry' | 'none' => {
-  if (isOn) return canRetry ? 'retry' : 'toggle'
-  return isBlocked ? 'none' : 'toggle'
+export const outlineClick = (isOn: boolean, { isBlocked, canRetry }: PeopleNotice): 'toggle' | 'toggleAndRetry' | 'none' => {
+  if (isOn) return 'toggle'
+  if (isBlocked) return 'none'
+  return canRetry ? 'toggleAndRetry' : 'toggle'
 }
 
 /** The outline chips that flash on a beat: the ones that are on, since all three act on it. None while the effects cannot show. */

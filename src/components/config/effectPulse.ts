@@ -26,6 +26,31 @@ const PULSE_FLASH_KEYFRAMES: Keyframe[] = [
   { opacity: 0 },
 ]
 
+/** The part of a `prefers-reduced-motion: reduce` media query that is read. */
+type ReducedMotionQuery = Pick<MediaQueryList, 'matches' | 'addEventListener' | 'removeEventListener'>
+
+/**
+ * Keeps `subscribe` (the beats that flash something) on only while the viewer has not asked for less motion, following a change of that
+ * preference. Returns what stops it all.
+ */
+export const whileMotionAllowed = (query: ReducedMotionQuery, subscribe: () => (() => void) | undefined): (() => void) => {
+  let unsubscribe: (() => void) | undefined
+  const stop = (): void => {
+    unsubscribe?.()
+    unsubscribe = undefined
+  }
+  const sync = (): void => {
+    if (query.matches) stop()
+    else unsubscribe ??= subscribe()
+  }
+  query.addEventListener('change', sync)
+  sync()
+  return () => {
+    query.removeEventListener('change', sync)
+    stop()
+  }
+}
+
 /**
  * Returns a function that flashes an element once. The animations are built the first time an element flashes and replayed after
  * that; making new animations on every beat is what costs.
