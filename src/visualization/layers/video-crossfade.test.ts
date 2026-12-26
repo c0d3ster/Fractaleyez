@@ -283,6 +283,21 @@ describe('Video with a trail', () => {
     expect(scene.layer.drawsTrail()).toBe(true)
   })
 
+  it('takes the trail out with its clip, so none is left over the black middle of a change', async () => {
+    const scene = makeScene(['dancer.mp4'], 1)
+    scene.found = 1
+    scene.people.trail.value = 'echoes'
+    scene.frames(2)
+    await flush()
+    scene.frames(FADE_FRAMES)
+    expect(scene.layer.getRegionSpill()).not.toBeNull()
+    // The next clip's mask is not there yet, so the fade waits black halfway.
+    scene.maskFollows = false
+    scene.select(['earth.mp4'])
+    scene.frames(7)
+    expect(scene.layer.getRegionSpill()).toBeNull()
+  })
+
   it('keeps the mask in use while a trail that was turned off fades out, then frees it', async () => {
     const dispose = vi.spyOn(THREE.WebGLRenderTarget.prototype, 'dispose')
     const scene = makeScene(['dancer.mp4'], 1)

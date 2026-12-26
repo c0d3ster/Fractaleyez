@@ -66,6 +66,7 @@ export class PersonTrail {
   private hasStartedCompile = false
   private isCompiled = false
   private isDrawn = false
+  private opacity = 1
   // Its own time, which only moves while a trail shows.
   private clock = 0
   private smearPendingMs = 0
@@ -133,10 +134,12 @@ export class PersonTrail {
 
   /**
    * Takes this frame's people into the trail and draws it. Returns whether there is a trail to show: not while it is faded out. `frame` is
-   * null with nobody to cut out (no mask yet, or a picture it was not made from), and `lengthSeconds` is the Length as set.
+   * null with nobody to cut out (no mask yet, or a picture it was not made from), and `lengthSeconds` is the Length as set. `opacity` is how
+   * much of the picture the trail came from is on screen, so a change of clip takes the trail out with it.
    */
-  draw = (frame: TrailFrame | null, lengthSeconds: number): boolean => {
+  draw = (frame: TrailFrame | null, lengthSeconds: number, opacity = 1): boolean => {
     if (this.shown === 'off') return false
+    this.opacity = this.fade * opacity
     this.withState(() => {
       if (frame && frame.source !== this.source) {
         this.forget()
@@ -146,9 +149,9 @@ export class PersonTrail {
       if (fresh) this.lastArrival = fresh.arrivedAt
       const lengthMs = trailLengthMs(lengthSeconds)
       const layers = this.shown === 'smear' ? this.stepSmear(frame, fresh, lengthMs) : this.stepEchoes(fresh, lengthMs)
-      if (this.fade > 0) this.compose(layers)
+      if (this.opacity > 0) this.compose(layers)
     })
-    this.isDrawn = this.fade > 0
+    this.isDrawn = this.opacity > 0
     return this.isDrawn
   }
 
@@ -288,7 +291,7 @@ export class PersonTrail {
     return this.tints[echo]!.set(channel(red), channel(green), channel(blue), TINT_AMOUNT)
   }
 
-  /** Draws the trail's pictures into one, at how far the trail is faded in. */
+  /** Draws the trail's pictures into one, at how far the trail is faded in and its picture is on screen. */
   private compose = (layers: readonly TrailLayer[]): void => {
     this.out ??= this.makePicture()
     this.renderer.setRenderTarget(this.out)
@@ -296,7 +299,7 @@ export class PersonTrail {
     const { uniforms } = this.layer.material
     layers.forEach(({ texture, alpha, tint }) => {
       uniforms.uMap!.value = texture
-      uniforms.uAlpha!.value = alpha * this.fade
+      uniforms.uAlpha!.value = alpha * this.opacity
       uniforms.uTint!.value = tint
       this.renderer.render(this.layer.scene, this.camera)
     })

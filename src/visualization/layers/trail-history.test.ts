@@ -32,8 +32,14 @@ describe('the history', () => {
     const now = 10_000
     expect(countExpired([now - 2500, now - 2200, now - 1900, now - 100], now)).toBe(1)
     expect(countExpired([now - 1900, now - 100], now)).toBe(0)
-    expect(countExpired([now - 5000], now)).toBe(0)
+    expect(countExpired([now - 2500], now)).toBe(0)
     expect(countExpired([], now)).toBe(0)
+  })
+
+  it('lets go of every picture that is well past its 2 s, so none comes back as a ghost', () => {
+    const now = 20_000
+    expect(countExpired([now - 10_100, now - 10_000], now)).toBe(2)
+    expect(countExpired([now - 10_000, now], now)).toBe(1)
   })
 
   it('never holds more than its cap of pictures, however fast the masks come', () => {
