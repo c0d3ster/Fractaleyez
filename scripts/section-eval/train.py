@@ -29,10 +29,12 @@ FOLDS = 5
 
 
 def pair(name: str, default: tuple[float, float]) -> tuple[float, float]:
-    if name not in sys.argv:
-        return default
-    a, b = sys.argv[sys.argv.index(name) + 1].split(',')
-    return float(a), float(b)
+    """Reads `name a,b` or `name=a,b`."""
+    for i, arg in enumerate(sys.argv):
+        if arg == name or arg.startswith(f'{name}='):
+            a, b = (sys.argv[i + 1] if arg == name else arg.split('=', 1)[1]).split(',')
+            return float(a), float(b)
+    return default
 
 
 # Slots from DROP_POS around a labelled drop are the positives; the rest of DROP_IGNORE is left out of training (neither a drop nor not one).
@@ -135,6 +137,7 @@ def main() -> None:
     dirs = sys.argv[1].split(',')
     gt = {k: v for path in sys.argv[2].split(',') for k, v in json.load(open(path)).items()}
     out = sys.argv[3]
+    print(f'drop windows around a label (s): positive {DROP_POS}, ignore {DROP_IGNORE}')
     os.makedirs(out, exist_ok=True)
     data = load(dirs, gt, grid='--no-grid' not in sys.argv)
     fold_of = json.load(open(sys.argv[sys.argv.index('--folds') + 1])) if '--folds' in sys.argv else {}
