@@ -15,6 +15,7 @@ import { compileScene } from './compile-scene'
 import { isNearEnd, stepOpacity } from './fade'
 import { Layer } from './layer'
 import { OutlineShare } from './outline-share'
+import { PersonTrail, TrailFrame } from './person-trail'
 import { RedrawGate } from './redraw-gate'
 import { dropShare, PlaybackCounts } from './video-drop'
 import { takePrefetchedClip } from './video-prefetch'
@@ -62,6 +63,8 @@ const unmirror = (texture: THREE.Texture): void => {
 
 /** One playing clip: its <video> element, the texture sampling it, and its own resume-after-pause bookkeeping. */
 type VideoSlot = {
+  // Tells one slot from another that plays the same file.
+  id: number
   video: HTMLVideoElement
   src: string
   texture: THREE.Texture
@@ -94,7 +97,12 @@ type VideoSlot = {
   exposure: ExposureWatch | null
 }
 
-type HeldPicture = Pick<PeopleView, 'picture' | 'clip' | 'strength' | 'arrivedAt'>
+type HeldPicture = Pick<PeopleView, 'picture' | 'mask' | 'clip' | 'strength' | 'arrivedAt'>
+
+export type VideoLayerOptions = {
+  /** Compiles what the compositor needs to show a trail off the layer's region (LayerCompositor.compileSpill). A trail waits for it. */
+  compileSpill?: () => Promise<void>
+}
 
 /**
  * Video as a layer: a fullscreen quad textured from the current clip. The clip list comes from its video section;
@@ -114,6 +122,9 @@ type HeldPicture = Pick<PeopleView, 'picture' | 'clip' | 'strength' | 'arrivedAt
  *
  * The `realtime` entry (`LIVE_CLIP`) is the camera feed from `cameraSource` in place of a file. It has no end, so it plays
  * until it is unselected, and crossfades in and out like a clip; it cannot be seeked, so while fading in it plays.
+ *
+ * The people section's Trail is drawn here (PersonTrail), over the picture and behind the people in it, so it takes the layer's opacity and
+ * blend mode. It only exists while a trail is set or still fading out.
  */
 export class VideoLayer implements Layer {
   private readonly scene = new THREE.Scene()
@@ -143,6 +154,10 @@ export class VideoLayer implements Layer {
   private isThroughBlack = false
   private maskWaitMs = 0
   private readonly outline = new OutlineShare()
+  // How much of the outline shows (stepOutline), which the trail's people fade with.
+  private outlineShare = 1
+  private trail: PersonTrail | null = null
+  private slotCount = 0
   private teardownWhenHidden = false
   private isDisposed = false
   // Least time between texture uploads; 0 uploads every decoded frame.
@@ -157,7 +172,12 @@ export class VideoLayer implements Layer {
   private endLoad: (() => void) | null = null
 
   /** `startsOn` says whether the layer is on as it is built; after that ConfigProvider's events say when its clips start and stop. */
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly sections: LayerSections<'video'>, startsOn: boolean) {
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly sections: LayerSections<'video' | 'people'>,
+    startsOn: boolean,
+    private readonly options: VideoLayerOptions = {},
+  ) {
     this.scene.add(new THREE.Mesh(this.geometry, this.currentMaterial))
     this.incomingQuad.visible = false
     this.incomingQuad.renderOrder = 1
@@ -236,12 +256,44 @@ export class VideoLayer implements Layer {
     const view = this.peopleView
     if (!view) {
       this.outline.reset()
+      this.outlineShare = 1
       return 1
     }
     const isMadeFrom = (slot: VideoSlot | null): boolean => slot !== null && this.isSourceOf(view, slot)
     const { current, incoming } = this.pictureOpacities()
     const pictureOpacity = isMadeFrom(this.incoming) ? incoming : isMadeFrom(this.current) ? current : 0
-    return this.outline.step({ pictureOpacity, hasPeople: view.strength > 0 }, deltaMs, getParticleCrossfadeDurationMs() / 2)
+    this.outlineShare = this.outline.step({ pictureOpacity, hasPeople: view.strength > 0 }, deltaMs, getParticleCrossfadeDurationMs() / 2)
+    return this.outlineShare
+  }
+
+  /** Whether a trail is drawn, one fading out included. Until it is gone the mask stays in use, so the trail keeps behind the people. */
+  drawsTrail = (): boolean => this.trail?.isShowing() ?? false
+
+  getRegionSpill = (): THREE.Texture | null => this.trail?.getTexture() ?? null
+
+  /** The people the newest mask found, for the trail: null with no mask, or one made from a picture the layer no longer plays. */
+  private trailFrame = (): TrailFrame | null => {
+    const view = this.peopleView
+    if (!view) return null
+    const slot = [this.incoming, this.current].find((candidate) => candidate !== null && this.isSourceOf(view, candidate))
+    if (!slot) return null
+    const { picture, mask, clip, strength, arrivedAt } = view
+    return { picture, mask, isMirrored: clip === null, strength: strength * this.outlineShare, arrivedAt, source: `${slot.id}:${slot.src}` }
+  }
+
+  /** Moves the trail's fades on, and lets it go once it is off and gone. With no clip there is nothing to draw one on. */
+  private stepTrail = (deltaMs: number): void => {
+    const wanted = this.current ? this.sections.people.trail.value : 'off'
+    if (!this.trail && wanted === 'off') return
+    this.trail ??= new PersonTrail(this.renderer, this.options.compileSpill)
+    const wasShowing = this.trail.isShowing()
+    const frame = this.trailFrame()
+    this.trail.step(deltaMs, wanted, frame !== null && frame.strength > 0, getParticleCrossfadeDurationMs())
+    // The picture without it has to be drawn once more.
+    if (wasShowing !== this.trail.isShowing()) this.redrawGate.markDirty()
+    if (wanted !== 'off' || this.trail.isShowing()) return
+    this.trail.dispose()
+    this.trail = null
   }
 
   /** Whether the frame of the newest mask was taken from this clip or camera. */
@@ -333,15 +385,22 @@ export class VideoLayer implements Layer {
    * Moves the crossfade on. Not part of `render`, which is skipped at opacity 0: the mask and the camera follow what the layer plays even
    * when its picture does not show (an outline with no picture), so a change of clip has to finish there too.
    */
-  update = (deltaTime: number): void => this.updateCrossfade(deltaTime)
+  update = (deltaTime: number): void => {
+    this.updateCrossfade(deltaTime)
+    this.stepTrail(deltaTime)
+  }
 
   render = (target: THREE.WebGLRenderTarget): void => {
-    if (!this.redrawGate.shouldDraw(target, this.incoming !== null)) return
+    const trail = this.trail?.isShowing() ? this.trail : null
+    if (!this.redrawGate.shouldDraw(target, this.incoming !== null || trail !== null)) return
     this.renderer.setRenderTarget(target)
     this.renderer.setClearColor(0x000000, 1)
     this.renderer.clear()
     this.renderer.render(this.scene, this.camera)
     this.renderer.setRenderTarget(null)
+    if (!trail) return
+    const frame = this.trailFrame()
+    if (trail.draw(frame, this.sections.people.trailLength.value)) trail.drawOver(target, frame)
   }
 
   resize = (): void => {}
@@ -351,6 +410,8 @@ export class VideoLayer implements Layer {
     window.removeEventListener('videoClipsRestored', this.onClipsRestored)
     window.removeEventListener('videoClipsChanged', this.onClipsChanged)
     this.disposeVideo()
+    this.trail?.dispose()
+    this.trail = null
     this.currentMaterial.dispose()
     this.incomingMaterial.dispose()
     this.geometry.dispose()
@@ -456,6 +517,7 @@ export class VideoLayer implements Layer {
     texture.needsUpdate = true
 
     const slot: VideoSlot = {
+      id: this.slotCount++,
       video,
       src,
       texture,

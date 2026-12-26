@@ -9,6 +9,7 @@ import { fractalConfig } from './fractal.config'
 import { BLOOM_SHAPES } from '../visualization/layers/logo-bloom'
 import { logoConfig } from './logo.config'
 import { layerConfig } from './layers.config'
+import { peopleConfig } from './people.config'
 
 export type SliderItem = {
   name: string
@@ -125,6 +126,14 @@ export type VideoConfigSection = {
 /** Stored/authored shape of a preset's video config — allClips is the runtime clip catalog, computed by mergeVideo and never persisted. */
 export type StoredVideoSection = Pick<VideoConfigSection, 'clips'> & Partial<Pick<VideoConfigSection, 'index'>>
 
+export type PeopleTrail = typeof peopleConfig.trail_OPTIONS[number]
+
+/** The effects that react to the people in the Video layer's picture (docs/prd/people-effects.md). They belong to the Video layer. */
+export type PeopleConfigSection = {
+  trail: SelectItem<PeopleTrail> // picked with the Trail chips on the People tab
+  trailLength: SliderItem // seconds
+}
+
 export type LayerType = 'video' | 'fractal' | 'orbit' | 'logo' // widened as layer types are added
 
 /**
@@ -189,6 +198,7 @@ export const AUTO_AREAS: readonly AutoArea[] = ['effects']
 /** The sections that belong to a layer rather than to the whole look (see layerSections). */
 export type LayerSectionValues = {
   video: VideoConfigSection
+  people: PeopleConfigSection
   fractal: FractalConfigSection
   orbit: OrbitConfigSection
   particle: ParticleConfigSection
@@ -204,6 +214,7 @@ export type AppConfig = {
   particle: ParticleConfigSection
   orbit: OrbitConfigSection
   video: VideoConfigSection
+  people: PeopleConfigSection
   layers: LayersConfigSection
   logo: LogoConfigSection
   auto: AutoConfigSection
@@ -357,6 +368,24 @@ export const configDefaults: AppConfig = {
     clips: [...videoConfig.clips],
     allClips: [...videoConfig.allClips],
     index: videoConfig.index,
+  },
+  people: {
+    trail: {
+      name: 'Trail',
+      description: 'What the people in the Video leave behind them as they move.',
+      type: 'select',
+      defaultValue: peopleConfig.trail_DEFAULT,
+      value: peopleConfig.trail_DEFAULT,
+      options: peopleConfig.trail_OPTIONS,
+      labels: ['Off', 'Smear', 'Echoes', 'Color'],
+      optionDescriptions: [
+        'No trail.',
+        'Movement leaves a soft streak that fades out.',
+        'Six copies of the person, each further back in time and fainter.',
+        'Six copies of the person, each further back in time and tinted from the palette.',
+      ],
+    },
+    trailLength: { name: 'Length', description: 'How far back the trail reaches, in seconds.', type: 'slider', defaultValue: peopleConfig.trailLength_DEFAULT, value: peopleConfig.trailLength_DEFAULT, min: peopleConfig.trailLength_MIN, max: peopleConfig.trailLength_MAX, step: peopleConfig.trailLength_STEP_SIZE },
   },
   layers: {
     order: [...layerConfig.ORDER_DEFAULT],

@@ -81,17 +81,25 @@ const makeScene = (clips: string[], startOpacity: number) => {
     clear: vi.fn(),
     initTexture: vi.fn(),
     render: vi.fn(),
+    // What a trail asks of the renderer.
+    autoClear: true,
+    getClearAlpha: () => 1,
+    getClearColor: (color: THREE.Color) => color,
+    compileAsync: async () => undefined,
   })
-  const sections = { ...configDefaults, video: { ...configDefaults.video, clips } }
-  const layer = new VideoLayer(renderer, sections, true)
+  const sections = { ...configDefaults, video: { ...configDefaults.video, clips }, people: structuredClone(configDefaults.people) }
+  const layer: VideoLayer = new VideoLayer(renderer, sections, true, { compileSpill: () => compositor.compileSpill() })
   layers.push(layer)
-  const compositor = new LayerCompositor(renderer, new Map([['video', layer]]), { isJoined: () => true })
+  const compositor: LayerCompositor = new LayerCompositor(renderer, new Map([['video', layer]]), { isJoined: () => true })
   const picture = new THREE.Texture()
   const scene = {
     layer,
+    people: sections.people,
+    /** The program the composite is drawn with: the plain one, or the one that also shows a layer's spill. */
+    hasSpill: (): boolean => 'uSpill' in (compositor.getScene().children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms,
     opacity: startOpacity,
     /** How many people the mask finds, 0 or 1. */
-    people: 0,
+    found: 0,
     /** With false the mask stays on what it was made from last, as while the model is busy. */
     maskFollows: true,
     maskClip: null as HTMLVideoElement | null,
@@ -100,7 +108,7 @@ const makeScene = (clips: string[], startOpacity: number) => {
         videos.forEach((video) => frameOf(video))
         const source = layer.getPeopleSource()
         if (scene.maskFollows) scene.maskClip = source?.kind === 'clip' ? source.video : null
-        layer.setPeopleView(source && { picture, clip: scene.maskClip, strength: scene.people, arrivedAt: clock })
+        layer.setPeopleView(source && { picture, mask: picture, clip: scene.maskClip, strength: scene.found, arrivedAt: clock })
         layer.stepOutline(FRAME_MS)
         compositor.renderLayers(FRAME_MS, Object.create(null), ['video'], metaAt(scene.opacity))
       }
@@ -124,7 +132,7 @@ beforeEach(() => {
   layers = []
   clock = 0
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(openCamera), enumerateDevices: async () => [], addEventListener: () => undefined } })
-  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), config: configDefaults })
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), setTimeout, clearTimeout, config: configDefaults })
   vi.stubGlobal('document', {
     visibilityState: 'visible',
     body: { appendChild: vi.fn() },
@@ -188,7 +196,7 @@ describe('Video at 0% opacity: changing what it shows', () => {
   it('finishes a fade through black that the opacity reached 0% in the middle of', () => {
     const scene = makeScene(['dancer.mp4'], 1)
     const [first] = videos
-    scene.people = 1
+    scene.found = 1
     scene.frames(FADE_FRAMES)
     // The next clip's mask is not there yet, so the fade stays black halfway while the layer fades out.
     scene.maskFollows = false
@@ -219,5 +227,78 @@ describe('Video at 0% opacity: changing what it shows', () => {
     const drawn = framesToChange(1)
     expect(drawn).toBeGreaterThanOrEqual(10)
     expect(framesToChange(0)).toBe(drawn)
+  })
+})
+
+describe('Video with a trail', () => {
+  it('has no trail, and draws as it always did, with Trail off', () => {
+    const scene = makeScene(['dancer.mp4'], 1)
+    scene.found = 1
+    scene.frames(5)
+    expect(scene.layer.drawsTrail()).toBe(false)
+    expect(scene.layer.getRegionSpill()).toBeNull()
+    expect(scene.hasSpill()).toBe(false)
+    // The redraw gate still holds: a picture that has not changed is not drawn again.
+    expect(scene.draws()).toBeLessThan(5)
+  })
+
+  it('draws a trail on a clip once its programs have compiled, without opening the camera', async () => {
+    const scene = makeScene(['dancer.mp4'], 1)
+    scene.found = 1
+    scene.people.trail.value = 'smear'
+    scene.frames(2)
+    expect(scene.layer.drawsTrail()).toBe(false)
+    await flush()
+    scene.frames(3)
+    expect(scene.layer.drawsTrail()).toBe(true)
+    // It shows off the layer's region too: the compositor draws with the spill's program.
+    expect(scene.layer.getRegionSpill()).not.toBeNull()
+    expect(scene.hasSpill()).toBe(true)
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled()
+  })
+
+  it('draws one on the live camera', async () => {
+    const scene = makeScene([LIVE_CLIP], 1)
+    await flush()
+    scene.found = 1
+    scene.people.trail.value = 'color'
+    scene.frames(2)
+    await flush()
+    scene.frames(FADE_FRAMES)
+    expect(scene.layer.drawsTrail()).toBe(true)
+    expect(scene.layer.getRegionSpill()).not.toBeNull()
+  })
+
+  it('fades out with nobody in the picture, and stays ready for them', async () => {
+    const scene = makeScene(['dancer.mp4'], 1)
+    scene.found = 1
+    scene.people.trail.value = 'echoes'
+    scene.frames(2)
+    await flush()
+    scene.frames(FADE_FRAMES)
+    scene.found = 0
+    scene.frames(FADE_FRAMES)
+    expect(scene.layer.getRegionSpill()).toBeNull()
+    expect(scene.hasSpill()).toBe(false)
+    expect(scene.layer.drawsTrail()).toBe(true)
+  })
+
+  it('keeps the mask in use while a trail that was turned off fades out, then frees it', async () => {
+    const dispose = vi.spyOn(THREE.WebGLRenderTarget.prototype, 'dispose')
+    const scene = makeScene(['dancer.mp4'], 1)
+    scene.found = 1
+    scene.people.trail.value = 'echoes'
+    scene.frames(2)
+    await flush()
+    scene.frames(FADE_FRAMES)
+    scene.people.trail.value = 'off'
+    scene.frames(2)
+    expect(scene.layer.drawsTrail()).toBe(true)
+    expect(dispose).not.toHaveBeenCalled()
+    scene.frames(FADE_FRAMES)
+    expect(scene.layer.drawsTrail()).toBe(false)
+    expect(scene.layer.getRegionSpill()).toBeNull()
+    expect(scene.hasSpill()).toBe(false)
+    expect(dispose).toHaveBeenCalled()
   })
 })

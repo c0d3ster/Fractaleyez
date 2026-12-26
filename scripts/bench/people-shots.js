@@ -1,0 +1,140 @@
+// Usage: node people-shots.js [--out=<dir>] [--only=smear,echoes] [--settle=5000] [url]
+// Screenshots of the Video layer's people effects (docs/prd/people-effects.md) with the fake mask in the model's place (`?fakeMask=1`):
+// one outline walks from side to side over whatever Video shows, so the trails have something to follow on a machine with no model, no
+// WebGPU and no camera. Each shot sets up a look through the same hooks the hotkeys and bench scripts use, lets it run for `--settle` ms
+// and saves the page. The camera shots use Chrome's fake camera. Software GL is fine. Needs the app on BENCH_URL (default
+// http://localhost:3000), as a development build or with the `peopleEffects` flag on.
+const path = require('path')
+const fs = require('fs')
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const EXTRA_ARGS = (process.env.BENCH_CHROME_ARGS || '').split(' ').filter(Boolean)
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const args = process.argv.slice(2)
+const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1]
+const url = args.find((a) => !a.startsWith('--')) || process.env.BENCH_URL || 'http://localhost:3000'
+const outDir = flag('out') || path.join(process.env.BENCH_DIR || path.join(__dirname, 'out'), 'people')
+const settleMs = Number(flag('settle') || 5000)
+const wanted = flag('only')?.split(',')
+
+const set = (section, item, value) => `window.updateConfigItem(${JSON.stringify(section)}, ${JSON.stringify(item)}, ${JSON.stringify(value)})`
+// Video alone, with nothing over it, so the trail is all there is to see.
+const VIDEO_ONLY = ['fractal', 'orbit', 'logo'].map((key) => `window.setLayerEnabled('${key}', false)`).join(';')
+const PLAIN = [VIDEO_ONLY, set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false)].join(';')
+const trail = (kind, length = 1) => `${set('people', 'trail', kind)};${set('people', 'trailLength', length)}`
+
+// Each shot: the page code that sets the look up, and the address's fakeMask value (`slow` pretends to download the model first).
+const SHOTS = {
+  // Video shows only on the people, so on a still clip the trail is plain to see: it is the one thing outside the outline.
+  'trail-off': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('off')}` },
+  smear: { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('smear')}` },
+  echoes: { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('echoes')}` },
+  color: { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('color')}` },
+  'echoes-short': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('echoes', 0.3)}` },
+  'echoes-long': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('echoes', 2)}` },
+  'smear-short': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('smear', 0.3)}` },
+  'smear-long': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('smear', 2)}` },
+  // Video everywhere: the trail sits over its picture, behind the person.
+  'everywhere-color': { setup: `${PLAIN};${trail('color')}` },
+  // Video behind the fractal: the trail is part of the Video layer, so it shows where Video does, in the fractal's dark areas.
+  'behind-fractal': { setup: `${set('effects', 'glow', false)};window.setLayerEnabled('orbit', false);window.setLayerEnabled('logo', false);window.setLayerRegion('video', 'people');${trail('color')}` },
+  // The live camera (Chrome's fake one) in place of the clips. It takes longer: the clip fades out and the camera brightens first.
+  'camera-smear': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('smear')}`, settle: 10000 },
+  'camera-echoes': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('echoes')}`, settle: 10000 },
+  'camera-color': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('color')}`, settle: 10000 },
+  // The People tab while the model downloads: the chip that was clicked shows how far it is.
+  'tab-downloading': { mask: 'slow', setup: PLAIN, tab: true, click: 'color', settle: 2500 },
+  'tab-on': { setup: PLAIN, tab: true, click: 'echoes' },
+  // The same tab worked by keyboard alone, in the sidebar and in the expanded view (M): Enter on People, Tab to the chips, Space on
+  // Echoes, Tab on to Length and an arrow key to lengthen it.
+  'tab-keyboard': { setup: PLAIN, tab: true, keyboard: true },
+  'expanded-keyboard': { setup: PLAIN, expanded: true, keyboard: true },
+}
+
+// Opens the sidebar's Video row on its People tab. The sidebar itself is opened with its hotkey first.
+const OPEN_TAB = `(() => {
+  const video = document.querySelector('.category-container--video')
+  if (!video) return 'no Video row'
+  const tab = [...video.querySelectorAll('[role=tab]')].find((el) => el.textContent === 'People')
+  if (!tab) return 'no People tab'
+  tab.click()
+  return 'ok'
+})()`
+
+const run = async () => {
+  fs.mkdirSync(outDir, { recursive: true })
+  const names = (wanted || Object.keys(SHOTS)).filter((name) => SHOTS[name])
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || undefined,
+    args: [
+      '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required',
+      '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...EXTRA_ARGS,
+    ],
+  })
+  const report = {}
+  for (const name of names) {
+    const shot = SHOTS[name]
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['camera', 'microphone'] })
+    const page = await context.newPage()
+    page.on('pageerror', (e) => console.log(name, 'pageerror', e.message.slice(0, 200)))
+    await page.goto(`${url}/?fakeMask=${shot.mask || 1}&flags=peopleEffects`, { waitUntil: 'load' })
+    await page.waitForFunction(() => typeof window.updateConfigItem === 'function' && typeof window.setLayerRegion === 'function', null, { timeout: 60000 })
+    // Long enough for what the app fetches on start to settle (the preset lists, which put the default look back when they land).
+    await sleep(5000)
+    await page.evaluate(`window.setQuality('quality'); ${shot.setup}`)
+    // The surface with the config on it: the page's sidebar, or the expanded view's own window.
+    let surface = page
+    if (shot.expanded) {
+      const opened = context.waitForEvent('page', { timeout: 30000 })
+      await page.keyboard.press('m')
+      surface = await opened
+      await surface.waitForSelector('.category-container--video', { timeout: 30000 })
+      await sleep(1000)
+    }
+    if (shot.tab) {
+      await page.keyboard.press('n')
+      await page.waitForSelector('.category-container--video', { timeout: 30000 })
+      await sleep(500)
+      // A real click: the row's header is also its opacity slider, and tells a click from a drag by the pointer.
+      if (await page.$('.category-container--video .hide-content')) await page.click('.category-container--video .layer-header__title')
+      await sleep(500)
+    }
+    if (shot.keyboard) {
+      const focused = () => surface.evaluate(() => {
+        const el = document.activeElement
+        return el?.dataset.peopleTrail ?? (el?.getAttribute('type') === 'range' ? `range:${el.getAttribute('name')}` : el?.textContent ?? null)
+      })
+      await surface.evaluate(() => [...document.querySelectorAll('.category-container--video [role=tab]')].find((el) => el.textContent === 'People')?.focus())
+      const steps = [await focused()]
+      await surface.keyboard.press('Enter')
+      for (const key of ['Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab', 'ArrowRight']) {
+        await surface.keyboard.press(key)
+        steps.push(`${key}: ${await focused()}`)
+      }
+      report[name] = { keyboard: steps }
+    } else if (shot.tab) {
+      report[name] = { tab: await page.evaluate(OPEN_TAB) }
+      await sleep(300)
+      if (shot.click) await page.click(`[data-people-trail="${shot.click}"]`)
+    }
+    await sleep(shot.settle || settleMs)
+    const state = await page.evaluate(() => ({
+      trail: window.config.people.trail.value,
+      length: window.config.people.trailLength.value,
+      clips: window.config.video.clips,
+      status: document.querySelector('.people-status')?.textContent ?? null,
+    }))
+    const chips = await surface.evaluate(() => [...document.querySelectorAll('[data-people-trail]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
+    report[name] = { ...report[name], ...state, chips }
+    await surface.screenshot({ path: path.join(outDir, `${name}.png`) })
+    console.log(name, JSON.stringify(report[name]))
+    await context.close()
+  }
+  await browser.close()
+  fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify(report, null, 2))
+}
+
+run().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

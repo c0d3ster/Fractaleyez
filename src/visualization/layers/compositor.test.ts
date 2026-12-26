@@ -119,3 +119,46 @@ describe('a layer with a per-frame update', () => {
     expect(layer.update).toHaveBeenCalledTimes(6)
   })
 })
+
+describe('a layer\'s spill', () => {
+  const spill = new THREE.Texture()
+  let hasSpill: boolean
+  let spilling: LayerCompositor
+
+  const materialOf = (): THREE.ShaderMaterial => (spilling.getScene().children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material
+  const drawSpill = (): void => spilling.renderLayers(FRAME_MS, Object.create(null), ['video'], videoMeta(true))
+
+  beforeEach(() => {
+    hasSpill = true
+    const renderer = { getDrawingBufferSize: (size: THREE.Vector2) => size.set(4, 4), compileAsync: async () => undefined } as unknown as THREE.WebGLRenderer
+    const layer = { render: vi.fn(), resize: vi.fn(), dispose: vi.fn(), getRegionSpill: () => (hasSpill ? spill : null) } as unknown as Layer
+    spilling = new LayerCompositor(renderer, new Map([['video', layer]]), { isJoined: () => true })
+  })
+
+  it('draws with the plain program until the spill\'s has compiled', async () => {
+    drawSpill()
+    const plain = materialOf()
+    expect(plain.uniforms.uSpill).toBeUndefined()
+    await spilling.compileSpill()
+    drawSpill()
+    expect(materialOf()).not.toBe(plain)
+    expect(materialOf().uniforms.uSpill?.value).toBe(spill)
+    expect(materialOf().uniforms.uSpillSlot?.value).toBe(0)
+    // The same picture otherwise: both programs read the same uniforms.
+    expect(materialOf().uniforms.uOpacity).toBe(plain.uniforms.uOpacity)
+  })
+
+  it('goes back to the plain program on a frame without a spill', async () => {
+    drawSpill()
+    const plain = materialOf()
+    await spilling.compileSpill()
+    drawSpill()
+    hasSpill = false
+    drawSpill()
+    expect(materialOf()).toBe(plain)
+  })
+
+  it('compiles the spill\'s program once', () => {
+    expect(spilling.compileSpill()).toBe(spilling.compileSpill())
+  })
+})
