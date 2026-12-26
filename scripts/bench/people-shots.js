@@ -25,12 +25,19 @@ const PLAIN = [VIDEO_ONLY, set('effects', 'glow', false), set('effects', 'kaleid
 const outline = (on, { direction = 'out', reach = 25 } = {}) =>
   [...['contours', 'shockwave', 'glow'].map((key) => set('people', key, on.includes(key))), set('people', 'contoursDirection', direction), set('people', 'reach', reach)].join(';')
 // The Follow effects that are on, by name.
-const follow = (on) => ['tunnel', 'lean'].map((key) => set('people', key, on.includes(key))).join(';')
+const follow = (on) => ['thirdEye', 'tunnel', 'lean'].map((key) => set('people', key, on.includes(key))).join(';')
 // Video on the people only, over the Orbit alone, with nothing spinning or drifting but what follows the person.
 const ORBIT_BEHIND = [
   ...['fractal', 'logo'].map((key) => `window.setLayerEnabled('${key}', false)`),
   `window.setLayerRegion('video', 'people')`,
   set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false), set('user', 'rotationSpeed', 0),
+].join(';')
+// Video on the people only with the logo over it, stored off to one side and spinning, so where the Third eye puts it shows.
+const LOGO_OVER = [
+  ...['fractal', 'orbit'].map((key) => `window.setLayerEnabled('${key}', false)`),
+  `window.setLayerEnabled('logo', true)`, `window.setLayerRegion('video', 'people')`,
+  set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false),
+  set('logo', 'positionX', 0.85), set('logo', 'positionY', 0.8), set('logo', 'size', 1),
 ].join(';')
 const trail = (kind, length = 1) => `${set('people', 'trail', kind)};${set('people', 'trailLength', length)}`
 
@@ -94,6 +101,21 @@ const SHOTS = {
   'follow-camera': { setup: `${ORBIT_BEHIND};window.toggleLiveVideo();${follow(['tunnel', 'lean'])}`, settle: 12000 },
   // The Follow chips, with Orbit off: Tunnel and Lean still have the fractal.
   'tab-follow': { setup: `${PLAIN};window.setLayerEnabled('fractal', true)`, tab: true, clickFollow: ['tunnel', 'lean'], settle: 4000 },
+  // The Third eye: the logo on the fake person's forehead, sized to the head and tilted with it. `eye-off` is the same look without it,
+  // with the logo where it is stored.
+  'eye-off': { setup: `${LOGO_OVER};${follow([])}`, settle: 9000 },
+  'eye-clip': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, settle: 9000 },
+  // The fake camera, which is drawn mirrored: the logo is still on the head.
+  'eye-camera': { setup: `${LOGO_OVER};window.toggleLiveVideo();${follow(['thirdEye'])}`, settle: 12000 },
+  // A click on the logo leaves the Third eye on. A drag turns it off, and the stored position stays (`stored` in the report).
+  'eye-click': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, settle: 9000, pressLogo: 0 },
+  'eye-drag': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, settle: 9000, pressLogo: 160 },
+  // The same on the Logo Pad, which says the logo is following someone: a press on an empty spot moves nothing, and a drag turns it off.
+  'eye-pad': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, logoPad: true, settle: 6000 },
+  'eye-pad-click': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, logoPad: true, settle: 6000, pressPad: 0 },
+  'eye-pad-drag': { setup: `${LOGO_OVER};${follow(['thirdEye'])}`, logoPad: true, settle: 6000, pressPad: 60 },
+  // The Follow chips with the Logo layer off: Third eye is dimmed, and switching it on does not bring the Logo layer in.
+  'tab-eye': { setup: `${PLAIN};window.setLayerEnabled('orbit', true)`, tab: true, clickFollow: ['thirdEye'], settle: 4000 },
   // The People tab while the model downloads: the chip that was clicked shows how far it is.
   'tab-downloading': { mask: 'slow', setup: PLAIN, tab: true, click: 'color', settle: 2500 },
   'tab-on': { setup: PLAIN, tab: true, click: 'echoes' },
@@ -143,6 +165,16 @@ const run = async () => {
       await surface.waitForSelector('.category-container--video', { timeout: 30000 })
       await sleep(1000)
     }
+    if (shot.logoPad) {
+      // The Logo row of the sidebar, whose first tab has the pad.
+      await page.keyboard.press('n')
+      await page.waitForSelector('.category-container--video', { timeout: 30000 })
+      await sleep(500)
+      const row = page.locator('.category-container', { has: page.locator('.layer-header__title', { hasText: 'Logo' }) })
+      if (await row.locator('.hide-content').count()) await row.locator('.layer-header__title').click()
+      await row.locator('.pad').scrollIntoViewIfNeeded()
+      await sleep(500)
+    }
     if (shot.tab) {
       await page.keyboard.press('n')
       await page.waitForSelector('.category-container--video', { timeout: 30000 })
@@ -172,6 +204,61 @@ const run = async () => {
       for (const key of shot.clickFollow || []) await page.click(`[data-people-follow="${key}"]`)
     }
     await sleep(shot.settle || settleMs)
+    const stored = () => page.evaluate(() => [...['positionX', 'positionY', 'size'].map((key) => window.config.logo[key].value), window.config.people.thirdEye.value])
+    // A press on the logo as drawn, moved `pressLogo` pixels to the side in steps before it is let go (0 is a click).
+    if (shot.pressLogo !== undefined) {
+      const before = await stored()
+      const middle = () => page.evaluate(() => {
+        const outline = window.getLogoOutline?.()
+        if (!outline) return null
+        const mid = (key) => outline.reduce((sum, corner) => sum + corner[key], 0) / outline.length
+        return { x: mid('x') * window.innerWidth, y: mid('y') * window.innerHeight }
+      })
+      // The fake person walks, and the logo with it, so the picture is held still for the press: the frames asked for meanwhile are kept
+      // and run once it is over. The config and the timers go on.
+      await page.evaluate(() => {
+        const ask = window.requestAnimationFrame
+        const kept = []
+        window.requestAnimationFrame = (callback) => kept.push(callback)
+        window.resumeFrames = () => {
+          window.requestAnimationFrame = ask
+          kept.forEach((callback) => ask(callback))
+        }
+      })
+      await sleep(200)
+      const at = await middle()
+      let grabbed = false
+      if (at) {
+        await page.mouse.move(at.x, at.y)
+        await page.mouse.down()
+        for (let moved = 20; moved <= shot.pressLogo; moved += 20) {
+          await page.mouse.move(at.x + moved, at.y)
+          await sleep(30)
+        }
+        await sleep(shot.pressLogo ? 400 : 50)
+        // Grabbing only while the logo is held: a click on it, or a press that missed it, leaves the cursor alone.
+        grabbed = await page.evaluate(() => document.querySelector('canvas').style.cursor === 'grabbing')
+        await page.mouse.up()
+      }
+      await page.evaluate(() => window.resumeFrames())
+      await sleep(1500)
+      report[name] = { pressedAt: at && [Math.round(at.x), Math.round(at.y)], grabbed, stored: { before, after: await stored() } }
+    }
+    // A press on an empty corner of the Logo Pad, moved `pressPad` pixels before it is let go.
+    if (shot.pressPad !== undefined) {
+      const before = await stored()
+      const box = await page.locator('.category-container', { has: page.locator('.layer-header__title', { hasText: 'Logo' }) }).locator('.pad').boundingBox()
+      const at = { x: box.x + box.width * 0.15, y: box.y + box.height * 0.2 }
+      await page.mouse.move(at.x, at.y)
+      await page.mouse.down()
+      for (let moved = 10; moved <= shot.pressPad; moved += 10) {
+        await page.mouse.move(at.x + moved, at.y)
+        await sleep(30)
+      }
+      await page.mouse.up()
+      await sleep(1500)
+      report[name] = { stored: { before, after: await stored() } }
+    }
     // A wave is only out for a moment after a beat, so the shot is taken a few frames after the next one.
     if (shot.onBeat) {
       await page.evaluate(() => new Promise((resolve) => {
@@ -191,9 +278,18 @@ const run = async () => {
       length: window.config.people.trailLength.value,
       clips: window.config.video.clips,
       status: document.querySelector('.people-status')?.textContent ?? null,
-      follow: ['tunnel', 'lean'].filter((key) => window.config.people[key].value).join('+') || null,
+      follow: ['thirdEye', 'tunnel', 'lean'].filter((key) => window.config.people[key].value).join('+') || null,
       // What the Follow effects give on this frame: where the far end of the tunnel goes, the tilt in degrees, and the head on the screen.
-      followed: (({ tunnel, lean, head } = { tunnel: { x: 0, y: 0 }, lean: 0, head: null }) => ({
+      // What the Logo Pad says while the logo follows someone, and where the logo is drawn: the middle of its outline and its height, as shares of the screen.
+      pad: document.querySelector('[data-logo-following]')?.textContent ?? null,
+      logo: ((outline) => {
+        if (!outline) return null
+        const of = (key) => outline.map((corner) => corner[key])
+        return [(Math.min(...of('x')) + Math.max(...of('x'))) / 2, (Math.min(...of('y')) + Math.max(...of('y'))) / 2, Math.max(...of('y')) - Math.min(...of('y'))].map((value) => Number(value.toFixed(3)))
+      })(window.getLogoOutline?.() ?? null),
+      followed: (({ tunnel, lean, eye = 0, head } = { tunnel: { x: 0, y: 0 }, lean: 0, eye: 0, head: null }) => ({
+        eye: Number(eye.toFixed(3)),
+        tiltDegrees: head && Number(((head.tilt * 180) / Math.PI).toFixed(1)),
         tunnel: [tunnel.x, tunnel.y].map((value) => Number(value.toFixed(3))),
         leanDegrees: Number(((lean * 180) / Math.PI).toFixed(1)),
         head: head && [head.x, head.y, head.width].map((value) => Number(value.toFixed(3))),
@@ -202,7 +298,7 @@ const run = async () => {
     const chips = await surface.evaluate(() => [...document.querySelectorAll('[data-people-trail], [data-people-outline], [data-people-direction-option], [data-people-follow]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
     const dimmed = await surface.evaluate(() => [
       ...['length', 'direction', 'reach'].filter((key) => document.querySelector(`[data-people-${key}]`)?.classList.contains('people-dimmed')),
-      ...['tunnel', 'lean'].filter((key) => document.querySelector(`[data-people-follow="${key}"]`)?.classList.contains('people-dimmed')),
+      ...['thirdEye', 'tunnel', 'lean'].filter((key) => document.querySelector(`[data-people-follow="${key}"]`)?.classList.contains('people-dimmed')),
     ])
     report[name] = { ...report[name], ...state, chips, dimmed }
     await surface.screenshot({ path: path.join(outDir, `${name}.png`) })

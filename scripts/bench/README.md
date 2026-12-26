@@ -206,6 +206,14 @@ The `follow-*` shots are the Follow effects (Tunnel, Lean) over the Orbit, on a 
 walks, so there is a lean to follow, and each shot's line in the report has what the effects give on that frame (`window.getPeopleFollow`):
 where the far end of the tunnel goes, the tilt in degrees and the head on the screen. `follow-fractal` is Tunnel on the fractal alone. `tab-follow` is the Follow chips with Orbit off.
 
+The `eye-*` shots are the Third eye: the logo on the fake person's forehead on a clip (`eye-clip`) and on the fake camera (`eye-camera`),
+with `eye-off` as the same look without it. Each line in the report has where the logo is drawn (`logo`: the middle of its outline and its
+height, as shares of the screen), how far it is on the head (`followed.eye`) and what the Logo Pad says (`pad`). `eye-click` and
+`eye-drag` press the logo on the visual, and `eye-pad-click` and `eye-pad-drag` an empty spot on the Logo Pad: `stored` in the report is the
+logo's stored position and size and the Third eye's switch, before and after. A click changes nothing, and a drag only turns the switch
+off. The fake person walks, so the frames are held for the press on the visual. `eye-pad` is the pad saying it, and `tab-eye` the chip
+dimmed with the Logo layer off. `mobile-check.js --scenarios=page-logo-following` does the pad on the mobile Logo page.
+
 ## Mobile gestures (`mobile-check.js`)
 
 ```sh
