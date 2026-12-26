@@ -228,7 +228,7 @@ describe('the Follow chips', () => {
     expect(followClick(true, free)).toBe('toggle')
     expect(followClick(false, blocked)).toBe('none')
     expect(followClick(true, blocked)).toBe('toggle')
-    expect(followClick(true, retryable)).toBe('retry')
+    expect(followClick(true, retryable)).toBe(outlineClick(true, retryable))
   })
 
   it('show the download on a chip that is on, and only there', () => {

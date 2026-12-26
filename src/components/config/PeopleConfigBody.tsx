@@ -93,9 +93,10 @@ export const PeopleConfigBody = (): React.ReactElement => {
   }
 
   const clickFollow = (key: FollowKey): void => {
-    const action = followClick(people[key].value, notice)
+    const isOn = people[key].value
+    const action = followClick(isOn, notice)
     if (action === 'retry') peopleRegions.retry()
-    if (action === 'toggle') updateConfigItem('people', key, !people[key].value)
+    if (action === 'toggle' || (action === 'retry' && !isOn)) updateConfigItem('people', key, !isOn)
     updateInfo(describeFollow(key))
   }
 
