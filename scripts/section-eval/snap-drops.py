@@ -58,6 +58,9 @@ def main() -> None:
             shifts.append(frame / FPS - drop)
         truth['drop'], truth['drop_snapped'] = times, flags
     json.dump(gt, open(out_path, 'w'))
+    if not shifts:
+        print(f'{moved} drops moved, {kept} kept')
+        return
     shifts_arr = np.array(shifts)
     print(f'{moved} drops moved, {kept} kept; shift percentiles 10/25/50/75/90:',
           np.round(np.percentile(shifts_arr, [10, 25, 50, 75, 90]), 2), f'within 0.5 s of the label: {np.mean(np.abs(shifts_arr) <= 0.5):.2f}')
