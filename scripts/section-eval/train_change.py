@@ -1,6 +1,7 @@
 """Trains the song change model on streams (make-streams.py, dump-change.mts) and scores it out of fold, then adds it to a model file.
 
     python train_change.py <features dir>[,<dir>...] <streams.json>[,<streams.json>...] [--export model.json] [--export-folds <dir>] [--drop chg]
+        [--no-score]
 
 One features dir per streams.json (several dirs can share one: `clean:0,laptop:0` names the streams file by its place in the list;
 without it, dir i goes with streams file i, or with the only one).
@@ -13,7 +14,8 @@ The song's age is left out: live it restarts with every change heard, in a strea
 Scores are for the decoder the tracker uses: a change when the probability passes the threshold, at most one a minute. Found: within 5 s
 before the next song is heard to 30 s after the last one is gone. Invented: every other change, per hour.
 --drop leaves out the features whose name starts with a prefix, to see what a group is worth. --export-folds writes fold<n>.json, the
-model file with the change model that did not see fold n, so run.mts --fold-models scores the real tracker out of fold.
+model file with the change model that did not see fold n, so run.mts --fold-models scores the real tracker out of fold. --no-score skips the folds and only fits the model to export (the
+folds and the final fit together need about 8 GB with three ways of hearing every stream).
 """
 import json
 import os
@@ -69,16 +71,25 @@ def main() -> None:
             for join in stream['joins']:
                 ignore |= (t >= join['start'] + IGNORE[0]) & (t <= join['end'] + IGNORE[1])
                 y[(t >= join['end'] + POSITIVE[0]) & (t <= join['end'] + POSITIVE[1])] = 1
+            if '--no-score' in sys.argv:
+                # Only the slots trained on are kept, to fit in memory.
+                x, y, ignore = x[(y == 1) | ~ignore], y[(y == 1) | ~ignore], np.zeros(int(((y == 1) | ~ignore).sum()), dtype=bool)
             xs.append(x); ys.append(y); keep.append((y == 1) | ~ignore); fold.append(np.full(len(x), stream['fold'])); metas.append({**stream, 'set': os.path.basename(os.path.dirname(path.rstrip('/')))})
     starts = np.cumsum([0] + [len(x) for x in xs])
-    X, Y, K, F = np.concatenate(xs), np.concatenate(ys), np.concatenate(keep), np.concatenate(fold)
+    # Filled stream by stream as float64 (what the trees are fitted on), so the features are never held twice.
+    X = np.empty((int(starts[-1]), len(cols)))
+    for j in range(len(xs)):
+        X[starts[j]:starts[j + 1]] = xs[j]
+        xs[j] = None
+    Y, K, F = np.concatenate(ys), np.concatenate(keep), np.concatenate(fold)
+    del xs, ys, keep, fold
     print(f'{len(metas)} streams, {len(X)} slots, {int(Y.sum())} positive, {len(cols)} features')
 
     from train import export_hgb
     base = sys.argv[sys.argv.index('--export') + 1] if '--export' in sys.argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../packages/beatsense/src/sections/section-model.json')
     fold_dir = sys.argv[sys.argv.index('--export-folds') + 1] if '--export-folds' in sys.argv else None
     p = np.zeros(len(X))
-    for f in range(FOLDS):
+    for f in range(0 if '--no-score' in sys.argv else FOLDS):
         train = (F != f) & K
         model = HistGradientBoostingClassifier(**PARAMS, random_state=0).fit(X[train], Y[train])
         p[F == f] = model.predict_proba(X[F == f])[:, 1]
@@ -90,7 +101,7 @@ def main() -> None:
             json.dump(data, open(os.path.join(fold_dir, f'fold{f}.json'), 'w'), separators=(',', ':'))
     np.save(os.path.join(dirs[0].split(':')[0], 'oof-change.npy'), p.astype('<f4'))
 
-    for threshold in THRESHOLDS:
+    for threshold in () if '--no-score' in sys.argv else THRESHOLDS:
         by: dict[str, list[int]] = {}
         delays = []
         invented: dict[str, int] = {}
@@ -113,7 +124,7 @@ def main() -> None:
               f" median {np.median(delays) if delays else 0:.1f} s after the join ends | {parts}")
 
     if '--export' in sys.argv:
-        model = HistGradientBoostingClassifier(**PARAMS, random_state=0).fit(X[K], Y[K])
+        model = HistGradientBoostingClassifier(**PARAMS, random_state=0).fit(X if K.all() else X[K], Y[K])
         data = json.load(open(base))
         data['change'] = export_hgb(model)
         data['changeFeatures'] = [names[i] for i in cols]

@@ -50,8 +50,10 @@ python tune_tempo_change.py out/pl-before.json out/single-before.json --folds 0,
 # 6. The song change model (blends, crossfades, cuts): streams of full songs and of short stretches, their features, the model, the real tracker out of fold.
 python make-streams.py levels/clean,levels/laptop folds.json streams
 python make-streams.py levels/clean,levels/laptop folds.json xstreams --seed 3 --excerpts 60,150
-../../node_modules/.bin/tsx dump-change.mts streams/clean sf/clean        # and streams/laptop, xstreams/clean, xstreams/laptop
-python train_change.py sf/clean:0,sf/laptop:0,xsf/clean:1,xsf/laptop:1 streams/streams.json,xstreams/streams.json --export-folds out-change --export ../../packages/beatsense/src/sections/section-model.json
+python add-room.py streams/clean streams/room && python add-room.py xstreams/clean xstreams/room --seed 8   # a room that is never quiet
+../../node_modules/.bin/tsx dump-change.mts streams/clean sf/clean        # and the laptop and room copies, and xstreams' three
+python train_change.py sf/clean:0,sf/laptop:0,sf/room:0,xsf/clean:1,xsf/laptop:1,xsf/room:1 streams/streams.json,xstreams/streams.json --export-folds out-change
+python train_change.py <the same dirs and files> --no-score --export ../../packages/beatsense/src/sections/section-model.json
 ../../node_modules/.bin/tsx run.mts streams/clean out/streams.json --fold-models out-change --folds stream-folds.json --no-grid
 python score-streams.py out/streams.json streams/streams.json [--solo out/singles.json]
 ```
