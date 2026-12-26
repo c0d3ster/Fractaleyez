@@ -31,7 +31,7 @@
     "@clerk/backend": "^3.23.2",
     "@clerk/clerk-react": "^5.61.10",
     "@vercel/analytics": "^2.0.1",
-    "axios": "^1.21.0",
+    "axios": "^1.22.0",
     "beatsense": "workspace:*",
     "beatsense-ui": "workspace:*",
     "classnames": "^2.2.6",
