@@ -13,6 +13,7 @@ import {
   LogoConfigSection,
   OrbitConfigSection,
   ParticleConfigSection,
+  PeopleConfigSection,
   StoredVideoSection,
   UserConfigSection,
   configDefaults,
@@ -55,6 +56,8 @@ export type StoredConfig = {
   particle?: Partial<ItemValues<ParticleConfigSection>> & { saturation?: number }
   orbit?: Partial<ItemValues<OrbitConfigSection>>
   video?: StoredVideoSection
+  // The Video layer's people effects, stored with it. A preset saved before them has none, and loads with every effect off.
+  people?: Partial<ItemValues<PeopleConfigSection>>
   // `zoom` is the switch the Type replaced; older presets still carry it and the loader reads it as the Type (logoSectionFrom).
   logo?: Partial<ItemValues<LogoConfigSection>> & { zoom?: boolean }
   layers?: StoredLayersSection
@@ -141,7 +144,7 @@ export const toStoredBearing = (angle: number | undefined): { bearing: number } 
  * stack is stored like the rest, marked off.
  */
 export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing?: number): StoredConfig => {
-  const { user, fractal, audio, effects, color, particle, orbit, video, logo, layers, auto } = config
+  const { user, fractal, audio, effects, color, particle, orbit, video, people, logo, layers, auto } = config
   const stacked = (key: LayerType): boolean => layers.order.includes(key)
   const storedLayers = toStoredLayers(layers)
   return {
@@ -152,7 +155,7 @@ export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing
     color: valuesOf(color),
     ...(stacked('orbit') && { particle: valuesOf(particle), orbit: valuesOf(orbit) }),
     // The clip list only: `index` is the playback cursor, which the video layer resets on creation, so a stored one does nothing (older presets still carry it)
-    ...(stacked('video') && { video: { clips: video.clips } }),
+    ...(stacked('video') && { video: { clips: video.clips }, people: valuesOf(people) }),
     ...(stacked('logo') && { logo: valuesOf(logo) }),
     ...(storedLayers && { layers: storedLayers }),
     auto: valuesOf(auto),

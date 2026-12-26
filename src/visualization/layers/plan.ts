@@ -1,4 +1,4 @@
-import { BlendMode, LayerId, LayerRegion, LayersConfigSection } from '../../config/configDefaults'
+import { BlendMode, LayerId, LayerRegion, LayersConfigSection, PeopleConfigSection } from '../../config/configDefaults'
 import { isTypeOn } from '../../config/layerStack'
 import { isLiveClip } from '../../config/video.config'
 import type { PeopleSourceKind } from '../person-mask'
@@ -39,6 +39,17 @@ export const planLayers = (
 /** Whether a layer that is on has a region. One that is off, out of the stack or at opacity 0 doesn't count. */
 export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSection['meta']): boolean =>
   order.some((key) => targetOpacity(meta, key) > 0 && meta[key]?.region !== 'everywhere')
+
+/**
+ * Whether a people effect of the Video layer needs to know where the people are, with no region set. With Video off or out of the stack
+ * there is nobody to find, so nothing does. An effect that is added to the People tab adds its own switch here.
+ */
+export const effectsUseMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
+  isTypeOn(layers, 'video') && people.trail.value !== 'off'
+
+/** Whether a look uses the people mask: a layer that is on has a region, or a people effect is on. */
+export const usesPeopleMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
+  wantsRegions(layers.order, layers.meta) || effectsUseMask(layers, people)
 
 /** What a look's regions find people in: what its Video layer shows, or null when that shows nothing. At opacity 0 it still counts. */
 export const peopleSourceKind = (layers: LayersConfigSection, clips: readonly string[]): PeopleSourceKind | null => {

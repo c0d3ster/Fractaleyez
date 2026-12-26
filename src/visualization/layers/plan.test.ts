@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { configDefaults, LayersConfigSection } from '../../config/configDefaults'
+import { configDefaults, LayersConfigSection, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import { LIVE_CLIP } from '../../config/video.config'
-import { peopleSourceKind, planLayers, usesRegions, wantsRegions } from './plan'
+import { effectsUseMask, peopleSourceKind, planLayers, usesPeopleMask, usesRegions, wantsRegions } from './plan'
 
 // The logo layer is switched off here so each test starts from video, fractal and orbit only.
 const makeLayers = (): LayersConfigSection => {
@@ -104,5 +104,33 @@ describe('peopleSourceKind', () => {
     expect(peopleSourceKind(layers, ['earth.mp4'])).toBe('clip')
     layers.meta.video.enabled.value = false
     expect(peopleSourceKind(layers, ['earth.mp4'])).toBeNull()
+  })
+})
+
+describe('effectsUseMask', () => {
+  const withTrail = (trail: PeopleTrail): PeopleConfigSection => ({ ...configDefaults.people, trail: { ...configDefaults.people.trail, value: trail } })
+
+  it('counts a trail as using the mask, with no region set', () => {
+    const layers = makeLayers()
+    expect(wantsRegions(layers.order, layers.meta)).toBe(false)
+    expect(effectsUseMask(layers, withTrail('off'))).toBe(false)
+    expect(effectsUseMask(layers, withTrail('smear'))).toBe(true)
+    expect(usesPeopleMask(layers, withTrail('color'))).toBe(true)
+    expect(usesPeopleMask(layers, withTrail('off'))).toBe(false)
+  })
+
+  it('does not with Video off or out of the stack, where there is nobody to find', () => {
+    const off = makeLayers()
+    off.meta.video.enabled.value = false
+    expect(effectsUseMask(off, withTrail('echoes'))).toBe(false)
+    const out = makeLayers()
+    out.order = ['fractal', 'orbit']
+    expect(effectsUseMask(out, withTrail('echoes'))).toBe(false)
+  })
+
+  it('still counts a region with every effect off', () => {
+    const layers = makeLayers()
+    layers.meta.fractal.region = 'people'
+    expect(usesPeopleMask(layers, withTrail('off'))).toBe(true)
   })
 })
