@@ -99,7 +99,7 @@ describe('toStoredConfig', () => {
   it('stores the default config with every layer included and no layers section', () => {
     const stored = toStoredConfig(configDefaults)
     expect(stored.layers).toBeUndefined()
-    expect(Object.keys(stored)).toEqual(['user', 'fractal', 'audio', 'effects', 'color', 'particle', 'orbit', 'video', 'logo', 'auto'])
+    expect(Object.keys(stored)).toEqual(['user', 'fractal', 'audio', 'effects', 'color', 'particle', 'orbit', 'video', 'people', 'logo', 'auto'])
     expect(presentLayers(stored, stored.video?.clips.length ?? 0)).toEqual({ video: true, fractal: true, orbit: true, logo: true })
   })
 
