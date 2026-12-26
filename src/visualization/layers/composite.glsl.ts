@@ -30,12 +30,23 @@ export const compositeVertexShader = /* glsl */ `
   }
 `
 
+/**
+ * The sharpened mask at this pixel times how far everyone is faded in: 0 is off a person, 1 is on one. For a shader that draws on the screen's
+ * own `vUv` and declares `uPersonMask`, `uPersonStrength` and `uMaskMirrored`.
+ */
+export const personAtGlsl = /* glsl */ `
+  float personAt() {
+    return smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, vec2(uMaskMirrored ? 1.0 - vUv.x : vUv.x, 1.0 - vUv.y)).r) * uPersonStrength;
+  }
+`
+
 // Sampler arrays can't be indexed dynamically in GLSL ES 3.00, so each slot is unrolled with a literal index.
-const slots = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => /* glsl */ `
+const slots = (hasSpill: boolean): string => Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => /* glsl */ `
     if (uCount > ${i}) {
       vec4 texel = texture2D(uLayer${i}, vUv);
       vec3 color = texel.rgb * uOpacity[${i}];
-      float weight = uRegion[${i}].x + uRegion[${i}].y * person;
+      float weight = uRegion[${i}].x + uRegion[${i}].y * person;${hasSpill ? `
+      if (uSpillSlot == ${i}) weight = max(weight, spill);` : ''}
       float blendCode = uBlend[${i}];
       if (blendCode > ${BLEND_CODES.over + 0.5}) {
         differenced = abs(differenced - color * visible * weight);
@@ -73,8 +84,11 @@ const samplers = Array.from({ length: MAX_COMPOSITE_LAYERS }, (_, i) => `uniform
  * in the camera frame's own space, first row at the top (see PersonMaskSource), while the camera picture is drawn mirrored and filling the
  * screen (VideoLayer), so it is read flipped both ways to land on the picture. It is much coarser than the screen, so its edge is sharpened
  * here, after the texture's own smoothing. uPersonStrength fades everyone in and out (see PeopleView).
+ *
+ * With `hasSpill` one layer (uSpillSlot) also shows off its region wherever uSpill's alpha says, except on a person: what it draws behind
+ * the people (the Video layer's trails, Layer.getRegionSpill). That is a program of its own, so the one without it is unchanged.
  */
-export const compositeFragmentShader = /* glsl */ `
+const fragmentShader = (hasSpill: boolean): string => /* glsl */ `
   precision highp float;
 
   ${samplers}
@@ -85,7 +99,9 @@ export const compositeFragmentShader = /* glsl */ `
   uniform float uPersonStrength;
   uniform bool uHasMask;
   uniform bool uMaskMirrored;
-  uniform int uCount;
+  uniform int uCount;${hasSpill ? `
+  uniform sampler2D uSpill;
+  uniform int uSpillSlot;` : ''}
 
   varying vec2 vUv;
 
@@ -97,17 +113,15 @@ export const compositeFragmentShader = /* glsl */ `
     vec3 screened = vec3(0.0);
     vec3 differenced = vec3(0.0);
     float cover = 0.0;
-    float visible = 1.0;
-    ${slots}
+    float visible = 1.0;${hasSpill ? `
+    float spill = texture2D(uSpill, vUv).a * (1.0 - person);` : ''}
+    ${slots(hasSpill)}
     vec3 base = min(masked, vec3(1.0));
     vec3 lit = 1.0 - (1.0 - base) * (1.0 - screened);
     return abs(lit - differenced);
   }
 
-  // The sharpened mask here times how far everyone is faded in: 0 is off a person, 1 is on one.
-  float personAt() {
-    return smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, vec2(uMaskMirrored ? 1.0 - vUv.x : vUv.x, 1.0 - vUv.y)).r) * uPersonStrength;
-  }
+  ${personAtGlsl}
 
   void main() {
     float person = uHasMask ? personAt() : 0.0;
@@ -115,3 +129,8 @@ export const compositeFragmentShader = /* glsl */ `
     gl_FragColor = vec4(color, 1.0);
   }
 `
+
+export const compositeFragmentShader = fragmentShader(false)
+
+/** The composite with one layer's spill (see fragmentShader). */
+export const compositeSpillFragmentShader = fragmentShader(true)

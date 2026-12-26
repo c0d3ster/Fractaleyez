@@ -100,7 +100,7 @@ const makeScene = (clips: string[], startOpacity: number) => {
         videos.forEach((video) => frameOf(video))
         const source = layer.getPeopleSource()
         if (scene.maskFollows) scene.maskClip = source?.kind === 'clip' ? source.video : null
-        layer.setPeopleView(source && { picture, clip: scene.maskClip, strength: scene.people, arrivedAt: clock })
+        layer.setPeopleView(source && { picture, mask: picture, clip: scene.maskClip, strength: scene.people, arrivedAt: clock })
         layer.stepOutline(FRAME_MS)
         compositor.renderLayers(FRAME_MS, Object.create(null), ['video'], metaAt(scene.opacity))
       }

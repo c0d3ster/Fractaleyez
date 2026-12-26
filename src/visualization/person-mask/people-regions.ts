@@ -7,7 +7,8 @@ import { CameraCapture, CameraPicture } from './camera-capture'
 import type { MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
 import { MaskReading, ModelRate } from './model-rate'
-import { WorkerPersonMask } from './worker-person-mask'
+import { FakeMaskModel } from './fake-mask-model'
+import { PeopleMaskModel, WorkerPersonMask } from './worker-person-mask'
 
 const FADE_MS = 400
 const FRESH_MS = 100
@@ -87,7 +88,7 @@ const FAILURES: Partial<Record<MaskFailure, string>> = {
 const RETRYABLE = new Set<MaskFailure>(['download', 'model', 'device-lost', 'worker', 'timeout'])
 
 type PeopleRegionsOptions = {
-  mask?: WorkerPersonMask
+  mask?: PeopleMaskModel
   camera?: Pick<CameraSource, 'acquire' | 'getState' | 'retry'>
   now?: () => number
 }
@@ -99,7 +100,7 @@ type PeopleRegionsOptions = {
  * only hides the buttons. The pipeline calls `step` once per drawn frame; the UI follows `subscribe`.
  */
 export class PeopleRegions {
-  private readonly mask: WorkerPersonMask
+  private readonly mask: PeopleMaskModel
   private readonly camera: Pick<CameraSource, 'acquire' | 'getState' | 'retry'>
   private readonly capture: CameraCapture
   private readonly now: () => number
@@ -363,5 +364,25 @@ export class PeopleRegions {
   }
 }
 
+const FAKE_MASK_PARAM = 'fakeMask'
+const FAKE_LOAD_MS = 6000
+
+/**
+ * `?fakeMask=1` in the address puts a made-up outline in the model's place (FakeMaskModel), for the bench scripts and for a machine that
+ * cannot run the model. `?fakeMask=slow` also pretends to download it first. Null without it.
+ */
+const fakeMaskSetting = (): string | null => {
+  try {
+    return typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(FAKE_MASK_PARAM)
+  } catch {
+    return null
+  }
+}
+
+const fakeMask = fakeMaskSetting()
+
+/** Whether the people model can run here at all: it needs WebGPU. The fake one runs anywhere. */
+export const canRunPeopleModel = (): boolean => fakeMask !== null || (typeof navigator !== 'undefined' && 'gpu' in navigator)
+
 /** The page's one set of regions, shared by the pipeline and the UI (the pop-out window included). */
-export const peopleRegions = new PeopleRegions()
+export const peopleRegions = new PeopleRegions(fakeMask === null ? {} : { mask: new FakeMaskModel(fakeMask === 'slow' ? FAKE_LOAD_MS : 0) })
