@@ -108,7 +108,8 @@ const makeVideoLayer = () => {
   const draw = (regions: PeopleRegions, isInUse = true, deltaTime = FRAME_MS): ReturnType<typeof step> => {
     const view = step(regions, isInUse, deltaTime)
     layer.setPeopleView(view)
-    layer.render(target, deltaTime)
+    layer.update(deltaTime)
+    layer.render(target)
     return view
   }
   return { drawn, draw }
@@ -536,7 +537,8 @@ describe('PeopleRegions: people in a clip', () => {
     const draw = (regions: PeopleRegions, deltaTime = FRAME_MS): ReturnType<typeof step> => {
       const view = step(regions, true, deltaTime, layer.getPeopleSource())
       layer.setPeopleView(view)
-      layer.render(target, deltaTime)
+      layer.update(deltaTime)
+      layer.render(target)
       return view
     }
     const select = (next: string[]): void => {

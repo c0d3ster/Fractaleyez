@@ -121,6 +121,8 @@ export class LayerCompositor {
     this.material.uniforms.uHasMask!.value = people !== null
     // The camera is drawn mirrored, a clip is not.
     this.material.uniforms.uMaskMirrored!.value = people?.clip === null
+    // Every layer in the stack, not only the planned ones: one at opacity 0 is not drawn, but what it plays goes on.
+    order.forEach((key) => this.layers.get(key)?.update?.(deltaTime))
     planned.forEach(({ key, opacity, blendMode }, slot) => {
       const target = this.getTarget(key)
       perfProbe.begin(`layer.${key}`, true)

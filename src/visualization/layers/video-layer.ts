@@ -329,8 +329,13 @@ export class VideoLayer implements Layer {
     }
   }
 
-  render = (target: THREE.WebGLRenderTarget, deltaTime: number): void => {
-    this.updateCrossfade(deltaTime)
+  /**
+   * Moves the crossfade on. Not part of `render`, which is skipped at opacity 0: the mask and the camera follow what the layer plays even
+   * when its picture does not show (an outline with no picture), so a change of clip has to finish there too.
+   */
+  update = (deltaTime: number): void => this.updateCrossfade(deltaTime)
+
+  render = (target: THREE.WebGLRenderTarget): void => {
     if (!this.redrawGate.shouldDraw(target, this.incoming !== null)) return
     this.renderer.setRenderTarget(target)
     this.renderer.setClearColor(0x000000, 1)

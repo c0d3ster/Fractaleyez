@@ -5,6 +5,11 @@ import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 /** One drawable layer. Draws into the target it is handed and never touches the screen. */
 export type Layer = {
   render: (target: THREE.WebGLRenderTarget, deltaTime: number, audio: AudioSnapshot) => void
+  /**
+   * Called once every frame the layer is in the stack, before the layers draw and whether or not this one does (at opacity 0 it does not):
+   * for what has to go on while it is not drawn. Omitted means nothing does.
+   */
+  update?: (deltaTime: number) => void
   /** Called with the drawing buffer size in pixels; the layer's own target is sized by the compositor. */
   resize: (width: number, height: number) => void
   dispose: () => void

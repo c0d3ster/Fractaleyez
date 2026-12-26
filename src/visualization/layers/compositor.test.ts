@@ -99,3 +99,23 @@ describe('a layer with a region already on screen', () => {
     expect(draw(true, 5)).toEqual({ opacity: expect.closeTo(0.5), region: PEOPLE })
   })
 })
+
+describe('a layer with a per-frame update', () => {
+  it('is updated once a frame, drawn or not', () => {
+    const renderer = { getDrawingBufferSize: (size: THREE.Vector2) => size.set(4, 4) } as unknown as THREE.WebGLRenderer
+    const layer = { render: vi.fn(), update: vi.fn(), resize: vi.fn(), dispose: vi.fn() }
+    const stack = new LayerCompositor(renderer, new Map([['video', layer]]))
+    const { meta } = configDefaults.layers
+    const metaAt = (opacity: number): LayersConfigSection['meta'] => (
+      { ...meta, video: { ...meta.video, enabled: { ...meta.video.enabled, value: true }, opacity: { ...meta.video.opacity, value: opacity } } }
+    )
+    for (let frame = 0; frame < 3; frame++) stack.renderLayers(FRAME_MS, Object.create(null), ['video'], metaAt(0))
+    expect([layer.update.mock.calls.length, layer.render.mock.calls.length]).toEqual([3, 0])
+    expect(layer.update).toHaveBeenLastCalledWith(FRAME_MS)
+    for (let frame = 0; frame < 3; frame++) stack.renderLayers(FRAME_MS, Object.create(null), ['video'], metaAt(1))
+    expect([layer.update.mock.calls.length, layer.render.mock.calls.length]).toEqual([6, 3])
+    // A layer that is not in the stack is left alone.
+    stack.renderLayers(FRAME_MS, Object.create(null), [], metaAt(1))
+    expect(layer.update).toHaveBeenCalledTimes(6)
+  })
+})
