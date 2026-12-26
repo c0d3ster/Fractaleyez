@@ -203,9 +203,10 @@ export class WorkerPersonMask implements PersonMaskSource {
     if (!this.isWanted || this.sentArrival === null || this.sentFrame === null) return response.frame.close()
     const isAnyone = hasPeople(response.mask)
     // An empty mask leaves the last person's in the texture for their fade out, unless that one is from before the camera was away.
-    const mask = this.texture && this.latest && !isAnyone ? this.texture : this.show(response.mask)
+    const kept = this.texture && this.latest && !isAnyone ? { mask: this.texture, cells: this.latest.cells } : null
+    const { mask, cells } = kept ?? { mask: this.show(response.mask), cells: response.mask }
     this.dropLatest()
-    this.latest = { frame: response.frame, takenFrom: this.sentFrame, mask, hasPeople: isAnyone, arrivedAt: this.sentArrival }
+    this.latest = { frame: response.frame, takenFrom: this.sentFrame, mask, cells, hasPeople: isAnyone, arrivedAt: this.sentArrival }
     // The camera picture changes with it, so the draw loop may draw it ahead of the frame cap like a clip's new frame.
     videoFrameSignal.mark()
   }

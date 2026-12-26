@@ -38,7 +38,7 @@ export class FakePersonMask implements PersonMaskSource {
       return
     }
     this.draw()
-    this.latest = { frame, takenFrom: frame, mask: this.mask, hasPeople: true, arrivedAt }
+    this.latest = { frame, takenFrom: frame, mask: this.mask, cells: { data: this.pixels, width: WIDTH, height: HEIGHT }, hasPeople: true, arrivedAt }
   }
 
   getLatest = (): MaskedFrame | null => this.latest
