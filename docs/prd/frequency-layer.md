@@ -31,6 +31,6 @@ A new layer for visuals drawn straight from the sound's frequency bands. It is o
 ## Open questions
 
 1. What Outline shows with no person in frame, or when the people mask can't run. Options: nothing, or fall back to Ring.
-2. Whether Outline is premium, as planned for the other people effects, and which of the other types are free.
+2. Which types are free. `docs/prd/monetization.md` (Free and Lucid options) holds the split for every group; the types join it once this layer has milestones.
 3. Whether Wave also needs a single, unmirrored version, as a setting or not at all.
 4. The shared knobs, and what each one means per type.

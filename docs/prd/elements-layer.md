@@ -37,7 +37,7 @@ Every layer today draws its own picture. None of them acts on the rest of the sh
 
 ## Plans
 
-Rain is free. Lightning, Fire, Ice and Quake need Lucid, under the same preview and lock rules as Fractal and Orbit types (`docs/prd/monetization.md`, "Fractal and orbit types"). That PRD's M5 covers only those two layers today, so Elements joins the gate when M5 ships, or in a follow-up if M5 is already in.
+Rain is planned as free, and Lightning, Fire, Ice and Quake as Lucid. The split, the 15s previews and the lock itself live in `docs/prd/monetization.md` (Free and Lucid options, M5.5), not here. Presets that use a Lucid element play in full for everyone. The `elementsLayer` flag comes off only once M5.5 there is in.
 
 ## Elements
 
