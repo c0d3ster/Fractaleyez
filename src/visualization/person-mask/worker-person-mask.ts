@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 
 import { videoFrameSignal } from '../video-frame-signal'
-import type { MaskFailure } from './mask-error'
+import { checkGpu } from './check-gpu'
+import { MaskError, MaskFailure } from './mask-error'
 import { hasPeople, Mask } from './masks'
 import { isMaskResponse, MaskRequest, MaskResponse } from './messages'
 import { isModelCached } from './model-cache'
@@ -152,16 +153,25 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.texture = null
   }
 
-  /** Opens the model, after a preload under way has ended: its files are then in the cache, so nothing is downloaded twice. */
+  /**
+   * Opens the model, after a preload under way has ended: its files are then in the cache, so nothing is downloaded twice. The preload did not
+   * check the GPU, so that is done before its progress counts, since progress is what opens the camera (PeopleRegions).
+   */
   private open = (worker: Worker): void => {
     const send = (): void => {
       if (worker === this.worker) this.send({ type: 'open', filesUrl: this.filesUrl })
     }
+    let isGpuFine = false
     const preload = this.preloading.join(({ loaded, total }) => {
-      if (worker === this.worker) this.receive({ type: 'progress', loaded, total })
+      if (isGpuFine && worker === this.worker) this.receive({ type: 'progress', loaded, total })
     })
-    if (preload) void preload.then(send)
-    else send()
+    if (!preload) return send()
+    checkGpu().then(() => {
+      isGpuFine = true
+      return preload.then(send)
+    }).catch((error: unknown) => {
+      if (worker === this.worker) this.fail(error instanceof MaskError ? error.reason : 'no-adapter', error instanceof Error ? error.message : String(error))
+    })
   }
 
   private isStuck = (hasNewFrame: boolean, deltaTime: number): boolean => {

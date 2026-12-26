@@ -17,7 +17,7 @@ The live camera is only a picture. Every layer covers the whole frame, so nothin
 2. Someone who walks into frame sees the visuals respond without instructions.
 3. The mask keeps up with movement and the visuals keep their frame rate (see Targets).
 4. Camera frames never leave the device, and no frame, mask or count is stored.
-5. Anyone not using it pays no extra GPU work and sees no camera prompt. The model (32 MB with its runtime) downloads in the background once startup is over, so a region is quick to turn on. Phones, data saver, mobile data and GPUs that cannot run it are left out.
+5. Anyone not using it pays no extra GPU work and sees no camera prompt. The model (32 MB with its runtime) downloads in the background once startup is over, so a region is quick to turn on. Phones, data saver, mobile data and browsers without WebGPU are left out.
 
 ## Non-goals
 

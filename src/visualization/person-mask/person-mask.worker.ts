@@ -1,7 +1,7 @@
 import { MaskError, MaskFailure } from './mask-error'
 import { isMaskRequest, MaskRequest, MaskResponse } from './messages'
 import { loadModelFiles } from './model-cache'
-import { checkGpu, openPeopleModel, PeopleModel, throttled } from './people-model'
+import { openPeopleModel, PeopleModel, throttled } from './people-model'
 
 // Finds the people in camera frames off the main thread (see WorkerPersonMask, which sends one frame at a time).
 let model: PeopleModel | null = null
@@ -10,9 +10,7 @@ const post = (message: MaskResponse, transfer: Transferable[] = []): void => sel
 
 const handle = async (request: MaskRequest): Promise<void> => {
   if (request.type === 'download') {
-    // A GPU that cannot run the model gets no download. Asking holds up drawing for about 100 ms, but only until the files are cached. It also
-    // means that progress, which opens the camera, only comes from a GPU that works.
-    await checkGpu()
+    // The GPU is not checked here, in the middle of someone's first look (see checkGpu).
     await loadModelFiles(request.filesUrl, throttled((loaded, total) => post({ type: 'progress', loaded, total })), 'low')
     post({ type: 'downloaded' })
     return
