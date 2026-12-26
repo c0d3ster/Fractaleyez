@@ -159,6 +159,8 @@ export class VideoLayer implements Layer {
   private trail: PersonTrail | null = null
   private slotCount = 0
   private teardownWhenHidden = false
+  // Faded out in full, so not on screen at all.
+  private isHidden = false
   private isDisposed = false
   // Least time between texture uploads; 0 uploads every decoded frame.
   private uploadIntervalMs = 0
@@ -266,8 +268,11 @@ export class VideoLayer implements Layer {
     return this.outlineShare
   }
 
-  /** Whether a trail is drawn, one fading out included. Until it is gone the mask stays in use, so the trail keeps behind the people. */
-  drawsTrail = (): boolean => this.trail?.isShowing() ?? false
+  /**
+   * Whether a trail is drawn, one fading out included. Until it is gone the mask stays in use, so the trail keeps behind the people. With the
+   * layer faded out in full (Video at 0%) there is none to see, so it does not keep the mask.
+   */
+  drawsTrail = (): boolean => !this.isHidden && (this.trail?.isShowing() ?? false)
 
   getRegionSpill = (): THREE.Texture | null => this.trail?.getTexture() ?? null
 
@@ -359,6 +364,7 @@ export class VideoLayer implements Layer {
 
   /** Fully faded out: free the video if the clips were cleared (the layer was disabled) while it was fading. */
   onHidden = (): void => {
+    this.isHidden = true
     if (!this.teardownWhenHidden) return
     this.teardownWhenHidden = false
     this.disposeVideo()
@@ -391,6 +397,7 @@ export class VideoLayer implements Layer {
   }
 
   render = (target: THREE.WebGLRenderTarget): void => {
+    this.isHidden = false
     const trail = this.trail?.isShowing() ? this.trail : null
     if (!this.redrawGate.shouldDraw(target, this.incoming !== null || trail !== null)) return
     this.renderer.setRenderTarget(target)
