@@ -21,7 +21,8 @@ export const outlineVertexShader = /* glsl */ `
  * border for a line to kink on.
  *
  * Shockwave first, since it moves the picture: a ring at `uWave.x` from the outline pushes what is behind it along the way the distance
- * grows. Glow then adds its color, falling off away from the outline and much faster into the person, so it is a rim of light around
+ * grows. That slope is about 1 long (the distance and the step are both in screen heights), and shrinks to nothing along the middle of an
+ * arm or a gap, where it turns around: the push shrinks with it, so the picture does not tear there. Glow then adds its color, falling off away from the outline and much faster into the person, so it is a rim of light around
  * them. Each of the Contours is a line where the distance equals its own, a pixel soft at its sides. All of them add to the picture.
  */
 export const outlineFragmentShader = /* glsl */ `
@@ -72,7 +73,7 @@ export const outlineFragmentShader = /* glsl */ `
         (distanceAt(at + vec2(texel.x, 0.0)) - reach) * (uMaskMirrored ? -1.0 : 1.0) / (texel.x * uAspect),
         (reach - distanceAt(at + vec2(0.0, texel.y))) / texel.y
       );
-      vec2 away = slope / max(length(slope), 0.0001);
+      vec2 away = slope / max(length(slope), 1.0);
       float ring = 1.0 - smoothstep(0.0, uWave.y, abs(reach - uWave.x));
       uv -= away * ring * uWave.z * vec2(1.0 / uAspect, 1.0);
     }

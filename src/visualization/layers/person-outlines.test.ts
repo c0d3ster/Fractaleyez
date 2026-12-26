@@ -247,6 +247,23 @@ describe('PersonOutlines', () => {
     expect(run(1, { settings })).toBe(false)
   })
 
+  it('pushes less toward the middle of an arm, where the way out turns around, so Shockwave does not tear it', () => {
+    // An upright arm 0.06 screen heights wide. Across it the slope of the distance goes from -1 through 0 to 1, and the push goes with it.
+    const data = new Uint8Array(SIZE * SIZE)
+    for (let index = 0; index < data.length; index++) {
+      const distance = Math.abs((((index % SIZE) + 0.5) / SIZE - 0.5) * SCREEN.aspect) - 0.03
+      data[index] = Math.max(0, Math.min(255, Math.round(128 - (distance / 0.03) * 127)))
+    }
+    const field = outlineDistance({ data, width: SIZE, height: SIZE }, SCREEN.aspect)
+    const cell = SCREEN.aspect / SIZE
+    // As the shader takes it: the difference to the next cell, in screen heights per screen height.
+    const slopeAt = (column: number): number => ((field[39 * SIZE + column + 1] ?? 0) - (field[39 * SIZE + column] ?? 0)) / cell
+    expect(slopeAt(46)).toBeCloseTo(1, 1)
+    expect(slopeAt(31)).toBeCloseTo(-1, 1)
+    expect(Math.abs((slopeAt(38) + slopeAt(39)) / 2)).toBeLessThan(0.5)
+    expect(outlineFragmentShader).toContain('slope / max(length(slope), 1.0)')
+  })
+
   it('swells the Glow with the beat', async () => {
     const settings = settingsOf({ glow: true })
     await compiled(settings)
