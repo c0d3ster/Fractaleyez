@@ -17,7 +17,7 @@ import { logoFollows, peopleSourceKind, usesPeopleMask } from './visualization/l
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
-import { canRunPeopleModel, peopleRegions } from './visualization/person-mask'
+import { canFindPeople, canRunPeopleModel, peopleRegions } from './visualization/person-mask'
 import { FRAME_GAP_MS, motionStepMs, shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
 import { loadTracker } from './visualization/load-tracker'
 import { logStartupReport, perfProbe, STARTUP_WATCH_MS, startupTimeline } from './visualization/perf'
@@ -257,7 +257,12 @@ const startVisuals = (): void => {
   window.subscribeOpenMenu = subscribeOpenMenu
   window.subscribeOpenAccount = subscribeOpenAccount
   // Dragging the logo on the visual moves it, on desktop and the mobile shell alike; it runs before the touch gestures (see logoDrag.ts).
-  startLogoDrag({ canvas: pipeline.canvas, getOutline: pipeline.getLogoOutline, isFollowing: () => logoFollows(window.config.layers, window.config.people) })
+  const { isLogoOnHead } = pipeline
+  const isFollowing = (): boolean => {
+    const { layers, people, video } = window.config
+    return logoFollows(layers, people, video.clips, { canFind: canFindPeople(), isOnHead: isLogoOnHead() })
+  }
+  startLogoDrag({ canvas: pipeline.canvas, getOutline: pipeline.getLogoOutline, isFollowing })
   // The mouse wheel over the visual zooms it (the Scale setting, like a pinch).
   startWheelZoom(pipeline.canvas)
   window.getLogoOutline = pipeline.getLogoOutline

@@ -252,14 +252,28 @@ describe('the Follow effects', () => {
     expect(effectsUseMask(withLogo(without('video')), withFollow('thirdEye'))).toBe(false)
   })
 
+  const CLIPS = ['earth.mp4']
+  const follows = (layers: LayersConfigSection, people: PeopleConfigSection, clips = CLIPS, canFind = true): boolean =>
+    logoFollows(layers, people, clips, { canFind })
+
   it('has the logo follow only with the Third eye on, a Logo layer and a Video layer to find the head in', () => {
-    expect(logoFollows(withLogo(), withFollow('thirdEye'))).toBe(true)
-    expect(logoFollows(withLogo(), withFollow())).toBe(false)
-    expect(logoFollows(withLogo(), withFollow('tunnel', 'lean'))).toBe(false)
-    expect(logoFollows(makeLayers(), withFollow('thirdEye'))).toBe(false)
-    expect(logoFollows(withLogo(without('video')), withFollow('thirdEye'))).toBe(false)
+    expect(follows(withLogo(), withFollow('thirdEye'))).toBe(true)
+    expect(follows(withLogo(), withFollow())).toBe(false)
+    expect(follows(withLogo(), withFollow('tunnel', 'lean'))).toBe(false)
+    expect(follows(makeLayers(), withFollow('thirdEye'))).toBe(false)
+    expect(follows(withLogo(without('video')), withFollow('thirdEye'))).toBe(false)
     const faint = withLogo()
     faint.meta.video.opacity.value = 0
-    expect(logoFollows(faint, withFollow('thirdEye'))).toBe(true)
+    expect(follows(faint, withFollow('thirdEye'))).toBe(true)
+  })
+
+  it('leaves the logo to be moved where nobody can be found: no clips, or no model to find them with', () => {
+    expect(follows(withLogo(), withFollow('thirdEye'), [])).toBe(false)
+    expect(follows(withLogo(), withFollow('thirdEye'), CLIPS, false)).toBe(false)
+  })
+
+  it('counts a logo still drawn off its stored place as following, whatever the switch says by now', () => {
+    expect(logoFollows(withLogo(), withFollow(), CLIPS, { canFind: true, isOnHead: true })).toBe(true)
+    expect(logoFollows(withLogo(), withFollow('thirdEye'), [], { canFind: false, isOnHead: true })).toBe(true)
   })
 })

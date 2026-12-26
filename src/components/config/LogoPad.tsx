@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import classNames from 'classnames'
 import './LogoPad.css'
 
@@ -11,6 +11,7 @@ import { getResolvedSpriteUrl } from '../../utils/spriteCache'
 import { loadZoomFocus } from '../../utils/zoomFocus'
 import { TAP_SLOP_PX } from '../../input/touchGestures'
 import { logoFollows } from '../../visualization/layers/plan'
+import { canFindPeople, peopleRegions } from '../../visualization/person-mask'
 import { FOCUS_DOT_MAX_PX, FOCUS_DOT_MIN_PX, focusDotFraction, focusSpot, frameRect, heldAction, hitTest, LogoPadState, LogoPadTarget, moveFocus, moveLogo, PadSize } from './logoPadGeometry'
 import { Pad, PadPoint, screenAspectRatio } from './Pad'
 
@@ -40,7 +41,8 @@ const toPercent = (fraction: number): string => `${fraction * 100}%`
 const format = (value: number): string => value.toFixed(2).replace(/^0\./, '.')
 
 const selectLogo = (config: AppConfig): AppConfig['logo'] => config.logo
-const selectFollows = ({ layers, people }: AppConfig): boolean => logoFollows(layers, people)
+// Whether the look has the logo follow someone. Whether anyone can be found is not in the config (canFindPeople).
+const selectFollows = ({ layers, people, video }: AppConfig): boolean => logoFollows(layers, people, video.clips, { canFind: true })
 
 const stateOf = (logo: AppConfig['logo'], { bounds, aspect }: ImageShape): LogoPadState => ({
   x: logo.positionX.value,
@@ -63,7 +65,9 @@ const sizeOf = ({ width, height }: PadPoint): PadSize => ({ width, height })
  */
 const LogoPadInner = ({ updateConfigItem, resetConfigItem }: LogoPadProps): React.ReactElement => {
   const logo = useConfigSelector(selectLogo)
-  const follows = useConfigSelector(selectFollows)
+  const wantsFollow = useConfigSelector(selectFollows)
+  const canFind = useSyncExternalStore(peopleRegions.subscribe, canFindPeople)
+  const follows = wantsFollow && canFind
   const grab = useRef<Grab>(NO_GRAB)
   const firstPress = useRef<{ at: number, target: LogoPadTarget }>({ at: 0, target: 'empty' })
   const aspectRatio = screenAspectRatio()

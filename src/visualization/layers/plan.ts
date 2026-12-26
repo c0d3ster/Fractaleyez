@@ -59,11 +59,17 @@ export const usesFollow = (layers: LayersConfigSection, people: Pick<PeopleConfi
   usesThirdEye(layers, people) || usesTunnel(layers, people) || usesLean(layers, people)
 
 /**
- * Whether the logo is the Third eye's to place: it is on, with a Logo layer and a Video layer to find the head in. The Logo Pad then says
- * so, and a drag of the logo turns the Third eye off instead of moving it. True with nobody in frame too, where the logo waits at its
- * stored place.
+ * Whether the logo is the Third eye's to place: it is on, with a Logo layer, a Video layer that shows something to find the head in and a
+ * people model that can find it (`canFind`, canFindPeople). The Logo Pad then says so, and a drag of the logo turns the Third eye off
+ * instead of moving it. True with nobody in frame too, where the logo waits at its stored place. `isOnHead` is whether the logo is drawn
+ * off its stored place now, on a head or easing back from one, where a press on the visual cannot move it either.
  */
-export const logoFollows = (layers: LayersConfigSection, people: Pick<PeopleConfigSection, 'thirdEye'>): boolean => isTypeOn(layers, 'video') && usesThirdEye(layers, people)
+export const logoFollows = (
+  layers: LayersConfigSection,
+  people: Pick<PeopleConfigSection, 'thirdEye'>,
+  clips: readonly string[],
+  { canFind, isOnHead = false }: { canFind: boolean; isOnHead?: boolean },
+): boolean => isOnHead || (canFind && usesThirdEye(layers, people) && peopleSourceKind(layers, clips) !== null)
 
 /**
  * Whether a people effect of the Video layer needs to know where the people are, with no region set. With Video off or out of the stack

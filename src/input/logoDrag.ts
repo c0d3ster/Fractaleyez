@@ -30,7 +30,7 @@ export type LogoDragSource = {
   canvas: HTMLCanvasElement
   /** The logo's drawn outline as fractions of the canvas, or null while it is not on screen (LayerPipeline.getLogoOutline). */
   getOutline: () => ScreenPoint[] | null
-  /** Whether the logo is the Third eye's to place (logoFollows in plan.ts), so a drag turns that off instead of moving the logo. */
+  /** Whether the logo is the Third eye's to place or not yet back from a head (logoFollows in plan.ts), so a drag turns that off instead of moving the logo. */
   isFollowing: () => boolean
 }
 

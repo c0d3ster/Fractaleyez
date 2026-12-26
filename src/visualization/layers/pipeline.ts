@@ -40,6 +40,8 @@ export type LayerPipeline = {
   canvas: HTMLCanvasElement
   /** The front-most logo's outline on screen as fractions of the canvas (LogoLayer.getScreenOutline), or null while no Logo layer is in the stack, it is off, at opacity 0 or not drawn. */
   getLogoOutline: () => ScreenPoint[] | null
+  /** Whether the Third eye has the logo off its stored place: on a head, or still easing back from one. */
+  isLogoOnHead: () => boolean
   dispose: () => void
 }
 
@@ -364,6 +366,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     },
     canvas: renderer.domElement,
     getLogoOutline: () => stack.frontMost(LogoLayer, isVisible)?.getScreenOutline() ?? null,
+    isLogoOnHead: () => eyed,
     getCameraSteer: () => (stack.frontMost(OrbitLayer, isOn) ? null : steeringFractal())?.getSteerPosition() ?? camera.getTrailPosition(),
     dispose: () => {
       stopBackgroundWarm?.()
