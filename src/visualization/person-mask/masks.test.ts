@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { markedShare, maskFromGrids, MAX_SHAPES, shapesFromGrids } from './masks'
+import { markedShare, maskFromGrids, shapesFromGrids } from './masks'
 
 describe('maskFromGrids', () => {
   // browser-vision-bench's test.
@@ -38,11 +38,11 @@ describe('shapesFromGrids', () => {
     expect(shape?.box).toEqual([0.25, 0.25, 1, 1])
   })
 
-  it('puts the largest first, and leaves out the smallest past the most it keeps apart', () => {
-    const many = Array.from({ length: MAX_SHAPES + 2 }, (_, index) => ({ query: index % 2, box: [0, 0, 10 * (index + 1), 10] as [number, number, number, number] }))
-    const shapes = shapesFromGrids(many, logits, 2, 2, 100, 10)
-    expect(shapes).toHaveLength(MAX_SHAPES)
-    expect(shapes.map(({ box }) => box[2])).toEqual([0.6, 0.5, 0.4, 0.3])
+  it('keeps everyone found, however small their box beside the others', () => {
+    // Four with arms up and one with theirs down, who has the smallest box.
+    const many = [100, 100, 100, 100, 40].map((height, index) => ({ query: index % 2, box: [0, 0, 10, height] as [number, number, number, number] }))
+    const shapes = shapesFromGrids(many, logits, 2, 2, 100, 100)
+    expect(shapes.map(({ box }) => box[3])).toEqual([1, 1, 1, 1, 0.4])
   })
 
   it('is empty with nobody there', () => {
