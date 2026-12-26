@@ -447,7 +447,7 @@ describe('PeopleRegions: the camera', () => {
     getUserMedia.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }))
     const regions = await startReady()
     expect(step(regions)).toBeNull()
-    expect(regions.getState()).toEqual({ phase: 'failed', percent: 0, message: 'Camera access was blocked', usesCamera: false })
+    expect(regions.getState()).toEqual({ phase: 'failed', percent: 0, message: 'Camera access was blocked', usesCamera: false, isCameraFailure: true })
     regions.retry()
     await flush()
     newPicture()

@@ -25,6 +25,11 @@ export type PeopleNotice = {
   isBlocked: boolean
   /** A click on the effect that is on tries the model again. */
   canRetry: boolean
+  /**
+   * The camera failed: a click on the trail that is on opens it again. Kept apart from `canRetry`, since this can be tried any number of
+   * times, and a chip that only switches its effect on and off must still switch it off.
+   */
+  isCameraDown?: boolean
   /** What to tell the viewer in the info strip, or null when the effects run. */
   text: string | null
 }
@@ -33,11 +38,13 @@ export type PeopleNotice = {
  * What keeps the people effects from showing. `canRun` is whether the model can run here at all (WebGPU), known before anything is
  * tried, and `isVideoOn` whether the Video layer shows a clip or the camera, which is what people are found in.
  */
-export const peopleNotice = ({ phase, message, canRetry = false }: RegionsState, canRun: boolean, isVideoOn: boolean): PeopleNotice => {
+export const peopleNotice = ({ phase, message, canRetry = false, isCameraFailure = false }: RegionsState, canRun: boolean, isVideoOn: boolean): PeopleNotice => {
   if (!canRun) return { isBlocked: true, canRetry: false, text: `${CANNOT_RUN}, so the people effects are off` }
   if (phase === 'failed') {
     const reason = message ?? 'The people model stopped working'
-    return { isBlocked: !canRetry, canRetry, text: `${reason}, so the people effects are off${canRetry ? '. Click the effect to try again' : ''}` }
+    const text = `${reason}, so the people effects are off${canRetry || isCameraFailure ? '. Click the effect to try again' : ''}`
+    if (isCameraFailure) return { isBlocked: false, canRetry, isCameraDown: true, text }
+    return { isBlocked: !canRetry, canRetry, text }
   }
   if (!isVideoOn) return { isBlocked: false, canRetry: false, text: 'People are found in the Video, which is off or has nothing selected, so the people effects do not show' }
   return { isBlocked: false, canRetry: false, text: null }
@@ -51,10 +58,10 @@ export const trailChipText = (label: string, isPicked: boolean, isOff: boolean, 
   return label
 }
 
-/** What a click on a Trail chip does: picks it, or with the model failed tries again when it is the one already picked. Nothing while blocked, except Off. */
-export const trailClick = (option: PeopleTrail, picked: PeopleTrail, { isBlocked, canRetry }: PeopleNotice): 'pick' | 'retry' | 'none' => {
+/** What a click on a Trail chip does: picks it, or with the model or the camera failed tries again when it is the one already picked. Nothing while blocked, except Off. */
+export const trailClick = (option: PeopleTrail, picked: PeopleTrail, { isBlocked, canRetry, isCameraDown }: PeopleNotice): 'pick' | 'retry' | 'none' => {
   if (option === 'off') return option === picked ? 'none' : 'pick'
   if (isBlocked) return 'none'
-  if (option === picked) return canRetry ? 'retry' : 'none'
+  if (option === picked) return canRetry || isCameraDown ? 'retry' : 'none'
   return 'pick'
 }

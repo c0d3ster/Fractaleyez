@@ -50,6 +50,15 @@ describe('peopleNotice', () => {
     expect(notice.text).toContain('Click the effect to try again')
   })
 
+  it('lets the trail that is on open a failed camera again, with the chips not greyed out', () => {
+    const notice = peopleNotice(state({ phase: 'failed', message: 'Camera access was blocked', isCameraFailure: true }), true, true)
+    expect(notice).toMatchObject({ isBlocked: false, canRetry: false, isCameraDown: true })
+    expect(notice.text).toContain('Click the effect to try again')
+    expect(trailClick('echoes', 'echoes', notice)).toBe('retry')
+    expect(trailClick('smear', 'echoes', notice)).toBe('pick')
+    expect(trailClick('off', 'echoes', notice)).toBe('pick')
+  })
+
   it('says why nothing shows with Video off', () => {
     expect(peopleNotice(state(), true, false)).toMatchObject({ isBlocked: false, text: expect.stringContaining('Video') })
   })
