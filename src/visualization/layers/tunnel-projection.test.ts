@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { bendProjection, TUNNEL_FAR, TunnelBend, tunnelPivot } from './tunnel-projection'
+import { bendProjection, holdNearTunnel, TUNNEL_FAR, TUNNEL_HOLD_GLSL, TunnelBend, tunnelPivot } from './tunnel-projection'
 
 /** The Orbit camera as CameraManager builds it, at the default Scale. */
 const makeCamera = (x = 0, y = 0): THREE.PerspectiveCamera => {
@@ -67,6 +67,58 @@ describe('bendProjection', () => {
     bendProjection(camera, 0.4, 0.1, PIVOT)
     const product = camera.projectionMatrix.clone().multiply(camera.projectionMatrixInverse)
     product.elements.forEach((value, index) => expect(value).toBeCloseTo(index % 5 === 0 ? 1 : 0, 6))
+  })
+})
+
+/** Where the particles' shader puts a point: the projection, then TUNNEL_HOLD_GLSL, written out here since no GPU runs in a test. */
+const drawn = (camera: THREE.PerspectiveCamera, x: number, y: number, z: number): { x: number; y: number } => {
+  const view = new THREE.Vector4(x, y, z, 1).applyMatrix4(camera.matrixWorldInverse)
+  const clip = view.applyMatrix4(camera.projectionMatrix)
+  const { elements } = camera.projectionMatrix
+  const held = (value: number, column: number, row: number): number => {
+    const bend = (elements[12 + row] ?? 0) - column * clip.w
+    return value - (bend * column >= 0 ? bend : 0)
+  }
+  return { x: held(clip.x, elements[8] ?? 0, 0) / clip.w, y: held(clip.y, elements[9] ?? 0, 1) / clip.w }
+}
+
+describe('what is nearer than the pivot', () => {
+  const DEPTHS = [2, 50, 100, PIVOT - 1]
+
+  it.each([[0.4, -0.3], [-0.4, 0.3], [0.5, 0], [0, -0.5]])('stays where it was, with the far end at %f, %f', (x, y) => {
+    const camera = makeCamera(20, -10)
+    const before = DEPTHS.map((depth) => drawn(camera, 40, -25, 500 - depth))
+    new TunnelBend().apply(camera, x, y)
+    DEPTHS.forEach((depth, index) => {
+      const after = drawn(camera, 40, -25, 500 - depth)
+      expect(after.x).toBeCloseTo(before[index]?.x ?? 9, 6)
+      expect(after.y).toBeCloseTo(before[index]?.y ?? 9, 6)
+    })
+  })
+
+  it('leaves what is past the pivot bent, joining up with what is held', () => {
+    const camera = makeCamera()
+    bendProjection(camera, 0.4, -0.3, PIVOT)
+    ;[PIVOT + 1, 500, TUNNEL_FAR, 4000].forEach((depth) => {
+      const bent = onScreen(camera, 30, 10, 500 - depth)
+      expect(drawn(camera, 30, 10, 500 - depth).x).toBeCloseTo(bent.x, 6)
+      expect(drawn(camera, 30, 10, 500 - depth).y).toBeCloseTo(bent.y, 6)
+    })
+  })
+
+  it('changes nothing with no bend', () => {
+    const camera = makeCamera(100, -60)
+    DEPTHS.concat(1000).forEach((depth) => {
+      const plain = onScreen(camera, 40, -25, 500 - depth)
+      expect(drawn(camera, 40, -25, 500 - depth).x).toBeCloseTo(plain.x, 9)
+      expect(drawn(camera, 40, -25, 500 - depth).y).toBeCloseTo(plain.y, 9)
+    })
+  })
+
+  it('is taken out right after the position is projected', () => {
+    const shader = { vertexShader: THREE.ShaderLib.points.vertexShader }
+    holdNearTunnel(shader)
+    expect(shader.vertexShader).toContain(`#include <project_vertex>${TUNNEL_HOLD_GLSL}`)
   })
 })
 
