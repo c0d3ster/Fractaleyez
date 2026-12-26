@@ -14,7 +14,9 @@ A track's fold is its id mod 5, or its entry in --folds ({ id: fold }, how Ravef
 are merged (SSME's and Raveform's mapped ones, raveform-sections.py). --no-grid trains on the features before the grid columns (the model
 before the grid); --dir-weights weighs each feature dir's slots in training (to balance a large set against a small one); a second list after a slash
 weighs stage 2 separately (0 in the first list and more in the second trains stage 1 without that set and stage 2 with it).
+--stage1 keeps stage 1 in a file for the next run, which stops if anything stage 1 is made from has changed (delete the file to retrain).
 """
+import hashlib
 import json
 import os
 import pickle
@@ -116,6 +118,20 @@ def groups_to_track(data: dict) -> np.ndarray:
     return np.repeat(np.arange(len(data['ids'])), np.diff(data['starts']))
 
 
+def stage1_key(names: list[str], x: np.ndarray, y: np.ndarray, slot_fold: np.ndarray, weight: np.ndarray) -> dict:
+    """Everything stage 1 is made from, to tell a --stage1 cache of this run's inputs from a stale one."""
+    def digest(a: np.ndarray) -> str:
+        h = hashlib.sha256(f'{a.dtype} {a.shape}'.encode())
+        h.update(np.ascontiguousarray(a))
+        return h.hexdigest()
+
+    return {
+        'seed (--seed)': SEED, 'stage 1 settings': STAGE1, 'feature names (--no-grid, the feature dirs)': names,
+        'features (the feature dirs)': digest(x), 'build and break labels': digest(y), 'folds (--folds)': digest(slot_fold),
+        'stage 1 weights (--dir-weights)': digest(weight),
+    }
+
+
 def slot_f1(y: np.ndarray, pred: np.ndarray, c: int) -> tuple[float, float, float]:
     tp = np.sum((y == c) & (pred == c)); p = tp / max(1, np.sum(pred == c)); r = tp / max(1, np.sum(y == c))
     return p, r, 0 if p + r == 0 else 2 * p * r / (p + r)
@@ -157,8 +173,13 @@ def main() -> None:
     p1 = np.zeros((len(X), 3))
     # --stage1 <file> keeps stage 1 (fold models and out-of-fold output) between runs that only change stage 2.
     cache = sys.argv[sys.argv.index('--stage1') + 1] if '--stage1' in sys.argv else None
+    key = stage1_key(data['names'], X, y, slot_fold, weight) if cache else {}
     if cache and os.path.exists(cache):
         saved = pickle.load(open(cache, 'rb'))
+        differs = [name for name, value in key.items() if saved.get('key', {}).get(name) != value]
+        if differs:
+            why = f"differs in: {', '.join(differs)}" if 'key' in saved else 'does not record what it was made from'
+            sys.exit(f'--stage1 {cache} {why}. Delete it or name another file to train stage 1 again.')
         p1 = saved['p1']
         for f, model in enumerate(saved['models']):
             fold_models[f]['stage1'] = model
@@ -168,7 +189,7 @@ def main() -> None:
             p1[test] = model.predict_proba(X[test])
             fold_models[f]['stage1'] = model
         if cache:
-            pickle.dump({'p1': p1, 'models': [m['stage1'] for m in fold_models]}, open(cache, 'wb'))
+            pickle.dump({'key': key, 'p1': p1, 'models': [m['stage1'] for m in fold_models]}, open(cache, 'wb'))
     pred = p1.argmax(axis=1)
     for c, name in ((1, 'build'), (2, 'break')):
         print(f'stage1 {name}: P %.3f R %.3f F1 %.3f (argmax, out of fold)' % slot_f1(y, pred, c))
