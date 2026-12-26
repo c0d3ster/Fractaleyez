@@ -61,7 +61,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Smear | Movement leaves a soft streak that fades out |
 | Echoes | Six copies of the person, each further back in time and fainter |
 | Color echoes | The same copies, each tinted from the palette |
-| Contours | Lines in the palette's colors that keep leaving the outline, or with In, close in on the middle of the body |
+| Contours | The person's outline echoes outward with the music: every beat sends out a new line in a palette color. With In, the lines close in on the middle of the body |
 | Shockwave | On a loud beat, a ring in the person's shape bursts out and bends everything behind it |
 | Glow | Light around the outline that swells with the beat |
 | Third eye | The logo sits on the forehead and tilts with the head |
@@ -72,6 +72,14 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 - **Outline effects draw over the finished stack,** before the regular effects, so the kaleidoscope mirrors them. They don't use Video's opacity.
 - This Shockwave is separate from the one in Effects, which leaves from the center. Both can be on.
 - **Nobody in frame:** outlines and trails fade out, and the logo and tunnel ease back to where they were.
+
+### Contours
+
+- Each beat starts one line at the outline, in the person's shape, that travels outward and fades by the end of Reach. Louder beats send a thicker, brighter line.
+- The lines travel faster as the energy rises, so a drop throws them out quickly and a break lets them drift.
+- With no beats, no new lines leave, and the ones already out finish their trip.
+- Each line takes the next palette color, so several are usually visible at once, like echoes. At most 8, and past that the oldest fades early.
+- It differs from Shockwave: Contours are thin lines on every beat that bend nothing, Shockwave is one burst on a loud beat that bends the picture.
 
 ### Third eye
 
@@ -96,18 +104,18 @@ A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `ec
 - The mask is 78 by 78 for the whole picture, so the distance is smoothed before anything draws lines from it.
 - Trails keep past pictures of the person at a reduced size, at most 2 seconds of them (about 30 MB of GPU memory at 480 by 270), taken once per mask. The memory is freed when Trail is off.
 - With everything off, none of this exists: no pass, no memory, and the picture is identical to today's.
-- Lower quality tiers use a smaller trail size and fewer echoes. Effects never switch off by themselves mid-show.
+- Trails are the same on every quality tier. They are expected to cost little next to the people model, so lower tiers get a smaller size or fewer echoes only if the frame rate check in M1 fails. Effects never switch off by themselves mid-show.
 - Using any of these effects counts as using the mask, for the download, the loading screen on preset links and the camera's release.
 
 ## Plans
 
-Planned as premium. During the demo everything is free behind the flag. Which plan gets what is decided before the flag comes off.
+Color echoes, Glow and Third eye are planned as free, and the rest as Lucid. The split, the 15s previews and the lock itself live in `docs/prd/monetization.md` (Free and Lucid options, M5.4), not here. Presets that use a Lucid effect play in full for everyone. During the demo everything is free behind the flag, and the flag comes off only once M5.4 there is in.
 
 ## Rollout
 
 Behind a `peopleEffects` flag. As with regions, a preset that uses an effect works with the flag off and shows its controls.
 
-Unattended sessions have no camera or real GPU. Criteria marked **Owner check** are run by Dakota on the X16 before that PR merges, and the PR lists them as not yet run.
+Unattended sessions have no camera or real GPU. Criteria marked **Owner check** are run by Dakota on the X16, and on the MacBook Pro where they say so, before that PR merges, and the PR lists them as not yet run.
 
 ## Milestones
 
@@ -117,7 +125,7 @@ Everything builds on the preset loading work in #464. One stack: `M1 -> M2 -> M3
 
 Status: todo
 The tab, the `people` section, the flag, and the three trails on the live camera.
-Acceptance: each trail matches its row in Effects, with the fake mask in screenshots on the PR; Length works; with everything off `scripts/bench/parity.js` shows pictures identical to main; tests cover saving, loading, an old preset and an unknown value; the tab works by keyboard and on the mobile page; turning Trail off frees its memory. **Owner check:** each trail on a real person, with the frame rate within 10%.
+Acceptance: each trail matches its row in Effects, with the fake mask in screenshots on the PR; Length works; with everything off `scripts/bench/parity.js` shows pictures identical to main; tests cover saving, loading, an old preset and an unknown value; the tab works by keyboard and on the mobile page; turning Trail off frees its memory. **Owner check:** each trail on a real person, with the frame rate within 10% on the X16 and the MacBook Pro.
 Depends on: #464
 Open decision: none
 
@@ -125,7 +133,7 @@ Open decision: none
 
 Status: todo
 The distance pass, Contours, Shockwave and Glow.
-Acceptance: the distance matches a computed one for a known shape in a test; effects combine; Shockwave fires on the same loud beats as the one in Effects; with Video at 0% only the outlines show. **Owner check:** contours look smooth on a real person, not stepped or jittery.
+Acceptance: the distance matches a computed one for a known shape in a test; effects combine; Shockwave fires on the same loud beats as the one in Effects; with a scripted run of beats, Contours starts one line per beat and none in silence, a louder beat's line is brighter, lines travel further in the same time at higher energy, and they move the same at 30 and 120 fps; with Video at 0% only the outlines show. **Owner check:** contours look smooth on a real person, not stepped or jittery, and read as echoing out with the music.
 Depends on: M1
 Open decision: none
 

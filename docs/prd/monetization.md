@@ -5,7 +5,7 @@ Inputs: the former `docs/research/monetization.md` (folded in here and removed),
 
 ## Summary
 
-Fractaleyez has a free tier and two paid subscriptions, plus one-time pack purchases later. Entitlements, quotas, client locks, the premium preview and Stripe subscriptions in test mode are built. This PRD records the model and the decisions behind it, and plans what is left: gating fractal and orbit types, closing the preview's server gaps, pack purchases and going live.
+Fractaleyez has a free tier and two paid subscriptions, plus one-time pack purchases later. Entitlements, quotas, client locks, the premium preview and Stripe subscriptions in test mode are built. This PRD records the model and the decisions behind it, and plans what is left: one lock for fractal types, orbit types, elements and people effects, a final sweep of what each plan gets, closing the preview's server gaps, pack purchases and going live.
 
 ## Problem
 
@@ -16,7 +16,7 @@ The visualizer gives away everything it can do, so there is nothing to pay for b
 1. Every plan's quotas and features come from one table (`server/services/entitlements.ts`), read by the server to enforce and by the client (via `/api/me`) to lock.
 2. Every locked feature stays visible, disabled with the rainbow premium outline, and opens the upgrade prompt.
 3. Every client lock has a matching server refusal, so a modified client cannot save locked content.
-4. Free users can see what each paid feature does (premium preview, Pro type preview, free presets that use Pro types) before paying.
+4. Free users can see what each paid feature does (premium preview, option preview, free presets that use Lucid options) before paying.
 5. Plans are bought and changed through Stripe, and the plan is only ever written from Stripe's own data.
 
 ## Non-goals
@@ -65,21 +65,36 @@ Legend: yes = available, locked = visible but disabled with an upgrade prompt.
 | Save a modified copy of a free built-in preset | locked | quota | quota | unlimited | built |
 | Modify a premium preset during its preview | locked | locked | n/a | n/a | built |
 | Custom fractal path (Shape pad's Manual mode) | locked | locked | yes | yes | built (client lock only) |
-| Original fractal and orbit types (Julia, Hopalong) | yes | yes | yes | yes | M5 |
-| Every other fractal and orbit type | preview | preview | yes | yes | M5 |
-| Edit a free built-in preset that uses a Pro type | locked | locked | yes | yes | M5 |
-| Switch that preset to a free type, then edit it as usual | yes | yes | yes | yes | M5 |
+| Free options (see Free and Lucid options) | yes | yes | yes | yes | M5 |
+| Lucid options | preview | preview | yes | yes | M5 |
+| Play a free or shared preset that uses a Lucid option | yes | yes | yes | yes | M5 |
+| Edit that preset | locked | locked | yes | yes | M5 |
+| Switch its Lucid options to free ones or off, then edit it as usual | yes | yes | yes | yes | M5 |
 
 - **Locked means visible.** Hiding a control would hide what the paid tiers offer.
 - **Premium preview.** 15s, once per preset per local day (`usePremiumTrial`, `previewRecord.ts`). Config controls are inert inside `PreviewLockFrame` and the config hotkeys stand down (`previewLock`). A preset already previewed today opens the upgrade prompt. The record is a soft nudge; server entitlements protect the content.
-- **Fractal and orbit types.** Guest and Dream get the originals; every other type needs Lucid (`features.allTypes`). Locked types stay in the Type pickers and can be previewed live with their knobs locked, under the premium preview's rules (15s, once per type per local day, then the upgrade prompt). Free built-in presets may use a Pro type: the preset plays as made with every control locked (sprites, colors and effects included), except the Type picker, so the user can switch to a free type and then edit and save under the free built-in preset rules. This lets Pro types be shared publicly (Reddit posts, demos) as free presets. The free type list comes from config so it can change without a release. A user preset that uses a locked type says so ("this preset uses Golden") instead of silently falling back to the original.
-- **Later for types:** a rotating free type (one Pro type free each week) and earned unlocks (finishing onboarding, sharing a clip, saving a first preset).
+- **Free and Lucid options.** An option is one choice in a group below: a type, an element or an effect. One lock covers them all (`features.allOptions`). Each group's free options come from one list in config, read by the client and the server, and an option that is not on the list needs Lucid, so new ones start locked. This split is a proposal until the plan sweep (M9):
+
+  | Group | Free | Lucid |
+  |---|---|---|
+  | Fractal types | Classic | every other type |
+  | Orbit types | Hopalong | Golden and later types |
+  | Elements (`docs/prd/elements-layer.md`) | Rain | Lightning, Fire, Ice, Quake |
+  | People: Trail (`docs/prd/people-effects.md`) | Color echoes | Smear, Echoes |
+  | People: Outline | Glow | Contours, Shockwave |
+  | People: Follow | Third eye | Tunnel, Skeleton |
+
+- **Previewing a Lucid option.** Locked options stay in their pickers and chips with the rainbow outline. Picking one turns it on over the current look for 15s with its own knobs locked and saving off, once per option per local day, then opens the upgrade prompt. The time starts when the option is on screen, not while its people model downloads, and an option that can't run on the machine uses no preview.
+- **Presets that use Lucid options.** A free built-in preset, or a preset opened from its link, plays as made for everyone, for as long as they like, and names the Lucid options it uses ("this preset uses Golden") instead of dropping them. Guest and Dream get its controls locked (sprites, colors and effects included), except the pickers and chips of those options. Once every Lucid option is switched to a free one or off, the preset can be edited and saved under the free built-in preset rules. This lets Lucid options be shared publicly (Reddit posts, demos). A preset in a premium pack keeps its 15s premium preview.
+- **Unlocking over time.** New options stay behind their feature flags until this lock is in, so nothing free is taken away later. After launch, options move to the free list one at a time, each one something to announce.
+- **Later for options:** a rotating free option (one Lucid option free each week) and earned unlocks (finishing onboarding, sharing a clip, saving a first preset).
 
 ## Enforcement
 
 Server-side, in the service layer, through `EntitlementService`:
 
 - `PresetService.savePreset`: a new preset counts against `savedPresets`; overwriting an own preset never does. With `sourcePresetId`, refuses 403 `premium_preview` when every pack the source is in fails `canUsePack`.
+- `PresetService.savePreset` also refuses a Guest or Dream save that uses a Lucid option (M5.1).
 - `UploadService`: each R2 upload is recorded in `Upload` and counted; the one `?kind=avatar` copy of the Clerk photo is free.
 - `PackService.createPack`: counts against `privatePacks` (packs have no visibility until #19, so `publicPacks` is not enforced yet), admin-only for premium or priced packs, sets `origin`.
 - Refusals are 403 with `code: 'quota_exceeded'` or `'premium_preview'`. Admins have no limits.
@@ -95,7 +110,7 @@ Server-side, in the service layer, through `EntitlementService`:
 
 ## Milestones
 
-Stacks: `core: M1 -> M2 -> M3 -> M4`, `types: M5.1 -> M5.2 -> M5.3`, `solo: M6`, `purchases: M7`, `launch: M8`
+Stacks: `core: M1 -> M2 -> M3 -> M4`, `types: M5.1 -> M5.2 -> M5.3`, `solo: M5.4, M5.5, M6`, `purchases: M7`, `launch: M9 -> M8`
 
 ### M1: Entitlement foundation
 
@@ -129,10 +144,10 @@ Acceptance: a test-mode checkout sets the plan, a cancel in the portal returns i
 Depends on: M3
 Open decision: none
 
-### M5: Fractal and orbit type gating
+### M5: One lock for types and effects
 
 Status: todo
-The type rules in Feature gating, for both layers. See Proposed issues.
+The rules for free and Lucid options in Feature gating, for fractal types, orbit types, elements and people effects. See Proposed issues.
 Depends on: M3
 Open decision: none
 
@@ -157,19 +172,29 @@ Open decision: none
 Status: todo
 Live keys, tax settings, the DBA, terms and privacy pages, receipt emails.
 Acceptance: a live-mode subscription and refund complete end to end; terms and privacy pages are linked from the Plan tab and checkout.
-Depends on: M4
+Depends on: M4, M9
 Open decision: final prices and quotas (Open questions 2).
+
+### M9: Plan sweep
+
+Status: todo
+Before go-live and the marketing push, go through every feature in the app and settle which plan it is on, in one pass. See Proposed issues.
+Depends on: M5
+Open decision: the final split, decided by the owner.
 
 ## Proposed issues
 
-- **M5.1 Type entitlement and server refusal.** Add `features.allTypes` (false for `free`, true for Lucid and up and admins) and a config list of free types (Julia, Hopalong). `PresetService.savePreset` refuses a Guest or Dream save whose fractal or orbit type is not free. Acceptance: a Dream save with Golden as the orbit type returns 403; the same save with Hopalong succeeds; a Lucid save with Golden succeeds. Depends on: none.
-- **M5.2 Type picker locks and preview.** Locked types stay in both Type pickers with the rainbow outline; picking one starts a live preview with that type's knobs locked; a user preset that uses a locked type says which one. Acceptance: as Dream, picking Golden shows it reacting to audio for 15s with its knobs disabled and no way to save it, and picking it again the same day opens the upgrade prompt; a shared preset using Golden names it instead of silently drawing Hopalong. The preview reuses the premium preview's rules (15s, once per type per local day); a type already previewed today opens the upgrade prompt. Depends on: M5.1.
-- **M5.3 Free built-in presets that use a Pro type.** The preset plays as made with every control locked except the Type picker; switching to a free type unlocks it under the free built-in preset rules. Acceptance: as Dream, such a preset plays, sprites and colors cannot be changed, switching the orbit type to Hopalong unlocks every control, and saving a copy then counts against the quota. Depends on: M5.2.
+- **M5.1 Option entitlement and server refusal.** Add `features.allOptions` (false for `free`, true for Lucid and up and admins) and the config list of free options per group, starting with fractal and orbit types. `PresetService.savePreset` refuses a Guest or Dream save that uses a Lucid option. Acceptance: a Dream save with Golden as the orbit type returns 403; the same save with Hopalong succeeds; a Lucid save with Golden succeeds; moving Golden to the free list, with no other change, lets the Dream save through; an option missing from the list is refused. Depends on: none.
+- **M5.2 Picker locks and preview.** A shared lock and preview for any picker or chip, used first by both Type pickers. Acceptance: as Dream, picking Golden shows it reacting to audio for 15s with its knobs disabled and no way to save it, and picking it again the same day opens the upgrade prompt; the 15s start when the option is on screen; the lock works for a pick-one list and for chips that combine. Depends on: M5.1.
+- **M5.3 Presets that use Lucid options.** Free built-in presets and presets opened from a link play as made for everyone. Acceptance: as Dream, a free preset and a shared link that use Golden both play with Golden past 15s and name it; sprites and colors cannot be changed; switching the orbit type to Hopalong unlocks every control, and saving a copy then counts against the quota; a preset with two Lucid options unlocks only when both are gone; a premium pack's preset still stops after 15s. Depends on: M5.2.
+- **M5.4 Lock the people effects.** Add the Trail, Outline and Follow groups to the list and the lock, before the `peopleEffects` flag comes off. Acceptance: as a guest, Color echoes, Glow and Third eye work and stay on; Contours previews for 15s, counted from when it shows and not while the model downloads; a machine that can't run the model shows the reason and uses no preview; a free preset with Contours plays in full; a Dream save with Contours returns 403. Depends on: M5.3, People Effects M4.
+- **M5.5 Lock the elements.** Add the elements to the list and the lock, before the `elementsLayer` flag comes off. Acceptance: as Dream, Rain is free and Lightning previews for 15s; a free preset with Lightning plays in full; a Dream save with Lightning returns 403; Fire, Ice and Quake start locked as they ship. Depends on: M5.3, Elements Layer M4.
+- **M9 Plan sweep.** List every feature in the app, the flagged ones included, with the plan it is on today and a proposed one, for the owner to decide. Covers the options above, Open questions 1, and the quotas. Acceptance: every feature has a row in Feature gating with a decided plan; the free list and `entitlements.ts` match it; Open questions 1 is closed. Depends on: M5.4, M5.5. Open decision: the final split, decided by the owner.
 
 ## Open questions
 
-1. Which tier gets each unplaced feature: external config window, video layer, logo layer, camera macros, extra layer slots beyond a cap, high-resolution or recording features. Decided by the owner as each ships.
+1. Which tier gets each unplaced feature: external config window, video layer, logo layer, camera macros, extra layer slots beyond a cap, high-resolution or recording features. Decided in the plan sweep (M9).
 2. Final tier prices and quotas, after real usage.
 3. Annual pricing and any launch discount.
 4. Whether guests get any server-side presence (analytics, rate limits) beyond local-only use.
-5. When to add the rotating free type and earned unlocks, and which actions earn an unlock.
+5. When to add the rotating free option and earned unlocks, and which actions earn an unlock.

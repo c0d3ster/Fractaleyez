@@ -93,7 +93,7 @@ The region gives each pixel a weight from 0 to 1. It multiplies the layer's colo
 
 ## Plans
 
-Regions are free on every plan, guests included. The people effects that come later are premium.
+Regions are free on every plan, guests included. The plans of the people effects are in `docs/prd/monetization.md` (Free and Lucid options).
 
 ## Later: ideas that build on this
 
