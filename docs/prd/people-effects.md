@@ -84,7 +84,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 ### Third eye
 
-- The head is the top of the largest person's outline: its width gives the size, and the line from the shoulders gives the tilt.
+- The head is the top of the largest person's outline: its width gives the size, and the line from the shoulders gives the tilt. While too little of the body shows to read the tilt, the last one is kept for half a second and then eases upright.
 - Raised arms can beat the head to the top of the outline, so the estimate has to follow the head's last position and refuse a sudden jump.
 - With several people it follows the largest, and keeps to them until they leave or someone else is clearly larger for a second. Clearly larger means more than 1.25 times the area (decided in #484).
 - When Video changes what it shows (another clip, or the camera), it starts over with the largest person of the new picture.
@@ -105,7 +105,7 @@ Added in #484, which is its spec.
 - It follows the tilt of the body, the line from the shoulders to the head, not where the person stands. It comes from the same tracker as the head.
 - The tilt adds to the bearing that Rotation turns, for Orbit and the fractal together. A look that spins keeps spinning at its speed and leans with the person, and with Rotation at 0 the visual tilts the same way and by the same angle as the person.
 - It never changes the stored Rotation or the bearing the Rotation dial draws, and dragging the dial works as before.
-- With Cyclone on, half of Orbit's systems turn the other way, but all of them lean the same way.
+- With Cyclone on, half of Orbit's systems turn the other way, but all of them lean the same way. The fractal's Cyclone twist is not touched either: Lean tilts the whole picture.
 - The camera's picture is mirrored, so the tilt is mirrored with it: the visual leans the way the person is seen to lean.
 - With nobody in frame, or when it is turned off, the tilt eases back to 0.
 - Its chip is dimmed when Orbit and Fractal are both off.
@@ -121,7 +121,7 @@ A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `ec
 - Trails keep past pictures of the person at a reduced size, at most 2 seconds of them (about 30 MB of GPU memory at 480 by 270), taken once per mask. The memory is freed when Trail is off.
 - With everything off, none of this exists: no pass, no memory, and the picture is identical to today's.
 - Trails are the same on every quality tier. They are expected to cost little next to the people model, so lower tiers get a smaller size or fewer echoes only if the frame rate check in M1 fails. Effects never switch off by themselves mid-show.
-- The one mask merges everyone, so the model's worker also sends each person on their own (their box and their own grid, the four largest), which is what the head is read from. The tracker is plain code on the main thread, stepped once per new mask and eased lightly once per frame.
+- The one mask merges everyone, so the model's worker also sends each person on their own (their box and their own grid, everyone found), which is what the head is read from. The tracker is plain code on the main thread, stepped once per new mask and eased lightly once per frame.
 - Using any of these effects counts as using the mask, for the download, the loading screen on preset links and the camera's release. Tunnel and Lean count while they have a layer to act on.
 
 ## Plans
@@ -203,9 +203,9 @@ Acceptance: tests with recorded or drawn masks show the head is followed through
 
 Built (#484):
 - The worker sends each person's box and own grid with the mask (`shapesFromGrids`, `src/visualization/person-mask/masks.ts`).
-- The head tracker (`HeadTracker`, `src/visualization/person-mask/head-tracker.ts`): the head is the top of the person's own outline, placed within a cell from the soft edge values, with its width and the body's lean. A raised arm makes a top of its own, so the top nearest the last head is taken, and a head that jumps is refused for 0.4 s. It keeps to one person until they are unseen for 0.3 s or someone else has more than 1.25 times their area for a second, and starts over when Video changes what it shows.
-- Tunnel (`src/visualization/layers/tunnel-projection.ts`): the Orbit camera's projection is offset every frame, so the far end that shows through the fog goes to the head and what is close to the camera stays put. It adds to the steering, and with Tunnel off the projection is not touched.
-- Lean: the tilt turns the Orbit's whole scene and is added to the fractal's rotation as it is drawn, so neither the stored Rotation, the bearing nor the dial sees it.
+- The head tracker (`HeadTracker`, `src/visualization/person-mask/head-tracker.ts`): the head is the top of the person's own outline, placed within a cell from the soft edge values, with its width and the body's lean. A raised arm makes a top of its own, so the top nearest the last head is taken, and a head that jumps is refused for 0.4 s (one that moved while masks missed the person is given that time too). It keeps to one person until they are unseen for 0.3 s or someone else has more than 1.25 times their area for a second, and starts over when Video changes what it shows, turning the head on show over with the picture when the mirroring changes.
+- Tunnel (`src/visualization/layers/tunnel-projection.ts`): the Orbit camera's projection is offset every frame, so the far end that shows through the fog goes to the head and what is close to the camera stays put: nearer than the pivot, the particles' shader takes the bend out. It adds to the steering, and with Tunnel off the projection is not touched.
+- Lean: the tilt turns the Orbit's whole scene and is added to the fractal's view angle as it is drawn, outside its Cyclone twist, so neither the stored Rotation, the bearing nor the dial sees it.
 - Both come in and go out over the Crossfade Duration, and ease back with nobody in frame.
 - The people section has `tunnel` and `lean`, and the People tab has the Follow group. Each counts as using the mask while it has a layer to act on.
 - `scripts/bench/people-shots.js` has the `follow-*` shots (`docs/screenshots/people-effects/follow-*.png`). The fake person sways as it walks, so there is a lean to follow.
