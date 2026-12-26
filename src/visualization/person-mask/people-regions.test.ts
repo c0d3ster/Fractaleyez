@@ -522,10 +522,11 @@ describe('PeopleRegions: the camera', () => {
 describe('PeopleRegions: people in a clip', () => {
   /** A Video layer playing these clips; the test gives a clip's <video> its next frame. */
   const makeClipLayer = (clips: string[]) => {
-    const maps: { current: unknown; incoming: unknown; versions: (number | undefined)[] }[] = []
+    const maps: { current: unknown; incoming: unknown; versions: (number | undefined)[]; opacities: number[] }[] = []
     const render = (scene: THREE.Scene): void => {
       const [current, incoming] = scene.children.map((quad) => (quad instanceof THREE.Mesh ? quad.material.map : null))
-      maps.push({ current: current?.image, incoming: incoming?.image, versions: [current?.version, incoming?.version] })
+      const [bottom, top] = scene.children.map((quad) => (quad instanceof THREE.Mesh ? quad.material : null))
+      maps.push({ current: current?.image, incoming: incoming?.image, versions: [current?.version, incoming?.version], opacities: [bottom?.color.r ?? 0, top?.opacity ?? 0] })
     }
     const renderer: THREE.WebGLRenderer = Object.assign(Object.create(null), { setRenderTarget: vi.fn(), setClearColor: vi.fn(), clear: vi.fn(), initTexture: vi.fn(), render })
     const sections = { ...configDefaults, video: { ...configDefaults.video, clips } }
@@ -614,6 +615,63 @@ describe('PeopleRegions: people in a clip', () => {
     }
     expect(seen).toEqual([first, second])
     expect(layer.getPeopleSource()).toMatchObject({ kind: 'clip', video: second })
+  })
+
+  /** Changes from one clip to another with these people in them, and says how much of each picture and outline shows on every frame. */
+  const watchChange = (people: [first: number, second: number], maskDelayFrames = 4): { clip: 'first' | 'second'; outline: number; opacities: number[] }[] => {
+    const { layer, draw, select, shown } = makeClipLayer(['dancer.mp4'])
+    const first = videos.at(-1)
+    const regions = makeRegions()
+    draw(regions)
+    answer({ type: 'ready' })
+    frameOf(first)
+    draw(regions)
+    answerNewest(people[0])
+    draw(regions)
+    select(['other.mp4'])
+    const second = videos.at(-1)
+    return Array.from({ length: 120 }, (_, i) => {
+      frameOf(first)
+      second?.onFrame(clock, { mediaTime: clock / 1000 })
+      const view = draw(regions)
+      const outline = (view?.strength ?? 0) * layer.stepOutline(FRAME_MS)
+      const newest = sent().at(-1)
+      if (i % maskDelayFrames === 0 && newest?.close.mock.calls.length === 0) answerNewest(newest.image === second ? people[1] : people[0])
+      return { clip: view?.clip === second ? 'second' : 'first', outline, opacities: shown()?.opacities ?? [] }
+    })
+  }
+
+  it('fades a picture out to black with its outline, then the next one in with its own', () => {
+    const frames = watchChange([255, 255])
+    const old = frames.filter(({ clip }) => clip === 'first')
+    const next = frames.filter(({ clip }) => clip === 'second')
+    // The next picture only shows once its own mask is there, and each outline is as strong as its picture.
+    old.forEach(({ outline, opacities: [bottom = 0, top] }) => {
+      expect(top).toBe(0)
+      expect(outline).toBeCloseTo(bottom, 1)
+    })
+    expect(old.at(-1)).toEqual({ clip: 'first', outline: 0, opacities: [0, 0] })
+    next.forEach(({ outline, opacities: [bottom = 0, top = 0] }) => expect(outline).toBeCloseTo(bottom === 1 ? 1 : top, 1))
+    expect(next[0]?.outline).toBeLessThan(0.1)
+    expect(frames.at(-1)).toEqual({ clip: 'second', outline: 1, opacities: [1, 0] })
+  })
+
+  it('stays black for a slow mask, but not for one that never comes', () => {
+    const longestBlack = (frames: { opacities: number[] }[]): number => frames.filter(({ opacities: [bottom, top] }) => bottom === 0 && top === 0).length * FRAME_MS
+    const slow = watchChange([255, 255], 30)
+    expect(longestBlack(slow)).toBeGreaterThan(200)
+    expect(slow.at(-1)?.outline).toBe(1)
+    const never = watchChange([255, 255], 1000)
+    expect(longestBlack(never)).toBeGreaterThan(900)
+    expect(longestBlack(never)).toBeLessThan(1200)
+    expect(never.at(-1)).toMatchObject({ outline: 0, opacities: [1, 0] })
+  })
+
+  it('leaves no outline behind in a clip with nobody in it, and never goes black between clips without people', () => {
+    const emptied = watchChange([255, 0])
+    expect(emptied.filter(({ clip }) => clip === 'second').every(({ outline }) => outline === 0)).toBe(true)
+    const empty = watchChange([0, 0])
+    expect(empty.every(({ opacities: [bottom] }) => bottom === 1)).toBe(true)
   })
 
   it('never shows an older frame of the next clip than it has shown, though its held frames lag behind', () => {

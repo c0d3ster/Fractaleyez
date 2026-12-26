@@ -187,8 +187,10 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     const { order, meta } = window.config.layers
     const video = stack.frontMost(VideoLayer, isBuilt)
     const isInUse = (isLookComplete || bootLoader.isCovering()) && (wantsRegions(order, meta) || compositor.drawsRegions())
-    people = peopleRegions.step(isInUse, deltaTime, renderer.initTexture, video?.getPeopleSource() ?? null)
-    video?.setPeopleView(people)
+    const view = peopleRegions.step(isInUse, deltaTime, renderer.initTexture, video?.getPeopleSource() ?? null)
+    video?.setPeopleView(view)
+    // While Video changes what it plays, the outline comes and goes with its own picture.
+    people = view && video ? { ...view, strength: view.strength * video.stepOutline(deltaTime) } : view
   }
   perfProbe.addGauge('people.masksPerSecond', () => peopleRegions.getMaskRate() ?? 0)
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave

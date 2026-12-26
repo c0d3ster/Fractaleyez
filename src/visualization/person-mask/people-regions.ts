@@ -321,7 +321,10 @@ export class PeopleRegions {
     this.rate.step(deltaTime, isNew)
     this.modelRate.step(deltaTime, isNewPicture, isNew)
     if (deltaTime < GAP_MAX_MS) perfProbe.share('people.maskUnder100ms', age < FRESH_MS, deltaTime)
-    this.view = { picture: this.picture, arrivedAt, clip: this.clips.get(takenFrom) ?? null, mask, strength: this.view ? stepOpacity(this.view.strength, target, deltaTime, FADE_MS) : target }
+    const clip = this.clips.get(takenFrom) ?? null
+    // The people of another clip or the camera are not these: they do not fade into each other (VideoLayer.stepOutline fades both with their pictures).
+    const before = this.view?.clip === clip ? this.view.strength : target
+    this.view = { picture: this.picture, arrivedAt, clip, mask, strength: stepOpacity(before, target, deltaTime, FADE_MS) }
   }
 
   private clearView = (): void => {

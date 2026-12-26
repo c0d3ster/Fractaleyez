@@ -14,6 +14,7 @@ import { ClipTexture } from './clip-texture'
 import { compileScene } from './compile-scene'
 import { isNearEnd, stepOpacity } from './fade'
 import { Layer } from './layer'
+import { OutlineShare } from './outline-share'
 import { RedrawGate } from './redraw-gate'
 import { dropShare, PlaybackCounts } from './video-drop'
 import { takePrefetchedClip } from './video-prefetch'
@@ -38,6 +39,8 @@ const PREPARED_OFFSET_PX = 3
 const STEP_END_MARGIN_MS = 50
 // A clip shows its newest frames again once nobody has been found in it for this long, so a person the model loses for a moment does not make it skip.
 const EMPTY_CLIP_MS = 1000
+// How long a fade through black stays black for the next picture's first mask. Longer than a slow model needs, so this is for one that never answers.
+const NEXT_MASK_WAIT_MS = 1000
 // A decoded frame is uploaded when at least this share of the upload interval has passed on the clip's own timeline (not the
 // wall clock, whose few-ms callback jitter threw away one frame in five of a 29.97fps clip held to 30). A little under 1 so a
 // 30fps clip is never thinned to 15fps, while a 60fps clip still uploads every other frame.
@@ -106,6 +109,9 @@ type HeldPicture = Pick<PeopleView, 'picture' | 'clip' | 'strength' | 'arrivedAt
  * a paused one does not count. It is stepped rather than the outgoing clip because the start of a clip is right after a
  * keyframe, so each seek decodes a few frames, where near the end it decodes seconds of them.
  *
+ * With someone outlined by a region, the fade goes through black instead (`isThroughBlack`): there is one mask, so the picture and its
+ * outline leave together, and the next picture comes in with its own once that is there. `stepOutline` says how much of the outline to show.
+ *
  * The `realtime` entry (`LIVE_CLIP`) is the camera feed from `cameraSource` in place of a file. It has no end, so it plays
  * until it is unselected, and crossfades in and out like a clip; it cannot be seeked, so while fading in it plays.
  */
@@ -134,6 +140,9 @@ export class VideoLayer implements Layer {
   // People are looked for in the incoming clip from here on, until it takes over.
   private looksAtIncoming = false
   private fade = 0
+  private isThroughBlack = false
+  private maskWaitMs = 0
+  private readonly outline = new OutlineShare()
   private teardownWhenHidden = false
   private isDisposed = false
   // Least time between texture uploads; 0 uploads every decoded frame.
@@ -219,9 +228,48 @@ export class VideoLayer implements Layer {
     if (this.incoming) this.incomingMaterial.map = this.pictureOf(this.incoming)
   }
 
+  /**
+   * How much of the people's outline to show, from 0 to 1, so it is only there as much as the picture it was made from. Called every frame,
+   * after setPeopleView.
+   */
+  stepOutline = (deltaMs: number): number => {
+    const view = this.peopleView
+    if (!view) {
+      this.outline.reset()
+      return 1
+    }
+    const isMadeFrom = (slot: VideoSlot | null): boolean => slot !== null && this.isSourceOf(view, slot)
+    const { current, incoming } = this.pictureOpacities()
+    const pictureOpacity = isMadeFrom(this.incoming) ? incoming : isMadeFrom(this.current) ? current : 0
+    return this.outline.step({ pictureOpacity, hasPeople: view.strength > 0 }, deltaMs, getParticleCrossfadeDurationMs() / 2)
+  }
+
+  /** Whether the frame of the newest mask was taken from this clip or camera. */
+  private isSourceOf = ({ clip }: HeldPicture, { src, video }: VideoSlot): boolean => (clip === null ? isLiveClip(src) : clip === video)
+
+  /** How much of each picture is on screen at this point of the fade. */
+  private pictureOpacities = (): { current: number; incoming: number } => {
+    if (!this.incoming) return { current: 1, incoming: 0 }
+    if (!this.isThroughBlack) return { current: 1 - this.fade, incoming: this.fade }
+    return { current: Math.max(0, 1 - 2 * this.fade), incoming: Math.max(0, 2 * this.fade - 1) }
+  }
+
+  /** Puts the fade on the quads. The current one is drawn opaque, so in a fade through black it is darkened. */
+  private showFade = (): void => {
+    this.currentMaterial.color.setScalar(this.isThroughBlack ? this.pictureOpacities().current : 1)
+    this.incomingMaterial.opacity = this.pictureOpacities().incoming
+  }
+
+  private endFade = (): void => {
+    this.fade = 0
+    this.isThroughBlack = false
+    this.maskWaitMs = 0
+    this.showFade()
+  }
+
   private nextHold = (slot: VideoSlot, view: HeldPicture | null): VideoSlot['hold'] => {
     const isLive = isLiveClip(slot.src)
-    if (!view || (view.clip === null ? !isLive : view.clip !== slot.video)) {
+    if (!view || !this.isSourceOf(view, slot)) {
       slot.emptySince = null
       return 'none'
     }
@@ -347,10 +395,9 @@ export class VideoLayer implements Layer {
     this.redrawGate.markDirty()
     if (this.incoming) this.disposeSlot(this.incoming)
     this.incoming = null
-    this.fade = 0
+    this.endFade()
     this.incomingMaterial.map = null
     this.incomingMaterial.needsUpdate = true
-    this.incomingMaterial.opacity = 0
     this.incomingQuad.visible = false
   }
 
@@ -504,12 +551,11 @@ export class VideoLayer implements Layer {
     if (this.incoming) this.disposeSlot(this.incoming)
     this.current = null
     this.incoming = null
-    this.fade = 0
+    this.endFade()
     this.currentMaterial.map = null
     this.currentMaterial.needsUpdate = true
     this.incomingMaterial.map = null
     this.incomingMaterial.needsUpdate = true
-    this.incomingMaterial.opacity = 0
     this.incomingQuad.visible = false
   }
 
@@ -530,13 +576,24 @@ export class VideoLayer implements Layer {
     // Hold at 0 until the incoming clip has a frame, so the fade never goes through black. Only until the first one: each step's
     // seek drops readyState for a moment while it decodes, and the last frame stays on screen meanwhile, so the fade carries on.
     // A camera that has just opened also gets the time to brighten, with the clip before it still on.
-    if (incoming.video.readyState >= HAVE_CURRENT_DATA && this.isBright(incoming)) this.incomingHasFrame = true
+    if (incoming.video.readyState >= HAVE_CURRENT_DATA && this.isBright(incoming) && !this.incomingHasFrame) {
+      this.incomingHasFrame = true
+      this.isThroughBlack = crossfadeMs > 0 && this.peopleView !== null && this.peopleView.strength > 0
+    }
     if (this.incomingHasFrame) {
       this.stepIncoming(incoming.video, deltaMs)
-      this.fade = stepOpacity(this.fade, 1, deltaMs, crossfadeMs)
+      const next = stepOpacity(this.fade, 1, deltaMs, crossfadeMs)
+      this.fade = next > 0.5 && this.waitsForMask(incoming, deltaMs) ? 0.5 : next
     }
-    this.incomingMaterial.opacity = this.fade
+    this.showFade()
     if (this.fade >= 1) this.promoteIncoming()
+  }
+
+  /** Whether a fade through black has to stay black: the next picture's mask is not there yet. */
+  private waitsForMask = (incoming: VideoSlot, deltaMs: number): boolean => {
+    if (!this.isThroughBlack || this.fade > 0.5 || !this.peopleView || this.isSourceOf(this.peopleView, incoming)) return false
+    this.maskWaitMs += deltaMs
+    return this.maskWaitMs < NEXT_MASK_WAIT_MS
   }
 
   /** Moves the paused incoming clip forward by this frame's time; while the last seek is still decoding it skips one rather than queue behind it. */
@@ -593,9 +650,8 @@ export class VideoLayer implements Layer {
     this.incomingStepMs = 0
     this.incomingHasFrame = false
     this.looksAtIncoming = false
-    this.fade = 0
+    this.endFade()
     this.incomingMaterial.map = this.pictureOf(this.incoming)
-    this.incomingMaterial.opacity = 0
     this.incomingMaterial.needsUpdate = true
     this.incomingQuad.visible = true
   }
@@ -611,13 +667,12 @@ export class VideoLayer implements Layer {
     if (incoming.video.paused) incoming.video.play().catch(() => undefined)
     this.current = incoming
     this.incoming = null
-    this.fade = 0
+    this.endFade()
     this.sections.video.index = this.incomingIndex
     this.currentMaterial.map = this.pictureOf(this.current)
     this.currentMaterial.needsUpdate = true
     this.incomingMaterial.map = null
     this.incomingMaterial.needsUpdate = true
-    this.incomingMaterial.opacity = 0
     this.incomingQuad.visible = false
     // A clip shorter than the crossfade ends while it fades in, when it is not yet current, so its own `ended` was ignored and none
     // follows: move on to the next clip now instead of holding its last frame.
@@ -637,6 +692,8 @@ export class VideoLayer implements Layer {
       slot.video.play().catch(() => undefined)
       return
     }
+    // A fade through black can take longer than the clip had left: its last frame stays on while it goes on.
+    if (this.incoming && this.isThroughBlack) return
     // The crossfade started but is not done (the incoming clip was slow to show a frame): finish it now.
     if (this.incoming) {
       this.fade = 1
