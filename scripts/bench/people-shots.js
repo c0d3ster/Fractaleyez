@@ -21,6 +21,9 @@ const set = (section, item, value) => `window.updateConfigItem(${JSON.stringify(
 // Video alone, with nothing over it, so the trail is all there is to see.
 const VIDEO_ONLY = ['fractal', 'orbit', 'logo'].map((key) => `window.setLayerEnabled('${key}', false)`).join(';')
 const PLAIN = [VIDEO_ONLY, set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false)].join(';')
+// The outline effects that are on, by name, with the Out / In switch and the Reach.
+const outline = (on, { direction = 'out', reach = 25 } = {}) =>
+  [...['contours', 'shockwave', 'glow'].map((key) => set('people', key, on.includes(key))), set('people', 'contoursDirection', direction), set('people', 'reach', reach)].join(';')
 const trail = (kind, length = 1) => `${set('people', 'trail', kind)};${set('people', 'trailLength', length)}`
 
 // Each shot: the page code that sets the look up, and the address's fakeMask value (`slow` pretends to download the model first).
@@ -49,6 +52,23 @@ const SHOTS = {
   'camera-smear': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('smear')}`, settle: 10000 },
   'camera-echoes': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('echoes')}`, settle: 10000 },
   'camera-color': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${trail('color')}`, settle: 10000 },
+  // The outline effects, over Video alone. They need beats: Chrome's fake microphone beeps once a second, which the beat detector hears.
+  'outline-contours': { setup: `${PLAIN};${outline(['contours'])}`, settle: 9000 },
+  'outline-contours-in': { setup: `${PLAIN};${outline(['contours'], { direction: 'in' })}`, settle: 9000 },
+  'outline-glow': { setup: `${PLAIN};${outline(['glow'])}` },
+  'outline-shockwave': { setup: `${PLAIN};${outline(['shockwave'], { reach: 50 })}`, settle: 9000, onBeat: true },
+  'outline-all': { setup: `${PLAIN};${outline(['contours', 'shockwave', 'glow'])}`, settle: 9000 },
+  // With a trail and a region: Video only on the people, a Color trail behind them and the outlines over both.
+  'outline-trail-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('color')};${outline(['contours', 'glow'])}`, settle: 9000 },
+  // Video at 0%: no picture, only the outlines.
+  'outline-video-0': { setup: `${PLAIN};window.setLayerOpacity('video', 0);${outline(['contours', 'glow'])}`, settle: 9000 },
+  // Under the kaleidoscope, which mirrors the outlines with the rest of the picture.
+  'outline-kaleidoscope': { setup: `${PLAIN};${set('effects', 'kaleidoscope', true)};${outline(['contours', 'glow'])}`, settle: 9000 },
+  // Over the whole default stack, since they are drawn on the finished picture.
+  'outline-stack': { setup: `${set('effects', 'glow', false)};${outline(['contours', 'glow'])}`, settle: 9000 },
+  // The fake camera, which is drawn mirrored: the outline still sits on the fake person.
+  'outline-camera': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${outline(['contours', 'glow'])}`, settle: 12000 },
+  'tab-outline': { setup: PLAIN, tab: true, clickOutline: ['contours', 'glow'], settle: 6000 },
   // The People tab while the model downloads: the chip that was clicked shows how far it is.
   'tab-downloading': { mask: 'slow', setup: PLAIN, tab: true, click: 'color', settle: 2500 },
   'tab-on': { setup: PLAIN, tab: true, click: 'echoes' },
@@ -123,16 +143,32 @@ const run = async () => {
       report[name] = { tab: await page.evaluate(OPEN_TAB) }
       await sleep(300)
       if (shot.click) await page.click(`[data-people-trail="${shot.click}"]`)
+      for (const key of shot.clickOutline || []) await page.click(`[data-people-outline="${key}"]`)
     }
     await sleep(shot.settle || settleMs)
+    // A wave is only out for a moment after a beat, so the shot is taken a few frames after the next one.
+    if (shot.onBeat) {
+      await page.evaluate(() => new Promise((resolve) => {
+        const stop = window.subscribeBeat?.(() => {
+          stop?.()
+          setTimeout(resolve, 120)
+        })
+        setTimeout(resolve, 5000)
+      }))
+    }
     const state = await page.evaluate(() => ({
       trail: window.config.people.trail.value,
+      outline: ['contours', 'shockwave', 'glow'].filter((key) => window.config.people[key].value).join('+') || null,
+      direction: window.config.people.contoursDirection.value,
+      reach: window.config.people.reach.value,
+      videoOpacity: window.config.layers.meta.video.opacity.value,
       length: window.config.people.trailLength.value,
       clips: window.config.video.clips,
       status: document.querySelector('.people-status')?.textContent ?? null,
     }))
-    const chips = await surface.evaluate(() => [...document.querySelectorAll('[data-people-trail]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
-    report[name] = { ...report[name], ...state, chips }
+    const chips = await surface.evaluate(() => [...document.querySelectorAll('[data-people-trail], [data-people-outline], [data-people-direction-option]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
+    const dimmed = await surface.evaluate(() => ['length', 'direction', 'reach'].filter((key) => document.querySelector(`[data-people-${key}]`)?.classList.contains('people-dimmed')))
+    report[name] = { ...report[name], ...state, chips, dimmed }
     await surface.screenshot({ path: path.join(outDir, `${name}.png`) })
     console.log(name, JSON.stringify(report[name]))
     await context.close()

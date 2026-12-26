@@ -49,6 +49,8 @@ declare global {
     setLayerEnabled?: (id: LayerId, enabled: boolean) => void
     /** Limits a layer to the people on camera or to the background (the `peopleRegions` flag), for scripts/bench. */
     setLayerRegion?: (id: LayerId, region: LayerRegion) => void
+    /** Sets a layer's opacity, 0 to 1 (0 leaves it on but not drawn), for scripts/bench. */
+    setLayerOpacity?: (id: LayerId, opacity: number) => void
     updateConfigItem?: (category: string, item: string, value: string | boolean | number) => void
     /** Restores one item to the active preset's baseline (what double-clicking its slider does). */
     resetConfigItem?: (category: ConfigSectionKey, item: string) => void
