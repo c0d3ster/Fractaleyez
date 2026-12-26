@@ -12,6 +12,8 @@ import {
   getOrbitType,
   goldenType,
   hopalongType,
+  layerSeeds,
+  sharedBounds,
   ORBIT_KNOBS,
   ORBIT_TYPES,
   orbitKnobText,
@@ -117,6 +119,74 @@ describe('Hopalong', () => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom())
     const after = collect(hopalongType, DEFAULTS, 3, 500).flatMap(({ x, y }) => [x, y])
     expect(after).toEqual(before)
+  })
+
+  // The squareMandala preset: a chain of three circles, where a seed a hair off lands on the ring of circles around it instead.
+  const SQUARE_MANDALA: OrbitParams = { a: 2.5, b: 0.06, c: 5.9, d: 1, e: 0.5 }
+
+  const layerBoxes = (points: { s: number; x: number; y: number }[], layers: number): { xMin: number; xMax: number; yMin: number; yMax: number }[] =>
+    Array.from({ length: layers }, (_, layer) => {
+      const own = points.filter(({ s }) => s === layer)
+      return {
+        xMin: Math.min(...own.map(({ x }) => x)),
+        xMax: Math.max(...own.map(({ x }) => x)),
+        yMin: Math.min(...own.map(({ y }) => y)),
+        yMax: Math.max(...own.map(({ y }) => y)),
+      }
+    })
+
+  it('has every layer draw the same figure when the setting has one', () => {
+    // Without the reseeding, some of these 20 layers land on the outer ring (about twice as wide) on most draws.
+    for (let run = 0; run < 5; run++) {
+      const random = seededRandom()
+      for (let skip = 0; skip < run * 7; skip++) random()
+      vi.spyOn(Math, 'random').mockImplementation(random)
+      const boxes = layerBoxes(collect(hopalongType, SQUARE_MANDALA, 20, 4832), 20).slice(1)
+      const widths = boxes.map(({ xMin, xMax }) => xMax - xMin)
+      const heights = boxes.map(({ yMin, yMax }) => yMax - yMin)
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(0.3)
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.3)
+      // The chain mirrors across a diagonal, so its box is square.
+      expect(Math.abs(widths[0]! - heights[0]!)).toBeLessThan(0.01)
+    }
+  })
+
+  it('reseeds only the layers that strayed, after the usual draws', () => {
+    const draws: number[] = []
+    const random = seededRandom()
+    vi.spyOn(Math, 'random').mockImplementation(() => {
+      const value = random()
+      draws.push(value)
+      return value
+    })
+    const seeds = layerSeeds(SQUARE_MANDALA, 20, 4832)
+    expect(seeds[0]).toEqual([0, 0])
+    const kept = seeds.filter(([x, y], s) => x === s * 0.005 * (1 - draws[s * 2]!) && y === s * 0.005 * (1 - draws[s * 2 + 1]!))
+    expect(kept.length).toBeGreaterThanOrEqual(15)
+    expect(kept.length).toBeLessThan(20)
+  })
+
+  it('leaves a setting with no shared figure alone', () => {
+    const box = (size: number): { xMin: number; xMax: number; yMin: number; yMax: number } => ({ xMin: -size, xMax: size, yMin: -size, yMax: size })
+    expect(sharedBounds([box(1), box(10), box(14), box(19), box(25), box(31)])).toBeUndefined()
+    expect(sharedBounds([box(1), box(10), box(10), box(10.1), box(25), box(10)])?.bounds).toEqual(box(10))
+    // Too few layers to tell which is the odd one out.
+    expect(sharedBounds([box(1), box(10), box(10)])).toBeUndefined()
+
+    // A few sprites per layer are not a figure: the seeds are the first draws and nothing more is drawn.
+    const sprites: OrbitParams = { a: 2, b: 0.69, c: 5.6, d: 0.6, e: 0.8 }
+    let draws = 0
+    const random = seededRandom()
+    vi.spyOn(Math, 'random').mockImplementation(() => {
+      draws++
+      return random()
+    })
+    layerSeeds(sprites, 10, 20)
+    expect(draws).toBe(20)
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    const before = originalHopalong(sprites, 10, 20)
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    expect(collect(hopalongType, sprites, 10, 20).flatMap(({ x, y }) => [x, y])).toEqual(before)
   })
 
   it('keeps the default knob names and defaults', () => {
