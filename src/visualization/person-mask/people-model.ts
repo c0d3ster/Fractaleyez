@@ -1,6 +1,7 @@
 // RF-DETR Seg Nano on WebGPU, ported from browser-vision-bench (src/worker/onnx.ts). Runs in the worker only: importing it pulls in ONNX Runtime.
 import * as ort from 'onnxruntime-web/webgpu'
 
+import { checkGpu } from './check-gpu'
 import { decode, PERSON } from './decode'
 import { MaskError } from './mask-error'
 import { Mask, maskFromGrids } from './masks'
@@ -28,15 +29,6 @@ type OpenOptions = {
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-/** Checked before anything is downloaded. */
-export const checkGpu = async (): Promise<void> => {
-  if (!('gpu' in navigator)) throw new MaskError('no-webgpu', 'This browser has no WebGPU')
-  // The same preference ONNX Runtime makes its device with, so on two GPUs the one checked is the one that runs the model.
-  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
-  if (!adapter) throw new MaskError('no-adapter', 'WebGPU found no GPU to use')
-  if (!adapter.features.has('shader-f16')) throw new MaskError('no-shader-f16', 'This GPU has no 16-bit shaders (shader-f16)')
-}
 
 /** Reports at most every PROGRESS_MS, and always the end. */
 export const throttled = (onProgress: OpenOptions['onProgress']): OpenOptions['onProgress'] => {

@@ -219,9 +219,47 @@ describe('WorkerPersonMask', () => {
     expect(workers).toHaveLength(2)
   })
 
-  it('downloads by itself on a retry after waiting for a background download that stalled', async () => {
-    vi.stubGlobal('navigator', { gpu: {} })
+  /** A GPU with these features, and nothing downloaded yet. */
+  const stubGpu = (features: string[]): void => {
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => ({ features: new Set(features) }) } })
     vi.stubGlobal('caches', { has: async () => false })
+  }
+  /** Picked while the background download is on its way, whose worker is returned. */
+  const startDuringPreload = async (): Promise<{ source: WorkerPersonMask; preloader: FakeWorker }> => {
+    const source = new WorkerPersonMask(FILES_URL)
+    source.preload()
+    await vi.waitFor(() => expect(workers).toHaveLength(1))
+    const preloader = newestWorker()
+    source.start()
+    return { source, preloader }
+  }
+
+  it('follows a background download once the GPU has passed its check, then opens the model', async () => {
+    stubGpu(['shader-f16'])
+    const { source, preloader } = await startDuringPreload()
+    preloader.onmessage({ data: { type: 'progress', loaded: 3, total: 10 } })
+    expect(source.getState()).toMatchObject({ status: 'loading', loaded: 0 })
+    await vi.waitFor(() => {
+      preloader.onmessage({ data: { type: 'progress', loaded: 4, total: 10 } })
+      expect(source.getState()).toMatchObject({ status: 'loading', loaded: 4 })
+    })
+    preloader.onmessage({ data: { type: 'downloaded' } })
+    await vi.waitFor(() => expect(newestWorker().postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'open', filesUrl: FILES_URL }, []))
+  })
+
+  it('stops the background download on a GPU that cannot run the model, with no progress that would open the camera', async () => {
+    stubGpu([])
+    const { source, preloader } = await startDuringPreload()
+    const seen: unknown[] = []
+    source.subscribe(() => seen.push(source.getState()))
+    preloader.onmessage({ data: { type: 'progress', loaded: 3, total: 10 } })
+    await vi.waitFor(() => expect(preloader.terminate).toHaveBeenCalledOnce())
+    expect(seen).toEqual([expect.objectContaining({ status: 'failed', reason: 'no-shader-f16' })])
+    expect(newestWorker().postMessage).not.toHaveBeenCalled()
+  })
+
+  it('downloads by itself on a retry after waiting for a background download that stalled', async () => {
+    stubGpu(['shader-f16'])
     const source = new WorkerPersonMask(FILES_URL)
     source.preload()
     await vi.waitFor(() => expect(workers).toHaveLength(1))

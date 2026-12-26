@@ -167,7 +167,7 @@ export class PeopleRegions {
     }
   }
 
-  /** Downloads the model in the background, so the first region has only to start it. No camera, and nothing on a GPU that cannot run it. */
+  /** Downloads the model in the background, so the first region has only to start it. No camera and no GPU work. */
   preload = (): void => this.mask.preload()
 
   /** Lets regions start with no network for a viewer who downloaded the model before. Nothing is requested for anyone else. */
