@@ -42,10 +42,11 @@ export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSectio
 
 /**
  * Whether a people effect of the Video layer needs to know where the people are, with no region set. With Video off or out of the stack
- * there is nobody to find, so nothing does. An effect that is added to the People tab adds its own switch here.
+ * there is nobody to find, so nothing does. A trail is drawn in Video's picture, so at opacity 0 it does not either. An effect that is added
+ * to the People tab adds its own switch here.
  */
 export const effectsUseMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
-  isTypeOn(layers, 'video') && people.trail.value !== 'off'
+  isTypeOn(layers, 'video') && people.trail.value !== 'off' && targetOpacity(layers.meta, 'video') > 0
 
 /** Whether a look uses the people mask: a layer that is on has a region, or a people effect is on. */
 export const usesPeopleMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>

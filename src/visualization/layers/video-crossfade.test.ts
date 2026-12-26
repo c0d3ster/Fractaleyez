@@ -298,6 +298,24 @@ describe('Video with a trail', () => {
     expect(scene.layer.getRegionSpill()).toBeNull()
   })
 
+  it('keeps the mask for a trail while Video fades to 0% opacity, not once it is there, and draws it again after', async () => {
+    const scene = makeScene(['dancer.mp4'], 1)
+    scene.found = 1
+    scene.people.trail.value = 'echoes'
+    scene.frames(2)
+    await flush()
+    scene.frames(FADE_FRAMES)
+    scene.opacity = 0
+    scene.frames(2)
+    expect(scene.layer.drawsTrail()).toBe(true)
+    scene.frames(FADE_FRAMES)
+    expect(scene.layer.drawsTrail()).toBe(false)
+    scene.opacity = 1
+    scene.frames(FADE_FRAMES)
+    expect(scene.layer.drawsTrail()).toBe(true)
+    expect(scene.layer.getRegionSpill()).not.toBeNull()
+  })
+
   it('keeps the mask in use while a trail that was turned off fades out, then frees it', async () => {
     const dispose = vi.spyOn(THREE.WebGLRenderTarget.prototype, 'dispose')
     const scene = makeScene(['dancer.mp4'], 1)
