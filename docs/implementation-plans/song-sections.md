@@ -120,7 +120,19 @@ What the join does to the next song (full songs, clean; its first 90 s against t
 
 **The tempo cue** is off by default: with the change model on, turning it on found no more changes on full songs (84.0% against 83.5% on half the streams) and doubled the other changes (2.4 against 1.1 an hour). The change model hears a change of tempo within seconds, as a rhythm that no longer matches.
 
-Not done: key. A first test on the excerpts (chroma from an 8192-point FFT, same genre and tempo) separated blends far better than band balance (AUC 0.86 against 0.65), but the app's 512-point FFT cannot resolve pitch, so it needs a new front-end output, and recorded sessions would not replay without it. Naming the key is harder than hearing that it changed: template matching on that chroma named the right key for 44% of 200 GiantSteps key excerpts (the right tonic for 58%) and changed its answer 1.3 times a minute, so a key shown in the HUD needs a trained model. Songs at the same tempo are still the weak spot (36 to 56% found), which is where key should help most.
+**Notes** (2026-12-26). With the pitch frames the key reader brought (`frontend/pitch.ts`), a snapshot also holds the notes of its 12 s, folded into one octave at a third of a semitone, and the model gets how far the notes now are from the bank's (closest, average, newest, held for 8 s). The streams' notes are joined from each song's own pitch frames with the same recipe as its levels (`make-streams.py --pitch`: the same fades, a DJ's bass swap moving the notes under 220 Hz at once, a tempo-matched song moved in pitch as a turntable moves it); a third of the room copies are trained with no notes. The real tracker, out of fold, against the model before it:
+
+| | Full songs, clean (459 joins) | Full songs, laptop mic (231) | GiantSteps excerpts, never trained on (339) |
+| --- | --- | --- | --- |
+| Changes found | 83% to 86% | 85% to 86% | 68% to 73% |
+| DJ blend | 73% to 80% | 79% to 83% | 51% to 53% |
+| Crossfade | 87% to 88% | | 70% to 81% |
+| Same tempo | 56% to 62% | 53% to 58% | 36% to 39% |
+| Other changes in the stream, per hour | 1.6 to 1.5 | 1.6 to 1.5 | 1.0 to 1.0 |
+
+False changes on the 307 single songs: 0.166 a song to 0.147 (0.098 to 0.081 not counting the last 30 s). The gain is smaller than the first test promised: inside one song the notes of a break and a drop differ too, and two songs a DJ picks to go together share most of theirs. Without pitch frames (a recording replayed through `pushTick`, band levels alone) this model finds about 3 points fewer changes than the one before it did (84% against 87% on half the clean streams): the app always has the frames, a replay does not.
+
+Earlier, before the notes: a first test on the excerpts (chroma from an 8192-point FFT, same genre and tempo) separated blends far better than band balance (AUC 0.86 against 0.65), but the app's 512-point FFT cannot resolve pitch, so it needs a new front-end output, and recorded sessions would not replay without it. Naming the key is harder than hearing that it changed: template matching on that chroma named the right key for 44% of 200 GiantSteps key excerpts (the right tonic for 58%) and changed its answer 1.3 times a minute, so a key shown in the HUD needs a trained model. Songs at the same tempo are still the weak spot (36 to 56% found), which is where key should help most.
 
 ## Turnaround
 
@@ -198,7 +210,7 @@ If the slot frame ever matters on a slow machine, the percentile sort is the pla
 - The labels are subjective at the edges (when a build starts), and some builds and drops are marked by feel with no change in the band levels at all; about 16% of labelled drops have no clear level step. That caps slot-level agreement.
 - A drop is detected by reacting to it, about a second late. Auto mode should prefer the buildup (shown before 84% of drops) to get ready, and treat a single drop event as a cue that is right about 4 times in 10.
 - Outro and a late break look alike while they happen; outro is shown only on a deep, falling fade after 150 s.
-- Crossfades and DJ mixes: most are now found within seconds, but only about half of the blends between songs at the same tempo (sections still work across a missed one), and the joins they were measured on are simulated from band levels, not real DJ sets.
+- Crossfades and DJ mixes: most are now found within seconds, but only about 60% of the blends between songs at the same tempo (sections still work across a missed one), and the joins they were measured on are simulated from band levels, not real DJ sets.
 - About one song in six gets a false song change, most often near its end or at a section that sounds like nothing before it.
 - Trained on EDM. Other genres are untested.
 - The mic conditions are simulations. Real sessions can be checked with `exportSectionLog()` (50 ms ticks, replayed exactly by `replay-log.mts`).
@@ -220,7 +232,7 @@ Still rising, about 0.03 of mean F1 per doubling: twice the songs would be worth
 
 1. Done and not shipped: the beat grid as features and as a drop prior, and Raveform's tracks in training (above). The grid would need to find the 8-bar line far more reliably (and on a laptop mic) before it can help; Raveform's labels would need mapping closer to SSME's (its breakdowns split into break and build by the level trend, say) before they can be pooled.
 2. Label a handful of real mic sessions (export, mark sections) and score them, to confirm the simulations.
-3. Song changes: done for blends, crossfades and cuts ("Song changes with no gap"). Left: key as a front-end output for songs at the same tempo, real DJ sets and real crossfaded playlists recorded in the lab to confirm the simulated joins, and the threshold against false changes on the user's own songs.
+3. Song changes: done for blends, crossfades and cuts ("Song changes with no gap"). Left: real DJ sets and real crossfaded playlists recorded in the lab to confirm the simulated joins, and the threshold against false changes on the user's own songs.
 4. Auto (`docs/prd/auto-director.md`).
 5. Optional: load `section-model.json` lazily (about 100 KB gzipped) to keep it off the first paint.
 

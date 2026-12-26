@@ -1,5 +1,5 @@
 // Loading saved band levels (levels.py) and joining songs into one stream, the way a player or a DJ would play them.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const BANDS = 5
@@ -8,6 +8,26 @@ export const SOURCE_FPS = 60
 export const loadLevels = (dir: string, id: string): Float32Array => {
   const buffer = readFileSync(join(dir, `${id}.f32`))
   return new Float32Array(buffer.buffer, buffer.byteOffset, buffer.byteLength / 4)
+}
+
+const PITCH_BINS = 193
+// The pitch analyser's first frame closes 0.74 s in, then one every half second: on these 60 fps frames.
+const PITCH_FIRST_FRAME = 44
+const PITCH_EVERY_FRAMES = 30
+
+/** A stream's pitch frames (dump-pitch.mts or make-streams.py --pitch: <id>.pitch next to its levels), or null without the file. */
+export const loadPitch = (dir: string, id: string): Float32Array | null => {
+  const path = join(dir, `${id}.pitch`)
+  if (!existsSync(path)) return null
+  const buffer = readFileSync(path)
+  return new Float32Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength))
+}
+
+/** The pitch frame that closes on a 60 fps frame, as the worklet would send it with that frame, or undefined. */
+export const pitchOnFrame = (pitch: Float32Array | null, frame: number): Float32Array | undefined => {
+  const n = (frame - PITCH_FIRST_FRAME) / PITCH_EVERY_FRAMES
+  if (!pitch || n < 0 || !Number.isInteger(n) || (n + 1) * PITCH_BINS > pitch.length) return undefined
+  return pitch.subarray(n * PITCH_BINS, (n + 1) * PITCH_BINS)
 }
 
 /** The part of a song that is played, in seconds (from the start, to the end when left out). */

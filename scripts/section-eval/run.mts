@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url'
 import { OnsetDetector } from '../../packages/beatsense/src/onset/onset-detector.ts'
 import { ONSET_BANDS, DEFAULT_ENABLED_BANDS } from '../../packages/beatsense/src/onset/onset-bands.ts'
 import { TempoTracker } from '../../packages/beatsense/src/tempo/tempo-tracker.ts'
-import { Segment, joinSongs, loadLevels } from './stream.mts'
+import { Segment, joinSongs, loadLevels, loadPitch, pitchOnFrame } from './stream.mts'
 import { BeatGrid, GridState } from '../../packages/beatsense/src/grid/beat-grid.ts'
 
 type Tracker = {
@@ -58,6 +58,8 @@ const SOURCE_FPS = 60
 const load = (id: string): Float32Array => loadLevels(dir, id)
 // --no-tempo leaves the shown BPM out of the samples, which turns the tempo-change cue off (the tracker as it was before it).
 const withTempo = !args.includes('--no-tempo')
+// A stream's pitch frames (<id>.pitch next to its levels) go to the tracker on the frames that close them, unless --no-pitch.
+const withPitch = !args.includes('--no-pitch')
 // --shard k/n runs every n-th stream from the k-th, so a long run can be split over processes (score.py takes the outputs comma-separated).
 const [shard, shards] = (option('shard', '0/1')!).split('/').map(Number) as [number, number]
 
@@ -72,7 +74,7 @@ type Run = {
   fold?: number
 }
 
-const runStream = (id: string, frames: Float32Array, starts: number[], tracker: Tracker = trackerFor(id)): Run => {
+const runStream = (id: string, frames: Float32Array, starts: number[], tracker: Tracker = trackerFor(id), pitch: Float32Array | null = null): Run => {
   const detector = new OnsetDetector(BANDS)
   const tempo = new TempoTracker()
   const grid = new BeatGrid(tempo)
@@ -93,7 +95,7 @@ const runStream = (id: string, frames: Float32Array, starts: number[], tracker: 
     tempo.push(t, levels)
     if (useGrid) grid.push(t, levels)
     const bpm = withTempo ? tempo.getBpm() : undefined
-    tracker.push({ t, levels: smoothed ? onset.bands.map(({ level }) => level) : levels, beat: onset.analysisBeat, bpm, grid: useGrid ? grid.getState() : null })
+    tracker.push({ t, levels: smoothed ? onset.bands.map(({ level }) => level) : levels, beat: onset.analysisBeat, bpm, grid: useGrid ? grid.getState() : null, pitch: fps === SOURCE_FPS ? pitchOnFrame(pitch, k) : undefined })
     while (t >= nextSlot) {
       const state = tracker.getState()
       run.sections.push(state.section)
@@ -132,7 +134,7 @@ if (playlistPath) {
   const only = option('only')?.split(',')
   const ids = only ?? readdirSync(dir).filter((name) => name.endsWith('.f32')).map((name) => name.slice(0, -4)).sort()
   ids.forEach((id, i) => {
-    if (i % shards === shard) runs.push(runStream(id, load(id), [0]))
+    if (i % shards === shard) runs.push(runStream(id, load(id), [0], trackerFor(id), withPitch ? loadPitch(dir, id) : null))
   })
 }
 writeFileSync(output, JSON.stringify({ tracker: trackerPath, fps, runs }))

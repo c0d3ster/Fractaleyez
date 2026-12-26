@@ -52,6 +52,8 @@ export type SectionSample = {
   bpm?: number | null
   /** The beat grid's state on this frame (beat-grid.ts), when the app runs one. The model reads where the moment sits in the bar and phrase. */
   grid?: GridState | null
+  /** The front end's pitch frame (frontend/pitch.ts), on the frames that carry one. The song change model compares the notes with it; without, it goes by the levels alone. */
+  pitch?: ArrayLike<number>
 }
 
 /** One closed slot of the history, with the section that was shown for it. */
@@ -324,7 +326,8 @@ export class SectionTracker {
     section: 'quiet', intensity: 0, buildupProgress: 0, sinceMs: 0, songIndex: 1, songMs: null, dropCount: 0, sinceDropMs: null, confidence: 1,
   })
 
-  push = ({ t, levels, beat, bpm = null, grid = null }: SectionSample): void => {
+  push = ({ t, levels, beat, bpm = null, grid = null, pitch }: SectionSample): void => {
+    if (pitch) this.change.notes(pitch)
     if (!this.model) return
     // A long gap between samples (the tab was in the background) is a fresh start, not a song that went quiet.
     if (this.lastT !== null && t - this.lastT > HISTORY_MS) this.startSong(t, this.beatsThisSong >= SONG_MIN_BEATS, false)
