@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import type { LayerId, LayerType } from '../../config/configDefaults'
 import { layerSections } from '../../config/layerSections'
-import { isLayerOn } from '../../config/layerStack'
+import { isLayerOn, isTypeOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
@@ -187,8 +187,8 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     const { layers, people: peopleEffects } = window.config
     const { order, meta } = layers
     const video = stack.frontMost(VideoLayer, isBuilt)
-    // A people effect uses the mask like a region does, and a trail that is fading out keeps it until it is gone.
-    const usesMask = wantsRegions(order, meta) || effectsUseMask(layers, peopleEffects) || compositor.drawsRegions() || (video?.drawsTrail() ?? false)
+    // A people effect uses the mask like a region does, and a trail or an outline that is fading out keeps it until it is gone.
+    const usesMask = wantsRegions(order, meta) || effectsUseMask(layers, peopleEffects) || compositor.drawsRegions() || (video?.drawsTrail() ?? false) || effects.drawsOutlines()
     const isInUse = (isLookComplete || bootLoader.isCovering()) && usesMask
     const view = peopleRegions.step(isInUse, deltaTime, renderer.initTexture, video?.getPeopleSource() ?? null)
     video?.setPeopleView(view)
@@ -311,7 +311,12 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
         renderer.clear()
         return
       }
-      effects.render(audio)
+      // The outline effects are the Video layer's, so with it off they have nothing to draw on. Its opacity has no say: at 0% only they show.
+      const { layers, people: peopleEffects } = window.config
+      effects.render(audio, deltaTime, {
+        settings: isTypeOn(layers, 'video') ? peopleEffects : null,
+        frame: people && { cells: people.cells, isMirrored: people.clip === null, strength: people.strength, arrivedAt: people.arrivedAt },
+      })
     },
     canvas: renderer.domElement,
     getLogoOutline: () => stack.frontMost(LogoLayer, isVisible)?.getScreenOutline() ?? null,

@@ -2,10 +2,12 @@ import * as THREE from 'three'
 import { BloomEffect, EffectComposer, EffectPass, KernelSize, Pass, RenderPass, ShockWaveEffect } from 'postprocessing'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
-import { CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT } from '../../config/visualizer.config'
+import { CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT, getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { perfProbe, startupTimeline } from '../perf'
 import { compileWithin } from './compile-scene'
 import { KaleidoscopeEffect } from './kaleidoscope-effect'
+import { OutlineFrame, OutlineSettings, PersonOutlines } from './person-outlines'
+import { usesOutlines } from './plan'
 import { autoMode } from '../../automode'
 import { audioAnalysis } from '../../audio'
 
@@ -32,7 +34,21 @@ const timePass = (pass: Pass, name: string): void => {
   }
 }
 
-/** Bloom and shockwave, run once over the compositor's output (not per layer) and drawn to the screen. */
+/** Where the outline pass sits in the composer: right after the composite, so every regular effect acts on what it draws. */
+export const OUTLINE_PASS_INDEX = 1
+
+/** What the people's outline effects are drawn from this frame (PersonOutlines.step). */
+export type OutlineInput = {
+  /** The people section, or null when there is nothing to draw outlines on (Video off or out of the stack). */
+  settings: OutlineSettings | null
+  /** The people found, or null with no mask. */
+  frame: OutlineFrame | null
+}
+
+/**
+ * Bloom and shockwave, run once over the compositor's output (not per layer) and drawn to the screen. The people's outline effects
+ * (PersonOutlines) are a pass of their own between the two, there only while one of them is on.
+ */
 export class PostEffects {
   private readonly composer: EffectComposer
   // postprocessing 6.29's defaults, which the Glow was tuned with (6.30+ turned mipmap blur on and moved the threshold): the Kawase blur, whose
@@ -50,6 +66,9 @@ export class PostEffects {
   private readonly clock = new THREE.Clock()
   // The bloom's opacity when held (setGlowLevel), else null and it follows the beat.
   private glowLevel: number | null = null
+  // The people's outline effects, made when one is first on and let go once none is and the last has faded out.
+  private outlines: PersonOutlines | null = null
+  private readonly bufferSize = new THREE.Vector2()
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -126,8 +145,35 @@ export class PostEffects {
     this.shockwavePosition.set(normX * halfWidth, -normY * halfHeight, SHOCKWAVE_PLANE_Z)
   }
 
-  /** Beat-driven effect state, then renders the composite scene through the effects to the screen. */
-  render = (audio: AudioSnapshot): void => {
+  /** Whether an outline effect is there to draw, one fading out included. Until it is gone the people's mask stays in use. */
+  drawsOutlines = (): boolean => this.outlines?.isShowing() ?? false
+
+  /** Whether the outline effects' pass exists. It does not with every one of them off. */
+  hasOutlinePass = (): boolean => this.outlines !== null
+
+  /** Moves the outline effects on and says whether their pass draws this frame. The pass and all it holds exist only while one is on or fading out. */
+  private stepOutlines = (deltaMs: number, audio: AudioSnapshot, { settings, frame }: OutlineInput): boolean => {
+    const isWanted = settings !== null && usesOutlines(settings)
+    if (!this.outlines) {
+      if (!isWanted) return false
+      this.outlines = new PersonOutlines(this.renderer)
+      this.composer.addPass(this.outlines.pass, OUTLINE_PASS_INDEX)
+    }
+    const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)
+    const draws = this.outlines.step(deltaMs, settings, frame, audio, { aspect: x / Math.max(1, y), height: y, crossfadeMs: getParticleCrossfadeDurationMs() })
+    this.outlines.pass.enabled = draws
+    if (isWanted || this.outlines.isShowing()) return draws
+    this.composer.removePass(this.outlines.pass)
+    this.outlines.dispose()
+    this.outlines = null
+    return false
+  }
+
+  /**
+   * Beat-driven effect state, then renders the composite scene through the effects to the screen. `deltaMs` is the time since the last
+   * frame, and `outlines` what the people's outline effects are drawn from.
+   */
+  render = (audio: AudioSnapshot, deltaMs = 0, outlines: OutlineInput = { settings: null, frame: null }): void => {
     const { kaleidoscope, kaleidoscopeCount, kaleidoscopeMode, kaleidoscopeSource } = window.config.effects
     const mode = Math.round(kaleidoscopeMode.value)
     // Auto, while it is on, decides the fold (on and how many wedges); the stored settings stay as they are. Mode and source are still the user's.
@@ -156,7 +202,9 @@ export class PostEffects {
     // Read every frame, drawn through the composer or not: the clock hands out the time since its last read, and a morph or a wave that
     // starts after a long idle stretch must not get all of that time in its first frame and finish at once.
     const deltaTime = this.clock.getDelta()
-    if (drawGlow === null || (!drawGlow && this.isIdle())) this.drawCompositeDirect()
+    // Outlines are drawn by the composer, so a frame that has one cannot take the short way to the screen.
+    const drawOutlines = this.stepOutlines(deltaMs, audio, outlines)
+    if (drawGlow === null || (!drawGlow && this.isIdle() && !drawOutlines)) this.drawCompositeDirect()
     else this.composer.render(deltaTime)
   }
 
@@ -229,6 +277,8 @@ export class PostEffects {
   }
 
   dispose = (): void => {
+    this.outlines?.dispose()
+    this.outlines = null
     this.composer.dispose()
     this.compileQuad.dispose()
   }

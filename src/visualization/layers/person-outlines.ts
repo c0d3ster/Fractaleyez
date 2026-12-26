@@ -1,0 +1,234 @@
+import * as THREE from 'three'
+import type { Pass } from 'postprocessing'
+
+import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
+import type { PeopleConfigSection } from '../../config/configDefaults'
+import { getDisplayedColor } from '../../config/displayedColor'
+import { sampleLut } from '../../config/paletteLut'
+import type { Mask } from '../person-mask/masks'
+import { NO_OUTLINE, outlineDistance } from '../person-mask/outline-distance'
+import { compileWithin } from './compile-scene'
+import { stepOpacity } from './fade'
+import { Contours, energyShare, MAX_CONTOURS, outlineGlow, reachHeights } from './outline-motion'
+import { OutlinePass } from './outline-pass'
+import { OutlineWave } from './outline-wave'
+import { outlineFragmentShader, outlineVertexShader } from './person-outlines.glsl'
+
+/** The people in the Video layer's picture this frame, as the outline effects take them. */
+export type OutlineFrame = {
+  /** The mask's own values, as the composite reads them from its texture. */
+  cells: Mask
+  /** The camera's picture is drawn mirrored, a clip's is not. */
+  isMirrored: boolean
+  /** How far the people are faded in, 0 to 1. */
+  strength: number
+  /** When the frame the mask was made from came. A new time is a new mask. */
+  arrivedAt: number
+}
+
+/** The part of the people section the outline effects read. */
+export type OutlineSettings = Pick<PeopleConfigSection, 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'reach'>
+
+/** The screen the effects are drawn on. */
+export type OutlineScreen = {
+  /** Width over height. */
+  aspect: number
+  /** Its height in pixels. */
+  height: number
+  /** How long an effect takes to fade in or out. */
+  crossfadeMs: number
+}
+
+type Effect = 'contours' | 'shockwave' | 'glow'
+const EFFECTS: readonly Effect[] = ['contours', 'shockwave', 'glow']
+
+/**
+ * The outline effects of the People tab (docs/prd/people-effects.md): Contours, Shockwave and Glow. All three read one thing, the distance
+ * from the people's outline, made on the CPU once per new mask (outlineDistance) and kept in a small texture. One pass draws them over
+ * the finished stack, before the kaleidoscope and the other effects, so those act on them too, and Video's opacity has no say in them.
+ *
+ * Each effect fades in and out over the crossfade time, and all fade out with nobody in the picture (the mask's own strength). Whoever
+ * owns this makes it when an effect is first wanted and disposes it once none is and `isShowing` is false, so with everything off there
+ * is no pass, no program and no texture. The program compiles ahead (`compileAsync`), and nothing shows until it has.
+ */
+export class PersonOutlines {
+  readonly pass: Pass
+  private readonly material: THREE.ShaderMaterial
+  // A triangle with only positions, as postprocessing draws a pass with, so the program compiled ahead is the one the pass uses.
+  private readonly compileGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
+  private readonly compileCamera = new THREE.Camera()
+  private readonly contours = new Contours()
+  private readonly wave = new OutlineWave()
+  private readonly levels: Record<Effect, number> = { contours: 0, shockwave: 0, glow: 0 }
+  private hasStartedCompile = false
+  private isCompiled = false
+  private field: THREE.DataTexture | null = null
+  private distances: Float32Array | null = null
+  private fieldOf: { data: Uint8Array; arrivedAt: number; aspect: number } | null = null
+  private fieldCount = 0
+  private strength = 0
+  private reach = reachHeights(NaN)
+  private readonly glowColor = new THREE.Vector3()
+
+  constructor(private readonly renderer: THREE.WebGLRenderer) {
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: outlineVertexShader,
+      fragmentShader: outlineFragmentShader,
+      uniforms: {
+        uPicture: { value: null },
+        uDistance: { value: null },
+        uFieldSize: { value: new THREE.Vector2(1, 1) },
+        uMaskMirrored: { value: false },
+        uAspect: { value: 1 },
+        uPixel: { value: 0.001 },
+        uLines: { value: Array.from({ length: MAX_CONTOURS }, () => new THREE.Vector3()) },
+        uLineColors: { value: Array.from({ length: MAX_CONTOURS }, () => new THREE.Vector3()) },
+        uLineCount: { value: 0 },
+        uWave: { value: new THREE.Vector3() },
+        uGlow: { value: new THREE.Vector4() },
+      },
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NoBlending,
+    })
+    this.pass = new OutlinePass(this.material)
+  }
+
+  /** Whether an effect is there to draw, one that is fading out included. While it is, the people's mask stays in use. */
+  isShowing = (): boolean => EFFECTS.some((effect) => this.levels[effect] > 0)
+
+  /** How many times the distance was made: once per new mask, never per frame. */
+  getFieldCount = (): number => this.fieldCount
+
+  /**
+   * Moves the effects on by one frame and sets up what the pass draws. `settings` is the people section, or null when there is nothing
+   * to draw outlines on (Video off), and `frame` the people found, or null with no mask. Returns whether the pass has anything to draw.
+   */
+  step = (deltaMs: number, settings: OutlineSettings | null, frame: OutlineFrame | null, audio: AudioSnapshot, { aspect, height, crossfadeMs }: OutlineScreen): boolean => {
+    const wants = (effect: Effect): boolean => settings?.[effect].value === true
+    if (EFFECTS.some(wants)) this.startCompile()
+    const isOn = (effect: Effect): boolean => wants(effect) && this.isCompiled && frame !== null
+    EFFECTS.forEach((effect) => {
+      this.levels[effect] = stepOpacity(this.levels[effect], isOn(effect) ? 1 : 0, deltaMs, crossfadeMs)
+    })
+    if (settings) this.reach = reachHeights(settings.reach.value)
+    if (frame) {
+      this.strength = frame.strength
+      this.material.uniforms.uMaskMirrored!.value = frame.isMirrored
+      // Only while something shows it: a mask that comes while every effect is off costs nothing.
+      if (this.isShowing()) this.measure(frame, aspect)
+    }
+    // A beat only starts something from an outline that is there. What is already out goes on either way.
+    const isHeard = audio.beat.fresh && frame !== null && frame.strength > 0
+    const heard = { loudness: energyShare(audio.beat.energy), energy: energyShare((audio.energy + audio.energyAverage) / 2) }
+    this.contours.step(deltaMs, { ...heard, isBeat: isHeard && isOn('contours') }, this.reach, settings?.contoursDirection.value ?? 'out')
+    this.wave.step(deltaMs, { ...heard, isBeat: isHeard && isOn('shockwave') }, this.reach)
+    if (this.levels.contours === 0) this.contours.clear()
+    if (this.levels.shockwave === 0) this.wave.clear()
+    const { uniforms } = this.material
+    uniforms.uAspect!.value = aspect
+    uniforms.uPixel!.value = 1 / Math.max(1, height)
+    const draws = this.field !== null && this.strength > 0
+    const hasLines = this.setLines(draws ? this.levels.contours * this.strength : 0)
+    const hasWave = this.setWave(draws ? this.levels.shockwave * this.strength : 0)
+    const hasGlow = this.setGlow(draws ? this.levels.glow * this.strength : 0, audio)
+    return hasLines || hasWave || hasGlow
+  }
+
+  dispose = (): void => {
+    this.field?.dispose()
+    this.field = null
+    this.distances = null
+    this.fieldOf = null
+    this.contours.clear()
+    this.wave.clear()
+    EFFECTS.forEach((effect) => {
+      this.levels[effect] = 0
+    })
+    this.material.dispose()
+    this.compileGeometry.dispose()
+    this.pass.dispose()
+  }
+
+  /** Compiles the pass's program once, off the main thread. A compile that fails or never settles does not keep the effects off: it compiles on its first draw. */
+  private startCompile = (): void => {
+    if (this.hasStartedCompile) return
+    this.hasStartedCompile = true
+    const done = (): void => {
+      this.isCompiled = true
+    }
+    try {
+      const scene = new THREE.Scene()
+      scene.add(new THREE.Mesh(this.compileGeometry, this.material))
+      compileWithin(this.renderer.compileAsync(scene, this.compileCamera).then(() => undefined)).then(done, done)
+    } catch {
+      done()
+    }
+  }
+
+  /** Makes the distance from this mask's outline, unless it is the one already made. */
+  private measure = ({ cells, arrivedAt }: OutlineFrame, aspect: number): void => {
+    const { data, width, height } = cells
+    const made = this.fieldOf
+    if (made && made.data === data && made.arrivedAt === arrivedAt && made.aspect === aspect && this.field?.image.width === width && this.field.image.height === height) return
+    this.fieldOf = { data, arrivedAt, aspect }
+    this.fieldCount++
+    this.distances = outlineDistance(cells, aspect, this.distances ?? undefined)
+    if (this.field?.image.width !== width || this.field.image.height !== height) {
+      this.field?.dispose()
+      // Half floats: they are smoothed between cells on every GPU, and are finer than a screen pixel over the distances drawn.
+      this.field = new THREE.DataTexture(new Uint16Array(width * height), width, height, THREE.RedFormat, THREE.HalfFloatType)
+      this.field.minFilter = THREE.LinearFilter
+      this.field.magFilter = THREE.LinearFilter
+      this.material.uniforms.uDistance!.value = this.field
+      this.material.uniforms.uFieldSize!.value.set(width, height)
+    }
+    const halves = this.field.image.data
+    const { distances } = this
+    if (!(halves instanceof Uint16Array)) return
+    for (let index = 0; index < halves.length; index++) halves[index] = THREE.DataUtils.toHalfFloat(Math.max(-NO_OUTLINE, Math.min(NO_OUTLINE, distances[index] ?? NO_OUTLINE)))
+    this.field.needsUpdate = true
+  }
+
+  /** A palette color as it shows now, at the Color section's saturation. */
+  private colorAt = (position: number, into: THREE.Vector3, gain: number): void => {
+    const { lut, phase, saturation } = getDisplayedColor()
+    const [red, green, blue] = sampleLut(lut, phase + position)
+    const gray = 0.299 * red + 0.587 * green + 0.114 * blue
+    into.set(gray + (red - gray) * saturation, gray + (green - gray) * saturation, gray + (blue - gray) * saturation).multiplyScalar(gain)
+  }
+
+  private setLines = (level: number): boolean => {
+    const { uLines, uLineColors, uLineCount } = this.material.uniforms
+    const lines = level > 0 ? this.contours.draw(this.reach) : []
+    const places: THREE.Vector3[] = uLines!.value
+    const colors: THREE.Vector3[] = uLineColors!.value
+    lines.forEach(({ offset, halfWidth, alpha, color }, index) => {
+      places[index]?.set(offset, halfWidth, alpha * level)
+      // Each line is one step further through the palette than the one before it.
+      const into = colors[index]
+      if (into) this.colorAt(color / MAX_CONTOURS, into, 1)
+    })
+    uLineCount!.value = Math.min(lines.length, MAX_CONTOURS)
+    return lines.length > 0
+  }
+
+  private setWave = (level: number): boolean => {
+    const wave = level > 0 ? this.wave.draw(this.reach) : null
+    const into: THREE.Vector3 = this.material.uniforms.uWave!.value
+    into.set(wave?.distance ?? 0, wave?.halfWidth ?? 0, (wave?.bend ?? 0) * level)
+    return into.z > 0
+  }
+
+  private setGlow = (level: number, audio: AudioSnapshot): boolean => {
+    const into: THREE.Vector4 = this.material.uniforms.uGlow!.value
+    if (level <= 0) {
+      into.set(0, 0, 0, 0)
+      return false
+    }
+    const { intensity, width } = outlineGlow(audio.beat.value, energyShare(audio.beat.energy), this.reach)
+    this.colorAt(0, this.glowColor, intensity * level)
+    into.set(this.glowColor.x, this.glowColor.y, this.glowColor.z, width)
+    return true
+  }
+}

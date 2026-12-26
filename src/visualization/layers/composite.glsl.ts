@@ -31,12 +31,19 @@ export const compositeVertexShader = /* glsl */ `
 `
 
 /**
+ * Where the people's mask is read for the screen's own `vUv`: flipped top to bottom, since its first row is the top, and side to side for the
+ * camera, which is drawn mirrored. Anything else that lies as the mask does (the distance from the outline) is read at the same place, so
+ * it lines up with the people on the camera and on a clip. Needs `uMaskMirrored`.
+ */
+export const MASK_UV = 'vec2(uMaskMirrored ? 1.0 - vUv.x : vUv.x, 1.0 - vUv.y)'
+
+/**
  * The sharpened mask at this pixel times how far everyone is faded in: 0 is off a person, 1 is on one. For a shader that draws on the screen's
  * own `vUv` and declares `uPersonMask`, `uPersonStrength` and `uMaskMirrored`.
  */
 export const personAtGlsl = /* glsl */ `
   float personAt() {
-    return smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, vec2(uMaskMirrored ? 1.0 - vUv.x : vUv.x, 1.0 - vUv.y)).r) * uPersonStrength;
+    return smoothstep(${PERSON_EDGE[0].toFixed(2)}, ${PERSON_EDGE[1].toFixed(2)}, texture2D(uPersonMask, ${MASK_UV}).r) * uPersonStrength;
   }
 `
 
