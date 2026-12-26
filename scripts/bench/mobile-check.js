@@ -792,6 +792,32 @@ function sheetScenarios() {
     },
     expect: (before, after, mid) => mid.sheet?.page === 'fractal' && mid.sheet.back && mid.ui.layers.fractal === before.ui.layers.fractal,
   }
+  // The Video page has Clips | People; on People a tap on a Trail chip picks it, and Length sits under the chips.
+  scenarios['sheet-video-people'] = {
+    changes: [],
+    prepare: wake,
+    run: async (cdp, page) => {
+      await openLayersTab(cdp, page)
+      await tapVisible(cdp, page, '[data-menu-layer="video"] .menu-layer-row__open')
+      const tabs = await page.evaluate(() => [...document.querySelectorAll('[data-layer-subtab]')].map((el) => el.dataset.layerSubtab))
+      await tapVisible(cdp, page, '[data-layer-subtab="people"]')
+      await tapVisible(cdp, page, '[data-people-trail="color"]')
+      const people = await page.evaluate(() => ({
+        trail: window.config.people.trail.value,
+        picked: [...document.querySelectorAll('[data-people-trail][aria-pressed="true"]')].map((el) => el.dataset.peopleTrail),
+        chips: document.querySelectorAll('[data-people-trail]').length,
+        length: !!document.querySelector('[data-people-length] input[type="range"]'),
+        // Everything on the page is inside the sheet.
+        fits: [...document.querySelectorAll('[data-people-trail], [data-people-length]')].every((el) => {
+          const box = el.getBoundingClientRect()
+          return box.left >= 0 && box.right <= window.innerWidth && box.bottom <= window.innerHeight
+        }),
+      }))
+      return { ...(await snap(cdp, page, 'sheet-video-people')), tabs, people }
+    },
+    expect: (before, after, mid) => mid.sheet?.page === 'video' && mid.tabs.join() === 'clips,people' && mid.people.trail === 'color'
+      && mid.people.picked.join() === 'color' && mid.people.chips === 4 && mid.people.length && mid.people.fits,
+  }
   // A drag down on the sheet's top past 80px closes it; a shorter one lets it spring back.
   for (const [name, distance, closes] of [['sheet-drag-close', 150, true], ['sheet-drag-short', 40, false]]) {
     scenarios[name] = {

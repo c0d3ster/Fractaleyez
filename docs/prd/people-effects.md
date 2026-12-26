@@ -123,9 +123,20 @@ Everything builds on the preset loading work in #464. One stack: `M1 -> M2 -> M3
 
 ### M1: People tab and trails
 
-Status: todo
+Status: code built, 2026-12-26 (#482). Owner checks are left.
 The tab, the `people` section, the flag, and the three trails on the live camera.
 Acceptance: each trail matches its row in Effects, with the fake mask in screenshots on the PR; Length works; with everything off `scripts/bench/parity.js` shows pictures identical to main; tests cover saving, loading, an old preset and an unknown value; the tab works by keyboard and on the mobile page; turning Trail off frees its memory. **Owner check:** each trail on a real person, with the frame rate within 10% on the X16 and the MacBook Pro.
+
+Built (#482):
+- The `people` section (`trail`, `trailLength`), stored with Video, and the `peopleEffects` flag. The Video column has Clips and People tabs in the sidebar, the expanded view and the mobile Video page. With the flag off the People tab shows only for a look whose preset uses an effect.
+- Smear, Echoes and Color (`src/visualization/layers/person-trail.ts`). A trail is drawn into the Video layer's picture, behind the people in it, so it takes Video's opacity and blend mode. It shows off Video's region through a second composite program, used only on frames that have a trail.
+- A trail counts as using the mask (`effectsUseMask` in `plan.ts`): it starts the model, a preset link with one waits behind the loading screen, and the camera is released once it is off and has faded out.
+- The history holds one picture per new mask at 480 by 270, at most 68 of them (about 35 MB, a little over the 30 MB estimated above: it keeps every mask of a model that makes 30 a second). All of it is freed when Trail is off.
+- `?fakeMask=1` puts a made-up outline in the model's place, and `scripts/bench/people-shots.js` takes the screenshots in `docs/screenshots/people-effects/` with it.
+
+Left:
+- **Owner check**, not run yet: each trail on a real person, with the frame rate within 10% on the X16 and the MacBook Pro.
+- Whether Echoes and Color read well at the real model's mask rate. Echoes that would repeat a picture are left out, so a model that makes few masks a second shows fewer than six at a short Length.
 Depends on: #464
 Open decision: none
 

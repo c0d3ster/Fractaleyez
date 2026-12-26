@@ -180,6 +180,23 @@ node scripts/bench/prof.js <label> 10 30                    # self time by funct
 
 Add `--early` to `trace.js` to start tracing before the popup opens (catches animation composite failures).
 
+## People effects without the model (`?fakeMask=1`, `people-shots.js`)
+
+```sh
+node scripts/bench/people-shots.js [--out=<dir>] [--only=smear,echoes] [--settle=5000] [url]
+```
+
+`?fakeMask=1` in the address puts a made-up outline in the people model's place (`FakeMaskModel`, `src/visualization/person-mask`): one
+person-shaped outline walks from side to side over whatever the Video layer shows, a clip or Chrome's fake camera
+(`--use-fake-device-for-media-stream`). Nothing is downloaded, and it needs no WebGPU, so the regions and the people effects can be looked at
+on any machine. `?fakeMask=slow` also pretends to download the model for a few seconds first, to see what shows meanwhile. The outline does
+not follow the picture: on a still clip a plain trail shows the same pixels as the clip under it, so the shots put Video on People, where
+the trail is the only thing outside the outline.
+
+`people-shots.js` saves a screenshot per look (`docs/screenshots/people-effects/` has a set): each trail on a clip and on the fake camera,
+Length at both ends, Video on People and on Everywhere, and the People tab in the sidebar, worked by keyboard there and in the expanded
+view, and while the model downloads. `mobile-check.js --scenarios=sheet-video-people` covers the tab on the mobile Video page.
+
 ## Mobile gestures (`mobile-check.js`)
 
 ```sh
