@@ -89,6 +89,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 - With several people it follows the largest, and keeps to them until they leave or someone else is clearly larger for a second. Clearly larger means more than 1.25 times the area (decided in #484).
 - When Video changes what it shows (another clip, or the camera), it starts over with the largest person of the new picture.
 - It takes over the logo's position and size. The Logo Pad says it is following someone, and dragging the logo, on the pad or on the visual, turns Third eye off. The stored position is not changed.
+- The logo's own Spin pauses while it follows, so the tilt shows. The chip is dimmed when the Logo layer is off, and turning Third eye on never adds or enables a layer (decided in #485).
 - This is the first version. M5 moves it to the eye points of a body keypoint model, which also gives the tilt directly.
 
 ### Tunnel
@@ -197,7 +198,7 @@ Open decision: none
 
 ### M4: Follow
 
-Status: Tunnel and Lean built, 2026-12-26 (#484). Third eye and the owner checks are left.
+Status: built, 2026-12-26 (#484, #485). The owner checks are left.
 Head tracking, Tunnel and Lean (M4a), then Third eye (M4b).
 Acceptance: tests with recorded or drawn masks show the head is followed through raised arms, a second person walking in and the person leaving; Tunnel moves the far end while the near particles stay about where they are, and adds to the steering; with Lean on and Rotation at 0 the visual tilts the same way and by the same angle as the person, and with Rotation running it keeps its speed; dragging the logo turns Third eye off and leaves the stored position alone. **Owner check:** the tunnel stays behind the head on a real person at 1 to 3 m, Lean follows a dancing person without jitter, and the eye stays on the forehead while dancing, close up and at 1 to 3 m.
 
@@ -210,9 +211,17 @@ Built (#484):
 - The people section has `tunnel` and `lean`, and the People tab has the Follow group. Each counts as using the mask while it has a layer to act on.
 - `scripts/bench/people-shots.js` has the `follow-*` shots (`docs/screenshots/people-effects/follow-*.png`). The fake person sways as it walks, so there is a lean to follow.
 
+Built (#485):
+- Third eye (`src/visualization/layers/third-eye.ts`): the logo is drawn on the forehead, 0.28 head widths above the middle of the head along its tilt, with the longer side of what shows of the image 0.4 head widths, and turned with the head. Both numbers are first guesses from the drawn outline.
+- It is drawn there, never written: `LogoLayer.setThirdEye` blends between the stored position and size and the forehead, so the config, the pad's readouts and a preset saved meanwhile keep the stored ones. The tilt is on the logo's pivot.
+- The logo's Spin stands still while it is on a head and the logo eases upright, in 3D face-on. It carries on from where it stopped once the logo is back.
+- It comes in and goes out over the Crossfade Duration, and eases back with nobody in frame. The beat's swell and shake, the stack order and the logo's region work as before.
+- The people section has `thirdEye`, and it is the first Follow chip. It is dimmed with the Logo layer off, and switching it on never adds or enables a layer. It counts as using the mask while a Logo layer is on.
+- While the logo is the Third eye's to place (`logoFollows`: it is on, with a Logo and a Video layer), the Logo Pad says "Following a person" and shows the stored spot faintly. A press on the logo, on the pad or on the visual, writes no position: once it has moved 10 px it turns Third eye off, and the logo eases back to where it is stored. A click does nothing. The next drag moves the logo as usual. The zoom point's dot and the double-click reset work as before.
+- `scripts/bench/people-shots.js` has the `eye-*` shots (`docs/screenshots/people-effects/eye-*.png`), and `mobile-check.js` has `page-logo-following`.
+
 Left:
-- Third eye (M4b).
-- **Owner check**, not run yet: the tunnel stays behind the head on a real person, at 1 to 3 m, and Lean follows a dancing person without jitter.
+- **Owner check**, not run yet: the tunnel stays behind the head on a real person, at 1 to 3 m, Lean follows a dancing person without jitter, and the eye stays on the forehead while dancing, close up and at 1 to 3 m.
 - A lean past about 25 degrees reads a little short (26 for 30), where the raised shoulder runs into the head. Hands held together over the head hide it: the head stays where it was for 0.4 s, then follows the hands.
 - How far the tunnel bends up close and the smoothing times are first guesses, tuned on the fake outline only.
 Depends on: M2
