@@ -9,6 +9,7 @@ import { useConfigContext } from '../config/context/ConfigProvider'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { FractalTypePicker } from '../config/FractalTypePicker'
 import { OrbitTypePicker } from '../config/OrbitTypePicker'
+import { PeopleConfigBody } from '../config/PeopleConfigBody'
 import { LayerHeader } from '../config/LayerHeader'
 import { type LayerSubTab, showsSubTabs, SUB_TAB_LABELS } from '../config/subTabs'
 import { useLayerSubTabs } from '../config/LayerTabs'
@@ -192,7 +193,8 @@ const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | n
       </>
     )
   case 'video':
-    return <VideoPage />
+    // Clips | People, when the layer has its People tab.
+    return subTab === 'people' ? <div className='menu-config-items video-people'><PeopleConfigBody /></div> : <VideoPage />
   default:
     return null
   }

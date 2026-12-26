@@ -1,0 +1,55 @@
+/* The Video layer's People tab: a named group of chips per kind of effect, then that group's slider. */
+.people-group {
+  container-type: inline-size;
+  margin: .25rem .5rem .75rem;
+}
+
+.people-group__name {
+  margin: 0 0 .4rem;
+  font-size: 12px;
+  font-weight: normal;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  opacity: .7;
+}
+
+/* Pick one: the four sit in one row, sharing its width. */
+.people-trail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .4rem;
+}
+
+/* Too narrow for four names in a row (a small sidebar): two rows of two. */
+@container (max-width: 15rem) {
+  .people-trail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.people-trail .effect-chip {
+  font-size: clamp(12px, 4.2cqw, 15px);
+}
+
+.people-trail .effect-chip:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 1px;
+}
+
+/* Cannot be picked here (the model cannot run): greyed out, and it still says why when hovered or focused. */
+.people-trail .effect-chip[aria-disabled='true'] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+/* A slider with nothing to act on is dimmed, not hidden, so the tab never jumps. */
+.people-dimmed {
+  opacity: .45;
+  transition: opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .people-dimmed {
+    transition: none;
+  }
+}
