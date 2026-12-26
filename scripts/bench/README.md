@@ -204,7 +204,7 @@ after a beat. `tab-outline` is the tab with two of them on.
 
 The `follow-*` shots are the Follow effects (Tunnel, Lean) over the Orbit, on a clip and on the fake camera. The fake person sways as it
 walks, so there is a lean to follow, and each shot's line in the report has what the effects give on that frame (`window.getPeopleFollow`):
-where the far end of the tunnel goes, the tilt in degrees and the head on the screen. `tab-follow` is the Follow chips with Orbit off.
+where the far end of the tunnel goes, the tilt in degrees and the head on the screen. `follow-fractal` is Tunnel on the fractal alone. `tab-follow` is the Follow chips with Orbit off.
 
 ## Mobile gestures (`mobile-check.js`)
 

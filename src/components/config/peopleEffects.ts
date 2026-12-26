@@ -112,6 +112,6 @@ export const followClick = outlineClick
  * dimmed chip can still be switched, so a look can be set up before its layer is on. Both while the effects cannot show.
  */
 export const followDimmed = ({ orbit, fractal }: { orbit: boolean; fractal: boolean }, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): Record<FollowKey, boolean> => ({
-  tunnel: isBlocked || !orbit,
+  tunnel: isBlocked || !(orbit || fractal),
   lean: isBlocked || !(orbit || fractal),
 })

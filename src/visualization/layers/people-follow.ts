@@ -37,7 +37,7 @@ export type ScreenHead = {
 }
 
 export type Follow = {
-  /** Where the far end of the Orbit tunnel goes, from the middle of the screen: -1 to 1 across and up. 0 with Tunnel off or nobody there. */
+  /** Where the far end of the Orbit tunnel and the fractal's center go, from the middle of the screen: -1 to 1 across and up. 0 with Tunnel off or nobody there. */
   tunnel: { x: number; y: number }
   /** How far Orbit and the fractal tilt, in radians clockwise. 0 with Lean off or nobody there. */
   lean: number

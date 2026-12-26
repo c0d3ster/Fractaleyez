@@ -65,7 +65,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Shockwave | On a loud beat, a ring in the person's shape bursts out and bends everything behind it |
 | Glow | Light around the outline that swells with the beat |
 | Third eye | The logo sits on the forehead and tilts with the head |
-| Tunnel | The far end of the orbit tunnel stays behind the head |
+| Tunnel | The far end of the orbit tunnel and the center of the fractal stay behind the head |
 | Lean | Orbit and the fractal tilt with the person's body, on top of Rotation |
 | Skeleton (M5) | The person is hidden and a skeleton dances in their place, matching their moves |
 
@@ -93,9 +93,9 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 ### Tunnel
 
-- Uses the same head position. It moves the orbit's vanishing point only: Speed, Rotation and Cyclone work as before.
+- Uses the same head position. It moves the orbit's vanishing point and the fractal's center: Speed, Rotation and Cyclone work as before.
 - It adds to the arrow keys and mouse steering instead of replacing them.
-- It moves the Orbit only, not the fractal, so its chip is dimmed when Orbit is off (decided in #484).
+- It moves Orbit and the fractal, so its chip is dimmed when both are off (#484 had it move the Orbit only, changed after trying it).
 - The far end moves while the particles up close stay about where they are, so the tunnel bends toward the head instead of sliding as a whole.
 
 ### Lean
@@ -204,7 +204,7 @@ Acceptance: tests with recorded or drawn masks show the head is followed through
 Built (#484):
 - The worker sends each person's box and own grid with the mask (`shapesFromGrids`, `src/visualization/person-mask/masks.ts`).
 - The head tracker (`HeadTracker`, `src/visualization/person-mask/head-tracker.ts`): the head is the top of the person's own outline, placed within a cell from the soft edge values, with its width and the body's lean. A raised arm makes a top of its own, so the top nearest the last head is taken, and a head that jumps is refused for 0.4 s (one that moved while masks missed the person is given that time too). It keeps to one person until they are unseen for 0.3 s or someone else has more than 1.25 times their area for a second, and starts over when Video changes what it shows, turning the head on show over with the picture when the mirroring changes.
-- Tunnel (`src/visualization/layers/tunnel-projection.ts`): the Orbit camera's projection is offset every frame, so the far end that shows through the fog goes to the head and what is close to the camera stays put: nearer than the pivot, the particles' shader takes the bend out. It adds to the steering, and with Tunnel off the projection is not touched.
+- Tunnel (`src/visualization/layers/tunnel-projection.ts`): the Orbit camera's projection is offset every frame, so the far end that shows through the fog goes to the head and what is close to the camera stays put: nearer than the pivot, the particles' shader takes the bend out. It adds to the steering, and with Tunnel off the projection is not touched. The fractal's center moves by the same amount (`JuliaVisualizer.setTunnel`), and so does the center the Effects Shockwave leaves from.
 - Lean: the tilt turns the Orbit's whole scene and is added to the fractal's view angle as it is drawn, outside its Cyclone twist, so neither the stored Rotation, the bearing nor the dial sees it.
 - Both come in and go out over the Crossfade Duration, and ease back with nobody in frame.
 - The people section has `tunnel` and `lean`, and the People tab has the Follow group. Each counts as using the mask while it has a layer to act on.

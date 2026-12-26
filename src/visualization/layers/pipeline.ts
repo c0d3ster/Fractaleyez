@@ -203,6 +203,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   const follow = new PeopleFollow()
   const tunnelBend = new TunnelBend()
   let leaning = false
+  let tunnelling = false
   let followed: Follow | null = null
   window.getPeopleFollow = () => followed
   const stepFollow = (deltaTime: number): void => {
@@ -213,6 +214,13 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     followed = follow.step(deltaTime, settings, frame, { aspect: window.innerWidth / Math.max(1, window.innerHeight), crossfadeMs: getParticleCrossfadeDurationMs() })
     const { tunnel, lean } = followed
     tunnelBend.apply(camera.getCamera(), tunnel.x, tunnel.y)
+    const isTunnelling = tunnel.x !== 0 || tunnel.y !== 0
+    if (isTunnelling || tunnelling) {
+      tunnelling = isTunnelling
+      stack.layers.forEach((layer) => {
+        if (layer instanceof FractalLayer) layer.setTunnel(tunnel.x, tunnel.y)
+      })
+    }
     if (lean === 0 && !leaning) return
     leaning = lean !== 0
     stack.layers.forEach((layer) => {
@@ -223,7 +231,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
   const getVisualCenter = (): { x: number; y: number } => steeringFractal()?.getSteerPosition() ?? camera.getTrailPosition()
-  const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter)
+  const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter, () => followed?.tunnel ?? null)
   compileWithin(compileScene(renderer, compositor.getScene(), compositor.getCamera()))
     .catch(() => undefined)
     .then(() => {

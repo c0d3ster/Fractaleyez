@@ -43,8 +43,9 @@ export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSectio
 /** Whether a look has an outline effect on: Contours, Shockwave or Glow. They are drawn over the finished stack, whatever Video's opacity. */
 export const usesOutlines = ({ contours, shockwave, glow }: Pick<PeopleConfigSection, 'contours' | 'shockwave' | 'glow'>): boolean => contours.value || shockwave.value || glow.value
 
-/** Whether Tunnel has something to move: it is on and so is an Orbit layer, the only one it acts on. */
-export const usesTunnel = (layers: LayersConfigSection, { tunnel }: Pick<PeopleConfigSection, 'tunnel'>): boolean => tunnel.value && isTypeOn(layers, 'orbit')
+/** Whether Tunnel has something to move: it is on and so is an Orbit or a Fractal layer. */
+export const usesTunnel = (layers: LayersConfigSection, { tunnel }: Pick<PeopleConfigSection, 'tunnel'>): boolean =>
+  tunnel.value && (isTypeOn(layers, 'orbit') || isTypeOn(layers, 'fractal'))
 
 /** Whether Lean has something to tilt: it is on and so is an Orbit or a Fractal layer. */
 export const usesLean = (layers: LayersConfigSection, { lean }: Pick<PeopleConfigSection, 'lean'>): boolean =>

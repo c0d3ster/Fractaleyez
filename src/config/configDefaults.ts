@@ -142,7 +142,7 @@ export type PeopleConfigSection = {
   glow: CheckboxItem
   reach: SliderItem // hundredths of the screen's height
   // The Follow effects, which follow the head of the largest person in the picture. Chips on the People tab, which combine.
-  tunnel: CheckboxItem // the far end of the Orbit tunnel stays behind the head
+  tunnel: CheckboxItem // the far end of the Orbit tunnel and the fractal's center stay behind the head
   lean: CheckboxItem // Orbit and the fractal tilt with the body
 }
 
@@ -414,7 +414,7 @@ export const configDefaults: AppConfig = {
     shockwave: { name: 'Shockwave', description: 'On a beat, a ring in the shape of the outline bursts from it and bends everything it passes.', type: 'checkbox', defaultValue: peopleConfig.shockwave_DEFAULT, value: peopleConfig.shockwave_DEFAULT },
     glow: { name: 'Glow', description: 'Light around the outline that swells with the beat.', type: 'checkbox', defaultValue: peopleConfig.glow_DEFAULT, value: peopleConfig.glow_DEFAULT },
     reach: { name: 'Reach', description: 'How far from the outline its effects reach, as a share of the height of the screen.', type: 'slider', defaultValue: peopleConfig.reach_DEFAULT, value: peopleConfig.reach_DEFAULT, min: peopleConfig.reach_MIN, max: peopleConfig.reach_MAX, step: peopleConfig.reach_STEP_SIZE },
-    tunnel: { name: 'Tunnel', description: 'The far end of the Orbit tunnel stays behind the head of the largest person, on top of the camera steering.', type: 'checkbox', defaultValue: peopleConfig.tunnel_DEFAULT, value: peopleConfig.tunnel_DEFAULT },
+    tunnel: { name: 'Tunnel', description: 'The far end of the Orbit tunnel and the center of the fractal stay behind the head of the largest person, on top of the camera steering.', type: 'checkbox', defaultValue: peopleConfig.tunnel_DEFAULT, value: peopleConfig.tunnel_DEFAULT },
     lean: { name: 'Lean', description: 'Orbit and the fractal tilt with the body of the largest person, on top of Rotation.', type: 'checkbox', defaultValue: peopleConfig.lean_DEFAULT, value: peopleConfig.lean_DEFAULT },
   },
   layers: {
