@@ -24,6 +24,14 @@ const PLAIN = [VIDEO_ONLY, set('effects', 'glow', false), set('effects', 'kaleid
 // The outline effects that are on, by name, with the Out / In switch and the Reach.
 const outline = (on, { direction = 'out', reach = 25 } = {}) =>
   [...['contours', 'shockwave', 'glow'].map((key) => set('people', key, on.includes(key))), set('people', 'contoursDirection', direction), set('people', 'reach', reach)].join(';')
+// The Follow effects that are on, by name.
+const follow = (on) => ['tunnel', 'lean'].map((key) => set('people', key, on.includes(key))).join(';')
+// Video on the people only, over the Orbit alone, with nothing spinning or drifting but what follows the person.
+const ORBIT_BEHIND = [
+  ...['fractal', 'logo'].map((key) => `window.setLayerEnabled('${key}', false)`),
+  `window.setLayerRegion('video', 'people')`,
+  set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false), set('user', 'rotationSpeed', 0),
+].join(';')
 const trail = (kind, length = 1) => `${set('people', 'trail', kind)};${set('people', 'trailLength', length)}`
 
 // Each shot: the page code that sets the look up, and the address's fakeMask value (`slow` pretends to download the model first).
@@ -73,6 +81,17 @@ const SHOTS = {
   // The fake camera, which is drawn mirrored: the outline still sits on the fake person.
   'outline-camera': { setup: `${PLAIN};window.toggleLiveVideo();window.setLayerRegion('video', 'people');${outline(['contours', 'glow'])}`, settle: 12000 },
   'tab-outline': { setup: PLAIN, tab: true, clickOutline: ['contours', 'glow'], settle: 6000 },
+  // The Follow effects, which follow the fake person's head as it walks and sways. Video on the people only, so the Orbit behind shows.
+  // Tunnel: the far end of the Orbit tunnel sits behind the head. `follow-off` is the same look without it, to compare.
+  'follow-off': { setup: `${ORBIT_BEHIND};${follow([])}`, settle: 9000 },
+  'follow-tunnel': { setup: `${ORBIT_BEHIND};${follow(['tunnel'])}`, settle: 9000 },
+  // Lean: the Orbit tilts with the body. Rotation is at 0, so the tilt is all that turns it (the report has the angle).
+  'follow-lean': { setup: `${ORBIT_BEHIND};${follow(['lean'])}`, settle: 9000 },
+  'follow-both': { setup: `${ORBIT_BEHIND};${follow(['tunnel', 'lean'])}`, settle: 9000 },
+  // The fake camera, which is drawn mirrored: the far end is still behind the head.
+  'follow-camera': { setup: `${ORBIT_BEHIND};window.toggleLiveVideo();${follow(['tunnel', 'lean'])}`, settle: 12000 },
+  // The Follow chips, with Orbit off: Tunnel is dimmed, and Lean still has the fractal.
+  'tab-follow': { setup: `${PLAIN};window.setLayerEnabled('fractal', true)`, tab: true, clickFollow: ['tunnel', 'lean'], settle: 4000 },
   // The People tab while the model downloads: the chip that was clicked shows how far it is.
   'tab-downloading': { mask: 'slow', setup: PLAIN, tab: true, click: 'color', settle: 2500 },
   'tab-on': { setup: PLAIN, tab: true, click: 'echoes' },
@@ -148,6 +167,7 @@ const run = async () => {
       await sleep(300)
       if (shot.click) await page.click(`[data-people-trail="${shot.click}"]`)
       for (const key of shot.clickOutline || []) await page.click(`[data-people-outline="${key}"]`)
+      for (const key of shot.clickFollow || []) await page.click(`[data-people-follow="${key}"]`)
     }
     await sleep(shot.settle || settleMs)
     // A wave is only out for a moment after a beat, so the shot is taken a few frames after the next one.
@@ -169,9 +189,19 @@ const run = async () => {
       length: window.config.people.trailLength.value,
       clips: window.config.video.clips,
       status: document.querySelector('.people-status')?.textContent ?? null,
+      follow: ['tunnel', 'lean'].filter((key) => window.config.people[key].value).join('+') || null,
+      // What the Follow effects give on this frame: where the far end of the tunnel goes, the tilt in degrees, and the head on the screen.
+      followed: (({ tunnel, lean, head } = { tunnel: { x: 0, y: 0 }, lean: 0, head: null }) => ({
+        tunnel: [tunnel.x, tunnel.y].map((value) => Number(value.toFixed(3))),
+        leanDegrees: Number(((lean * 180) / Math.PI).toFixed(1)),
+        head: head && [head.x, head.y, head.width].map((value) => Number(value.toFixed(3))),
+      }))(window.getPeopleFollow?.() ?? undefined),
     }))
-    const chips = await surface.evaluate(() => [...document.querySelectorAll('[data-people-trail], [data-people-outline], [data-people-direction-option]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
-    const dimmed = await surface.evaluate(() => ['length', 'direction', 'reach'].filter((key) => document.querySelector(`[data-people-${key}]`)?.classList.contains('people-dimmed')))
+    const chips = await surface.evaluate(() => [...document.querySelectorAll('[data-people-trail], [data-people-outline], [data-people-direction-option], [data-people-follow]')].map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? '*' : ''}`))
+    const dimmed = await surface.evaluate(() => [
+      ...['length', 'direction', 'reach'].filter((key) => document.querySelector(`[data-people-${key}]`)?.classList.contains('people-dimmed')),
+      ...['tunnel', 'lean'].filter((key) => document.querySelector(`[data-people-follow="${key}"]`)?.classList.contains('people-dimmed')),
+    ])
     report[name] = { ...report[name], ...state, chips, dimmed }
     await surface.screenshot({ path: path.join(outDir, `${name}.png`) })
     console.log(name, JSON.stringify(report[name]))

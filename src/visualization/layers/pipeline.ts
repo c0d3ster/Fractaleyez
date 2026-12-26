@@ -24,7 +24,7 @@ import { LayerSet } from './layer-set'
 import { FractalLayer } from './fractal-layer'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
-import { PeopleFollow } from './people-follow'
+import { Follow, PeopleFollow } from './people-follow'
 import { effectsUseMask, targetOpacity, usesLean, usesTunnel, wantsRegions } from './plan'
 import { PostEffects } from './post-effects'
 import { TunnelBend } from './tunnel-projection'
@@ -203,12 +203,15 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   const follow = new PeopleFollow()
   const tunnelBend = new TunnelBend()
   let leaning = false
+  let followed: Follow | null = null
+  window.getPeopleFollow = () => followed
   const stepFollow = (deltaTime: number): void => {
     const { layers, people: peopleEffects } = window.config
     const isVideoOn = isTypeOn(layers, 'video')
     const settings = { tunnel: isVideoOn && usesTunnel(layers, peopleEffects), lean: isVideoOn && usesLean(layers, peopleEffects) }
     const frame = people && { people: people.people, isMirrored: people.clip === null, source: people.clip, arrivedAt: people.arrivedAt }
-    const { tunnel, lean } = follow.step(deltaTime, settings, frame, { aspect: window.innerWidth / Math.max(1, window.innerHeight), crossfadeMs: getParticleCrossfadeDurationMs() })
+    followed = follow.step(deltaTime, settings, frame, { aspect: window.innerWidth / Math.max(1, window.innerHeight), crossfadeMs: getParticleCrossfadeDurationMs() })
+    const { tunnel, lean } = followed
     tunnelBend.apply(camera.getCamera(), tunnel.x, tunnel.y)
     if (lean === 0 && !leaning) return
     leaning = lean !== 0
@@ -348,6 +351,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       window.clearInterval(compilePoll)
       delete window.triggerShockwave
       delete window.setGlowLevel
+      delete window.getPeopleFollow
       delete window.setJuliaShape
       delete window.getJuliaShape
       delete window.clearJuliaShape
