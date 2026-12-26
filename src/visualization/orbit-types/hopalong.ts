@@ -78,8 +78,9 @@ const agrees = (bounds: OrbitBounds, shared: OrbitBounds, slack: number): boolea
 /**
  * The box most layers share, or undefined when they don't share one. Hopalong's plane is split into separate orbits: with settings that
  * draw clean curves (rings, chains of circles), two seeds a hair apart can land on different ones, so a few layers draw another figure than
- * the rest. When at least three in four of the layers after the first cover the same box, that box is the picture. A chaotic setting has
- * its layers wander their own way (that spread is its look), there is no shared box, and nothing is reseeded.
+ * the rest. When at least three in four of the layers after the first cover the same box (two of them, when there are only three), that box
+ * is the picture. A chaotic setting has its layers wander their own way (that spread is its look), there is no shared box, and nothing is
+ * reseeded.
  */
 export const sharedBounds = (layerBounds: readonly OrbitBounds[]): { bounds: OrbitBounds; slack: number } | undefined => {
   const seeded = layerBounds.slice(1)
@@ -92,7 +93,9 @@ export const sharedBounds = (layerBounds: readonly OrbitBounds[]): { bounds: Orb
   }
   const slack = AGREE_SHARE * Math.max(bounds.xMax - bounds.xMin, bounds.yMax - bounds.yMin)
   const agreeing = seeded.filter((layer) => agrees(layer, bounds, slack)).length
-  return agreeing * 4 >= seeded.length * 3 ? { bounds, slack } : undefined
+  // Three in four of three layers would be all of them, and a stray one could never be told apart.
+  const needed = Math.min(Math.ceil(seeded.length * 3 / 4), seeded.length - 1)
+  return agreeing >= needed ? { bounds, slack } : undefined
 }
 
 let scratch = new Float64Array(0)
@@ -101,7 +104,8 @@ let scratch = new Float64Array(0)
  * Places every layer's orbit in the scratch buffer (layer after layer, x, y pairs) and returns the seeds they started from. The seeds
  * start as they always did (the same random draws in the same order); then a layer whose orbit covers a different box than most gets new
  * seeds until it draws the shared shape, so every layer forms the same figure and the fit to the screen no longer depends on which layers
- * strayed. Layer 0 always starts on the origin and is left alone, and so is a layer of only a few sprites.
+ * strayed. A new seed is drawn from the range of a layer that already draws it, the widest first: the stray layer's own range can lie
+ * wholly on a neighbouring orbit. Layer 0 always starts on the origin and is left alone, and so is a layer of only a few sprites.
  */
 const placeLayers = (params: OrbitParams, layers: number, particlesPerLayer: number): { seeds: [number, number][]; points: Float64Array } => {
   const stride = particlesPerLayer * 2
@@ -115,11 +119,15 @@ const placeLayers = (params: OrbitParams, layers: number, particlesPerLayer: num
   const shared = sharedBounds(layerBounds)
   if (!shared) return { seeds, points }
 
+  const donors: number[] = []
+  for (let s = layers - 1; s > 0; s--) if (agrees(layerBounds[s]!, shared.bounds, shared.slack)) donors.push(s)
+
   for (let s = 1; s < layers; s++) {
     if (agrees(layerBounds[s]!, shared.bounds, shared.slack)) continue
     for (let attempt = 0; attempt < RESEED_TRIES; attempt++) {
-      const x = seedOf(s)
-      const y = seedOf(s)
+      const donor = donors[attempt % donors.length]!
+      const x = seedOf(donor)
+      const y = seedOf(donor)
       const bounds = boundsWithin(params, x, y, particlesPerLayer, shared.bounds, shared.slack)
       if (bounds && agrees(bounds, shared.bounds, shared.slack)) {
         seeds[s] = [x, y]
@@ -138,11 +146,25 @@ export const layerSeeds = (params: OrbitParams, layers: number, particlesPerLaye
 /**
  * The point the figure turns around: the fixed point of the hop on the right of the flip line, where x = y - z + e and y = a - x.
  * Undefined when that point would lie left of the line (very small Radius and Drift), where the right-hand rule does not apply.
+ * Found by halving an interval, since hopping towards it does not settle where b * x comes close to c.
  */
 export const turnCentre = ({ a, b, c, d, e }: OrbitParams): [number, number] | undefined => {
-  let x = 0
-  for (let i = 0; i < 40; i++) x = (a + e - d - Math.sqrt(Math.sqrt(Math.abs(b * x - c)))) / 2
-  return Number.isFinite(x) && x > 0 ? [x, a - x] : undefined
+  const reach = a + e - d
+  // Below zero short of the fixed point, above it past the point.
+  const past = (at: number): number => 2 * at + Math.sqrt(Math.sqrt(Math.abs(b * at - c))) - reach
+  if (!(past(0) < 0)) return undefined
+  let low = 0
+  let high = reach / 2
+  // `past` can cross zero three times: it rises to a peak just short of b * x = c, falls, then rises again. The first crossing is the one.
+  const peak = b > 0 ? (c - (b / 8) ** (4 / 3)) / b : 0
+  if (peak > 0 && peak < high && past(peak) >= 0) high = peak
+  for (let i = 0; i < 50; i++) {
+    const middle = (low + high) / 2
+    if (past(middle) < 0) low = middle
+    else high = middle
+  }
+  const x = (low + high) / 2
+  return [x, a - x]
 }
 
 /** How many cells a side the grid has for a layer of `count` particles: coarse for a sparse layer, fine for a dense one. */
@@ -159,10 +181,9 @@ let cells = new Int32Array(0)
  * whose image lands where the layer has drawn nothing is placed at its image. Parts that already have their partner stay exactly as
  * they were, and a figure that is whole is not changed at all.
  *
- * `points` holds the layer's orbit as x, y pairs from `offset` and is rewritten in place. Without a `centre` the middle of the layer's
- * own box is used.
+ * `points` holds the layer's orbit as x, y pairs from `offset` and is rewritten in place.
  */
-export const completeLayer = (points: Float64Array, count: number, centre: [number, number] | undefined, offset = 0): void => {
+export const completeLayer = (points: Float64Array, count: number, centre: [number, number], offset = 0): void => {
   if (count < 2) return
   let xMin = Infinity; let xMax = -Infinity; let yMin = Infinity; let yMax = -Infinity
   for (let i = 0; i < count; i++) {
@@ -173,8 +194,8 @@ export const completeLayer = (points: Float64Array, count: number, centre: [numb
     if (y < yMin) yMin = y
     if (y > yMax) yMax = y
   }
-  const centreX = centre ? centre[0] : (xMin + xMax) / 2
-  const centreY = centre ? centre[1] : (yMin + yMax) / 2
+  const centreX = centre[0]
+  const centreY = centre[1]
   // A square around the centre that holds the figure and its image, so a cell's image is the cell opposite.
   const reach = Math.max(centreX - xMin, xMax - centreX, centreY - yMin, yMax - centreY)
   if (!(reach > 0) || !Number.isFinite(reach)) return
@@ -232,12 +253,12 @@ export const hopalongType: OrbitType = {
   defaults: { a: orbitConfig.A_DEFAULT, b: orbitConfig.B_DEFAULT, c: orbitConfig.C_DEFAULT, d: orbitConfig.D_DEFAULT, e: orbitConfig.E_DEFAULT },
   generate: (params, layers, particlesPerLayer, write) => {
     const { points } = placeLayers(params, layers, particlesPerLayer)
-    const complete = particlesPerLayer >= FIGURE_POINTS
-    const centre = complete ? turnCentre(params) : undefined
+    // With no point to turn about there is no image to draw: turning about anything else draws a ghost of the figure.
+    const centre = particlesPerLayer >= FIGURE_POINTS ? turnCentre(params) : undefined
     const stride = particlesPerLayer * 2
     for (let s = 0; s < layers; s++) {
       const offset = s * stride
-      if (complete) completeLayer(points, particlesPerLayer, centre, offset)
+      if (centre) completeLayer(points, particlesPerLayer, centre, offset)
       for (let i = 0; i < particlesPerLayer; i++) write(s, i, points[offset + i * 2]!, points[offset + i * 2 + 1]!)
     }
   },
