@@ -14,7 +14,8 @@ vi.mock('../../audio', () => ({
     snareRoll: { tick: () => null },
   },
 }))
-vi.mock('../../automode', () => ({ autoMode: { kaleidoscope: () => null, dropShockwave: () => false } }))
+const auto = vi.hoisted(() => ({ dropsWave: false }))
+vi.mock('../../automode', () => ({ autoMode: { kaleidoscope: () => null, dropShockwave: () => auto.dropsWave } }))
 
 import { OUTLINE_PASS_INDEX, OutlineInput, PostEffects } from './post-effects'
 
@@ -100,6 +101,7 @@ const warmed = async (): Promise<void> => {
 beforeEach(async () => {
   clock = 0
   drawn = []
+  auto.dropsWave = false
   setParticleCrossfadeDurationMs(CROSSFADE_MS)
   const config = structuredClone(configDefaults)
   config.effects.glow.value = false
@@ -191,6 +193,18 @@ describe('PostEffects and the outline effects', () => {
     expect(effects.drawsOutlines()).toBe(false)
     expect(effects.hasOutlinePass()).toBe(false)
     expect(frames(1)).toHaveLength(1)
+  })
+
+  it('fires the people Shockwave on a detected beat, and not on the wave Auto sets off at a drop', async () => {
+    people().shockwave.value = true
+    frame()
+    await flush()
+    frames(CROSSFADE_FRAMES)
+    // Auto's wave is the one in Effects: it goes through the effect pass, with no outline pass before it.
+    auto.dropsWave = true
+    expect(frame().some(isOutline)).toBe(false)
+    auto.dropsWave = false
+    expect(frame(outlineInput(), true).some(isOutline)).toBe(true)
   })
 
   it('makes the pass again when an effect comes back on', async () => {
