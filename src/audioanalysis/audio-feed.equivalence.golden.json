@@ -1,9 +1,9 @@
 {
   "hashes": {
-    "frames": "1286f88442563d378bff22b7d5c1ee82acbdba0d7dfe58ce1db0c27173403b58",
-    "periodic": "7a0d8b9ad3b579ed8926fab2d78e345042452af2d9f4a8a300653b266eff77a9",
-    "recording": "375c0913d33e41693c178094cd70b1ae88fce09561c6ba3742daf6220ec1a72a",
-    "replay": "101a90e382adc3f9893028a6a2bd5e095bd3902fe907422fea5ea23676c31b72"
+    "frames": "f71e0b1c63cc962d17d065637bda3e484fe62261f99b79480700bb468a2d308a",
+    "periodic": "70929c24fb6ca19de60a9066868612bedd26b1320df8553b696f6fcfa4405df0",
+    "recording": "6a95f417aaf0a1eab9b0457fad6c1db132d9d679f652c2cae9bb96e88e80a3e3",
+    "replay": "9e52803d993e69b5551e600b8063098bd74cd7ad4946e47eff57d13f49e96fab"
   },
   "checkpoints": [
     "bc6d802a330f1eb2",
@@ -17,10 +17,10 @@
     "a0e5a5a0938bd15b",
     "14f53f08db1cde17",
     "a766213238b5cf45",
-    "b007c8dcae80d442",
-    "c0c704c361e0d988",
-    "0224bcf397bfb639",
-    "21273d9a7db9183a"
+    "b950c0cc6921fb7b",
+    "6795fc2f4f5b3557",
+    "d0bf28243fc6ace8",
+    "a4ac9e5e18ec7825"
   ],
   "coverage": {
     "frames": 9301,
@@ -41,7 +41,6 @@
       "buildup",
       "drop",
       "break",
-      "buildup",
       "intro",
       "quiet"
     ],

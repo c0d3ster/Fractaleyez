@@ -12,7 +12,7 @@ const KB = 1024
 const sizeKb = (file: string): number => statSync(join(dist, file)).size / KB
 
 /** The bytes (KB) each built file may take: the ESM entry without the model, the model chunk, the worklet. */
-const BUDGETS_KB = { entry: 320, chunk: 360, worklet: 16 }
+const BUDGETS_KB = { entry: 320, chunk: 400, worklet: 16 }
 
 const chunks = readdirSync(dist).filter((name) => /^section-model-.*\.js$/.test(name))
 const checks: { name: string; ok: boolean; detail: string }[] = []

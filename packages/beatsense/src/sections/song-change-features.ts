@@ -238,9 +238,9 @@ export class SongChangeFeatures {
     let usual = 0
     let usualCount = 0
     let refLevel = 0
-    for (let i = 0; i < this.bankCount; i++) {
-      if (this.bankSlot[i]! > this.slots - GUARD_SLOTS) continue
-      const from = i * PROFILE
+    for (let r = 0; r < this.bankCount; r++) {
+      if (this.bankSlot[r]! > this.slots - GUARD_SLOTS) continue
+      const from = r * PROFILE
       let shape = 0
       let swing = 0
       for (let b = 0; b < BANDS; b++) {
@@ -268,15 +268,15 @@ export class SongChangeFeatures {
         mins[d] = Math.min(mins[d]!, distances[d]!)
         sums[d]! += distances[d]!
       }
-      if (this.bankSlot[i]! > newest) {
-        newest = this.bankSlot[i]!
+      if (this.bankSlot[r]! > newest) {
+        newest = this.bankSlot[r]!
         for (let d = 0; d < 5; d++) last[d] = distances[d]!
       }
-      if (this.bankNovelty[i]! >= 0) {
-        usual += this.bankNovelty[i]!
+      if (this.bankNovelty[r]! >= 0) {
+        usual += this.bankNovelty[r]!
         usualCount++
       }
-      refLevel += this.bankLevel[i]!
+      refLevel += this.bankLevel[r]!
       refs++
     }
 

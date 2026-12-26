@@ -3,7 +3,7 @@ import type { SectionModelData } from './section-model'
 let loading: Promise<SectionModelData> | null = null
 
 /**
- * The shipped section model (about 290 KB of trees), fetched on first call and cached. It is a dynamic import so bundlers keep it out of
+ * The shipped section model (about 340 KB of trees), fetched on first call and cached. It is a dynamic import so bundlers keep it out of
  * the main entry as a chunk of its own; give it to `SectionTracker.setModel`, or let `createAnalysers` do that.
  */
 export const loadSectionModel = (): Promise<SectionModelData> => {
