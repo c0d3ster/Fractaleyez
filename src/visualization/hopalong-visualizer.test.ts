@@ -5,6 +5,7 @@ import type { AudioSnapshot } from '../audioanalysis/audio-snapshot'
 import { AppConfig, configDefaults } from '../config/configDefaults'
 import { layerSections } from '../config/layerSections'
 import { HopalongVisualizer } from './hopalong-visualizer'
+import { holdNearTunnel } from './layers/tunnel-projection'
 import { geometryGroupCount, isReshapedOnBeat } from './orbit-geometry-groups'
 
 // No GL and no network: sprites are plain textures.
@@ -193,6 +194,15 @@ describe('HopalongVisualizer lean', () => {
     expect(own.some((turn) => turn < -0.01)).toBe(true)
     const plainTurns = drawnTurns(plain)
     drawnTurns(leaning).forEach((turn, index) => expect(turnBetween(plainTurns[index] ?? 0, turn)).toBeCloseTo(LEAN, 6))
+  })
+
+  it('draws every system with the near particles held out of the Tunnel bend, the ones a crossfade adds too', () => {
+    const viz = buildWith(0)
+    expect(viz.objects.every((obj) => obj.myMaterial.onBeforeCompile === holdNearTunnel)).toBe(true)
+    window.config.user.scaleFactor.value += 100
+    viz.update(16, quiet)
+    expect(viz.getScene().children.filter((child) => child instanceof THREE.Points).length).toBeGreaterThan(viz.objects.length)
+    expect(viz.objects.every((obj) => obj.myMaterial.onBeforeCompile === holdNearTunnel)).toBe(true)
   })
 
   it('is back to the plain picture once the tilt is 0', () => {

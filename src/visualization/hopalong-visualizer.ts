@@ -16,6 +16,7 @@ import { geometryGroup, isReshapedOnBeat } from './orbit-geometry-groups'
 import { orbitColorBand } from './orbit-color-bands'
 import { KICK_DEPTH, kickStrength } from './orbit-kick'
 import { getOrbitType } from './orbit-types'
+import { holdNearTunnel } from './layers/tunnel-projection'
 
 /*
  * ORIGINAL AUTHOR: Iacopo Sassarini
@@ -174,6 +175,7 @@ export class HopalongVisualizer {
           transparent: true,
           vertexColors: true
         })
+        material.onBeforeCompile = holdNearTunnel
 
         const particles: ParticleSystem = Object.assign(new THREE.Points(geometry, material), {
           myMaterial: material,
@@ -503,6 +505,7 @@ export class HopalongVisualizer {
         opacity: 0,
         vertexColors: true
       })
+      material.onBeforeCompile = holdNearTunnel
 
       const particles: ParticleSystem = Object.assign(new THREE.Points(geometry, material), {
         myMaterial: material,

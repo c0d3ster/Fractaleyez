@@ -17,7 +17,7 @@ export const tunnelPivot = (cameraDistance: number): number => Math.min(TUNNEL_P
 /**
  * Bends what a camera sees toward (`x`, `y`) on the screen, in -1..1 with y up: the far end goes there, and what is `pivot` ahead of the
  * camera does not move. `shiftProjection` (logo-projection.ts) moves every depth alike, so this adds the term that cancels it at the
- * pivot: the shift at a depth is the full one times `1 - pivot / depth`. Nothing is turned or moved, so it adds to wherever the camera
+ * pivot: the shift at a depth is the full one times `1 - pivot / depth`, which TUNNEL_HOLD_GLSL stops at 0. Nothing is turned or moved, so it adds to wherever the camera
  * is steered. Set absolutely, and a resize rebuilds the projection, so it is set again every frame.
  */
 export const bendProjection = (camera: THREE.PerspectiveCamera, x: number, y: number, pivot: number): void => {
@@ -28,6 +28,22 @@ export const bendProjection = (camera: THREE.PerspectiveCamera, x: number, y: nu
   elements[12] = -x * pivot
   elements[13] = -y * pivot
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+}
+
+/**
+ * Holds what is nearer than the pivot where it was. There the bend of `bendProjection` turns the other way and grows without limit, so the
+ * particles up close would swing across the screen. A matrix cannot stop at a depth, so the particles' shader takes it out again: the bend
+ * is read back from the projection itself (bent: `[2].xy` is minus the spot, `[3].xy` that times the pivot), and it is removed where it
+ * points away from the spot. With nothing bent both are 0 and nothing changes.
+ */
+export const TUNNEL_HOLD_GLSL = /* glsl */ `
+  vec2 tunnelBend = projectionMatrix[3].xy - projectionMatrix[2].xy * gl_Position.w;
+  gl_Position.xy -= tunnelBend * step(vec2(0.0), tunnelBend * projectionMatrix[2].xy);
+`
+
+/** Adds TUNNEL_HOLD_GLSL to a built-in material, for its `onBeforeCompile`. */
+export const holdNearTunnel = (shader: { vertexShader: string }): void => {
+  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>${TUNNEL_HOLD_GLSL}`)
 }
 
 /**
