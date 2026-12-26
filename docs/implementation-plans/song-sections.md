@@ -47,6 +47,29 @@ Song changes (clean feed; laptop is within a few points):
 
 The crossfade row is a real regression: the old tracker reset often enough (about every 10 minutes) that some resets landed on blends. The new one almost never invents a change, so the song clock is trustworthy, but it misses most crossfaded transitions.
 
+## Drops on the hit
+
+A drop has to be called when it lands, or the visuals are off the music. Measured against the band levels, the expert drop times are not that precise: on the 85 drops where the low end comes in by 20 dB or more, the entrance is within half a second of the label 21% of the time, and 2.3 s before to 2.4 s after it at the 10th and 90th percentile. The drop stage was trained to fire from 0.5 s before a label to 1.25 s after it, so it learned a blurred moment, and its calls were spread the same way (within 1 s of the label for 27% of drops).
+
+`snap-drops.py` moves each labelled drop to the frame where the low end (the two lowest bands) steps up the most within 3 s, half a second after against half a second before, the whole signal when the low end does not move. 323 of the 435 drops move; 112 have no step of 6 dB and keep their label. The drop stage is then trained on the moved times, positives from the hit to 1 s after it (`train.py --drop-pos 0,1 --drop-ignore=-1,2.5`). Nothing else changes: same features, same tree settings, same decoder thresholds. The build and break stage in the shipped file was trained again in the same run (the drop stage learns from its output), from the band levels in the Drive `ssme` set; the two song change models are the ones that were there.
+
+The real tracker, each song through the fold model that never saw it (339 songs, 435 drops). "On the hit" counts a call from 0.5 s before the moved time to 1.5 s after; the old score is the one above (1 s before the expert label to 3 s after):
+
+| | On the hit P / R / F1 | Delay after the hit, median / 90th | Old score F1 | Buildup F1 | Break F1 |
+|---|---|---|---|---|---|
+| Clean, before | 0.382 / 0.329 / 0.354 | 0.45 s / 1.00 s | 0.405 | 0.437 | 0.529 |
+| Clean, after | 0.442 / 0.428 / 0.435 | 0.34 s / 0.96 s | 0.439 | 0.438 | 0.522 |
+| Room, before | 0.387 / 0.313 / 0.346 | 0.40 s / 1.01 s | 0.389 | 0.433 | 0.539 |
+| Room, after | 0.460 / 0.434 / 0.447 | 0.33 s / 0.88 s | 0.426 | 0.433 | 0.534 |
+| Laptop, before | 0.396 / 0.267 / 0.319 | 0.39 s / 1.02 s | 0.346 | 0.394 | 0.522 |
+| Laptop, after | 0.446 / 0.372 / 0.406 | 0.38 s / 0.98 s | 0.409 | 0.394 | 0.522 |
+
+A buildup is shown before as many drops as before (84% clean). Tried and not kept: positives for only the first half second (on the hit F1 0.41 in the Python decoder against 0.43), and a larger drop model (300 trees of 31 leaves: 0.44 against 0.43 to 0.46, within noise). Other decoder thresholds did not beat the shipped 0.3 and 0.5 on all three feeds.
+
+What is left, on the songs the model never saw: of the 323 drops with a clear step, a third get no call within 4 s; the 112 with no step are found one time in four; and over half of the calls are not on a labelled hit (some of them returns of the bass that an expert did not count as a drop). The delay is bounded by the 250 ms slot the model runs on.
+
+The numbers above with the shipped model on these same songs (drop F1 0.58) are higher because that model was trained on them; only the fold numbers say how it does on new music.
+
 ## Song changes when the tempo changes
 
 A song crossfaded into one of a clearly different tempo, or a click to another song mid-track, used to go unnoticed: the boundary model hears gaps, fades and band shape, not tempo, and was trained only on gaps and short crossfades. One session ran its song clock for 10 minutes.

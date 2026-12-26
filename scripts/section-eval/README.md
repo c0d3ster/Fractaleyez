@@ -29,12 +29,14 @@ python levels.py song.mp3 levels/laptop/<id>.f32 --mic laptop --seed <n>
 ../../node_modules/.bin/tsx dump-playlists.mts levels/clean folds.json playlists/clean --per-fold 40
 ../../node_modules/.bin/tsx dump-playlists.mts levels/laptop folds.json playlists/laptop --per-fold 40
 # 3. Train with 5-fold cross-validation (fold = track id mod 5), tune the decoder on out-of-fold output, add the song change detector.
-python train.py features/clean,features/room,features/laptop gt.json out --export-folds --export ../../packages/beatsense/src/sections/section-model.json
+python snap-drops.py levels/clean gt.json gt-snap.json   # the drops moved onto the moment the music lands (the labels are to the second)
+python train.py features/clean,features/room,features/laptop gt-snap.json out --no-grid --drop-pos 0,1 --drop-ignore=-1,2.5 --export-folds --export ../../packages/beatsense/src/sections/section-model.json
 python decode.py out/oof.npz gt.json --grid
 python train_boundary.py playlists/clean,playlists/laptop features/clean --export-folds out --export ../../packages/beatsense/src/sections/section-model.json
 # 4. Score the real tracker (TypeScript), each song through the fold model that never saw it.
 ../../node_modules/.bin/tsx run.mts levels/clean out/run.json --fold-models out
 python score.py out/run.json gt.json
+python score.py out/run.json gt-snap.json --drop-window 0.5,1.5   # drops called on the hit: from 0.5 s before it to 1.5 s after
 ../../node_modules/.bin/tsx run.mts levels/clean out/pl.json --playlist pl-gap0.json
 python score.py out/pl.json x --playlist
 # 5. Song changes by join kind and tempo difference (the tempo-change cue): playlists with known tempos, the tracker with and without it.
@@ -72,6 +74,7 @@ python score-streams.py out/streams.json streams/streams.json [--solo out/single
 - `make-streams.py`, `dump-change.mts`, `train_change.py`, `score-streams.py`: the song change model. Streams with one kind of join each (gap, crossfade, blend, a DJ's tempo-matched blend with a bass swap, cut, cut into the middle), the section and song change features of each, the model scored out of fold, and the real tracker's song changes scored by join kind and tempo difference, with what a join does to the next song's sections (`--solo`).
 - `make-playlists.py`: playlists for `run.mts` with known tempos at every join (back to back, crossfade, cut, cut into the middle), picked to cover tempo differences under 3%, 3 to 8% and over 8%.
 - `tune_tempo_change.py`: a quick grid over the tempo-change cue's settings, replayed over the shown BPM a `--no-tempo` run recorded; the chosen setting is then checked with the real tracker.
+- `snap-drops.py`: moves each labelled drop to where the low end steps up the most within 3 s of it (the whole signal when the low end does not move; a drop with no 6 dB step keeps its label). On SSME 323 of 435 drops move, by 2 s either way at the 10th and 90th percentile.
 - `train.py`: stage 1 (other / build / break per slot) and stage 2 (a drop just landed), gradient-boosted trees, out-of-fold probabilities to `oof.npz`, exports for the app.
 - `decode.py`: the state machine that turns probabilities into labels (mirrors `sections.ts`), with a coordinate search over its thresholds on out-of-fold output.
 - `train_boundary.py`: the song change detector, scored on playlists (changes found, changes invented per hour) and on single songs (every change is a false clock reset). `--test` scores on other playlists than it trained on, to compare detectors on the same ones.

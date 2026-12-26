@@ -1,7 +1,7 @@
 """Trains the section model on expert labels, with track-level cross-validation, and exports it for section-model.ts.
 
     python train.py <features dir>[,<features dir>...] <gt.json>[,<gt.json>...] <out dir> [--export model.json] [--export-folds]
-        [--folds folds.json] [--no-grid] [--dir-weights 1,1,1,0.5[/1,1,1,0.5]] [--seed 0]
+        [--folds folds.json] [--no-grid] [--dir-weights 1,1,1,0.5[/1,1,1,0.5]] [--seed 0] [--drop-pos 0,1] [--drop-ignore=-1,2.5] [--stage1 cache.pkl]
 
 Stage 1, per 250 ms slot: other / build / break, from the features alone.
 Stage 2, per slot: "a drop just happened" (within the last second or so), from the features plus a short memory of stage 1
@@ -17,6 +17,7 @@ weighs stage 2 separately (0 in the first list and more in the second trains sta
 """
 import json
 import os
+import pickle
 import sys
 
 import numpy as np
@@ -25,10 +26,24 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 
 SLOT = 0.25
 FOLDS = 5
-DROP_POS = (-0.5, 1.25)
-DROP_IGNORE = (-2.0, 3.0)
+
+
+def pair(name: str, default: tuple[float, float]) -> tuple[float, float]:
+    if name not in sys.argv:
+        return default
+    a, b = sys.argv[sys.argv.index(name) + 1].split(',')
+    return float(a), float(b)
+
+
+# Slots from DROP_POS around a labelled drop are the positives; the rest of DROP_IGNORE is left out of training (neither a drop nor not one).
+# The defaults suit labels to the second; with the drops moved onto the hit (snap-drops.py) pass --drop-pos 0,1 --drop-ignore=-1,2.5.
+DROP_POS = pair('--drop-pos', (-0.5, 1.25))
+DROP_IGNORE = pair('--drop-ignore', (-2.0, 3.0))
 STAGE1 = dict(max_iter=120, learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=200, l2_regularization=1.0)
 STAGE2 = dict(max_iter=120, learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=100, l2_regularization=1.0)
+if '--stage2' in sys.argv:
+    # Stage 2 settings to try, as JSON: --stage2 '{"max_iter":300,"learning_rate":0.04}'
+    STAGE2.update(json.loads(sys.argv[sys.argv.index('--stage2') + 1]))
 MEMORY_S = (4, 10, 20)
 # The trees hold out a random 10% for early stopping; --seed picks it, to see how much a result moves with it.
 SEED = int(sys.argv[sys.argv.index('--seed') + 1]) if '--seed' in sys.argv else 0
@@ -137,10 +152,20 @@ def main() -> None:
     export_folds = '--export-folds' in sys.argv
     fold_models: list[dict] = [{} for _ in folds]
     p1 = np.zeros((len(X), 3))
-    for f, (train, test) in enumerate(folds):
-        model = HistGradientBoostingClassifier(**STAGE1, random_state=SEED).fit(X[train], y[train], sample_weight=weight[train])
-        p1[test] = model.predict_proba(X[test])
-        fold_models[f]['stage1'] = model
+    # --stage1 <file> keeps stage 1 (fold models and out-of-fold output) between runs that only change stage 2.
+    cache = sys.argv[sys.argv.index('--stage1') + 1] if '--stage1' in sys.argv else None
+    if cache and os.path.exists(cache):
+        saved = pickle.load(open(cache, 'rb'))
+        p1 = saved['p1']
+        for f, model in enumerate(saved['models']):
+            fold_models[f]['stage1'] = model
+    else:
+        for f, (train, test) in enumerate(folds):
+            model = HistGradientBoostingClassifier(**STAGE1, random_state=SEED).fit(X[train], y[train], sample_weight=weight[train])
+            p1[test] = model.predict_proba(X[test])
+            fold_models[f]['stage1'] = model
+        if cache:
+            pickle.dump({'p1': p1, 'models': [m['stage1'] for m in fold_models]}, open(cache, 'wb'))
     pred = p1.argmax(axis=1)
     for c, name in ((1, 'build'), (2, 'break')):
         print(f'stage1 {name}: P %.3f R %.3f F1 %.3f (argmax, out of fold)' % slot_f1(y, pred, c))
@@ -174,7 +199,9 @@ def main() -> None:
         # Stage 2 is trained on out-of-fold stage 1 output (what it will see at run time), and shipped with stage 1 trained on everything.
         m1 = HistGradientBoostingClassifier(**STAGE1, random_state=SEED).fit(X, y, sample_weight=weight)
         m2 = HistGradientBoostingClassifier(**STAGE2, random_state=SEED).fit(X2[keep], data['drop'][keep], sample_weight=weight2[keep])
-        json.dump(bundle(m1, m2), open(path, 'w'), separators=(',', ':'))
+        # The song change models that train_boundary.py and train_change.py added to the file stay in it.
+        kept = json.load(open(path)) if os.path.exists(path) else {}
+        json.dump({**kept, **bundle(m1, m2)}, open(path, 'w'), separators=(',', ':'))
         print('exported', path, os.path.getsize(path) // 1024, 'KB')
 
 

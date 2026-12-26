@@ -1,9 +1,10 @@
 """Scores a run.mts output against expert labels (drop times, build and break intervals).
 
-    python score.py <run.json>[,<run.json>...] <gt.json> [--per-song] [--playlist] [--singles]
+    python score.py <run.json>[,<run.json>...] <gt.json> [--per-song] [--playlist] [--singles] [--drop-window 0.5,1.5]
 
 Single songs:
   drop       a predicted drop (the label turning to drop) counts when it is within DROP_EARLY s before to DROP_LATE s after a labelled drop
+             (1 s and 3 s, for labels to the second; --drop-window 0.5,1.5 with the drops moved onto the hit by snap-drops.py)
   build      slot by slot: buildup (or turnaround, the stop at its end) shown against inside a labelled build
   turnaround an episode is right when a labelled drop lands from just before it to 3 s after it ends; a labelled drop is warned when an
              episode overlaps the 4 s before it; lead is how long before the drop the episode began
@@ -25,6 +26,8 @@ import numpy as np
 SLOT = 0.25
 DROP_EARLY = 1.0
 DROP_LATE = 3.0
+if '--drop-window' in sys.argv:
+    DROP_EARLY, DROP_LATE = (float(v) for v in sys.argv[sys.argv.index('--drop-window') + 1].split(','))
 ANTICIPATION_S = 10.0
 
 
@@ -135,6 +138,7 @@ def score_songs(runs: list[dict], gt: dict, per_song: bool) -> dict:
         'songs': scored,
         'drop_P': p, 'drop_R': r, 'drop_F1': f1(p, r),
         'drop_latency_median': float(np.median(lat)) if lat else None,
+        'drop_latency_p90': float(np.percentile(lat, 90)) if lat else None,
         'drops_pred_per_true': n_pred / max(1, n_true),
     }
     for key in ('build', 'break'):

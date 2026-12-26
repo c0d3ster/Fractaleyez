@@ -1,26 +1,26 @@
 {
   "hashes": {
-    "frames": "f71e0b1c63cc962d17d065637bda3e484fe62261f99b79480700bb468a2d308a",
-    "periodic": "70929c24fb6ca19de60a9066868612bedd26b1320df8553b696f6fcfa4405df0",
+    "frames": "4eba1946de31df6f5cb86823a5eac6ad23666fd99a5b06fd9a13f9593cc751aa",
+    "periodic": "057fb3139ecb707b742b3d2e9d518f903ee6ff2c6d8d2a6be02d66a0406118b4",
     "recording": "6a95f417aaf0a1eab9b0457fad6c1db132d9d679f652c2cae9bb96e88e80a3e3",
-    "replay": "9e52803d993e69b5551e600b8063098bd74cd7ad4946e47eff57d13f49e96fab"
+    "replay": "7aefffb3c9e817e1ac0516bc3bfc770e99e2036c1d29c21a08a2a4bee54e3d59"
   },
   "checkpoints": [
     "bc6d802a330f1eb2",
-    "6ccc8063594592d5",
-    "940291647e2e3055",
-    "93975e2034c35049",
-    "b71f21febf83ada6",
-    "e70b022ebcf78bda",
-    "092208e4ba222a9d",
-    "bc6d8c6ac1031b75",
-    "a0e5a5a0938bd15b",
-    "14f53f08db1cde17",
-    "a766213238b5cf45",
-    "b950c0cc6921fb7b",
-    "6795fc2f4f5b3557",
-    "d0bf28243fc6ace8",
-    "a4ac9e5e18ec7825"
+    "b8c116077814762c",
+    "ace9923b6a993d67",
+    "3641689f28cd1d10",
+    "ec0585ff638dce8c",
+    "44e6edf9108b1a45",
+    "186456c34360884b",
+    "cf0cb7d5c127863a",
+    "0bc9d456bdc74d18",
+    "c5070b5a15ecc367",
+    "dc61d0f204d06a0e",
+    "99b23ff7d7d9feb4",
+    "18173e55c9c0b885",
+    "cb3273f998805513",
+    "a0a6590d77bbdae8"
   ],
   "coverage": {
     "frames": 9301,
@@ -38,13 +38,11 @@
       "intro",
       "buildup",
       "groove",
-      "buildup",
-      "drop",
       "break",
       "intro",
       "quiet"
     ],
-    "maxDropCount": 1,
+    "maxDropCount": 0,
     "maxSongIndex": 2,
     "drumHits": {
       "kick": 149,
