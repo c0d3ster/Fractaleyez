@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { bendProjection, TUNNEL_PIVOT, TunnelBend } from './tunnel-projection'
+import { bendProjection, TUNNEL_FAR, TunnelBend, tunnelPivot } from './tunnel-projection'
 
 /** The Orbit camera as CameraManager builds it, at the default Scale. */
 const makeCamera = (x = 0, y = 0): THREE.PerspectiveCamera => {
@@ -18,7 +18,7 @@ const onScreen = (camera: THREE.PerspectiveCamera, x: number, y: number, z: numb
   return { x: screenX, y: screenY }
 }
 
-const PIVOT = TUNNEL_PIVOT * 500
+const PIVOT = tunnelPivot(500)
 
 describe('bendProjection', () => {
   it('sends the far end of the tunnel to the spot, and leaves what is at the pivot where it was', () => {
@@ -41,7 +41,7 @@ describe('bendProjection', () => {
     bendProjection(camera, 0.5, 0, PIVOT)
     const moved = depths.map((depth, index) => onScreen(camera, 30, 0, 500 - depth).x - (before[index] ?? 0))
     moved.forEach((shift, index) => expect(shift).toBeCloseTo(0.5 * (1 - PIVOT / (depths[index] ?? 1)), 6))
-    expect(moved[0]).toBeLessThan(0.1)
+    expect(moved[0]).toBeLessThan(0.26)
     expect(moved[4]).toBeGreaterThan(0.45)
     expect([...moved].sort((a, b) => a - b)).toEqual(moved)
   })
@@ -82,15 +82,35 @@ describe('TunnelBend', () => {
     expect([...camera.projectionMatrix.elements]).toEqual([...built.elements])
   })
 
+  it('puts the far end that shows through the fog on the spot, and leaves the particles at the pivot where they were', () => {
+    const camera = makeCamera()
+    const near = onScreen(camera, 40, -25, 500 - PIVOT)
+    new TunnelBend().apply(camera, 0.4, -0.3)
+    const far = onScreen(camera, 0, 0, 500 - TUNNEL_FAR)
+    expect(far.x).toBeCloseTo(0.4, 6)
+    expect(far.y).toBeCloseTo(-0.3, 6)
+    const still = onScreen(camera, 40, -25, 500 - PIVOT)
+    expect(still.x).toBeCloseTo(near.x, 6)
+    expect(still.y).toBeCloseTo(near.y, 6)
+  })
+
+  it('keeps the pivot ahead of the camera and short of the far end at any Scale', () => {
+    // The camera stands a third of the Scale from the middle: 33 at the smallest, 667 at the largest.
+    ;[33, 500, 667, 5000].forEach((distance) => {
+      expect(tunnelPivot(distance)).toBeGreaterThan(0)
+      expect(tunnelPivot(distance)).toBeLessThanOrEqual(TUNNEL_FAR / 2)
+    })
+  })
+
   it('bends again after a resize has rebuilt the projection', () => {
     const camera = makeCamera()
     const bend = new TunnelBend()
     bend.apply(camera, 0.4, 0)
     camera.aspect = 4 / 3
     camera.updateProjectionMatrix()
-    expect(onScreen(camera, 0, 0, -1e7).x).toBeCloseTo(0, 6)
+    expect(onScreen(camera, 0, 0, 500 - TUNNEL_FAR).x).toBeCloseTo(0, 6)
     bend.apply(camera, 0.4, 0)
-    expect(onScreen(camera, 0, 0, -1e7).x).toBeCloseTo(0.4, 4)
+    expect(onScreen(camera, 0, 0, 500 - TUNNEL_FAR).x).toBeCloseTo(0.4, 6)
   })
 
   it('puts the projection back once the tunnel has eased back', () => {

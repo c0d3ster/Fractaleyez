@@ -1,11 +1,18 @@
 import * as THREE from 'three'
 
 /**
- * Where the tunnel bends, as a share of how far the camera stands from the middle of the scene: what is that far ahead stays where it is.
- * The nearest level of particles passes through that depth, so the ones up close stay about where they are. A first guess, not yet
- * tuned on a real person.
+ * Where the tunnel bends, as a share of how far the camera stands from the middle of the scene: what is that far ahead stays where it is,
+ * so the particles up close stay about where they are. A first guess, not yet tuned on a real person.
  */
-export const TUNNEL_PIVOT = 0.5
+export const TUNNEL_PIVOT = 0.3
+/**
+ * How far ahead the far end of the tunnel is, as it is seen: the Orbit's fog leaves under a tenth of a particle past here, so this depth,
+ * not the vanishing point behind the fog, is what goes to the spot.
+ */
+export const TUNNEL_FAR = 1200
+
+/** Where the tunnel bends for a camera this far from the middle of the scene, in the scene's units. Never past half the way to the far end. */
+export const tunnelPivot = (cameraDistance: number): number => Math.min(TUNNEL_PIVOT * cameraDistance, TUNNEL_FAR / 2)
 
 /**
  * Bends what a camera sees toward (`x`, `y`) on the screen, in -1..1 with y up: the far end goes there, and what is `pivot` ahead of the
@@ -30,11 +37,14 @@ export const bendProjection = (camera: THREE.PerspectiveCamera, x: number, y: nu
 export class TunnelBend {
   private isBent = false
 
-  /** Once per drawn frame, before Orbit draws. `x` and `y` are where the far end goes, from the middle of the screen. */
+  /** Once per drawn frame, before Orbit draws. `x` and `y` are where the far end that shows (TUNNEL_FAR) goes, from the middle of the screen. */
   apply = (camera: THREE.PerspectiveCamera, x: number, y: number): void => {
     const isWanted = x !== 0 || y !== 0
     if (!isWanted && !this.isBent) return
-    bendProjection(camera, isWanted ? x : 0, isWanted ? y : 0, TUNNEL_PIVOT * camera.position.z)
+    const pivot = tunnelPivot(camera.position.z)
+    // The bend grows with depth and is only complete at the vanishing point, so it is set a little further for the far end that shows.
+    const reach = 1 / (1 - pivot / TUNNEL_FAR)
+    bendProjection(camera, isWanted ? x * reach : 0, isWanted ? y * reach : 0, pivot)
     this.isBent = isWanted
   }
 }
