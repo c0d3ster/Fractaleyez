@@ -1,8 +1,11 @@
 import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
+import { buildRangeLut } from '../../config/colorState'
+import { lutToCssGradient } from '../../config/paletteLut'
 import { CUSTOM_PALETTE, PALETTE_BY_ID } from '../../config/palettes'
 import { normalizeLoadedPreset } from '../../config/loadedPreset'
 import { isLiveClip } from '../../config/video.config'
+import { clipThumbOf } from '../../utils/clipThumb'
 import { getFractalFamily } from '../../visualization/fractal-families'
 import { getOrbitType } from '../../visualization/orbit-types'
 
@@ -30,7 +33,7 @@ export const toOutline = (stored: Outline): Outline => {
     logo: pick(stored.logo, ['type', 'zoom']),
     video: pick(stored.video, ['clips']),
     user: pick(stored.user, ['speed', 'rotationSpeed']),
-    color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge']),
+    color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge', 'customStops', 'rangeStart', 'rangeEnd', 'paletteReverse']),
     effects: pick(stored.effects, ['kaleidoscope', 'kaleidoscopeCount', 'shockwave', 'glow', 'cyclone', 'wobWob', 'switcheroo', 'colorShift']),
   }
   return Object.fromEntries(Object.entries(sections).filter(([, value]) => value !== undefined))
@@ -64,6 +67,21 @@ export const summarizeLayers = (outline: Outline): LayerSummary[] => {
   const on = [...order].reverse().filter((id) => meta[id]?.enabled.value).map(layerType)
   return [...new Set(on)].map((layer) => ({ layer, detail: detail(layer) }))
 }
+
+/**
+ * The clip screenshot that stands for a preset in the list: with Video on and no Orbit there are no particles, so its sprite says nothing
+ * about the look. Null when Orbit is on, Video is off, or none of its clips has a screenshot (the live camera).
+ */
+export const presetVideoThumb = (outline: Outline, layers: readonly LayerSummary[]): string | null => {
+  const has = (type: LayerType): boolean => layers.some(({ layer }) => layer === type)
+  if (has('orbit') || !has('video')) return null
+  const { clips } = normalizeLoadedPreset(outline).video
+  const [thumb] = clips.flatMap((clip) => (typeof clip === 'string' ? clipThumbOf(clip)?.thumb ?? [] : []))
+  return thumb ? `/${thumb}` : null
+}
+
+/** The colors a preset uses as a CSS gradient, for the strip under its image: the range it takes from its palette, at full strength like the palette picker. */
+export const presetPaletteStrip = (outline: Outline): string => lutToCssGradient(buildRangeLut(normalizeLoadedPreset(outline).color))
 
 /** How fast it moves: Speed sets the pace (0 to 20, default 2), and a strong Rotation either way spins it. */
 const paceOf = (speed: number, rotation: number): string => {

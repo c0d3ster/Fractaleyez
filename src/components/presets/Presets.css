@@ -202,11 +202,31 @@
   pointer-events: none;
 }
 
+.preset-preview {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+/* The colors the preset uses, over the bottom edge of its image so the row is no taller. */
+.preset-palette {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+}
+
 .preset-sprite {
   width: 28px;
   height: 28px;
   object-fit: contain;
   flex-shrink: 0;
+}
+
+/* A clip's screenshot is wide: cropped to fill the square, where a sprite is shown whole. */
+.preset-sprite--video {
+  object-fit: cover;
 }
 
 /* Pagination */

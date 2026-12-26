@@ -1,7 +1,46 @@
 import { describe, expect, it } from 'vitest'
 
-import { describeFeel, describeLayers, describePack, packLayers, summarizeLayers, toOutline } from './presetSummary'
+import { describeFeel, describeLayers, describePack, packLayers, presetPaletteStrip, presetVideoThumb, summarizeLayers, toOutline } from './presetSummary'
 
+describe('presetVideoThumb', () => {
+  const thumbOf = (outline: Record<string, unknown>): string | null => presetVideoThumb(outline, summarizeLayers(outline))
+
+  it('is the first clip that has a screenshot, for a preset with Video and no Orbit', () => {
+    expect(thumbOf({ fractal: {}, video: { clips: ['shuffling.mp4', 'earth.mp4'] } })).toBe('/clip-thumbs/shuffling.jpg')
+    expect(thumbOf({ fractal: {}, video: { clips: ['gone.mp4', 'earth.mp4'] } })).toBe('/clip-thumbs/earth.jpg')
+  })
+
+  it('is none with Orbit on, with Video off, and for the live camera', () => {
+    expect(thumbOf({ orbit: {}, video: { clips: ['earth.mp4'] } })).toBeNull()
+    expect(thumbOf({ fractal: {}, video: { clips: ['earth.mp4'] }, layers: { meta: { video: { enabled: false } } } })).toBeNull()
+    expect(thumbOf({ fractal: {}, video: { clips: ['realtime'] } })).toBeNull()
+  })
+})
+
+describe('presetPaletteStrip', () => {
+  // How bright a gray strip is at its two ends, 0 to 255.
+  const endsOf = (outline: Record<string, unknown>): number[] => {
+    const reds = [...presetPaletteStrip(outline).matchAll(/rgb\((\d+)/g)].map(([, red]) => Number(red))
+    return [reds[0] ?? NaN, reds.at(-1) ?? NaN]
+  }
+
+  it('runs through a custom palette, the other way when it is reversed', () => {
+    const color = { palette: ['custom'], customStops: ['#000000', '#ffffff'] }
+    const [first = NaN, last = NaN] = endsOf({ color })
+    expect(first).toBeLessThan(5)
+    expect(last).toBeGreaterThan(250)
+    const [reversedFirst = NaN, reversedLast = NaN] = endsOf({ color: { ...color, paletteReverse: true } })
+    expect(reversedFirst).toBeGreaterThan(250)
+    expect(reversedLast).toBeLessThan(5)
+  })
+
+  it('shows only the range the preset takes from its palette', () => {
+    const [first = NaN, last = NaN] = endsOf({ color: { palette: ['mono'], rangeStart: 0, rangeEnd: 0.5 } })
+    expect(first).toBeLessThan(5)
+    expect(last).toBeGreaterThan(80)
+    expect(last).toBeLessThan(200)
+  })
+})
 
 describe('summarizeLayers', () => {
   it('lists the layers that are on, front first, each with its type', () => {
@@ -64,13 +103,13 @@ describe('toOutline', () => {
       orbit: { kind: 0, a: 5 },
       logo: { type: 'ring', size: 1 },
       layers: { order: ['logo'] },
-      color: { palette: ['ember'], saturation: 0.9, rangeStart: 0 },
+      color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8, palettePhase: 0.5 },
       effects: { glow: true, kaleidoscopeSource: 'fractal' },
       audio: { soundThreshold: 1 },
     }
     expect(toOutline(stored)).toEqual({
       user: { speed: 2 },
-      color: { palette: ['ember'], saturation: 0.9 },
+      color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8 },
       effects: { glow: true },
       layers: { order: ['logo'] },
       fractal: { family: 4 },

@@ -34,6 +34,7 @@ describe('PresetRepository preset outlines', () => {
       config: {
         user: { speed: 2, sway: 1 },
         effects: { glow: true, kaleidoscopeSource: 'x' },
+        color: { palette: ['custom'], customStops: ['#000000', '#ffffff'], rangeStart: 0.1, rangeEnd: 0.9, paletteReverse: true, palettePhase: 0.5 },
         fractal: { family: 3, tour: 50 },
         particle: { particles: 7500, sprites: ['a.png'] },
         orbit: { kind: 1, a: 5 },
@@ -46,6 +47,7 @@ describe('PresetRepository preset outlines', () => {
     expect(found?.config).toEqual({
       user: { speed: 2 },
       effects: { glow: true },
+      color: { palette: ['custom'], customStops: ['#000000', '#ffffff'], rangeStart: 0.1, rangeEnd: 0.9, paletteReverse: true },
       fractal: { family: 3 },
       particle: { particles: 7500 },
       orbit: { kind: 1 },

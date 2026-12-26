@@ -29,6 +29,10 @@ const stopsFor = (color: ColorConfigSection): readonly string[] => {
   return stops && stops.length >= 2 ? stops : PALETTE_BY_ID[RAINBOW_PALETTE]?.stops ?? []
 }
 
+/** The part of the palette the colors use, reversed if asked but not looped. */
+export const buildRangeLut = (color: ColorConfigSection): Uint8Array =>
+  buildPaletteLut(stopsFor(color), { reverse: color.paletteReverse.value, hardEdge: true, start: color.rangeStart.value, end: color.rangeEnd.value })
+
 let cached: ColorState | null = null
 
 /** Resolves the live Color config. Cheap enough to call every frame: the palette is only rebuilt when something changed. */
@@ -49,7 +53,7 @@ export const resolveColorState = (color: ColorConfigSection): ColorState => {
     cycles: paletteCycles.value,
     lut: buildPaletteLut(stops, { reverse: paletteReverse.value, hardEdge: paletteHardEdge.value, start: rangeStart.value, end: rangeEnd.value }),
     baseLut: buildPaletteLut(stops, { reverse: paletteReverse.value, hardEdge: true }),
-    rangeLut: buildPaletteLut(stops, { reverse: paletteReverse.value, hardEdge: true, start: rangeStart.value, end: rangeEnd.value }),
+    rangeLut: buildRangeLut(color),
   }
   return cached
 }
