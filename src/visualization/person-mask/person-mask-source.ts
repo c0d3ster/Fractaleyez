@@ -1,5 +1,7 @@
 import type * as THREE from 'three'
 
+import type { Mask } from './masks'
+
 /** One picture from the camera or a clip: the <video> showing it, or a copy of a single frame a worker can take. */
 export type CameraFrame = TexImageSource
 
@@ -21,6 +23,8 @@ export type MaskedFrame<Frame extends CameraFrame = CameraFrame> = {
    * it applies what the camera picture gets.
    */
   mask: THREE.Texture
+  /** The values in `mask`, for whoever works something out from them on the CPU (the distance from the outline). 128 is the outline. */
+  cells: Mask
   /** Whether anyone is in the frame. With nobody there `mask` keeps the last person's, so they can be faded out: draw it only as far as that fade. */
   hasPeople: boolean
   /** When the picture came (`performance.now()`). */
