@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import { TAU } from '../../config/heading'
 import { FULL_BOUNDS } from '../../utils/opaqueBounds'
 import { DrawnPerson, drawPerson, headOfDrawn } from '../person-mask/drawn-person'
 import { FollowSettings, PeopleFollow } from './people-follow'
-import { blendPlace, EYE_RAISE, EYE_SPAN, eyePlace, LogoPlace, ThirdEye } from './third-eye'
+import { blendPlace, EYE_RAISE, EYE_SPAN, eyePlace, EyeTurn, LogoPlace, ThirdEye } from './third-eye'
 
 const ASPECT = 16 / 9
 const DEGREE = Math.PI / 180
@@ -80,6 +81,46 @@ describe('blendPlace', () => {
     const stored = { ...STORED }
     blendPlace(stored, eye, 0.7)
     expect(stored).toEqual(STORED)
+  })
+})
+
+describe('EyeTurn', () => {
+  /** The turns drawn for each frame's angle (degrees) and share, in degrees. */
+  const show = (turn: EyeTurn, frames: ReadonlyArray<readonly [number, number | null]>): number[] =>
+    frames.map(([angle, own]) => turn.show(angle * DEGREE, own) / DEGREE)
+
+  const expectTurns = (turns: number[], want: number[]): void => {
+    turns.forEach((turn, i) => expect(turn).toBeCloseTo(want[i]!, 6))
+  }
+
+  it('is the angle as it is with the eye away', () => {
+    expect(new EyeTurn().show(350 * DEGREE, null)).toBe(350 * DEGREE)
+  })
+
+  it('takes the short way upright and back from a turn just short of a full one', () => {
+    expectTurns(show(new EyeTurn(), [[350, 1], [350, 0.5], [350, 0], [350, 0.5], [350, 1]]), [-10, -5, 0, -5, -10])
+  })
+
+  it('does not jump when the angle wraps with the eye part of the way in', () => {
+    expectTurns(show(new EyeTurn(), [[2, 0.5], [358, 0.5], [2, 0.5]]), [1, -1, 1])
+    // Past half a turn it keeps going the way it went.
+    expectTurns(show(new EyeTurn(), [[170, 0.5], [190, 0.5]]), [85, 95])
+  })
+
+  it('picks the way again once none of the turn shows, so turns made meanwhile are not unwound', () => {
+    const turn = new EyeTurn()
+    show(turn, [[10, 0.5], [130, 0], [250, 0], [370, 0]])
+    expect(turn.show(TAU + 20 * DEGREE, 1) / DEGREE).toBeCloseTo(20, 6)
+  })
+
+  it('follows another turn the way that one goes', () => {
+    const bearing = new EyeTurn()
+    show(bearing, [[170, 0.5], [190, 0.5]])
+    const zoom = new EyeTurn()
+    zoom.follow(bearing)
+    expectTurns(show(zoom, [[190, 0.5]]), [95])
+    zoom.follow()
+    expectTurns(show(zoom, [[190, 0.5]]), [-85])
   })
 })
 

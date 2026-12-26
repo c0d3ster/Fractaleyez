@@ -1,3 +1,4 @@
+import { shortestTurn } from '../../config/heading'
 import type { Bounds } from '../../utils/opaqueBounds'
 import type { ScreenHead } from './people-follow'
 
@@ -59,3 +60,29 @@ export const blendPlace = (stored: LogoPlace, eye: LogoPlace, amount: number): L
   height: mix(stored.height, eye.height, amount),
   tilt: mix(stored.tilt, eye.tilt, amount),
 })
+
+// Below this share of its own turn the logo shows next to none of it, so which way round it goes can be picked again unseen.
+const TURN_GONE = 0.001
+
+/**
+ * One of the logo's own turns as the Third eye holds it upright: the eye shows only a share of it. That share is of the short way from
+ * upright (350 degrees is 10 the other way), and the way picked is kept while the eye is in, so an angle that wraps does not jump.
+ */
+export class EyeTurn {
+  private held: number | null = null
+
+  /** The turn to draw for `angle` (radians). `own` is the share that shows, or null with the eye away: then `angle` as it is. */
+  show = (angle: number, own: number | null): number => {
+    if (own === null) {
+      this.held = null
+      return angle
+    }
+    this.held = this.held === null || own < TURN_GONE ? shortestTurn(0, angle) : this.held + shortestTurn(this.held, angle)
+    return this.held * own
+  }
+
+  /** Goes the same way round as `other`, for a turn that starts from that one's angle. Without one the way is picked afresh. */
+  follow = (other?: EyeTurn): void => {
+    this.held = other?.held ?? null
+  }
+}
