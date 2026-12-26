@@ -78,7 +78,7 @@ export const PeopleConfigBody = (): React.ReactElement => {
 
   const clickOutline = (key: OutlineKey): void => {
     const action = outlineClick(people[key].value, notice)
-    if (action === 'toggleAndRetry') peopleRegions.retry()
+    if (action === 'retry') peopleRegions.retry()
     if (action !== 'none') updateConfigItem('people', key, !people[key].value)
     updateInfo(describeOutline(key))
   }

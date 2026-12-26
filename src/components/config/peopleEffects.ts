@@ -75,13 +75,13 @@ export const trailClick = (option: PeopleTrail, picked: PeopleTrail, { isBlocked
 export const outlineChipText = (label: string, isOn: boolean, regions: RegionsState): string => trailChipText(label, isOn, !isOn, regions)
 
 /**
- * What a click on an outline chip does: switches it. One that is on can always be switched off. One that is off cannot be switched on
- * while blocked, and after a failure that another try may fix, switching it on also tries the model again.
+ * What a click on an outline chip does: 'toggle' switches it, and 'retry' switches it on and tries the model again, after a failure that
+ * another try may fix. One that is on can always be switched off. One that is off cannot be switched on while blocked.
  */
-export const outlineClick = (isOn: boolean, { isBlocked, canRetry }: PeopleNotice): 'toggle' | 'toggleAndRetry' | 'none' => {
+export const outlineClick = (isOn: boolean, { isBlocked, canRetry }: PeopleNotice): 'toggle' | 'retry' | 'none' => {
   if (isOn) return 'toggle'
   if (isBlocked) return 'none'
-  return canRetry ? 'toggleAndRetry' : 'toggle'
+  return canRetry ? 'retry' : 'toggle'
 }
 
 /** The outline chips that flash on a beat: the ones that are on, since all three act on it. None while the effects cannot show. */
