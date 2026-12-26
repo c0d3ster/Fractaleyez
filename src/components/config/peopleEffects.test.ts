@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import type { RegionsState } from '../../visualization/person-mask'
-import { OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, showsPeopleTab, trailChipText, trailClick, usesPeopleEffect } from './peopleEffects'
+import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, showsPeopleTab, trailChipText, trailClick, usesPeopleEffect } from './peopleEffects'
 
 const withTrail = (trail: PeopleTrail): PeopleConfigSection => ({ ...configDefaults.people, trail: { ...configDefaults.people.trail, value: trail } })
 const state = (changes: Partial<RegionsState> = {}): RegionsState => ({ phase: 'off', percent: 0, message: null, usesCamera: false, ...changes })
@@ -189,5 +189,68 @@ describe('peopleDimmed', () => {
       section.contours.value = true
     })
     expect(peopleDimmed(all, { isBlocked: true })).toEqual({ length: true, direction: true, reach: true })
+  })
+})
+
+describe('the Follow chips', () => {
+  const withFollow = (...on: FollowKey[]): PeopleConfigSection => {
+    const people = structuredClone(configDefaults.people)
+    on.forEach((key) => {
+      people[key].value = true
+    })
+    return people
+  }
+  const free = peopleNotice(state({ phase: 'on' }), true, true)
+  const blocked = peopleNotice(state(), false, true)
+  const retryable = peopleNotice(state({ phase: 'failed', message: 'The people model did not download', canRetry: true }), true, true)
+
+  it('are Tunnel and Lean, both off by default', () => {
+    expect(FOLLOW_KEYS).toEqual(['tunnel', 'lean'])
+    expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].name)).toEqual(['Tunnel', 'Lean'])
+    expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].value)).toEqual([false, false])
+  })
+
+  it('count as a people effect, each alone, so the tab shows for a look that has one with the flag off', () => {
+    FOLLOW_KEYS.forEach((key) => {
+      expect(usesPeopleEffect(withFollow(key))).toBe(true)
+      expect(showsPeopleTab({ flagOn: false, current: withFollow(key), loaded: withFollow() })).toBe(true)
+    })
+    expect(showsPeopleTab({ flagOn: false, current: withFollow(), loaded: withFollow('lean') })).toBe(true)
+    expect(showsPeopleTab({ flagOn: false, current: withFollow(), loaded: withFollow() })).toBe(false)
+  })
+
+  it('do not flash on a beat: they follow the person, not the music', () => {
+    expect(pulsingOutlines(withFollow('tunnel', 'lean'), free)).toEqual([])
+  })
+
+  it('switch like the outline chips: on and off with a click, not on where the model cannot run, and a retry after a failure', () => {
+    expect(followClick(false, free)).toBe('toggle')
+    expect(followClick(true, free)).toBe('toggle')
+    expect(followClick(false, blocked)).toBe('none')
+    expect(followClick(true, blocked)).toBe('toggle')
+    expect(followClick(true, retryable)).toBe('retry')
+  })
+
+  it('show the download on a chip that is on, and only there', () => {
+    const downloading = state({ phase: 'downloading', percent: 40 })
+    expect(followChipText('Tunnel', true, downloading)).toBe('Tunnel · 40%')
+    expect(followChipText('Lean', false, downloading)).toBe('Lean')
+    expect(followChipText('Lean', true, state({ phase: 'on' }))).toBe('Lean')
+  })
+
+  it('dim Tunnel when Orbit is off, whatever else is on', () => {
+    expect(followDimmed({ orbit: true, fractal: false }, free).tunnel).toBe(false)
+    expect(followDimmed({ orbit: false, fractal: true }, free).tunnel).toBe(true)
+  })
+
+  it('dim Lean only when Orbit and Fractal are both off', () => {
+    expect(followDimmed({ orbit: true, fractal: true }, free).lean).toBe(false)
+    expect(followDimmed({ orbit: true, fractal: false }, free).lean).toBe(false)
+    expect(followDimmed({ orbit: false, fractal: true }, free).lean).toBe(false)
+    expect(followDimmed({ orbit: false, fractal: false }, free).lean).toBe(true)
+  })
+
+  it('dim both where the effects cannot show', () => {
+    expect(followDimmed({ orbit: true, fractal: true }, blocked)).toEqual({ tunnel: true, lean: true })
   })
 })

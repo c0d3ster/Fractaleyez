@@ -4,8 +4,13 @@ import type { RegionsState } from '../../visualization/person-mask'
 
 // What the Video layer's People tab shows and says, kept apart from the component (PeopleConfigBody.tsx) so it can be tested without a page.
 
-/** Whether a look has a people effect on: a trail or an outline effect. */
-export const usesPeopleEffect = (people: PeopleConfigSection): boolean => people.trail.value !== 'off' || usesOutlines(people)
+/** The Follow effects, in the order of their chips. Each is a switch, and they combine. */
+export const FOLLOW_KEYS = ['tunnel', 'lean'] as const
+export type FollowKey = typeof FOLLOW_KEYS[number]
+
+/** Whether a look has a people effect on: a trail, an outline effect or a Follow effect, whether or not that one has a layer to act on. */
+export const usesPeopleEffect = (people: PeopleConfigSection): boolean =>
+  people.trail.value !== 'off' || usesOutlines(people) || FOLLOW_KEYS.some((key) => people[key].value)
 
 /** The outline effects, in the order of their chips. Each is a switch, and they combine. */
 export const OUTLINE_KEYS = ['contours', 'shockwave', 'glow'] as const
@@ -96,4 +101,17 @@ export const peopleDimmed = (people: Pick<PeopleConfigSection, 'trail' | Outline
   length: isBlocked || people.trail.value === 'off',
   direction: isBlocked || !(people.contours.value || people.shockwave.value),
   reach: isBlocked || !usesOutlines(people),
+})
+
+/** What a Follow chip says and what a click on it does: the same as an outline chip, a switch that started the model when it went on. */
+export const followChipText = outlineChipText
+export const followClick = outlineClick
+
+/**
+ * Which Follow chips have nothing to act on, and so are dimmed: Tunnel moves the Orbit only, and Lean tilts Orbit and the fractal. A
+ * dimmed chip can still be switched, so a look can be set up before its layer is on. Both while the effects cannot show.
+ */
+export const followDimmed = ({ orbit, fractal }: { orbit: boolean; fractal: boolean }, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): Record<FollowKey, boolean> => ({
+  tunnel: isBlocked || !orbit,
+  lean: isBlocked || !(orbit || fractal),
 })
