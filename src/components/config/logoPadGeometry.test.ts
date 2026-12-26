@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { FULL_BOUNDS } from '../../utils/opaqueBounds'
-import { FOCUS_DOT_MAX_PX, FOCUS_DOT_MIN_PX, focusDotSize, focusSpot, frameRect, hitTest, LogoPadState, moveFocus, moveLogo, PadSize, visibleRect } from './logoPadGeometry'
+import { FOCUS_DOT_MAX_PX, FOCUS_DOT_MIN_PX, focusDotSize, focusSpot, frameRect, heldAction, hitTest, LogoPadState, moveFocus, moveLogo, PadSize, visibleRect } from './logoPadGeometry'
 
 const pad: PadSize = { width: 300, height: 200 }
 const state: LogoPadState = { x: 0.5, y: 0.5, focusX: 0.5, focusY: 0.5, size: 0.5, aspect: 1, bounds: FULL_BOUNDS } // 100px square, centered
@@ -118,5 +118,39 @@ describe('focusDotSize', () => {
       hitTest({ x: 0.5 + 11 / 300, y: 0.5 }, { ...state, size }, pad, true)
     expect(elevenPixelsRight(0.25)).toBe('focus')
     expect(elevenPixelsRight(0.1)).not.toBe('focus')
+  })
+})
+
+describe('heldAction', () => {
+  const SLOP = 12
+  type Press = { writes: number; releases: number }
+  // A press and the moves after it, as the pad and the drag on the visual run them: each step is how far the pointer is from where it landed.
+  const play = (follows: boolean, travels: readonly number[]): Press => {
+    const held = { follows, released: false }
+    return [0, ...travels].reduce<Press>((press, travel) => {
+      const action = heldAction(held, travel, SLOP)
+      if (action === 'release') held.released = true
+      return { writes: press.writes + (action === 'move' ? 1 : 0), releases: press.releases + (action === 'release' ? 1 : 0) }
+    }, { writes: 0, releases: 0 })
+  }
+
+  it('moves a logo that is not following with every step, the press itself included (an empty spot on the pad snaps it there)', () => {
+    expect(play(false, [])).toEqual({ writes: 1, releases: 0 })
+    expect(play(false, [3, 20, 60])).toEqual({ writes: 4, releases: 0 })
+  })
+
+  it('writes nothing for a press on a logo that follows someone, and does not turn the Third eye off: a click is not a drag', () => {
+    expect(play(true, [])).toEqual({ writes: 0, releases: 0 })
+    expect(play(true, [2, 5, SLOP - 1, 0])).toEqual({ writes: 0, releases: 0 })
+  })
+
+  it('turns the Third eye off once the press has moved a tap\'s slop, once, and still writes no position for the rest of that drag', () => {
+    expect(play(true, [SLOP])).toEqual({ writes: 0, releases: 1 })
+    expect(play(true, [4, 30, 80, 200, 3])).toEqual({ writes: 0, releases: 1 })
+  })
+
+  it('goes by what the logo did when it was pressed: the next press, with the Third eye off, moves it as ever', () => {
+    expect(play(true, [40])).toEqual({ writes: 0, releases: 1 })
+    expect(play(false, [40])).toEqual({ writes: 2, releases: 0 })
   })
 })

@@ -5,7 +5,7 @@ import type { RegionsState } from '../../visualization/person-mask'
 // What the Video layer's People tab shows and says, kept apart from the component (PeopleConfigBody.tsx) so it can be tested without a page.
 
 /** The Follow effects, in the order of their chips. Each is a switch, and they combine. */
-export const FOLLOW_KEYS = ['tunnel', 'lean'] as const
+export const FOLLOW_KEYS = ['thirdEye', 'tunnel', 'lean'] as const
 export type FollowKey = typeof FOLLOW_KEYS[number]
 
 /** Whether a look has a people effect on: a trail, an outline effect or a Follow effect, whether or not that one has a layer to act on. */
@@ -108,10 +108,12 @@ export const followChipText = outlineChipText
 export const followClick = outlineClick
 
 /**
- * Which Follow chips have nothing to act on, and so are dimmed: Tunnel moves the Orbit only, and Lean tilts Orbit and the fractal. A
- * dimmed chip can still be switched, so a look can be set up before its layer is on. Both while the effects cannot show.
+ * Which Follow chips have nothing to act on, and so are dimmed: the Third eye places the logo, and Tunnel and Lean
+ * move Orbit and the fractal. A dimmed chip can still be switched, so a look can be set up before its layer is on, and switching it never
+ * adds or enables a layer. All of them while the effects cannot show.
  */
-export const followDimmed = ({ orbit, fractal }: { orbit: boolean; fractal: boolean }, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): Record<FollowKey, boolean> => ({
+export const followDimmed = ({ logo, orbit, fractal }: { logo: boolean; orbit: boolean; fractal: boolean }, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): Record<FollowKey, boolean> => ({
+  thirdEye: isBlocked || !logo,
   tunnel: isBlocked || !(orbit || fractal),
   lean: isBlocked || !(orbit || fractal),
 })

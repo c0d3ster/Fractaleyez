@@ -13,7 +13,7 @@ import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { bootLoader } from './loader'
-import { peopleSourceKind, usesPeopleMask } from './visualization/layers/plan'
+import { logoFollows, peopleSourceKind, usesPeopleMask } from './visualization/layers/plan'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
@@ -257,7 +257,7 @@ const startVisuals = (): void => {
   window.subscribeOpenMenu = subscribeOpenMenu
   window.subscribeOpenAccount = subscribeOpenAccount
   // Dragging the logo on the visual moves it, on desktop and the mobile shell alike; it runs before the touch gestures (see logoDrag.ts).
-  startLogoDrag({ canvas: pipeline.canvas, getOutline: pipeline.getLogoOutline })
+  startLogoDrag({ canvas: pipeline.canvas, getOutline: pipeline.getLogoOutline, isFollowing: () => logoFollows(window.config.layers, window.config.people) })
   // The mouse wheel over the visual zooms it (the Scale setting, like a pinch).
   startWheelZoom(pipeline.canvas)
   window.getLogoOutline = pipeline.getLogoOutline

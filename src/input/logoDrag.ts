@@ -3,6 +3,9 @@
 // Logo Pad writes, so the pad, presets, resets and saving all follow), at most once per animation frame. A press anywhere else is
 // left alone.
 //
+// While the logo follows someone (the Third eye) it is drawn on their forehead, not at its stored position, so a press on it writes no
+// position at all: once it has moved a tap's slop it turns the Third eye off, and the logo eases back to where it is stored (heldAction).
+//
 // Steering never sees a drag. The listeners are on the window in the capture phase, so they run before anything on the canvas.
 // - Mouse: a press on the logo grabs it at once; that press, its moves and release are stopped there (stopImmediatePropagation).
 //   The desktop steering listens to `mousemove`, which a pointer event cannot cancel, so it asks isLogoDragActive() and stands down.
@@ -20,12 +23,15 @@ import { previewLock } from '../components/presets/previewLock'
 import { cancelLongPressMenu, setLongPressPage } from './longPressMenu'
 import { cancelPendingTap, hasActiveTouches } from './touchController'
 import { TAP_SLOP_PX } from './touchGestures'
+import { heldAction } from '../components/config/logoPadGeometry'
 import { dragPosition, grabOffset, hitsLogo, ScreenPoint, toFraction } from './logoDragGeometry'
 
 export type LogoDragSource = {
   canvas: HTMLCanvasElement
   /** The logo's drawn outline as fractions of the canvas, or null while it is not on screen (LayerPipeline.getLogoOutline). */
   getOutline: () => ScreenPoint[] | null
+  /** Whether the logo is the Third eye's to place (logoFollows in plan.ts), so a drag turns that off instead of moving the logo. */
+  isFollowing: () => boolean
 }
 
 export type LogoCursor = 'grab' | 'grabbing'
@@ -34,9 +40,11 @@ export type LogoCursor = 'grab' | 'grabbing'
 const MOUSE_SLACK_PX = 2
 const TOUCH_SLACK_PX = 14
 
-type Drag = { pointerId: number; grab: ScreenPoint }
-// A touch press on the logo that has not yet moved past a tap's slop, with where it landed in client pixels.
-type Armed = Drag & { start: ScreenPoint }
+// A press on the logo, with where it landed in client pixels. `follows` is whether the logo was following someone then: such a press
+// never writes a position, and `released` is set once it has turned the Third eye off.
+type Drag = { pointerId: number; grab: ScreenPoint; start: ScreenPoint; follows: boolean; released: boolean }
+// A press on the logo that has not yet moved past a tap's slop (or, with the mouse, been held long enough).
+type Armed = Drag
 
 let source: LogoDragSource | null = null
 let drag: Drag | null = null
@@ -151,7 +159,7 @@ const onPointerDown = (event: PointerEvent): void => {
   if (!isOverLogo(event)) return
   const { positionX, positionY } = window.config.logo
   const grab = grabOffset({ x: positionX.value, y: positionY.value }, fractionOf(event))
-  armed = { pointerId: event.pointerId, grab, start: { x: event.clientX, y: event.clientY } }
+  armed = { pointerId: event.pointerId, grab, start: { x: event.clientX, y: event.clientY }, follows: source?.isFollowing() ?? false, released: false }
   if (!isMouse) return
   // The mouse press goes on to the steering, which steers on a click; held still, the logo takes it.
   clearHold()
@@ -184,7 +192,12 @@ const onPointerMove = (event: PointerEvent): void => {
       endDrag(event)
       return
     }
-    scheduleWrite(dragPosition(fractionOf(event), drag.grab))
+    const action = heldAction(drag, Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y), TAP_SLOP_PX)
+    if (action === 'move') scheduleWrite(dragPosition(fractionOf(event), drag.grab))
+    if (action === 'release') {
+      drag.released = true
+      window.updateConfigItem?.('people', 'thirdEye', false)
+    }
     return
   }
   // The cursor (main.ts reads getLogoCursor on every mouse move) follows only a mouse with no button down.
