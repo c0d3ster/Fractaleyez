@@ -93,6 +93,8 @@ export class PeopleFollow {
   private look = ({ people, isMirrored, source, arrivedAt }: FollowFrame, aspect: number): void => {
     // Another clip, or the camera after one: its people are not these, so nobody is followed over.
     if (source !== this.source) this.tracker?.reset()
+    // A head still on show was placed in the old picture's way round: turned over, it does not jump across the screen.
+    if (isMirrored !== this.isMirrored) this.tracker?.mirror()
     if (source !== this.source || arrivedAt !== this.arrivedAt) this.tracker?.step(people, aspect, arrivedAt)
     this.source = source
     this.arrivedAt = arrivedAt

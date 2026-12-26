@@ -33,6 +33,9 @@ const MAX_STEP_MS = 500
 /** How far a head may move between two masks, in its own widths: this much at once, and this much more per second. */
 const JUMP_REACH = 0.6
 const JUMP_SPEED = 6
+/** How long the last lean is kept while none can be read (only the head and neck show), and how fast it then eases upright. */
+export const TILT_HOLD_MS = 500
+const TILT_RELEASE_HALF_LIFE_MS = 300
 
 // Light, or the result trails the picture, which is held to the same frame as its mask.
 const POSITION_HALF_LIFE_MS = 40
@@ -206,6 +209,9 @@ export class HeadTracker {
   private unseenMs = 0
   private largerMs = 0
   private jumpMs = 0
+  // How long went by without a look at the head since it was last taken: masks that missed the person. It may have moved all that time.
+  private missedMs = 0
+  private untiltedMs = 0
 
   /** The people of a new mask (PersonShape), with the frame's proportions as drawn and when its picture came, in ms. */
   step = (people: readonly PersonShape[], aspect: number, at: number): void => {
@@ -213,7 +219,10 @@ export class HeadTracker {
     this.steppedAt = at
     const sized = people.map((shape) => ({ shape, area: areaOf(shape.cells) })).filter(({ area }) => area > 0)
     const person = this.pick(sized, elapsed)
-    if (!person) return
+    if (!person) {
+      this.missedMs += elapsed
+      return
+    }
     this.followed = person.shape.box
     this.read(person.shape.cells, aspect, elapsed)
   }
@@ -235,6 +244,14 @@ export class HeadTracker {
     return { head: this.shown, presence: this.presence }
   }
 
+  /**
+   * The picture is now drawn the other way round (the camera after a clip, or back): what is drawn is turned over with it, so it stays where
+   * it is on the screen and eases from there.
+   */
+  mirror = (): void => {
+    if (this.shown) this.shown = { ...this.shown, x: 1 - this.shown.x, tilt: -this.shown.tilt }
+  }
+
   /** Starts over, for another picture (a change of clip or camera): nobody is followed, and what is drawn fades out from where it is. */
   reset = (): void => {
     this.followed = null
@@ -243,6 +260,8 @@ export class HeadTracker {
     this.unseenMs = 0
     this.largerMs = 0
     this.jumpMs = 0
+    this.missedMs = 0
+    this.untiltedMs = 0
   }
 
   /** Who to follow in this mask: the same person as before unless they left or someone is clearly larger, else the largest. Null to wait. */
@@ -266,22 +285,36 @@ export class HeadTracker {
     // Someone else, or nobody: their head is looked for afresh, not near the last one.
     this.largerMs = 0
     this.jumpMs = 0
+    this.missedMs = 0
+    this.untiltedMs = 0
     this.head = null
     this.followed = null
     return largest
   }
 
+  /** The lean while none can be read: the last one for a moment, then less and less of it. */
+  private heldTilt = (tilt: number, elapsed: number): number => {
+    this.untiltedMs += elapsed
+    return this.untiltedMs <= TILT_HOLD_MS ? tilt : tilt * (1 - follow(elapsed, TILT_RELEASE_HALF_LIFE_MS))
+  }
+
   private read = (cells: Mask, aspect: number, elapsed: number): void => {
     const last = this.head
     let found = findHead(cells, aspect, last)
-    if (!found) return
-    if (last && distance(found, last, aspect) > last.width * (JUMP_REACH + (JUMP_SPEED * elapsed) / 1000)) {
+    if (!found) {
+      this.missedMs += elapsed
+      return
+    }
+    // The masks a head is refused in do not add up here, or an arm that stays would be let in before JUMP_MS.
+    if (last && distance(found, last, aspect) > last.width * (JUMP_REACH + (JUMP_SPEED * (elapsed + this.missedMs)) / 1000)) {
       this.jumpMs += elapsed
       if (this.jumpMs < JUMP_MS) return
       // It has stayed away, so the head really is elsewhere (or was never there): look for it as if for the first time.
       found = findHead(cells, aspect) ?? found
     }
     this.jumpMs = 0
-    this.head = { ...found, tilt: found.tilt ?? last?.tilt ?? 0 }
+    this.missedMs = 0
+    this.head = { ...found, tilt: found.tilt ?? this.heldTilt(last?.tilt ?? 0, elapsed) }
+    if (found.tilt !== null) this.untiltedMs = 0
   }
 }
