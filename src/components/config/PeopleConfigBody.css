@@ -63,8 +63,6 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: .5rem;
-  border-radius: .5rem;
-  overflow: hidden;
 }
 
 .people-switch__option {
@@ -76,6 +74,20 @@
   font-size: 13px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
+}
+
+/* The halves are rounded themselves: clipping them with the switch would cut off their focus ring. */
+.people-switch__option:first-child {
+  border-radius: .5rem 0 0 .5rem;
+}
+
+.people-switch__option:last-child {
+  border-radius: 0 .5rem .5rem 0;
+}
+
+/* Above the other half, which would paint over that side of the ring. */
+.people-switch__option:focus-visible {
+  position: relative;
 }
 
 .people-switch__option--on {
