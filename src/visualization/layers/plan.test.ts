@@ -119,6 +119,15 @@ describe('effectsUseMask', () => {
     expect(usesPeopleMask(layers, withTrail('off'))).toBe(false)
   })
 
+  it('counts no trail with Video at 0%, where none can show', () => {
+    const layers = makeLayers()
+    layers.meta.video.opacity.value = 0
+    expect(effectsUseMask(layers, withTrail('smear'))).toBe(false)
+    expect(usesPeopleMask(layers, withTrail('smear'))).toBe(false)
+    layers.meta.video.opacity.value = 0.5
+    expect(effectsUseMask(layers, withTrail('smear'))).toBe(true)
+  })
+
   it('does not with Video off or out of the stack, where there is nobody to find', () => {
     const off = makeLayers()
     off.meta.video.enabled.value = false

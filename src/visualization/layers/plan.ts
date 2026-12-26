@@ -55,11 +55,12 @@ export const usesFollow = (layers: LayersConfigSection, people: Pick<PeopleConfi
 
 /**
  * Whether a people effect of the Video layer needs to know where the people are, with no region set. With Video off or out of the stack
- * there is nobody to find, so nothing does. At opacity 0 Video still counts: an outline can show with no picture. An effect that is added
- * to the People tab adds its own switch here.
+ * there is nobody to find, so nothing does. At opacity 0 Video still counts for an outline, which can show with no picture, and for the
+ * Follow effects, which move other layers. A Trail does not: it is drawn with Video's opacity, so none can show. An effect that is added to
+ * the People tab adds its own switch here.
  */
 export const effectsUseMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
-  isTypeOn(layers, 'video') && (people.trail.value !== 'off' || usesOutlines(people) || usesFollow(layers, people))
+  isTypeOn(layers, 'video') && ((people.trail.value !== 'off' && targetOpacity(layers.meta, 'video') > 0) || usesOutlines(people) || usesFollow(layers, people))
 
 /** Whether a look uses the people mask: a layer that is on has a region, or a people effect is on. */
 export const usesPeopleMask = (layers: LayersConfigSection, people: PeopleConfigSection): boolean =>
