@@ -30,6 +30,7 @@ export const bubblesFragmentShader = /* glsl */ `
   uniform vec2 uCenterOffset;
   uniform float uIterOffset;
   uniform float uRotation;
+  uniform float uLean;
   uniform float uCyclone;
   uniform float uGlow;
   uniform float uShockRadius;

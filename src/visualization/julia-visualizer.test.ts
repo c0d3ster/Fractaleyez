@@ -7,6 +7,7 @@ import { userHeading } from '../config/heading'
 import { layerSections } from '../config/layerSections'
 import { userConfig } from '../config/user.config'
 import { JuliaVisualizer } from './julia-visualizer'
+import { FRAME_POINT } from './shaders/julia-fragment.glsl'
 
 type TestWindow = { config: AppConfig; innerWidth: number; innerHeight: number; addEventListener: () => void; removeEventListener: () => void }
 
@@ -16,8 +17,8 @@ const LEAN = 0.3
 
 const made: JuliaVisualizer[] = []
 
-/** A fractal with the Rotation speed given, and the bearing the uniform draws it at. */
-const build = (rotationSpeed: number): { viz: JuliaVisualizer; turn: () => number } => {
+/** A fractal with the Rotation speed given, and the angle it is drawn at: the bearing uniform and the lean's. */
+const build = (rotationSpeed: number): { viz: JuliaVisualizer; turn: () => number; twist: () => number } => {
   const config = structuredClone(configDefaults)
   config.user.rotationSpeed.value = rotationSpeed
   ;(globalThis as unknown as { window: TestWindow }).window = { config, innerWidth: 1280, innerHeight: 720, addEventListener: () => undefined, removeEventListener: () => undefined }
@@ -33,13 +34,20 @@ const build = (rotationSpeed: number): { viz: JuliaVisualizer; turn: () => numbe
       if (object instanceof THREE.Mesh && object.material instanceof THREE.ShaderMaterial) material = object.material
     }),
   }
+  let bearing = 0
   const turn = (): number => {
     viz.renderTo(renderer as unknown as THREE.WebGLRenderer, target)
     const drawn: THREE.ShaderMaterial | null = material
     if (!drawn) throw new Error('The fractal drew no quad')
-    return drawn.uniforms.uRotation?.value
+    bearing = drawn.uniforms.uRotation?.value
+    return bearing + drawn.uniforms.uLean?.value
   }
-  return { viz, turn }
+  // The bearing alone, which the shaders' Cyclone twist is taken from.
+  const twist = (): number => {
+    turn()
+    return bearing
+  }
+  return { viz, turn, twist }
 }
 
 afterEach(() => {
@@ -58,6 +66,16 @@ describe('JuliaVisualizer lean', () => {
     viz.setLean(-LEAN)
     viz.update(FRAME_MS, quiet)
     expect(turn() - before).toBeCloseTo(-LEAN, 9)
+  })
+
+  it('stays out of the Cyclone twist, which is taken from the bearing', () => {
+    const { viz, twist } = build(0)
+    viz.update(FRAME_MS, quiet)
+    const before = twist()
+    viz.setLean(LEAN)
+    viz.update(FRAME_MS, quiet)
+    expect(twist()).toBe(before)
+    expect(FRAME_POINT).toContain('uCyclone * 0.7 * sin(uRotation) * cos(r * 2.5) + uLean;')
   })
 
   it('keeps the Rotation speed, with the tilt added to it', () => {

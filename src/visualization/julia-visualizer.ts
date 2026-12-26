@@ -131,7 +131,7 @@ const FAMILY_FADE_MAX_STEP_SECONDS = 0.05
 // What the picture fading out after a Type change takes from the new one each frame: everything but its own shape.
 const SHARED_UNIFORMS = [
   'uSpin', 'uLogZoom', 'uWStart', 'uAspect', 'uHuePhase', 'uPaletteCycles', 'uPalettePhase', 'uCenterOffset', 'uIterOffset',
-  'uRotation', 'uCyclone', 'uSaturation', 'uGlow', 'uShockRadius', 'uShockStrength', 'uMaxIter',
+  'uRotation', 'uLean', 'uCyclone', 'uSaturation', 'uGlow', 'uShockRadius', 'uShockStrength', 'uMaxIter',
 ] as const
 const WIDE_BLEND_HALF_LIFE_SECONDS = 0.4
 const RADIUS_HALF_LIFE_SECONDS = 0.15
@@ -431,6 +431,7 @@ export class JuliaVisualizer {
         uCenterOffset: { value: new THREE.Vector2() },
         uIterOffset: { value: 0 },
         uRotation: { value: 0 },
+        uLean: { value: 0 },
         uKoenigs2: { value: new THREE.Vector2() },
         uKoenigs3: { value: new THREE.Vector2() },
         uCyclone: { value: 0 },
@@ -1115,7 +1116,8 @@ export class JuliaVisualizer {
     this.spinAngle = Math.atan2(Math.sin(this.spinAngle), Math.cos(this.spinAngle))
     uniforms.uWStart!.value = this.viewRadius
     uniforms.uIterOffset!.value = this.loopT * this.loopPeriods * (1 - blend) + breathIterOffset * blend
-    uniforms.uRotation!.value = this.rotation + this.lean
+    uniforms.uRotation!.value = this.rotation
+    uniforms.uLean!.value = this.lean
     uniforms.uKoenigs2!.value.set(koenigs2.re, koenigs2.im)
     uniforms.uKoenigs3!.value.set(koenigs3.re, koenigs3.im)
     uniforms.uC!.value.set(effectiveCx, effectiveCy)
