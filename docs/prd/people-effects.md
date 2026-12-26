@@ -5,7 +5,7 @@ Inputs: `docs/prd/people-regions.md` (the mask, its targets and its download), `
 
 ## Summary
 
-The Video layer gets a People tab with effects that react to the person in the picture: trails, lines and light around their outline, a shockwave in their shape, a third eye on their forehead and a tunnel that follows their head. They work on the live camera and on any clip with a person in it.
+The Video layer gets a People tab with effects that react to the person in the picture: trails, lines and light around their outline, a shockwave in their shape, a third eye on their forehead, a tunnel that follows their head and visuals that tilt with their body. They work on the live camera and on any clip with a person in it.
 
 ## Problem
 
@@ -44,11 +44,11 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 |---|---|---|
 | Trail | Off, Smear, Echoes, Color | Pick one. A Length slider, 0.3 to 2 s, and the Silhouette and Mask Layers switches |
 | Outline | Contours, Shockwave, Glow | Chips that combine. An Out / In switch for Contours and Shockwave, and a Reach slider |
-| Follow | Third eye, Tunnel | Two chips |
+| Follow | Third eye, Tunnel, Lean | Three chips that combine. Tunnel is dimmed with Orbit off, and Lean with Orbit and Fractal both off |
 
 - Everything is off by default. Color is the trail suggested first.
 - Chips look and flash like the ones in Effects.
-- A slider or switch with nothing to act on is dimmed, not hidden, so the tab never jumps.
+- A slider, switch or Follow chip with nothing to act on is dimmed, not hidden, so the tab never jumps. A dimmed chip can still be switched, so a look can be set up before its layer is on.
 - Colors come from the palette. There is no color picker.
 - **Model not ready:** the control that was clicked shows the download's progress, then its effect fades in.
 - **Can't run** (no WebGPU, or the model failed): the controls are greyed out and the info strip gives the reason.
@@ -66,12 +66,13 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Glow | Light around the outline that swells with the beat |
 | Third eye | The logo sits on the forehead and tilts with the head |
 | Tunnel | The far end of the orbit tunnel stays behind the head |
+| Lean | Orbit and the fractal tilt with the person's body, on top of Rotation |
 | Skeleton (M5) | The person is hidden and a skeleton dances in their place, matching their moves |
 
 - **Trails belong to the Video layer:** they sit right behind the person and use Video's opacity and blend mode. With People it shows on its own, with none of the clipped background around it. Two switches: **Silhouette** (off by default) makes the trail the person's flat shape instead of their picture, in palette colors with Color and dark with Smear and Echoes, which on a Background Video are holes like the person's own. **Mask Layers** (on by default) has the other layers' regions take the trail for the person: one on Background stays out of it and one on People shows in it. Off, they go by the person alone.
 - **Outline effects draw over the finished stack,** before the regular effects, so the kaleidoscope mirrors them. They don't use Video's opacity.
 - This Shockwave is separate from the one in Effects, which leaves from the center. Both can be on.
-- **Nobody in frame:** outlines and trails fade out, and the logo and tunnel ease back to where they were.
+- **Nobody in frame:** outlines and trails fade out, and the logo, the tunnel and the tilt ease back to where they were.
 
 ### Contours
 
@@ -85,7 +86,8 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 - The head is the top of the largest person's outline: its width gives the size, and the line from the shoulders gives the tilt.
 - Raised arms can beat the head to the top of the outline, so the estimate has to follow the head's last position and refuse a sudden jump.
-- With several people it follows the largest, and keeps to them until they leave or someone else is clearly larger for a second.
+- With several people it follows the largest, and keeps to them until they leave or someone else is clearly larger for a second. Clearly larger means more than 1.25 times the area (decided in #484).
+- When Video changes what it shows (another clip, or the camera), it starts over with the largest person of the new picture.
 - It takes over the logo's position and size. The Logo Pad says it is following someone, and dragging the logo, on the pad or on the visual, turns Third eye off. The stored position is not changed.
 - This is the first version. M5 moves it to the eye points of a body keypoint model, which also gives the tilt directly.
 
@@ -93,10 +95,24 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 - Uses the same head position. It moves the orbit's vanishing point only: Speed, Rotation and Cyclone work as before.
 - It adds to the arrow keys and mouse steering instead of replacing them.
+- It moves the Orbit only, not the fractal, so its chip is dimmed when Orbit is off (decided in #484).
+- The far end moves while the particles up close stay about where they are, so the tunnel bends toward the head instead of sliding as a whole.
+
+### Lean
+
+Added in #484, which is its spec.
+
+- It follows the tilt of the body, the line from the shoulders to the head, not where the person stands. It comes from the same tracker as the head.
+- The tilt adds to the bearing that Rotation turns, for Orbit and the fractal together. A look that spins keeps spinning at its speed and leans with the person, and with Rotation at 0 the visual tilts the same way and by the same angle as the person.
+- It never changes the stored Rotation or the bearing the Rotation dial draws, and dragging the dial works as before.
+- With Cyclone on, half of Orbit's systems turn the other way, but all of them lean the same way.
+- The camera's picture is mirrored, so the tilt is mirrored with it: the visual leans the way the person is seen to lean.
+- With nobody in frame, or when it is turned off, the tilt eases back to 0.
+- Its chip is dimmed when Orbit and Fractal are both off.
 
 ## Data
 
-A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `echoes`, `color`), `trailLength`, `trailSilhouette`, `trailMask`, `contours`, `contoursDirection` (`out`, `in`), `shockwave`, `glow`, `reach`, `thirdEye`, `tunnel`. Bare values, stored only when Video is in the stack. Old presets load with everything off, and an unknown value loads as the default.
+A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `echoes`, `color`), `trailLength`, `trailSilhouette`, `trailMask`, `contours`, `contoursDirection` (`out`, `in`), `shockwave`, `glow`, `reach`, `thirdEye`, `tunnel`, `lean`. Bare values, stored only when Video is in the stack. Old presets load with everything off, and an unknown value loads as the default.
 
 ## How it draws
 
@@ -105,7 +121,8 @@ A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `ec
 - Trails keep past pictures of the person at a reduced size, at most 2 seconds of them (about 30 MB of GPU memory at 480 by 270), taken once per mask. The memory is freed when Trail is off.
 - With everything off, none of this exists: no pass, no memory, and the picture is identical to today's.
 - Trails are the same on every quality tier. They are expected to cost little next to the people model, so lower tiers get a smaller size or fewer echoes only if the frame rate check in M1 fails. Effects never switch off by themselves mid-show.
-- Using any of these effects counts as using the mask, for the download, the loading screen on preset links and the camera's release.
+- The one mask merges everyone, so the model's worker also sends each person on their own (their box and their own grid, the four largest), which is what the head is read from. The tracker is plain code on the main thread, stepped once per new mask and eased lightly once per frame.
+- Using any of these effects counts as using the mask, for the download, the loading screen on preset links and the camera's release. Tunnel and Lean count while they have a layer to act on.
 
 ## Plans
 
@@ -180,9 +197,24 @@ Open decision: none
 
 ### M4: Follow
 
-Status: todo
-Tunnel, then Third eye.
-Acceptance: tests with recorded or drawn masks show the head is followed through raised arms, a second person walking in and the person leaving; dragging the logo turns Third eye off and leaves the stored position alone. **Owner check:** the eye stays on the forehead while dancing, close up and at 1 to 3 m.
+Status: Tunnel and Lean built, 2026-12-26 (#484). Third eye and the owner checks are left.
+Head tracking, Tunnel and Lean (M4a), then Third eye (M4b).
+Acceptance: tests with recorded or drawn masks show the head is followed through raised arms, a second person walking in and the person leaving; Tunnel moves the far end while the near particles stay about where they are, and adds to the steering; with Lean on and Rotation at 0 the visual tilts the same way and by the same angle as the person, and with Rotation running it keeps its speed; dragging the logo turns Third eye off and leaves the stored position alone. **Owner check:** the tunnel stays behind the head on a real person at 1 to 3 m, Lean follows a dancing person without jitter, and the eye stays on the forehead while dancing, close up and at 1 to 3 m.
+
+Built (#484):
+- The worker sends each person's box and own grid with the mask (`shapesFromGrids`, `src/visualization/person-mask/masks.ts`).
+- The head tracker (`HeadTracker`, `src/visualization/person-mask/head-tracker.ts`): the head is the top of the person's own outline, placed within a cell from the soft edge values, with its width and the body's lean. A raised arm makes a top of its own, so the top nearest the last head is taken, and a head that jumps is refused for 0.4 s. It keeps to one person until they are unseen for 0.3 s or someone else has more than 1.25 times their area for a second, and starts over when Video changes what it shows.
+- Tunnel (`src/visualization/layers/tunnel-projection.ts`): the Orbit camera's projection is offset every frame, so the far end that shows through the fog goes to the head and what is close to the camera stays put. It adds to the steering, and with Tunnel off the projection is not touched.
+- Lean: the tilt turns the Orbit's whole scene and is added to the fractal's rotation as it is drawn, so neither the stored Rotation, the bearing nor the dial sees it.
+- Both come in and go out over the Crossfade Duration, and ease back with nobody in frame.
+- The people section has `tunnel` and `lean`, and the People tab has the Follow group. Each counts as using the mask while it has a layer to act on.
+- `scripts/bench/people-shots.js` has the `follow-*` shots (`docs/screenshots/people-effects/follow-*.png`). The fake person sways as it walks, so there is a lean to follow.
+
+Left:
+- Third eye (M4b).
+- **Owner check**, not run yet: the tunnel stays behind the head on a real person, at 1 to 3 m, and Lean follows a dancing person without jitter.
+- A lean past about 25 degrees reads a little short (26 for 30), where the raised shoulder runs into the head. Hands held together over the head hide it: the head stays where it was for 0.4 s, then follows the hands.
+- How far the tunnel bends up close and the smoothing times are first guesses, tuned on the fake outline only.
 Depends on: M2
 Open decision: none
 
