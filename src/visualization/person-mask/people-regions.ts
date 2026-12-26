@@ -65,6 +65,8 @@ export type RegionsState = {
   usesCamera: boolean
   /** While `failed`: a click may fix it, and has not been tried since the last mask. */
   canRetry?: boolean
+  /** While `failed`: it is the camera that failed, not the model, so it can be opened again at any time (retry). */
+  isCameraFailure?: boolean
 }
 
 /** Asks for the regions to be made ready before any layer uses one (see PeopleRegions.hold). */
@@ -339,8 +341,8 @@ export class PeopleRegions {
 
   private publish = (): void => {
     const next = this.describe()
-    const { phase, percent, message, usesCamera, canRetry } = this.state
-    if (next.phase === phase && next.percent === percent && next.message === message && next.usesCamera === usesCamera && next.canRetry === canRetry) return
+    const { phase, percent, message, usesCamera, canRetry, isCameraFailure } = this.state
+    if (next.phase === phase && next.percent === percent && next.message === message && next.usesCamera === usesCamera && next.canRetry === canRetry && next.isCameraFailure === isCameraFailure) return
     this.state = next
     this.listeners.forEach((listener) => listener())
   }
@@ -356,7 +358,7 @@ export class PeopleRegions {
     }
     if (camera.status === 'live') this.cameraError = null
     else if (this.looksAtCamera && this.capture.isOpen() && camera.status === 'error') this.cameraError = camera.error ?? 'Camera unavailable'
-    if (this.cameraError) return { ...OFF, phase: 'failed', message: this.cameraError }
+    if (this.cameraError) return { ...OFF, phase: 'failed', message: this.cameraError, isCameraFailure: true }
     if (mask.status === 'loading' && mask.loaded < mask.total) {
       return { ...OFF, phase: 'downloading', percent: Math.floor((mask.loaded / mask.total) * 100), usesCamera }
     }
