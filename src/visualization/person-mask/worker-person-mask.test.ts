@@ -33,7 +33,7 @@ const answer = (data: unknown): void => newestWorker().onmessage({ data })
 const sentFrames = (): FakeVideoFrame[] =>
   newestWorker().postMessage.mock.calls.map(([request]) => request).filter(({ type }) => type === 'frame').map(({ frame }) => frame)
 const answerFrame = (index: number, value = 255): void =>
-  answer({ type: 'mask', frame: sentFrames()[index], mask: { data: new Uint8Array(4).fill(value), width: 2, height: 2 } })
+  answer({ type: 'mask', frame: sentFrames()[index], mask: { data: new Uint8Array(4).fill(value), width: 2, height: 2 }, people: [] })
 
 const startReady = (): WorkerPersonMask => {
   const source = new WorkerPersonMask(FILES_URL)
@@ -129,6 +129,26 @@ describe('WorkerPersonMask', () => {
     answerFrame(1)
     expect(first?.close).toHaveBeenCalledOnce()
     expect(source.getLatest()?.frame).toBe(sentFrames()[1])
+  })
+
+  it('hands on each person of the mask on their own, and nobody with an empty mask', () => {
+    const source = startReady()
+    const person = { box: [0, 0, 0.5, 1], cells: { data: new Uint8Array(4).fill(255), width: 2, height: 2 } }
+    source.update(video(), FRAME_MS)
+    answer({ type: 'mask', frame: sentFrames()[0], mask: { data: new Uint8Array(4).fill(255), width: 2, height: 2 }, people: [person] })
+    expect(source.getLatest()?.people).toEqual([person])
+    source.update(video(), FRAME_MS)
+    // The mask of the last person stays for their fade out, but there is nobody to follow.
+    answer({ type: 'mask', frame: sentFrames()[1], mask: { data: new Uint8Array(4), width: 2, height: 2 }, people: [] })
+    expect(source.getLatest()?.hasPeople).toBe(false)
+    expect(source.getLatest()?.people).toEqual([])
+  })
+
+  it('ignores an answer whose people are not shapes', () => {
+    const source = startReady()
+    source.update(video(), FRAME_MS)
+    answer({ type: 'mask', frame: sentFrames()[0], mask: { data: new Uint8Array(4).fill(255), width: 2, height: 2 }, people: [{ box: [0, 0, 1], cells: null }] })
+    expect(source.getLatest()).toBeNull()
   })
 
   it('has no mask once the camera is gone, not even one that was still being made', () => {

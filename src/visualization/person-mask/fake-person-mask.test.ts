@@ -51,3 +51,25 @@ describe('FakePersonMask', () => {
     expect([maskAt(oneStep, 0.75, 0.3), maskAt(oneStep, 0.5, 0.3)]).toEqual([1, 0])
   })
 })
+
+describe('the fake person on their own', () => {
+  it('is the one person of the mask, in a box around the outline', () => {
+    const source = new FakePersonMask()
+    source.update(makeFrame(), 0)
+    const latest = source.getLatest()
+    expect(latest?.people).toHaveLength(1)
+    const [person] = latest?.people ?? []
+    expect(person?.cells).toBe(latest?.cells)
+    const [left, top, right, bottom] = person?.box ?? [0, 0, 0, 0]
+    // Around the middle of the frame, from above the head to the bottom edge.
+    expect((left + right) / 2).toBeCloseTo(0.5, 5)
+    expect(right - left).toBeGreaterThan(0.25)
+    expect(right - left).toBeLessThan(0.35)
+    expect(top).toBeGreaterThan(0.1)
+    expect(top).toBeLessThan(0.2)
+    expect(bottom).toBe(1)
+    expect(maskAt(source, (left + right) / 2, top - 0.02)).toBe(0)
+    expect(maskAt(source, left - 0.02, 0.9)).toBe(0)
+    expect(maskAt(source, left + 0.04, 0.95)).toBe(1)
+  })
+})

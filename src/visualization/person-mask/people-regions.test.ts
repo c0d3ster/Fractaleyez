@@ -68,7 +68,7 @@ const answer = (data: unknown): void => workers.at(-1)?.onmessage({ data })
 const sent = (): FakeVideoFrame[] =>
   (workers.at(-1)?.postMessage.mock.calls ?? []).map(([request]) => request).filter(({ type }) => type === 'frame').map(({ frame }) => frame)
 const answerNewest = (value = 255): void =>
-  answer({ type: 'mask', frame: sent().at(-1), mask: { data: new Uint8Array(4).fill(value), width: 2, height: 2 } })
+  answer({ type: 'mask', frame: sent().at(-1), mask: { data: new Uint8Array(4).fill(value), width: 2, height: 2 }, people: [] })
 /** Every <video> on the camera gets its next picture. */
 const newPicture = (): void => {
   clock += FRAME_MS

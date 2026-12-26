@@ -1,5 +1,5 @@
 import { MASK_FAILURES, MaskFailure } from './mask-error'
-import type { Mask } from './masks'
+import type { Mask, PersonShape } from './masks'
 
 export type MaskRequest =
   /** Only downloads the files into the browser's cache, ahead of time (see ModelPreload). */
@@ -13,8 +13,8 @@ export type MaskResponse =
   | { type: 'progress'; loaded: number; total: number }
   | { type: 'downloaded' }
   | { type: 'ready' }
-  /** Hands the frame back with its mask; whoever gets it closes it. */
-  | { type: 'mask'; frame: VideoFrame; mask: Mask }
+  /** Hands the frame back with its mask, and each person in it on their own; whoever gets it closes it. */
+  | { type: 'mask'; frame: VideoFrame; mask: Mask; people: PersonShape[] }
   | { type: 'failed'; reason: MaskFailure; message: string }
 
 const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
@@ -24,6 +24,10 @@ const isFrame = (value: unknown): value is VideoFrame => typeof VideoFrame !== '
 const isMask = (value: unknown): value is Mask =>
   isObject(value) && 'data' in value && value.data instanceof Uint8Array && 'width' in value && typeof value.width === 'number'
   && 'height' in value && typeof value.height === 'number'
+
+const isShape = (value: unknown): value is PersonShape =>
+  isObject(value) && 'box' in value && Array.isArray(value.box) && value.box.length === 4 && value.box.every((side) => typeof side === 'number')
+  && 'cells' in value && isMask(value.cells)
 
 const isFailure = (value: unknown): value is MaskFailure => MASK_FAILURES.some((reason) => reason === value)
 
@@ -38,5 +42,6 @@ export const isMaskResponse = (value: unknown): value is MaskResponse => {
   if (value.type === 'ready' || value.type === 'downloaded') return true
   if (value.type === 'progress') return 'loaded' in value && typeof value.loaded === 'number' && 'total' in value && typeof value.total === 'number'
   if (value.type === 'mask') return 'frame' in value && isFrame(value.frame) && 'mask' in value && isMask(value.mask)
+    && 'people' in value && Array.isArray(value.people) && value.people.every(isShape)
   return value.type === 'failed' && 'reason' in value && isFailure(value.reason) && 'message' in value && typeof value.message === 'string'
 }

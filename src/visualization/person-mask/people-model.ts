@@ -4,7 +4,7 @@ import * as ort from 'onnxruntime-web/webgpu'
 import { checkGpu } from './check-gpu'
 import { decode, PERSON } from './decode'
 import { MaskError } from './mask-error'
-import { Mask, maskFromGrids } from './masks'
+import { Mask, maskFromGrids, PersonShape, shapesFromGrids } from './masks'
 import { loadModelFiles } from './model-cache'
 import { preprocess } from './preprocess'
 
@@ -19,7 +19,10 @@ const SESSION_OPTIONS: ort.InferenceSession.SessionOptions = {
   logSeverityLevel: 3,
 }
 
-export type PeopleModel = { findPeople: (frame: VideoFrame) => Promise<Mask> }
+/** Everyone in one mask, and each person on their own (the largest first). */
+export type FoundPeople = { mask: Mask; people: PersonShape[] }
+
+export type PeopleModel = { findPeople: (frame: VideoFrame) => Promise<FoundPeople> }
 
 type OpenOptions = {
   filesUrl: string
@@ -66,7 +69,7 @@ export const openPeopleModel = async ({ filesUrl, onProgress, onLost }: OpenOpti
   const { lost } = await ort.env.webgpu.device
   void lost.then(({ message }) => onLost(message || 'The GPU was reset'))
 
-  const run = async (width: number, height: number): Promise<Mask> => {
+  const run = async (width: number, height: number): Promise<FoundPeople> => {
     const input = new ort.Tensor('float32', preprocess(context.getImageData(0, 0, INPUT_SIZE, INPUT_SIZE), INPUT_SIZE), [1, 3, INPUT_SIZE, INPUT_SIZE])
     const [inputName = 'input'] = session.inputNames
     const outputs = await session.run({ [inputName]: input })
@@ -74,7 +77,7 @@ export const openPeopleModel = async ({ filesUrl, onProgress, onLost }: OpenOpti
       .filter(({ classId }) => classId === PERSON)
     const { data, dims } = outputOf(outputs, 'masks')
     const [, , gridHeight = 0, gridWidth = 0] = dims
-    return maskFromGrids(people, data, gridWidth, gridHeight)
+    return { mask: maskFromGrids(people, data, gridWidth, gridHeight), people: shapesFromGrids(people, data, gridWidth, gridHeight, width, height) }
   }
 
   // The first run compiles the shaders, which can take seconds: done here, a live frame never waits for it.
