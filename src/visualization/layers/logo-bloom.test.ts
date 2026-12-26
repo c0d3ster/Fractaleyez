@@ -16,6 +16,7 @@ import {
   SPIRAL_CURL,
   SPIRAL_REACH,
   TREE_REACH,
+  bloomDepth,
   bloomGenerations,
   bloomKnobs,
   cycleBeat,
@@ -70,6 +71,25 @@ describe('BLOOM_SHAPES', () => {
     const children = layout(RING, { copies: 3, shrink: 0.5, reach: 1, twist: 0 }, 1).slice(0, 3)
     expect(children.map(({ x, y }) => Math.hypot(x, y))).toEqual([1, 1, 1].map(() => expect.closeTo(RING_REACH)))
     expect(children[0]!.y).toBeCloseTo(RING_REACH)
+  })
+})
+
+describe('bloomDepth', () => {
+  const TREE = shape('tree')
+  const CAP = 1600
+  const STEADY = 600
+
+  it('is the plain depth with the root at its stored size', () => {
+    expect(bloomDepth(TREE, DEFAULT_KNOBS, ROUND_EDGE, STEADY, STEADY, CAP)).toEqual({ generations: bloomGenerations(TREE, DEFAULT_KNOBS, ROUND_EDGE, STEADY, CAP), drawPx: STEADY })
+  })
+
+  it('keeps one depth, within the cap, as the root follows a head of changing size', () => {
+    const roots = [40, 100, 141, 143, 200, 600, 900]
+    const depths = roots.map((rootPx) => bloomDepth(TREE, DEFAULT_KNOBS, ROUND_EDGE, rootPx, STEADY, CAP))
+    expect(new Set(depths.map(({ generations }) => generations)).size).toBe(1)
+    depths.forEach(({ generations, drawPx }) => {
+      expect(layout(TREE, DEFAULT_KNOBS, generations, generations, drawPx).length).toBeLessThanOrEqual(CAP)
+    })
   })
 })
 

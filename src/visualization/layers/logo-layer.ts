@@ -18,7 +18,7 @@ import { createBicubicUniforms, enableBicubicMap } from './bicubic-map'
 import { Layer } from './layer'
 import { LogoSolid } from './logo-solid'
 import { shiftProjection } from './logo-projection'
-import { blendPlace, eyePlace, type LogoPlace, type ThirdEye } from './third-eye'
+import { blendPlace, eyePlace, EyeTurn, type LogoPlace, type ThirdEye } from './third-eye'
 import { copyMatrix, followTwist, rigidTurn, twistForSpin } from './logo-spiral'
 import { BLOOM_CAPACITY, LogoBloomMesh } from './logo-bloom-mesh'
 import {
@@ -26,7 +26,7 @@ import {
   CYCLE_START,
   CYCLE_STEP_MS,
   ROUND_EDGE,
-  bloomGenerations,
+  bloomDepth,
   bloomKnobs,
   cycleBeat,
   cycleGenerations,
@@ -252,6 +252,10 @@ export class LogoLayer implements Layer {
   private eye: ThirdEye | null = null
   // The zoom chain's rigid turn as drawn: zoomRoll, less what the Third eye holds still.
   private shownZoomRoll = 0
+  // The logo's turns as the Third eye scales them: in the screen plane, the zoom chain's, and the one around the vertical axis in 3D.
+  private readonly bearingTurn = new EyeTurn()
+  private readonly zoomTurn = new EyeTurn()
+  private readonly tiltTurn = new EyeTurn()
 
   // Its opaque caps and walls hide the far face and the inside of the 3D solid.
   readonly needsDepth = true
@@ -452,7 +456,7 @@ export class LogoLayer implements Layer {
    * back in, a step a beat (cycleBeat). Picking another shape pulls the one on screen back into the logo, then grows the new
    * one out.
    */
-  private updateBloom = (aspect: number, rootPx: number, deltaTime: number, audio: AudioSnapshot): void => {
+  private updateBloom = (aspect: number, rootPx: number, steadyPx: number, deltaTime: number, audio: AudioSnapshot): void => {
     const { logo } = this.sections
     const picked = getBloomShape(logo.type.value) ?? null
     const live = bloomKnobs(logo.bloomCopies.value, logo.bloomShrink.value, logo.bloomReach.value, logo.bloomTwist.value)
@@ -486,7 +490,7 @@ export class LogoLayer implements Layer {
     }
     // The picked shape uses the knobs as set; one pulling back after another was picked keeps the knobs it had.
     const knobs = shape === picked ? live : this.bloomShownKnobs ?? live
-    const generations = bloomGenerations(shape, knobs, this.bloomEdge, rootPx, this.bloomCap)
+    const { generations, drawPx } = bloomDepth(shape, knobs, this.bloomEdge, rootPx, steadyPx, this.bloomCap)
     let grown: number
     if (reactive) {
       grown = generations * this.bloomFill * this.bloomLevel
@@ -495,7 +499,7 @@ export class LogoLayer implements Layer {
       this.cycleGrown = follow(this.cycleGrown, cycleGenerations(this.cycle.step, generations), deltaTime, CYCLE_STEP_MS, CYCLE_STEP_MS)
       grown = this.cycleGrown * this.bloomFill
     }
-    const count = layoutBloom(shape, knobs, this.bloomEdge, generations, grown, rootPx, this.bloomLayout)
+    const count = layoutBloom(shape, knobs, this.bloomEdge, generations, grown, drawPx, this.bloomLayout)
     this.bloom.update(this.bloomLayout, count, aspect, this.bloomRoll, this.bloomMix)
   }
 
@@ -571,7 +575,7 @@ export class LogoLayer implements Layer {
     )
     const logoSize = place ? place.height / logoConfig.baseHeightFraction : logo.size.value
     // How much of the logo's own turn shows: all of it, less what the Third eye holds upright.
-    const own = eye ? 1 - eye.amount : 1
+    const own = eye ? 1 - eye.amount : null
     const size = viewHeight * logoConfig.baseHeightFraction * logoSize * (1 + swell)
     this.logo.scale.set(size * aspect, size, size * DEPTH_FRACTION)
     this.logo.visible = true
@@ -623,7 +627,10 @@ export class LogoLayer implements Layer {
     // The chain turns about the focus point, so the dive stays on it: the rigid turn is zoomRoll and the twist adds a turn per level
     // (logo-spiral.ts). The plain logo turns about its middle. Flat, both are set in each solid's own matrix and the group never turns;
     // in 3D the group turns on its vertical axis, easing face-on while the chain is in.
-    if (isZooming && !this.wasZooming) this.zoomRoll = is3D ? 0 : this.bearing
+    if (isZooming && !this.wasZooming) {
+      this.zoomRoll = is3D ? 0 : this.bearing
+      this.zoomTurn.follow(is3D ? undefined : this.bearingTurn)
+    }
     this.wasZooming = isZooming
     const flatStarted = isFlat && !this.wasFlat
     if (flatStarted) this.heldTilt = is3D ? this.bearing : 0
@@ -634,8 +641,9 @@ export class LogoLayer implements Layer {
     if (isZooming) this.zoomRoll = wrapAngle(this.zoomRoll + dialTurn + rigidTurn(spin, this.twist, levelStep))
     // The bloom is always flat and turns in the screen plane by the logo's own heading, so the Spin dial's true north stands it upright
     // whatever its turn when it came in, and Spin and the dial turn it like the plain logo.
-    this.bloomRoll = this.bearing * own
-    this.shownZoomRoll = this.zoomRoll * own
+    const shownBearing = this.bearingTurn.show(this.bearing, own)
+    this.bloomRoll = shownBearing
+    this.shownZoomRoll = this.zoomTurn.show(this.zoomRoll, own)
     // Back to Single and still fading: start from the bearing (scaled by the fade, so the logo leaves face-on) and follow the spin without
     // wrapping, so the fade ends exactly on the bearing.
     if (!flatOn && this.wasFlatOn) this.releaseTilt = this.bearing - dialTurn - spin
@@ -644,8 +652,9 @@ export class LogoLayer implements Layer {
     this.wasFlatOn = flatOn
     this.releaseTilt = flatOn ? this.heldTilt : this.releaseTilt + dialTurn + spin
     logoHeading.report(this.bearing)
-    this.logo.rotation.y = is3D ? (isFlat ? this.releaseTilt * (1 - flatMix) : this.bearing) * own : 0
-    this.plain.group.matrix.fromArray(copyMatrix(1, is3D ? 0 : this.bearing * own, aspect, 0, 0))
+    const shownTilt = this.tiltTurn.show(isFlat ? this.releaseTilt * (1 - flatMix) : this.bearing, own)
+    this.logo.rotation.y = is3D ? shownTilt : 0
+    this.plain.group.matrix.fromArray(copyMatrix(1, is3D ? 0 : shownBearing, aspect, 0, 0))
     this.plain.group.matrixWorldNeedsUpdate = true
     // Turns toward where the camera has got to: its direction sets the way the logo leans (pad units, y down) and how
     // far it is through its swing sets how far. The angle at the edge of the swing also grows with Sway, but on a
@@ -675,8 +684,8 @@ export class LogoLayer implements Layer {
     this.updateZoom({ x: logo.focusX.value, y: logo.focusY.value }, aspect, this.shownZoomRoll, this.zoomMix, faceOpacity)
     // The root's size on screen without the beat's swell, so a copy at the pixel cutoff does not flicker with the beat.
     const bufferHeight = this.renderer.getDrawingBufferSize(this.bufferSize).y
-    const rootPx = bufferHeight * logoConfig.baseHeightFraction * logoSize * Math.max(1, aspect)
-    this.updateBloom(aspect, rootPx, deltaTime, audio)
+    const pxPerSize = bufferHeight * logoConfig.baseHeightFraction * Math.max(1, aspect)
+    this.updateBloom(aspect, pxPerSize * logoSize, pxPerSize * logo.size.value, deltaTime, audio)
     // The Effects glow switch drives the logo too, with the same formula as the global bloom.
     const glow = window.config.effects.glow.value ? Math.min(1, beat.value * beat.energy) : 0
     this.glowing.forEach((material) => material.color.setScalar(1 + glow))

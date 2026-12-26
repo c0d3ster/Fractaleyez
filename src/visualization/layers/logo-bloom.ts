@@ -208,6 +208,24 @@ export const bloomGenerations = (shape: BloomShape, knobs: BloomKnobs, edge: Edg
   return generations
 }
 
+/**
+ * How deep a bloom goes and the root's size its copies are left out by. `steadyPx` is the logo at its stored Size, which is what the
+ * depth is picked from: the Third eye sizes the logo (`rootPx`) to a head that keeps changing, and a depth picked from that would pop
+ * whole generations in and out. A smaller root leaves out and fades copies one by one. A larger one draws no more than the stored size
+ * would, so the cap holds. With the Third eye away both are the same.
+ */
+export const bloomDepth = (
+  shape: BloomShape,
+  knobs: BloomKnobs,
+  edge: Edge,
+  rootPx: number,
+  steadyPx: number,
+  cap: number,
+): { generations: number; drawPx: number } => ({
+  generations: bloomGenerations(shape, knobs, edge, steadyPx, cap),
+  drawPx: Math.min(rootPx, steadyPx),
+})
+
 type Placed = { x: number; y: number; size: number; full: number; angle: number }
 
 /**
