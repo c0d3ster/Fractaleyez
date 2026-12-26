@@ -88,7 +88,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 - Raised arms can beat the head to the top of the outline, so the estimate has to follow the head's last position and refuse a sudden jump.
 - With several people it follows the largest, and keeps to them until they leave or someone else is clearly larger for a second. Clearly larger means more than 1.25 times the area (decided in #484).
 - When Video changes what it shows (another clip, or the camera), it starts over with the largest person of the new picture.
-- It takes over the logo's position and size. The Logo Pad says it is following someone, and dragging the logo, on the pad or on the visual, turns Third eye off. The stored position is not changed.
+- It takes over the logo's position and size. The Logo Pad says it is following someone, and dragging the logo, on the pad or on the visual, turns Third eye off and moves the logo with the same drag. A click changes nothing.
 - The logo's own Spin pauses while it follows, so the tilt shows. The chip is dimmed when the Logo layer is off, and turning Third eye on never adds or enables a layer (decided in #485).
 - This is the first version. M5 moves it to the eye points of a body keypoint model, which also gives the tilt directly.
 
@@ -218,7 +218,7 @@ Built (#485):
 - A Bloom on a followed head takes its depth from the logo's stored Size, so a head that changes size fades single copies and never pops a whole generation in or out.
 - It comes in and goes out over the Crossfade Duration, and eases back with nobody in frame. The beat's swell and shake, the stack order and the logo's region work as before.
 - The people section has `thirdEye`, and it is the first Follow chip. It is dimmed with the Logo layer off, and switching it on never adds or enables a layer. It counts as using the mask while a Logo layer is on.
-- While the logo is the Third eye's to place (`logoFollows`: it is on, with a Logo layer, a Video layer that shows a clip or the camera, and a people model that can run and has not failed), the Logo Pad says "Following a person" and shows the stored spot faintly. A press on the logo, on the pad or on the visual, writes no position: once it has moved 10 px it turns Third eye off, and the logo eases back to where it is stored. A click does nothing. A press on the visual while the logo is still easing back writes no position either. Once it is back, the next drag moves the logo as usual. The zoom point's dot and the double-click reset work as before.
+- While the logo is the Third eye's to place (`logoFollows`: it is on, with a Logo layer, a Video layer that shows a clip or the camera, and a people model that can run and has not failed), the Logo Pad says "Following a person" and shows the stored spot faintly. A click on the logo, on the pad or on the visual, does nothing. Once a press has moved 10 px it turns Third eye off and moves the logo: on the visual from where it is drawn, so it stays under the pointer while its size and tilt ease back, also when it was still easing back from a head, and on the pad from the stored spot. The zoom point's dot and the double-click reset work as before.
 - `scripts/bench/people-shots.js` has the `eye-*` shots (`docs/screenshots/people-effects/eye-*.png`), and `mobile-check.js` has `page-logo-following`.
 
 Left:

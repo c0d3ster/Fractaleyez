@@ -3,8 +3,8 @@
 // Logo Pad writes, so the pad, presets, resets and saving all follow), at most once per animation frame. A press anywhere else is
 // left alone.
 //
-// While the logo follows someone (the Third eye) it is drawn on their forehead, not at its stored position, so a press on it writes no
-// position at all: once it has moved a tap's slop it turns the Third eye off, and the logo eases back to where it is stored (heldAction).
+// While the logo follows someone (the Third eye) it is drawn on their forehead, not at its stored position. A click on it there writes
+// nothing. Once the press has moved a tap's slop it turns the Third eye off and takes the logo along from where it is drawn (heldAction).
 //
 // Steering never sees a drag. The listeners are on the window in the capture phase, so they run before anything on the canvas.
 // - Mouse: a press on the logo grabs it at once; that press, its moves and release are stopped there (stopImmediatePropagation).
@@ -30,8 +30,12 @@ export type LogoDragSource = {
   canvas: HTMLCanvasElement
   /** The logo's drawn outline as fractions of the canvas, or null while it is not on screen (LayerPipeline.getLogoOutline). */
   getOutline: () => ScreenPoint[] | null
-  /** Whether the logo is the Third eye's to place or not yet back from a head (logoFollows in plan.ts), so a drag turns that off instead of moving the logo. */
+  /** Whether the logo is the Third eye's to place or not yet back from a head (logoFollows in plan.ts), so a drag also turns that off. */
   isFollowing: () => boolean
+  /** Where the middle of the logo is drawn, in positionX and positionY's fractions, or null while it is not on screen (LayerPipeline.getLogoCenter). */
+  getCenter: () => ScreenPoint | null
+  /** The drag has just taken a following logo and is storing its position; `isStored` says once the config has it (LayerPipeline.dropLogo). */
+  onRelease: (isStored: () => boolean) => void
 }
 
 export type LogoCursor = 'grab' | 'grabbing'
@@ -41,7 +45,7 @@ const MOUSE_SLACK_PX = 2
 const TOUCH_SLACK_PX = 14
 
 // A press on the logo, with where it landed in client pixels. `follows` is whether the logo was following someone then: such a press
-// never writes a position, and `released` is set once it has turned the Third eye off.
+// writes no position until it has turned the Third eye off, which sets `released`.
 type Drag = { pointerId: number; grab: ScreenPoint; start: ScreenPoint; follows: boolean; released: boolean }
 // A press on the logo that has not yet moved past a tap's slop (or, with the mouse, been held long enough).
 type Armed = Drag
@@ -183,6 +187,22 @@ const takeOverArmed = (event: PointerEvent): void => {
   beginDrag(armed)
 }
 
+/** Takes a logo off the head it is drawn on, from where it is drawn now: the head may have moved since the press. */
+const takeFromHead = (held: Drag, event: PointerEvent): void => {
+  const { logo } = window.config
+  const { positionX, positionY } = logo
+  const pointer = fractionOf(event)
+  held.grab = grabOffset(source?.getCenter() ?? { x: positionX.value, y: positionY.value }, pointer)
+  const position = dragPosition(pointer, held.grab)
+  // Any write makes a new logo section. With the position already the one stored there is none to wait for.
+  const isSame = positionX.value === position.x && positionY.value === position.y
+  source?.onRelease(() => isSame || window.config.logo !== logo)
+  // Both in this event, so the config gets them together and the logo never shows at the position stored before.
+  pending = position
+  flushNow()
+  window.updateConfigItem?.('people', 'thirdEye', false)
+}
+
 const onPointerMove = (event: PointerEvent): void => {
   if (!drag) takeOverArmed(event)
   if (drag && event.pointerId === drag.pointerId) {
@@ -196,7 +216,7 @@ const onPointerMove = (event: PointerEvent): void => {
     if (action === 'move') scheduleWrite(dragPosition(fractionOf(event), drag.grab))
     if (action === 'release') {
       drag.released = true
-      window.updateConfigItem?.('people', 'thirdEye', false)
+      takeFromHead(drag, event)
     }
     return
   }

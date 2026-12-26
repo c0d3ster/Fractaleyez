@@ -21,6 +21,8 @@ export type ThirdEye = {
   head: Pick<ScreenHead, 'x' | 'y' | 'width' | 'tilt'>
   /** 0 at the stored place, 1 on the forehead. */
   amount: number
+  /** The same for the position alone, which a drag takes at once while the size and the tilt ease back (EyeDrop). */
+  placeAmount: number
   /** The screen's width over its height. */
   aspect: number
 }
@@ -53,10 +55,10 @@ export const eyePlace = ({ head, aspect }: Pick<ThirdEye, 'head' | 'aspect'>, im
 
 const mix = (from: number, to: number, amount: number): number => from + (to - from) * amount
 
-/** The logo `amount` of the way from its stored place to the forehead. */
-export const blendPlace = (stored: LogoPlace, eye: LogoPlace, amount: number): LogoPlace => ({
-  x: mix(stored.x, eye.x, amount),
-  y: mix(stored.y, eye.y, amount),
+/** The logo `amount` of the way from its stored place to the forehead, its position `placeAmount` of the way. */
+export const blendPlace = (stored: LogoPlace, eye: LogoPlace, amount: number, placeAmount = amount): LogoPlace => ({
+  x: mix(stored.x, eye.x, placeAmount),
+  y: mix(stored.y, eye.y, placeAmount),
   height: mix(stored.height, eye.height, amount),
   tilt: mix(stored.tilt, eye.tilt, amount),
 })
