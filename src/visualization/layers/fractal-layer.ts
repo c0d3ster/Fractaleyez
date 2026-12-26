@@ -34,6 +34,9 @@ export class FractalLayer implements Layer {
   /** Tilts the fractal with a person's body (JuliaVisualizer.setLean). Set before the frame's render. */
   setLean = (angle: number): void => this.visualizer.setLean(angle)
 
+  /** Moves the fractal's center toward a person's head (JuliaVisualizer.setTunnel). Set before the frame's render. */
+  setTunnel = (x: number, y: number): void => this.visualizer.setTunnel(x, y)
+
   /** The shape pad's side of the fractal (see JuliaVisualizer); the pipeline gives it to the front-most one. */
   setShape = (re: number, im: number): void => this.visualizer.setShape(re, im)
 

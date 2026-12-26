@@ -75,6 +75,8 @@ export class PostEffects {
     private readonly scene: THREE.Scene,
     private readonly camera: THREE.Camera,
     private readonly getCameraPosition: () => { x: number; y: number },
+    /** How far the center of the visual is moved on top of that, in -1..1 across and up (the People tab's Tunnel). */
+    private readonly getCenterShift?: () => { x: number; y: number } | null,
   ) {
     // The composite is one full-screen quad, so the composer's buffers need no depth.
     this.composer = new EffectComposer(renderer, { depthBuffer: false })
@@ -140,9 +142,11 @@ export class PostEffects {
     // Normalized device offset from center: the screen fraction shift times two (NDC spans -1 to 1).
     const normX = 2 * padX * CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT
     const normY = 2 * padY * CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT
+    // Tunnel moves the center of the visual on top of the steering, and counts y up.
+    const shift = this.getCenterShift?.()
     const halfHeight = Math.tan((SHOCKWAVE_CAMERA_FOV / 2) * Math.PI / 180) * (SHOCKWAVE_CAMERA_Z - SHOCKWAVE_PLANE_Z)
     const halfWidth = halfHeight * (window.innerWidth / window.innerHeight)
-    this.shockwavePosition.set(normX * halfWidth, -normY * halfHeight, SHOCKWAVE_PLANE_Z)
+    this.shockwavePosition.set((normX + (shift?.x ?? 0)) * halfWidth, ((shift?.y ?? 0) - normY) * halfHeight, SHOCKWAVE_PLANE_Z)
   }
 
   /** Whether an outline effect is there to draw, one fading out included. Until it is gone the people's mask stays in use. */

@@ -293,6 +293,8 @@ export class JuliaVisualizer {
   private rotation = userHeading.angle
   // How far the view tilts on top of `rotation` (the People tab's Lean), in radians clockwise. Never added into `rotation`, so the dial does not see it.
   private lean = 0
+  // Where the center goes on top of the steering (the People tab's Tunnel), as shares of the screen, y up. Never added into the steering.
+  private readonly tunnel = { x: 0, y: 0 }
   private readonly headingFollower = new HeadingFollower(userHeading)
   private steerX = 0
   private steerY = 0
@@ -862,6 +864,12 @@ export class JuliaVisualizer {
     this.lean = angle
   }
 
+  /** Moves the center by (`x`, `y`), in -1..1 from the middle of the screen with y up, on top of the steering (the People tab's Tunnel). Applied on the next update. */
+  setTunnel(x: number, y: number): void {
+    this.tunnel.x = x / 2
+    this.tunnel.y = y / 2
+  }
+
   // Where the steering has actually got to, in the camera pad's units (the pad shows the target instantly;
   // this trails it).
   getSteerPosition(): { x: number; y: number } {
@@ -1090,7 +1098,7 @@ export class JuliaVisualizer {
     this.steerY += (-padY * steerScale - this.steerY) * kSteer
 
     const uniforms = this.material.uniforms
-    uniforms.uCenterOffset!.value.set(this.steerX, this.steerY)
+    uniforms.uCenterOffset!.value.set(this.steerX + this.tunnel.x, this.steerY + this.tunnel.y)
     // Breathing zoom for wide views: dive in and back out over one loop (seamless without self-similarity),
     // never past the radius where the shader's series blend begins. The iteration offset tracks the zoom depth.
     const lnLambda = Math.log(lambdaMag)

@@ -121,3 +121,35 @@ describe('JuliaVisualizer lean', () => {
     expect(turn()).toBe(before)
   })
 })
+
+describe('JuliaVisualizer tunnel', () => {
+  const centerOf = (viz: JuliaVisualizer): { x: number; y: number } => {
+    const centers: { x: number; y: number }[] = []
+    const renderer: Pick<THREE.WebGLRenderer, 'setRenderTarget' | 'render'> = {
+      setRenderTarget: () => undefined,
+      render: (scene) => scene.traverseVisible((object) => {
+        if (object instanceof THREE.Mesh && object.material instanceof THREE.ShaderMaterial) centers.push(object.material.uniforms.uCenterOffset?.value)
+      }),
+    }
+    viz.renderTo(renderer as THREE.WebGLRenderer, new THREE.WebGLRenderTarget(4, 4))
+    const [center] = centers
+    if (!center) throw new Error('The fractal drew no quad')
+    return { x: center.x, y: center.y }
+  }
+
+  it('puts the center where the head is, y up, without the steering seeing it, and back at 0', () => {
+    const { viz } = build(0)
+    viz.update(FRAME_MS, quiet)
+    const before = centerOf(viz)
+    const steer = viz.getSteerPosition()
+    // Half way to the right edge and to the top, which is a quarter of the screen each.
+    viz.setTunnel(0.5, 0.5)
+    viz.update(FRAME_MS, quiet)
+    expect(centerOf(viz).x).toBeCloseTo(before.x + 0.25, 9)
+    expect(centerOf(viz).y).toBeCloseTo(before.y + 0.25, 9)
+    expect(viz.getSteerPosition()).toEqual(steer)
+    viz.setTunnel(0, 0)
+    viz.update(FRAME_MS, quiet)
+    expect(centerOf(viz)).toEqual(before)
+  })
+})

@@ -85,12 +85,14 @@ const SHOTS = {
   // Tunnel: the far end of the Orbit tunnel sits behind the head. `follow-off` is the same look without it, to compare.
   'follow-off': { setup: `${ORBIT_BEHIND};${follow([])}`, settle: 9000 },
   'follow-tunnel': { setup: `${ORBIT_BEHIND};${follow(['tunnel'])}`, settle: 9000 },
+  // The fractal alone: its center is behind the head.
+  'follow-fractal': { setup: `${ORBIT_BEHIND};window.setLayerEnabled('orbit', false);window.setLayerEnabled('fractal', true);${follow(['tunnel'])}`, settle: 9000 },
   // Lean: the Orbit tilts with the body. Rotation is at 0, so the tilt is all that turns it (the report has the angle).
   'follow-lean': { setup: `${ORBIT_BEHIND};${follow(['lean'])}`, settle: 9000 },
   'follow-both': { setup: `${ORBIT_BEHIND};${follow(['tunnel', 'lean'])}`, settle: 9000 },
   // The fake camera, which is drawn mirrored: the far end is still behind the head.
   'follow-camera': { setup: `${ORBIT_BEHIND};window.toggleLiveVideo();${follow(['tunnel', 'lean'])}`, settle: 12000 },
-  // The Follow chips, with Orbit off: Tunnel is dimmed, and Lean still has the fractal.
+  // The Follow chips, with Orbit off: Tunnel and Lean still have the fractal.
   'tab-follow': { setup: `${PLAIN};window.setLayerEnabled('fractal', true)`, tab: true, clickFollow: ['tunnel', 'lean'], settle: 4000 },
   // The People tab while the model downloads: the chip that was clicked shows how far it is.
   'tab-downloading': { mask: 'slow', setup: PLAIN, tab: true, click: 'color', settle: 2500 },

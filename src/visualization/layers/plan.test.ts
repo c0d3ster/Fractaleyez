@@ -216,12 +216,13 @@ describe('the Follow effects', () => {
     expect(effectsUseMask(out, withFollow('tunnel', 'lean'))).toBe(false)
   })
 
-  it('has Tunnel act on the Orbit only: with Orbit off nothing is looked for', () => {
+  it('has Tunnel act on Orbit and the fractal: it stops only with both off', () => {
     expect(usesTunnel(makeLayers(), withFollow('tunnel'))).toBe(true)
     expect(usesTunnel(without('fractal'), withFollow('tunnel'))).toBe(true)
-    expect(usesTunnel(without('orbit'), withFollow('tunnel'))).toBe(false)
+    expect(usesTunnel(without('orbit'), withFollow('tunnel'))).toBe(true)
+    expect(usesTunnel(without('orbit', 'fractal'), withFollow('tunnel'))).toBe(false)
     expect(usesTunnel(makeLayers(), withFollow('lean'))).toBe(false)
-    expect(effectsUseMask(without('orbit'), withFollow('tunnel'))).toBe(false)
+    expect(effectsUseMask(without('orbit', 'fractal'), withFollow('tunnel'))).toBe(false)
   })
 
   it('has Lean act on Orbit and the fractal: it stops only with both off', () => {

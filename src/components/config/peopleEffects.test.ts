@@ -238,9 +238,10 @@ describe('the Follow chips', () => {
     expect(followChipText('Lean', true, state({ phase: 'on' }))).toBe('Lean')
   })
 
-  it('dim Tunnel when Orbit is off, whatever else is on', () => {
+  it('dim Tunnel only when Orbit and Fractal are both off', () => {
     expect(followDimmed({ orbit: true, fractal: false }, free).tunnel).toBe(false)
-    expect(followDimmed({ orbit: false, fractal: true }, free).tunnel).toBe(true)
+    expect(followDimmed({ orbit: false, fractal: true }, free).tunnel).toBe(false)
+    expect(followDimmed({ orbit: false, fractal: false }, free).tunnel).toBe(true)
   })
 
   it('dim Lean only when Orbit and Fractal are both off', () => {
