@@ -110,7 +110,9 @@ Buildups gain most (about 0.10 F1 on every feed): knowing what a climb led to is
 
 Tried and not kept: picking the drops as the peaks of the model's output over the whole song in place of the live decoder (drop F1 on the hit 0.47 against 0.54; it finds a few more within 3 s but times them worse).
 
-Not done: no outside model is in it yet. All-In-One (beats, downbeats, segment boundaries) and Beat This! need the audio, which is not in this dataset's band levels, so their downbeats and boundaries as inputs, and a pass over the whole song's phrase structure, are the next things to add where the audio is. Nothing here was checked by ear.
+Also tried and not kept: a bar grid from Beat This! as inputs (`grid-ahead.py`; its beats and downbeats for SSME were already made by `teacher-beats.py`). Drops do land on its downbeats: of the 319 with a clear step, 58% are within 0.1 s of one and 66% within 0.2 s, against about 21% by chance. But eleven columns about the nearest downbeat (how far, the place in the bar, the tempo, the step across it over one bar and four, how its change ranks among the downbeats around it) made drops on the hit worse, one seed: clean 0.538 to 0.503, room 0.535 to 0.488, laptop 0.432 to 0.434, with buildups and breaks the same (clean 0.539 and 0.620). Picking the 8-bar phrase from where the band levels change most did not find it either (drops on that line: 13%). The downbeats are better used after the model, to put a mark on the bar line, than as more columns for these trees.
+
+Not done: no other outside model is in it yet. All-In-One (beats, downbeats, segment boundaries) and Beat This! need the audio, which is not in this dataset's band levels, so their downbeats and boundaries as inputs, and a pass over the whole song's phrase structure, are the next things to add where the audio is. Nothing here was checked by ear.
 
 ## Song changes when the tempo changes
 
