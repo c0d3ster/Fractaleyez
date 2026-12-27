@@ -11,6 +11,11 @@ describe('presetPicture', () => {
     expect(pictureOf({ video: { clips: ['realtime'] } })).toEqual(stored)
   })
 
+  it('is black for a preset with no layer on', () => {
+    expect(pictureOf({ layers: { meta: { orbit: { enabled: false } } } })).toEqual({ kind: 'blank' })
+    expect(pictureOf({ fractal: {}, logo: {}, layers: { meta: { fractal: { enabled: false }, logo: { enabled: false } } } })).toEqual({ kind: 'blank' })
+  })
+
   it('is the fractal or the clip before a logo or particles', () => {
     expect(pictureOf({ orbit: {}, fractal: { family: 2 }, logo: { sprite: ['kaiber.png'] } })).toMatchObject({ kind: 'fractal', family: 2 })
     expect(pictureOf({ orbit: {}, logo: {}, video: { clips: ['earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })

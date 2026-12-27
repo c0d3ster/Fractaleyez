@@ -83,8 +83,8 @@ export type FractalPicture = {
   people: string | null
 }
 
-/** What stands for a preset in the list. A `sprite` of null is the one stored with it. */
-export type PresetPictureSource = { kind: 'sprite'; sprite: string | null } | { kind: 'clip'; src: string } | FractalPicture
+/** What stands for a preset in the list. A `sprite` of null is the one stored with it, and `blank` is a black square. */
+export type PresetPictureSource = { kind: 'sprite'; sprite: string | null } | { kind: 'clip'; src: string } | { kind: 'blank' } | FractalPicture
 
 // How far ahead of the camera the particles that Orbit's size is judged by are, in the scene's units: the near ones, which the fog has
 // barely dimmed. Set so that particles of Size 50 are as big as a logo of the default Size.
@@ -99,11 +99,12 @@ export const logoRenderedSize = (logoSize: number): number => logoConfig.baseHei
 /**
  * Picks what a preset's small picture shows, from what fills most of the frame: its clip (the people cut out in front of the fractal when
  * that is what the preset does), then its fractal, then its logo or its particles, whichever is drawn bigger (how many particles there
- * are does not count).
+ * are does not count). A preset with no layer on shows nothing, so its picture is black.
  */
 export const presetPicture = (outline: Outline, layers: readonly LayerSummary[]): PresetPictureSource => {
   const has = (type: LayerType): boolean => layers.some(({ layer }) => layer === type)
   const stored: PresetPictureSource = { kind: 'sprite', sprite: null }
+  if (layers.length === 0) return { kind: 'blank' }
   const { color, fractal, layers: { meta }, logo, particle, video } = normalizeLoadedPreset(outline)
   const clip = has('video') ? video.clips.map((name) => (typeof name === 'string' ? clipThumbOf(name) : undefined)).find((thumb) => thumb !== undefined) : undefined
   // With no Video layer there is nobody to find, so a region draws as Everywhere.

@@ -63,7 +63,8 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
       // A malformed stored preset (anyone can save one) is described by its name alone, never taking the whole list down.
       try {
         const layers = summarizeLayers(preset.outline)
-        return [preset, { layers, text: describeLayers(layers), feel: describeFeel(preset.outline), picture: presetPicture(preset.outline, layers), paletteStrip: presetPaletteStrip(preset.outline) }]
+        // With no layer on nothing takes the palette's colors, so the picture is black with no color strip.
+        return [preset, { layers, text: describeLayers(layers), feel: describeFeel(preset.outline), picture: presetPicture(preset.outline, layers), paletteStrip: layers.length > 0 ? presetPaletteStrip(preset.outline) : null }]
       } catch {
         return [preset, undefined]
       }
