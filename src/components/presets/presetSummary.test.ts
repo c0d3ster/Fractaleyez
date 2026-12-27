@@ -6,15 +6,28 @@ describe('presetPicture', () => {
   const pictureOf = (outline: Record<string, unknown>): PresetPictureSource => presetPicture(outline, summarizeLayers(outline))
   const stored = { kind: 'sprite', sprite: null }
 
-  it('is the stored sprite with Orbit on, or with nothing else to show', () => {
-    expect(pictureOf({ orbit: {}, fractal: {}, video: { clips: ['earth.mp4'] } })).toEqual(stored)
-    expect(pictureOf({ logo: {} })).toEqual(stored)
+  it('is the stored sprite with nothing else to show', () => {
+    expect(pictureOf({ orbit: {} })).toEqual(stored)
     expect(pictureOf({ video: { clips: ['realtime'] } })).toEqual(stored)
   })
 
-  it('is a logo of its own, but not the stock eye', () => {
-    expect(pictureOf({ fractal: {}, logo: { sprite: ['kaiber.png'] } })).toEqual({ kind: 'sprite', sprite: 'kaiber.png' })
-    expect(pictureOf({ fractal: { family: 2 }, logo: { sprite: ['fractaleye.png'] } })).toMatchObject({ kind: 'fractal', family: 2 })
+  it('is the fractal or the clip before a logo or particles', () => {
+    expect(pictureOf({ orbit: {}, fractal: { family: 2 }, logo: { sprite: ['kaiber.png'] } })).toMatchObject({ kind: 'fractal', family: 2 })
+    expect(pictureOf({ orbit: {}, logo: {}, video: { clips: ['earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
+  })
+
+  it('is the logo, the stock eye too, unless the particles are drawn bigger', () => {
+    expect(pictureOf({ logo: {} })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
+    expect(pictureOf({ orbit: {}, logo: { sprite: ['kaiber.png'] } })).toEqual({ kind: 'sprite', sprite: 'kaiber.png' })
+    // At the default Size the logo is 0.3 of the view's height, which a near particle reaches at Size 150.
+    expect(pictureOf({ orbit: {}, particle: { particleSize: 149 }, logo: {} })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
+    expect(pictureOf({ orbit: {}, particle: { particleSize: 150 }, logo: {} })).toEqual(stored)
+    expect(pictureOf({ orbit: {}, particle: { particleSize: 30 }, logo: { size: 0.1 } })).toEqual(stored)
+  })
+
+  it('does not count how many particles there are', () => {
+    expect(pictureOf({ orbit: {}, particle: { particlesPerLayer: 1, particleSize: 200 }, logo: {} })).toEqual(stored)
+    expect(pictureOf({ orbit: {}, particle: { particlesPerLayer: 15000 }, logo: {} })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
   })
 
   it('is the first clip that has a screenshot', () => {
@@ -130,9 +143,9 @@ describe('toOutline', () => {
     const stored = {
       user: { speed: 2 },
       fractal: { family: 4, tour: 50, lockLayout: true },
-      particle: { particles: 7500, sprites: ['a.png'] },
+      particle: { particles: 7500, particleSize: 40, sprites: ['a.png'] },
       orbit: { kind: 0, a: 5 },
-      logo: { type: 'ring', size: 1 },
+      logo: { type: 'ring', size: 1, spinSpeed: 2 },
       layers: { order: ['logo'] },
       color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8, palettePhase: 0.5, other: 1 },
       effects: { glow: true, kaleidoscopeSource: 'fractal' },
@@ -144,9 +157,9 @@ describe('toOutline', () => {
       effects: { glow: true },
       layers: { order: ['logo'] },
       fractal: { family: 4, tour: 50 },
-      particle: { particles: 7500 },
+      particle: { particles: 7500, particleSize: 40 },
       orbit: { kind: 0 },
-      logo: { type: 'ring' },
+      logo: { type: 'ring', size: 1 },
     })
   })
 })

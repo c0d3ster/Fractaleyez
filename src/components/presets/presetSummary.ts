@@ -1,5 +1,6 @@
-import { type ColorConfigSection, configDefaults, type LayerRegion, type LayerType } from '../../config/configDefaults'
+import { type ColorConfigSection, type LayerRegion, type LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
+import { logoConfig } from '../../config/logo.config'
 import { buildRangeLut } from '../../config/colorState'
 import { lutToCssGradient } from '../../config/paletteLut'
 import { CUSTOM_PALETTE, PALETTE_BY_ID } from '../../config/palettes'
@@ -28,9 +29,9 @@ export const toOutline = (stored: Outline): Outline => {
   const sections: Record<string, Record<string, unknown> | undefined> = {
     layers: isRecord(stored.layers) ? stored.layers : undefined,
     fractal: pick(stored.fractal, ['family', 'tour']),
-    particle: pick(stored.particle, ['particles', 'saturation']),
+    particle: pick(stored.particle, ['particles', 'particleSize', 'saturation']),
     orbit: pick(stored.orbit, ['kind']),
-    logo: pick(stored.logo, ['type', 'zoom', 'sprite']),
+    logo: pick(stored.logo, ['type', 'zoom', 'sprite', 'size']),
     video: pick(stored.video, ['clips']),
     user: pick(stored.user, ['speed', 'rotationSpeed']),
     color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge', 'customStops', 'rangeStart', 'rangeEnd', 'paletteReverse', 'paletteCycles', 'palettePhase']),
@@ -85,26 +86,36 @@ export type FractalPicture = {
 /** What stands for a preset in the list. A `sprite` of null is the one stored with it. */
 export type PresetPictureSource = { kind: 'sprite'; sprite: string | null } | { kind: 'clip'; src: string } | FractalPicture
 
-const DEFAULT_LOGO = configDefaults.logo.sprite.defaultValue[0]
+// How far ahead of the camera the particles that Orbit's size is judged by are, in the scene's units: the near ones, which the fog has
+// barely dimmed. A first guess, not yet tuned on the preset list.
+const NEAR_PARTICLE_DEPTH = 250
+
+/** How tall a near particle is drawn, as a share of the view's height: three.js draws a point `size * viewHeight / 2 / depth` pixels across. */
+export const particleRenderedSize = (particleSize: number): number => particleSize / (2 * NEAR_PARTICLE_DEPTH)
+
+/** How tall the logo is drawn, as a share of the view's height. Zoom and the Bloom shapes are built around a logo of this size too. */
+export const logoRenderedSize = (logoSize: number): number => logoConfig.baseHeightFraction * logoSize
 
 /**
- * Picks what a preset's small picture shows, from what is most its own: its particles, then a logo that is not the stock eye, then its
- * clip (the people cut out in front of the fractal when that is what the preset does), then its fractal.
+ * Picks what a preset's small picture shows, from what fills most of the frame: its clip (the people cut out in front of the fractal when
+ * that is what the preset does), then its fractal, then its logo or its particles, whichever is drawn bigger (how many particles there
+ * are does not count).
  */
 export const presetPicture = (outline: Outline, layers: readonly LayerSummary[]): PresetPictureSource => {
   const has = (type: LayerType): boolean => layers.some(({ layer }) => layer === type)
   const stored: PresetPictureSource = { kind: 'sprite', sprite: null }
-  if (has('orbit')) return stored
-  const { color, fractal, layers: { meta }, logo, video } = normalizeLoadedPreset(outline)
-  const [logoSprite] = logo.sprite.value
-  if (has('logo') && logoSprite && logoSprite !== DEFAULT_LOGO) return { kind: 'sprite', sprite: logoSprite }
+  const { color, fractal, layers: { meta }, logo, particle, video } = normalizeLoadedPreset(outline)
   const clip = has('video') ? video.clips.map((name) => (typeof name === 'string' ? clipThumbOf(name) : undefined)).find((thumb) => thumb !== undefined) : undefined
   // With no Video layer there is nobody to find, so a region draws as Everywhere.
   const shows = has('video') ? meta.fractal.region : 'everywhere'
   const people = has('fractal') && shows === 'background' && clip?.people ? `/${clip.people}` : null
   if (clip && !people) return { kind: 'clip', src: `/${clip.thumb}` }
-  if (!has('fractal')) return stored
-  return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
+  if (has('fractal')) return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
+  const [logoSprite] = logo.sprite.value
+  if (!has('logo') || !logoSprite) return stored
+  // The stored sprite is the preset's first particle.
+  const particlesAreBigger = has('orbit') && particleRenderedSize(particle.particleSize.value) >= logoRenderedSize(logo.size.value)
+  return particlesAreBigger ? stored : { kind: 'sprite', sprite: logoSprite }
 }
 
 /**
