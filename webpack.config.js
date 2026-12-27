@@ -61,6 +61,8 @@ const resolve = {
   // ONNX Runtime's condition picks its build that loads the .wasm from an address it is given (people-model.ts), instead of one that makes
   // webpack copy the 29 MB file into public/.
   conditionNames: ['@fractaleyez/source', 'onnxruntime-web-use-extern-wasm', '...'],
+  // The light model's runtime has its loader built in, so it only needs its .wasm.
+  alias: { 'onnxruntime-web/wasm$': path.join( import.meta.dirname, 'node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs' ) },
 }
 
 // The beatsense capture worklet is loaded by URL (audioWorklet.addModule), so it is its own bundle: /beatsense-worklet.js. It is its own
@@ -103,7 +105,7 @@ const addMaskCheck = (middlewares, { app }) => {
 }
 
 // The worker's chunk stays one file: started from memory, it could not load a second one (worker-person-mask.ts names the chunk).
-const MASK_WORKER_CHUNK = 'person-mask-worker'
+const MASK_WORKER_CHUNKS = ['person-mask-worker', 'light-mask-worker']
 
 const createConfig = (devPort, isServing) => ({
   entry: {
@@ -140,6 +142,8 @@ const createConfig = (devPort, isServing) => ({
         }
         ]
       },
+      // The light people model and the runtime that starts it (light-people-model.ts).
+      { test: /\.(onnx|wasm)$/, type: 'asset/resource', generator: { filename: 'people-model/[name].[contenthash:8][ext]' } },
       {
         test: /\.(png|jpg)$/,
         type: 'asset/resource',
@@ -159,7 +163,7 @@ const createConfig = (devPort, isServing) => ({
     ]
   },
   optimization: {
-    splitChunks: { chunks: (chunk) => !chunk.canBeInitial() && chunk.name !== MASK_WORKER_CHUNK },
+    splitChunks: { chunks: (chunk) => !chunk.canBeInitial() && !MASK_WORKER_CHUNKS.includes(chunk.name) },
   },
   devServer: {
     port: devPort,

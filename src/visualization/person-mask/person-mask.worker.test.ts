@@ -4,7 +4,8 @@ import type { PersonShape } from './masks'
 import { loadModelFiles } from './model-cache'
 
 vi.mock('./model-cache', () => ({ loadModelFiles: vi.fn() }))
-vi.mock('./people-model', () => ({ openPeopleModel: vi.fn(), throttled: (report: unknown) => report }))
+vi.mock('./people-model', () => ({ openPeopleModel: vi.fn() }))
+vi.mock('./throttled', () => ({ throttled: (report: unknown) => report }))
 
 type WorkerScope = { postMessage: ReturnType<typeof vi.fn>; onmessage: (event: { data: unknown }) => void }
 

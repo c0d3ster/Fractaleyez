@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { WorkerPersonMask } from './worker-person-mask'
+import { createLightPersonMask, WorkerPersonMask } from './worker-person-mask'
 
 const FILES_URL = 'https://files.test'
 const FRAME_MS = 16
@@ -68,6 +68,16 @@ describe('WorkerPersonMask', () => {
     source.start()
     expect(workers).toHaveLength(1)
     expect(newestWorker().postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'open', filesUrl: FILES_URL }, [])
+  })
+
+  it('starts the light model without the bucket, which it has no files in, and never downloads it ahead of time', () => {
+    const source = createLightPersonMask()
+    source.preload()
+    expect(workers).toHaveLength(0)
+    source.start()
+    expect(workers).toHaveLength(1)
+    answer({ type: 'ready' })
+    expect(source.getState()).toEqual({ status: 'ready' })
   })
 
   it('reports the download, and sends no frame before the model is ready', () => {

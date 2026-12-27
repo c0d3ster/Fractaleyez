@@ -59,9 +59,19 @@ The browser asks the server for a worker's script each time the worker starts, s
 - After a release with a new model version, turn a region on once while online before a show with no network.
 - The browser may clear the cache when the disk is nearly full. A private window loses it when it closes.
 
+## The light model, for phones
+
+A phone runs the large model at about 3 masks a second, so phones (`src/utils/isPhone.ts`) use MediaPipe's Selfie Segmentation (Apache 2.0, `public/licenses/mediapipe-selfie-segmentation.txt`) for the camera instead. It runs on the processor through ONNX Runtime's plain build, one thread, in its own worker (`light-mask.worker.ts`), so it needs no WebGPU and leaves the GPU to the visuals. On the shuffling clip, cropped to a phone's shape, its outline overlaps the large model's by 91% on a typical frame.
+
+- Its two files are part of the build, not in the bucket: webpack puts them in `public/people-model/`, named by their contents. The download is about 4 MB. They work on previews, and there is no offline copy.
+- It does not tell people apart: each patch of the mask counts as one person (`light-mask.ts`), so two who overlap are one until they part. Small patches are left out.
+- `?people=light` and `?people=full` in the address pick a model on any device, to compare them.
+- After updating `onnxruntime-web`, change `LIGHT_RUNTIME_BYTES` (`src/config/lightPeopleModel.config.ts`); a test fails until then.
+- `scripts/convert-selfie-model.py` made `selfie-segmentation.onnx` from the `.tflite` file in the npm package `@mediapipe/selfie_segmentation` 0.1.1675465747.
+
 ## How fast it runs on a device
 
-Add `?masks=1` to the address (`https://www.fractaleyez.com/?masks=1`) and turn a people region on with the camera. It writes the masks a second, the time the model takes for each, how far the picture is behind and the frame rate over the visual, new every 5 seconds. It is there for phones, which have no console. Read it again after a minute, since a warm phone slows down. The model files only load on the live site and on `localhost:3000`, not on a preview.
+Add `?masks=1` to the address (`https://www.fractaleyez.com/?masks=1`) and turn a people region on with the camera. It writes the masks a second, the time the model takes for each, how far the picture is behind and the frame rate over the visual, new every 5 seconds. It is there for phones, which have no console. Read it again after a minute, since a warm phone slows down. The large model's files only load on the live site and on `localhost:3000`, not on a preview. The light one, which phones use, loads anywhere.
 
 ## The built-in clips
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 
 import { clipOutlinesUrl } from '../../config/video.config'
+import { isPhone } from '../../utils/isPhone'
 import { cameraSource, CameraSource } from '../camera-source'
 import { stepOpacity } from '../layers/fade'
 import { perfProbe } from '../perf'
@@ -12,7 +13,7 @@ import { MaskReading, ModelRate } from './model-rate'
 import { FakeMaskModel } from './fake-mask-model'
 import { PeopleFinder, PeopleTarget } from './people-finder'
 import { SavedOutlines } from './saved-outlines'
-import { PeopleMaskModel, WorkerPersonMask } from './worker-person-mask'
+import { createLightPersonMask, PeopleMaskModel, WorkerPersonMask } from './worker-person-mask'
 
 const FADE_MS = 400
 const FRESH_MS = 100
@@ -391,31 +392,43 @@ export class PeopleRegions {
 }
 
 const FAKE_MASK_PARAM = 'fakeMask'
+const PEOPLE_MODEL_PARAM = 'people'
 const FAKE_LOAD_MS = 6000
 
 /**
  * `?fakeMask=1` in the address puts a made-up outline in the model's place (FakeMaskModel), for the bench scripts and for a machine that
  * cannot run the model. `?fakeMask=slow` also pretends to download it first. Null without it.
  */
-const fakeMaskSetting = (): string | null => {
+const addressSetting = (name: string): string | null => {
   try {
-    return typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(FAKE_MASK_PARAM)
+    return typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(name)
   } catch {
     return null
   }
 }
 
-const fakeMask = fakeMaskSetting()
+const fakeMask = addressSetting(FAKE_MASK_PARAM)
 
-/** Whether the people model can run here at all: it needs WebGPU. The fake one runs anywhere. */
-export const canRunPeopleModel = (): boolean => fakeMask !== null || (typeof navigator !== 'undefined' && 'gpu' in navigator)
+/**
+ * Phones get the light model, which keeps up with their camera. `?people=light` and `?people=full` in the address pick one anywhere, to
+ * compare them.
+ */
+const usesLightModel = (): boolean => {
+  const wanted = addressSetting(PEOPLE_MODEL_PARAM)
+  return wanted === 'light' || (wanted !== 'full' && isPhone())
+}
+
+const isLight = usesLightModel()
+
+/** Whether a people model can run here at all: the large one needs WebGPU. The light and the fake one run anywhere. */
+export const canRunPeopleModel = (): boolean => fakeMask !== null || isLight || (typeof navigator !== 'undefined' && 'gpu' in navigator)
 
 /** `canRunPeopleModel`, or these are clips with their people already found, which any machine can play. */
 export const canShowPeople = (clips: readonly string[]): boolean =>
   canRunPeopleModel() || (clips.length > 0 && clips.every((clip) => clipOutlinesUrl(clip) !== null))
 
 /** The page's one set of regions, shared by the pipeline and the UI (the pop-out window included). */
-export const peopleRegions = new PeopleRegions(fakeMask === null ? { saved: new SavedOutlines(clipOutlinesUrl) } : { mask: new FakeMaskModel(fakeMask === 'slow' ? FAKE_LOAD_MS : 0) })
+export const peopleRegions = new PeopleRegions(fakeMask === null ? { saved: new SavedOutlines(clipOutlinesUrl), ...(isLight && { mask: createLightPersonMask() }) } : { mask: new FakeMaskModel(fakeMask === 'slow' ? FAKE_LOAD_MS : 0) })
 
 /** Whether people can be found in these clips or the camera: neither the model, where it is needed, nor the camera has failed. */
 export const canFindPeople = (clips: readonly string[]): boolean => canShowPeople(clips) && peopleRegions.getState().phase !== 'failed'
