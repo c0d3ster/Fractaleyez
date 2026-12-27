@@ -66,6 +66,25 @@ The real tracker, each song through the fold model that never saw it (339 songs,
 
 A buildup is shown before as many drops as before (84% clean). Tried and not kept: positives for only the first half second (on the hit F1 0.41 in the Python decoder against 0.43), and a larger drop model (300 trees of 31 leaves: 0.44 against 0.43 to 0.46, within noise). Other decoder thresholds did not beat the shipped 0.3 and 0.5 on all three feeds.
 
+### The gap before a drop
+
+With the first model trained on the moved times, 60 of the 249 drops not called on the hit had a call 0.5 to 4 s before it, most of them in the gap where the low end cuts out ahead of the drop. At the hit itself the model was sure (median output 0.92), but the 6 s wait after a drop had already begun. The cause was the training windows: the second before each hit was left out of training, neither a drop nor not one, so nothing told the model not to fire there. Now only the last 0.25 s before a moved drop is left out and everything earlier counts as not a drop (`--drop-ignore=-0.25,2.5`). A drop that could not be moved keeps the loose windows, since its time is still only to the second. `snap-drops.py` also leaves a drop alone when its step lands more than 10 dB under the song's loud level (4 drops), so a small sound in a gap is not taken for the hit.
+
+Same check as above (fold models, 339 songs, the real tracker), against the times from the new `snap-drops.py`:
+
+| | On the hit P / R / F1 | Delay median / 90th | Old score F1 | Buildup F1 | Break F1 |
+|---|---|---|---|---|---|
+| Clean, before | 0.439 / 0.425 / 0.432 | 0.33 s / 0.97 s | 0.439 | 0.438 | 0.522 |
+| Clean, after | 0.496 / 0.451 / 0.472 | 0.31 s / 0.83 s | 0.443 | 0.437 | 0.515 |
+| Room, before | 0.457 / 0.432 / 0.444 | 0.33 s / 0.88 s | 0.426 | 0.433 | 0.534 |
+| Room, after | 0.492 / 0.469 / 0.480 | 0.32 s / 0.89 s | 0.449 | 0.433 | 0.532 |
+| Laptop, before | 0.444 / 0.370 / 0.404 | 0.38 s / 0.98 s | 0.409 | 0.394 | 0.522 |
+| Laptop, after | 0.478 / 0.377 / 0.422 | 0.38 s / 1.09 s | 0.406 | 0.393 | 0.526 |
+
+Most of the gain is fewer wrong calls; the share of drops found goes up 3 points clean and room and under 1 on the laptop feed.
+
+Why the rest are missed: the drop stage leans on the build and break stage. Every drop it found had a buildup showing in the 8 s before; of the drops with a clear step that it gave under 0.3, half had none showing and the build stage's output before them was 0.20 at the median against 0.57. With the true buildups and breaks fed in place of that stage's output, drops on the hit reach F1 0.57 to 0.59 in the Python decoder against 0.48, so better buildups are worth about 0.10. Tried for that and not kept: ending each labelled buildup on the moved drop (0.47 to 0.48, same as without, and calls 0.08 s later). A lower drop threshold finds more and is wrong more: 0.2 and 0.3 give R 0.51, P 0.43, F1 0.46 against 0.48. The band levels do not carry a riser's rising pitch; the note frames the key reader uses do, and need the audio.
+
 What is left, on the songs the model never saw: of the 323 drops with a clear step, a third get no call within 4 s; the 112 with no step are found one time in four; and over half of the calls are not on a labelled hit (some of them returns of the bass that an expert did not count as a drop). The delay is bounded by the 250 ms slot the model runs on.
 
 The numbers above with the shipped model on these same songs (drop F1 0.58) are higher because that model was trained on them; only the fold numbers say how it does on new music.
