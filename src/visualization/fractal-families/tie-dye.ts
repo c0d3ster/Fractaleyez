@@ -3,7 +3,7 @@ import { complex } from './complex'
 import type { FractalFamily } from './family'
 import { fixedPointResult } from './koenigs'
 import { rowTour } from './row-tour'
-import { patternAt, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, tieDyePixel, triangle } from './tie-dye-math'
+import { dyeShare, patternAt, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, tieDyePixel, triangle } from './tie-dye-math'
 
 // The shape is (how tight the ties were, pattern row): the real part runs 0 (loose: wide soft bands, even color) to 1 (tight: sharp
 // jagged pleats, strong light and dark), the imaginary part picks the pattern by row (0 bullseye, 1 sunburst, 2 spiral, 3 mandala,
@@ -16,10 +16,12 @@ const { tour: TOUR, middle: MIDDLE } = rowTour(ROWS, TOUR_FADE)
 // The audio and the slow drift only nudge the tightness, never the row: a row change is a whole other picture.
 const TIGHT_OFFSET_SCALE = 0.5
 
-// The thumbnail's counts: a few steps through the palette along the bands, darker (a higher count) where the dye is deeper.
+// The thumbnail's counts: a few steps through the palette along the bands, darker (a higher count) where the dye is deeper, and
+// black (-1) on the folds the dye never reached.
 const THUMB_TIGHT = 0.85
 const THUMB_BAND = 3
 const THUMB_DEPTH = 3
+const THUMB_BLACK = 0.5
 
 /** Tie Dye: a pleated, dyed cloth in rings, wedges, spirals, stars or blotches, zooming endlessly into its center. */
 export const tieDyeFamily: FractalFamily = {
@@ -28,7 +30,7 @@ export const tieDyeFamily: FractalFamily = {
   pickerRow: 2,
   mathName: 'Self-similar bands in log-polar coordinates',
   formula: 'pleated bands over wrapped noise',
-  description: 'A tie dyed cloth: rings, a sunburst, spiral arms, a mandala star or crumpled blotches, with jagged pleats, pale folds and deep pools of dye.',
+  description: 'A tie dyed cloth: rings, a sunburst, spiral arms, a mandala star or crumpled blotches, with jagged pleats, black folds the dye never reached and deep pools where it sat.',
   tour: TOUR,
   famousShapes: ['Bullseye', 'Sunburst', 'Spiral', 'Mandala', 'Crumple'].map((name, row) => {
     const tourStop = MIDDLE(row)
@@ -60,6 +62,7 @@ export const tieDyeFamily: FractalFamily = {
   fragmentShader: tieDyeFragmentShader,
   thumbnailPixel: (x, y, pixel, c) => {
     const { position, depth } = tieDyePixel(patternAt(c.im), THUMB_TIGHT, x, y, pixel, 0)
-    return THUMB_BAND * triangle(position) + THUMB_DEPTH * depth
+    if (dyeShare(depth) < THUMB_BLACK) return -1
+    return THUMB_BAND * triangle(position) + THUMB_DEPTH * Math.max(0, depth * 2 - 1)
   },
 }

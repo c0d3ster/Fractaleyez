@@ -10,7 +10,9 @@
  *
  * A pixel gets two numbers. Its palette position is which dye it took: the band it sits in (a spiral arm, a ring, a blotch), pushed
  * back and forth by the pleats, which is what makes the jagged edges. Its depth is how much dye it took, 0 (a fold the dye barely
- * reached, pale) to 1 (a valley where the dye pooled and sat longest, dark and saturated).
+ * reached, black) to 1 (a valley where the dye pooled and sat longest, dark and saturated). The black lets the layers behind show
+ * through under the `mask` blend. It only appears toward the tight end: loosely tied, the depth stays near the middle, so the cloth is
+ * evenly dyed with soft shading and covers everything.
  */
 export type TieDyePattern = {
   key: 'bullseye' | 'sunburst' | 'spiral' | 'mandala' | 'crumple'
@@ -107,11 +109,11 @@ export const wrappedNoise = (around: number, deep: number, scale: number, seed: 
 export type TieDyeSample = {
   /** Palette position, in palette passes. Bands add whole numbers to it per turn and per period. */
   position: number
-  /** How much dye: 0 pale, 0.5 the plain color, 1 dark and saturated. */
+  /** How much dye: 0 none (black), 0.5 the plain color, 1 dark and saturated. */
   depth: number
 }
 
-// Crumple: blotches of dye, pale along the creases of the scrunched cloth. `tone` is the fine unevenness every pattern's depth gets.
+// Crumple: blotches of dye, undyed along the creases of the scrunched cloth. `tone` is the fine unevenness every pattern's depth gets.
 const crumple = (t: number, around: number, deep: number, perPixel: number, blotch: number, tone: number, contrast: number): TieDyeSample => {
   const folds = mix(2, 4, t)
   const crease = Math.min(triangle(folds * wrappedNoise(around, deep, 2, 6, perPixel)), triangle(folds * wrappedNoise(around, deep, 2, 7, perPixel) + 0.3))
@@ -150,7 +152,7 @@ export const tieDyeSample = (pattern: TieDyePattern, tight: number, around: numb
   const band = pattern.arms * around + pattern.turns * deep + pattern.lift * Math.sin(0.5 * Math.PI * folded)
   const position = band + pattern.zigzag * mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5)
 
-  // Streaks along the bands: pale where a fold kept the dye out, dark where it pooled in a pleat's valley.
+  // Streaks along the bands: undyed where a fold kept the dye out, dark where it pooled in a pleat's valley.
   const streakKeep = keep(perPixel * STREAKS * Math.hypot(pattern.arms + (pattern.mirror > 0 ? Math.abs(pattern.lift) * foldRate * 0.5 * Math.PI : 0), pattern.turns * outward))
   const streak = 0.5 + (triangle(STREAKS * position + 0.5 * (cloud - 0.5)) - 0.5) * streakKeep
   const reach = 0.1 + 0.4 * smoothstep(0.35, 0.75, blotch) * (0.35 + 0.65 * zig)
@@ -175,8 +177,11 @@ export const tieDyePixel = (pattern: TieDyePattern, tight: number, x: number, y:
 /** The pattern drawn at the shape's imaginary part (rounded; the shader blends two patterns between rows). */
 export const patternAt = (row: number): TieDyePattern => TIE_DYE_PATTERNS[Math.max(0, Math.min(TIE_DYE_PATTERNS.length - 1, Math.round(row)))]!
 
-/** How pale the lightest folds get (the share of cloth showing through) and how dark the deepest dye. */
-export const PALE_CLOTH = 0.58
-export const CLOTH_COLOR: readonly [number, number, number] = [0.97, 0.96, 0.93]
+/** The depths between which a fold goes from black (the dye never reached it) to its full color. */
+export const UNDYED_BELOW = 0.1
+export const DYED_FROM = 0.42
+/** How much of the dye's color shows at a depth: 0 on the black folds, 1 from DYED_FROM up. */
+export const dyeShare = (depth: number): number => smoothstep(UNDYED_BELOW, DYED_FROM, depth)
+/** How dark the deepest dye gets, and how much more saturated. */
 export const DEEP_SHADE = 0.55
 export const DEEP_SATURATION = 1.25

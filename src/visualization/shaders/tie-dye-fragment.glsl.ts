@@ -1,6 +1,6 @@
 import { BUBBLE_DEFAULT_VIEW, BUBBLE_START_RADIUS, BUBBLE_VIEW_POWER } from '../fractal-families/bubbles-math'
 import {
-  CLOTH_COLOR, CRUMPLE_ROW, DEEP_SATURATION, DEEP_SHADE, NOISE_AROUND, NOISE_DEEP, NOISE_OCTAVES, PALE_CLOTH, STREAKS, TIE_DYE_PATTERNS, TIE_DYE_ZOOM,
+  CRUMPLE_ROW, DEEP_SATURATION, DEEP_SHADE, DYED_FROM, NOISE_AROUND, NOISE_DEEP, NOISE_OCTAVES, STREAKS, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, UNDYED_BELOW,
   type TieDyePattern,
 } from '../fractal-families/tie-dye-math'
 import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
@@ -88,7 +88,7 @@ export const tieDyeFragmentShader = /* glsl */ `
     return total / weight;
   }
 
-  // One pattern at a point: x is the palette position (in palette passes), y the dye's depth (0 pale, 1 dark).
+  // One pattern at a point: x is the palette position (in palette passes), y the dye's depth (0 none, 1 dark).
   vec2 tieDye(float row, float tight, vec2 at, float perPixel) {
     float t = clamp(tight, 0.0, 1.0);
     float arms = ${perPattern((p) => p.arms)};
@@ -113,7 +113,7 @@ export const tieDyeFragmentShader = /* glsl */ `
     float tone = 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5);
 
     if (crumpled) {
-      // Crumple: blotches of dye, pale along the creases of the scrunched cloth.
+      // Crumple: blotches of dye, undyed along the creases of the scrunched cloth.
       float position = 2.2 * wrappedNoise(at, 1.0, 5.0, perPixel) + 0.5 * blotch;
       float folds = mix(2.0, 4.0, t);
       float crease = min(triangle(folds * wrappedNoise(at, 2.0, 6.0, perPixel)), triangle(folds * wrappedNoise(at, 2.0, 7.0, perPixel) + 0.3));
@@ -131,7 +131,7 @@ export const tieDyeFragmentShader = /* glsl */ `
     float band = arms * at.x + turns * at.y + lift * sin(0.5 * PI * folded);
     float position = band + zigzag * mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5);
 
-    // Streaks along the bands: pale where a fold kept the dye out, dark where it pooled in a pleat's valley.
+    // Streaks along the bands: undyed where a fold kept the dye out, dark where it pooled in a pleat's valley.
     float streakKeep = keep(perPixel * ${glslFloat(STREAKS)} * length(vec2(arms + (mirror > 0.5 ? abs(lift) * foldRate * 0.5 * PI : 0.0), turns * ${glslFloat(OUTWARD)})));
     float streak = 0.5 + (triangle(${glslFloat(STREAKS)} * position + 0.5 * (cloud - 0.5)) - 0.5) * streakKeep;
     float reach = 0.1 + 0.4 * smoothstep(0.35, 0.75, blotch) * (0.35 + 0.65 * zig);
@@ -142,15 +142,15 @@ export const tieDyeFragmentShader = /* glsl */ `
     return vec2(position, clamp(0.5 + (raw - 0.5) * contrast, 0.0, 1.0));
   }
 
-  // The cloth's color for a palette position and a dye depth: pale where little dye reached, dark and saturated where it sat longest.
+  // The cloth's color for a palette position and a dye depth: black where no dye reached (so the layers behind show through under the
+  // mask blend), dark and saturated where it sat longest.
   vec3 dyed(float row, vec2 dyeAt) {
     // A banded pattern wraps the palette around the circle, so it takes whole palette passes only (Cycles rounded, at least 1).
     float passes = row > ${glslFloat(CRUMPLE_ROW - 0.5)} ? uPaletteCycles : max(1.0, floor(uPaletteCycles + 0.5));
     vec3 dye = texture2D(uPalette, vec2(fract(dyeAt.x * passes + uHuePhase + uPalettePhase), 0.5)).rgb;
-    vec3 pale = mix(dye, vec3(${CLOTH_COLOR.map(glslFloat).join(', ')}), ${glslFloat(PALE_CLOTH)});
     float gray = dot(dye, vec3(1.0 / 3.0));
     vec3 deep = clamp(vec3(gray) + (dye - vec3(gray)) * ${glslFloat(DEEP_SATURATION)}, 0.0, 1.0) * ${glslFloat(DEEP_SHADE)};
-    return mix(mix(pale, dye, clamp(dyeAt.y * 2.0, 0.0, 1.0)), deep, clamp(dyeAt.y * 2.0 - 1.0, 0.0, 1.0));
+    return mix(dye * smoothstep(${glslFloat(UNDYED_BELOW)}, ${glslFloat(DYED_FROM)}, dyeAt.y), deep, clamp(dyeAt.y * 2.0 - 1.0, 0.0, 1.0));
   }
 
   void main() {
