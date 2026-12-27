@@ -55,7 +55,9 @@ node scripts/bench/gpusumm.js <prefix>     # GPU 3D% per adapter and GPU ms per 
 `--gpu=nvidia` launches with `--force_high_performance_gpu`, which puts Chrome on the dedicated GPU; without it Chrome uses the
 integrated one on a hybrid laptop. `--pos` and `--size` place the window on a particular monitor. `--off=fractal,logo,glow,...`
 switches layers (`video`, `fractal`, `orbit`, `logo`) and effects (`kaleidoscope`, `shockwave`, `glow`) off, to see what each
-costs. GPU utilization comes from Windows GPU engine counters for the benchmark browser's processes (`gpu-util.ps1`), so close
+costs. `--family=<index>` draws one fractal Type (its place in `FRACTAL_FAMILIES`: 0 Classic, 6 Bubbles, 7 Tie Dye, 8 Nebula), so the
+Types can be compared on the same tier: `--family=8 --quality=balanced --off=video,orbit,logo` against `--family=0` with the rest the same.
+GPU utilization comes from Windows GPU engine counters for the benchmark browser's processes (`gpu-util.ps1`), so close
 any other copy of the app first or it will share the GPU and skew the numbers.
 
 Runs vary by about ±100 ms/s between browser launches, so compare averages of several runs, not single ones.

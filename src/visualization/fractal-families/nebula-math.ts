@@ -53,7 +53,7 @@ export const EXPOSURE_MAX = 14
 /** How much a beat adds to the exposure at full Glow, as a share of it. */
 export const EXPOSURE_BEAT = 0.5
 /** The rays a frame's exposure is measured on: a grid across the screen, marched on the CPU with the Balanced tier's steps. */
-export const EXPOSURE_GRID: readonly [number, number] = [8, 5]
+export const EXPOSURE_GRID: readonly [number, number] = [6, 4]
 export const EXPOSURE_STEPS = NEBULA_STEPS
 /** The screen the measure assumes (wider screens see a little more of the sides). */
 const EXPOSURE_ASPECT = 16 / 9
@@ -71,12 +71,16 @@ export const nebulaDistance = (scaleRadius: number): number =>
 
 export { clampedSteps as nebulaSteps }
 
-/** The distance to the shape from a point (negative inside), and how near the folds brought the point to the y axis. */
-export const nebulaScene = (angleXY: number, angleYZ: number, x: number, y: number, z: number): { distance: number; nearAxis: number } => {
-  const cosXY = Math.cos(angleXY)
-  const sinXY = Math.sin(angleXY)
-  const cosYZ = Math.cos(angleYZ)
-  const sinYZ = Math.sin(angleYZ)
+// The two fold turns as their cosines and sines, worked out once for a whole ray (or a whole frame's rays).
+type Turns = { cosXY: number; sinXY: number; cosYZ: number; sinYZ: number }
+const turnsFor = (angleXY: number, angleYZ: number): Turns => ({ cosXY: Math.cos(angleXY), sinXY: Math.sin(angleXY), cosYZ: Math.cos(angleYZ), sinYZ: Math.sin(angleYZ) })
+
+// The scene's two results for the last point asked, kept here so that marching a ray makes no objects (the exposure measure runs on
+// the main thread every few frames).
+let lastDistance = 0
+let lastNearAxis = 0
+const marchScene = (turns: Turns, x: number, y: number, z: number): void => {
+  const { cosXY, sinXY, cosYZ, sinYZ } = turns
   let px = x
   let py = y
   let pz = z
@@ -95,9 +99,16 @@ export const nebulaScene = (angleXY: number, angleYZ: number, x: number, y: numb
     py = uy * fold + FOLD_NUDGE[1]
     pz = uz * fold + FOLD_NUDGE[2]
     scale *= fold
-    nearAxis = Math.min(nearAxis, Math.hypot(px, pz))
+    nearAxis = Math.min(nearAxis, Math.sqrt(px * px + pz * pz))
   }
-  return { distance: (Math.hypot(px, py, pz) - SHAPE_RADIUS) / scale, nearAxis }
+  lastDistance = (Math.sqrt(px * px + py * py + pz * pz) - SHAPE_RADIUS) / scale
+  lastNearAxis = nearAxis
+}
+
+/** The distance to the shape from a point (negative inside), and how near the folds brought the point to the y axis. */
+export const nebulaScene = (angleXY: number, angleYZ: number, x: number, y: number, z: number): { distance: number; nearAxis: number } => {
+  marchScene(turnsFor(angleXY, angleYZ), x, y, z)
+  return { distance: lastDistance, nearAxis: lastNearAxis }
 }
 
 export type NebulaPixel = {
@@ -115,6 +126,13 @@ export type NebulaPixel = {
  * (frameExposure).
  */
 export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: number, phase: number, distance: number, steps: number, exposure = 1): NebulaPixel => {
+  const gathered = marchRay(turnsFor(angleXY, angleYZ), x, y, phase, distance, steps)
+  return { light: Math.pow(1 - Math.exp(-gathered * exposure), 1.5), hue: lastHue, gathered }
+}
+
+// The light a ray gathers per step, before the exposure. Leaves the ray's average palette position in lastHue.
+let lastHue = 0
+const marchRay = (turns: Turns, x: number, y: number, phase: number, distance: number, steps: number): number => {
   const yaw = Math.PI * phase
   const cosYaw = Math.cos(yaw)
   const sinYaw = Math.sin(yaw)
@@ -138,19 +156,18 @@ export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: numb
   let sumCos = 0
   let sumSin = 0
   for (let i = 0; i < steps; i++) {
-    const { distance: d, nearAxis } = nebulaScene(angleXY, angleYZ, fromX + rayX * travelled, fromY + rayY * travelled, fromZ + rayZ * travelled)
-    const near = Math.abs(d)
+    marchScene(turns, fromX + rayX * travelled, fromY + rayY * travelled, fromZ + rayZ * travelled)
+    const near = Math.abs(lastDistance)
     travelled += Math.max(STEP_MIN, Math.min(STEP_MAX, near * STEP_SHARE))
     if (near < STEP_MIN) surface += 1
     const weight = Math.exp(-near * GLOW_NEAR - travelled * GLOW_FAR)
-    const turn = nearAxis * COLOR_PER_FOLD + travelled * COLOR_PER_DISTANCE
+    const turn = lastNearAxis * COLOR_PER_FOLD + travelled * COLOR_PER_DISTANCE
     total += weight
     sumCos += weight * Math.cos(turn)
     sumSin += weight * Math.sin(turn)
   }
-  const gathered = (total * (1 - surface / steps)) / steps
-  const light = Math.pow(1 - Math.exp(-gathered * exposure), 1.5)
-  return { light, hue: Math.atan2(sumSin, sumCos) / (2 * Math.PI) + 0.5, gathered }
+  lastHue = Math.atan2(sumSin, sumCos) / (2 * Math.PI) + 0.5
+  return (total * (1 - surface / steps)) / steps
 }
 
 /**
@@ -159,10 +176,11 @@ export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: numb
  */
 export const frameExposure = (angleXY: number, angleYZ: number, phase: number, distance: number): number => {
   const [columns, rows] = EXPOSURE_GRID
+  const turns = turnsFor(angleXY, angleYZ)
   const gathered: number[] = []
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < columns; i++) {
-      gathered.push(nebulaPixel(angleXY, angleYZ, ((i + 0.5) / columns - 0.5) * EXPOSURE_ASPECT, 0.5 - (j + 0.5) / rows, phase, distance, EXPOSURE_STEPS).gathered)
+      gathered.push(marchRay(turns, ((i + 0.5) / columns - 0.5) * EXPOSURE_ASPECT, 0.5 - (j + 0.5) / rows, phase, distance, EXPOSURE_STEPS))
     }
   }
   const brightness = (exposure: number): number => gathered.reduce((sum, light) => sum + Math.pow(1 - Math.exp(-light * exposure), 1.5), 0) / gathered.length
