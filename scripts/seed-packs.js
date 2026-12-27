@@ -26,16 +26,17 @@ const packs = [
 
 const USER_REFERENCE = '@user'
 
-// Each @user preset is a verbatim copy of a Shlump preset with the artist sprites swapped for the @user reference.
+// Each of these @user presets starts as a copy of a Shlump preset with the artist sprites swapped for the @user reference. Only a missing
+// one is created: they are edited in the app afterwards, and a re-run must not undo that.
 const userVariants = [
-  { from: 'shlump',      name: '@user' },
+  { from: 'shlump',      name: '@user Swarm' },
   { from: 'shlumpSpin',  name: '@userSpin' },
   { from: 'shlumpSalad', name: '@userSalad' },
   { from: 'hyperShlump', name: 'Hyper@user' },
 ]
 
 // A preset exists once; a pack that lists another pack's preset holds a reference to it.
-const extraMembers = { Essentials: ['@userSpin'] }
+const extraMembers = { Essentials: ['@userSpin', '@user'] }
 
 const ARTIST_SPRITES = new Set(['shlump.png', 'shlumpSkull.png'])
 
@@ -53,6 +54,7 @@ const toSlug = (name) =>
 
 const seedUserPresets = async () => {
   for (const { from, name } of userVariants) {
+    if (await Preset.exists({ name, ...globalOnly })) continue
     const source = await Preset.findOne({ name: from, ...globalOnly }).lean()
     if (!source) throw new Error(`Shlump preset "${from}" not found: run \`pnpm seed\` first`)
     await Preset.findOneAndUpdate(
