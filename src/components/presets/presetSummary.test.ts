@@ -16,9 +16,16 @@ describe('presetPicture', () => {
     expect(pictureOf({ fractal: {}, logo: {}, layers: { meta: { fractal: { enabled: false }, logo: { enabled: false } } } })).toEqual({ kind: 'blank' })
   })
 
-  it('is the fractal or the clip before a logo or particles', () => {
+  it('is the fractal before a logo or particles', () => {
     expect(pictureOf({ orbit: {}, fractal: { family: 2 }, logo: { sprite: ['kaiber.png'] } })).toMatchObject({ kind: 'fractal', family: 2 })
-    expect(pictureOf({ orbit: {}, logo: {}, video: { clips: ['earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
+  })
+
+  it('is the clip only when Video is the front layer, or nothing else is on', () => {
+    const outline = { fractal: { family: 2 }, logo: {}, video: { clips: ['shuffling.mp4', 'earth.mp4'] } }
+    expect(pictureOf(outline)).toMatchObject({ kind: 'fractal', family: 2 })
+    expect(pictureOf({ ...outline, layers: { order: ['fractal', 'logo', 'video'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/shuffling.jpg' })
+    expect(pictureOf({ orbit: {}, logo: {}, video: { clips: ['earth.mp4'] } })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
+    expect(pictureOf({ video: { clips: ['gone.mp4', 'earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
   })
 
   it('is the logo, the stock eye too, unless the particles are drawn bigger', () => {
@@ -35,15 +42,17 @@ describe('presetPicture', () => {
     expect(pictureOf({ orbit: {}, particle: { particlesPerLayer: 15000 }, logo: {} })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
   })
 
-  it('is the first clip that has a screenshot', () => {
-    expect(pictureOf({ fractal: {}, video: { clips: ['shuffling.mp4', 'earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/shuffling.jpg' })
-    expect(pictureOf({ video: { clips: ['gone.mp4', 'earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
-  })
-
   it('puts the people of a clip in front of a fractal that is only behind them', () => {
     const outline = { fractal: { family: 1, tour: 20 }, layers: { meta: { fractal: { region: 'background' } } } }
     expect(pictureOf({ ...outline, video: { clips: ['shuffling.mp4'] } })).toMatchObject({ kind: 'fractal', family: 1, tour: 20, people: '/clip-thumbs/shuffling-people.webp' })
-    expect(pictureOf({ ...outline, video: { clips: ['earth.mp4'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
+    // Video in front does not change it: the clip's people are in the picture either way.
+    expect(pictureOf({ ...outline, video: { clips: ['shuffling.mp4'] }, layers: { ...outline.layers, order: ['fractal', 'video'] } })).toMatchObject({ kind: 'fractal', people: '/clip-thumbs/shuffling-people.webp' })
+  })
+
+  it('reads a region against a clip with nobody in it as the visuals draw it', () => {
+    const region = (name: string): Record<string, unknown> => ({ fractal: { family: 1 }, video: { clips: ['earth.mp4'] }, layers: { meta: { fractal: { region: name } } } })
+    expect(pictureOf(region('background'))).toMatchObject({ kind: 'fractal', shows: 'everywhere', people: null })
+    expect(pictureOf(region('people'))).toEqual({ kind: 'clip', src: '/clip-thumbs/earth.jpg' })
   })
 
   it('is the fractal for the live camera, with where it shows and whether the room does', () => {

@@ -97,9 +97,10 @@ export const particleRenderedSize = (particleSize: number): number => particleSi
 export const logoRenderedSize = (logoSize: number): number => logoConfig.baseHeightFraction * logoSize
 
 /**
- * Picks what a preset's small picture shows, from what fills most of the frame: its clip (the people cut out in front of the fractal when
- * that is what the preset does), then its fractal, then its logo or its particles, whichever is drawn bigger (how many particles there
- * are does not count). A preset with no layer on shows nothing, so its picture is black.
+ * Picks what a preset's small picture shows, from what fills most of the frame. A clip leads only when Video is the front layer: further
+ * back it is seen through whatever is in front of it. Then the fractal (with the clip's people cut out in front when it is only behind
+ * them), then the logo or the particles, whichever is drawn bigger (how many particles there are does not count), then a clip further
+ * back. A preset with no layer on shows nothing, so its picture is black.
  */
 export const presetPicture = (outline: Outline, layers: readonly LayerSummary[]): PresetPictureSource => {
   const has = (type: LayerType): boolean => layers.some(({ layer }) => layer === type)
@@ -107,16 +108,22 @@ export const presetPicture = (outline: Outline, layers: readonly LayerSummary[])
   if (layers.length === 0) return { kind: 'blank' }
   const { color, fractal, layers: { meta }, logo, particle, video } = normalizeLoadedPreset(outline)
   const clip = has('video') ? video.clips.map((name) => (typeof name === 'string' ? clipThumbOf(name) : undefined)).find((thumb) => thumb !== undefined) : undefined
+  const clipPicture: PresetPictureSource | undefined = clip && { kind: 'clip', src: `/${clip.thumb}` }
+  // A clip with nobody in it has no people to draw on or around: a fractal behind them fills the frame, and one on them is not seen.
+  const nobody = clip !== undefined && !clip.people
+  const { region } = meta.fractal
   // With no Video layer there is nobody to find, so a region draws as Everywhere.
-  const shows = has('video') ? meta.fractal.region : 'everywhere'
+  const shows = !has('video') || (nobody && region === 'background') ? 'everywhere' : region
   const people = has('fractal') && shows === 'background' && clip?.people ? `/${clip.people}` : null
-  if (clip && !people) return { kind: 'clip', src: `/${clip.thumb}` }
-  if (has('fractal')) return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
+  if (clipPicture && layers[0]?.layer === 'video' && !people) return clipPicture
+  if (has('fractal') && !(nobody && shows === 'people')) {
+    return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
+  }
   const [logoSprite] = logo.sprite.value
-  if (!has('logo') || !logoSprite) return stored
   // The stored sprite is the preset's first particle.
-  const particlesAreBigger = has('orbit') && particleRenderedSize(particle.particleSize.value) >= logoRenderedSize(logo.size.value)
-  return particlesAreBigger ? stored : { kind: 'sprite', sprite: logoSprite }
+  if (has('orbit') && (!has('logo') || !logoSprite || particleRenderedSize(particle.particleSize.value) >= logoRenderedSize(logo.size.value))) return stored
+  if (has('logo') && logoSprite) return { kind: 'sprite', sprite: logoSprite }
+  return clipPicture ?? stored
 }
 
 /**
