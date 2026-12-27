@@ -213,7 +213,7 @@ export class LogoLayer implements Layer {
    * How far the logo has turned (radians clockwise): the spin in the screen plane when flat, around the vertical axis in 3D. It always
    * moves at the Spin rate and is what the Spin dial shows, including while zooming, where the chain turns at that rate too.
    */
-  private bearing = 0
+  private bearing = logoHeading.angle
   // Radians each zoom copy is turned past the one around it (logo-spiral.ts), easing toward what Spin asks for.
   private twist = 0
   // The zoom chain's rigid turn in the screen plane, about the focus point (radians clockwise): the part of the spin the twist does not
@@ -229,6 +229,8 @@ export class LogoLayer implements Layer {
   private wasFlat = false
   private wasFlatOn = false
   private readonly headingFollower = new HeadingFollower(logoHeading)
+  // The preset loads taken so far (Heading.placements). 0 so a preset that loaded before this layer existed still sets the zoom chain's turn.
+  private placementsSeen = 0
   // Every material the glow brightens.
   private readonly glowing: THREE.MeshBasicMaterial[] = [...this.solids.flatMap((solid) => solid.tinted), this.bloom.material]
   private spriteUrl = ''
@@ -643,8 +645,12 @@ export class LogoLayer implements Layer {
     this.wasFlat = isFlat
     // A drag on the Spin dial turns the logo by the difference at once; the speed carries on from there.
     const dialTurn = this.headingFollower.takeTurn(this.bearing)
+    // A preset load starts the zoom chain at the preset's bearing too, not turned on from wherever the last preset had it.
+    if (logoHeading.placements !== this.placementsSeen) this.zoomRoll = wrapAngle(this.bearing + dialTurn)
+    else this.zoomRoll = wrapAngle(this.zoomRoll + dialTurn)
+    this.placementsSeen = logoHeading.placements
     this.bearing = wrapAngle(this.bearing + dialTurn + spin)
-    if (isZooming) this.zoomRoll = wrapAngle(this.zoomRoll + dialTurn + rigidTurn(spin, this.twist, levelStep))
+    if (isZooming) this.zoomRoll = wrapAngle(this.zoomRoll + rigidTurn(spin, this.twist, levelStep))
     // The bloom is always flat and turns in the screen plane by the logo's own heading, so the Spin dial's true north stands it upright
     // whatever its turn when it came in, and Spin and the dial turn it like the plain logo.
     const shownBearing = this.bearingTurn.show(this.bearing, own)

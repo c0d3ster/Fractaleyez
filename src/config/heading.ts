@@ -17,6 +17,7 @@ export class Heading {
   private shown = 0
   private wanted = 0
   private turns = 0
+  private placed = 0
 
   /** The bearing to draw. */
   get angle(): number {
@@ -38,6 +39,17 @@ export class Heading {
     this.wanted = wrapAngle(angle)
     this.shown = this.wanted
     this.turns += 1
+  }
+
+  /** Counts preset loads (`place`), for a follower that keeps a turn of its own beside the bearing (the logo's zoom chain). */
+  get placements(): number {
+    return this.placed
+  }
+
+  /** A preset starts it here: like `set`, and nothing of the turn before it is kept. */
+  place = (angle: number): void => {
+    this.set(angle)
+    this.placed += 1
   }
 
   /** A visualizer says where it has got to. Only changes what is drawn. */

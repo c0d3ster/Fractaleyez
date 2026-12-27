@@ -59,7 +59,8 @@ export type StoredConfig = {
   // The Video layer's people effects, stored with it. A preset saved before them has none, and loads with every effect off.
   people?: Partial<ItemValues<PeopleConfigSection>>
   // `zoom` is the switch the Type replaced; older presets still carry it and the loader reads it as the Type (logoSectionFrom).
-  logo?: Partial<ItemValues<LogoConfigSection>> & { zoom?: boolean }
+  // `bearing` is where its Spin pointed (degrees), like the one in user.
+  logo?: Partial<ItemValues<LogoConfigSection>> & { zoom?: boolean; bearing?: number }
   layers?: StoredLayersSection
   // Which areas Auto steers when the preset loads. Older presets have none, and the loader turns every area on (the default).
   auto?: Partial<ItemValues<AutoConfigSection>>
@@ -126,9 +127,9 @@ export const toStoredCamera = (position: StoredCamera | undefined, bound: number
 
 const DEGREES_PER_RADIAN = 360 / TAU
 
-/** The bearing a preset starts at, in radians: its stored `bearing` (degrees), 0 when it has none. */
-export const bearingStart = (storedUser: unknown): number => {
-  const { bearing } = isRecord(storedUser) ? storedUser : {}
+/** The bearing a preset's user or logo section starts at, in radians: its stored `bearing` (degrees), 0 when it has none. */
+export const bearingStart = (storedSection: unknown): number => {
+  const { bearing } = isRecord(storedSection) ? storedSection : {}
   return wrapAngle(finiteNumber(bearing) / DEGREES_PER_RADIAN)
 }
 
@@ -143,7 +144,7 @@ export const toStoredBearing = (angle: number | undefined): { bearing: number } 
  * Only the layers in the stack are stored: the sections of any other are left out, and load as their defaults. A layer that is off but in the
  * stack is stored like the rest, marked off.
  */
-export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing?: number): StoredConfig => {
+export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing?: number, logoBearing?: number): StoredConfig => {
   const { user, fractal, audio, effects, color, particle, orbit, video, people, logo, layers, auto } = config
   const stacked = (key: LayerType): boolean => layers.order.includes(key)
   const storedLayers = toStoredLayers(layers)
@@ -156,7 +157,7 @@ export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing
     ...(stacked('orbit') && { particle: valuesOf(particle), orbit: valuesOf(orbit) }),
     // The clip list only: `index` is the playback cursor, which the video layer resets on creation, so a stored one does nothing (older presets still carry it)
     ...(stacked('video') && { video: { clips: video.clips }, people: valuesOf(people) }),
-    ...(stacked('logo') && { logo: valuesOf(logo) }),
+    ...(stacked('logo') && { logo: { ...valuesOf(logo), ...toStoredBearing(logoBearing) } }),
     ...(storedLayers && { layers: storedLayers }),
     auto: valuesOf(auto),
   }

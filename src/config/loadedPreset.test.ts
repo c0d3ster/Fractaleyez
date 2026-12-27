@@ -12,7 +12,12 @@ describe('readPreset', () => {
   })
 
   it('starts centered and straight up when the preset stores neither', () => {
-    expect(readPreset({}).start).toEqual({ camera: { x: 0, y: 0 }, bearing: 0 })
+    expect(readPreset({}).start).toEqual({ camera: { x: 0, y: 0 }, bearing: 0, logoBearing: null })
+  })
+
+  it('starts a logo at its stored bearing, facing front when it stores none', () => {
+    expect(readPreset({ logo: { type: 'single', bearing: 40 } }).start.logoBearing).toBeCloseTo((40 * Math.PI) / 180)
+    expect(readPreset({ logo: { type: 'single' } }).start.logoBearing).toBe(0)
   })
 
   it('gives a layer the preset does not have its defaults, the default clips included, and leaves it out of the stack', () => {
