@@ -84,7 +84,7 @@ describe('people effects', () => {
 
   it('saves the Trail and its Length with the Video layer and reads them back', () => {
     const stored = toStoredConfig(withTrail('color', 1.5))
-    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true, contours: false, contoursDirection: 'out', shockwave: false, glow: false, reach: 25, thirdEye: false, tunnel: false, lean: false })
+    expect(stored.people).toEqual({ trail: 'color', trailLength: 1.5, trailSilhouette: false, trailMask: true, contours: false, contoursDirection: 'out', shockwave: false, glow: false, disperse: false, reach: 25, thirdEye: false, tunnel: false, lean: false })
     const { people } = readPreset(structuredClone(stored)).config
     expect(people.trail.value).toBe('color')
     expect(people.trailLength.value).toBe(1.5)
@@ -140,7 +140,7 @@ describe('people effects', () => {
     config.people.glow.value = true
     config.people.reach.value = 40
     const stored = toStoredConfig(config)
-    expect(stored.people).toEqual({ trail: 'off', trailLength: 1, trailSilhouette: false, trailMask: true, contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40, thirdEye: false, tunnel: false, lean: false })
+    expect(stored.people).toEqual({ trail: 'off', trailLength: 1, trailSilhouette: false, trailMask: true, contours: true, contoursDirection: 'in', shockwave: false, glow: true, disperse: false, reach: 40, thirdEye: false, tunnel: false, lean: false })
     const { people } = readPreset(structuredClone(stored)).config
     expect(outlineValues(people)).toEqual({ contours: true, contoursDirection: 'in', shockwave: false, glow: true, reach: 40 })
     // Bare values only: the names, options and ranges come from the defaults.

@@ -113,9 +113,9 @@ describe('the Outline chips', () => {
   const blocked = peopleNotice(state(), false, true)
   const retryable = peopleNotice(state({ phase: 'failed', message: 'The people model did not download', canRetry: true }), true, true)
 
-  it('are Contours, Shockwave and Glow, all off by default', () => {
-    expect(OUTLINE_KEYS).toEqual(['contours', 'shockwave', 'glow'])
-    expect(OUTLINE_KEYS.map((key) => configDefaults.people[key].value)).toEqual([false, false, false])
+  it('are Contours, Shockwave, Glow and Disperse, all off by default', () => {
+    expect(OUTLINE_KEYS).toEqual(['contours', 'shockwave', 'glow', 'disperse'])
+    expect(OUTLINE_KEYS.map((key) => configDefaults.people[key].value)).toEqual([false, false, false, false])
     expect(configDefaults.people.contoursDirection.value).toBe('out')
   })
 
@@ -131,6 +131,7 @@ describe('the Outline chips', () => {
     expect(pulsingOutlines(withOutlines(), free)).toEqual([])
     expect(pulsingOutlines(withOutlines('glow'), free)).toEqual(['glow'])
     expect(pulsingOutlines(withOutlines('shockwave', 'contours', 'glow'), free)).toEqual(['contours', 'shockwave', 'glow'])
+    expect(pulsingOutlines(withOutlines('disperse', 'glow'), free)).toEqual(['glow', 'disperse'])
   })
 
   it('do not flash where the effects cannot show', () => {

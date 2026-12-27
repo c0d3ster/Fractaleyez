@@ -15,10 +15,10 @@ import { createPulse, whileMotionAllowed } from './effectPulse'
 import { useInfo, useInfoUpdate } from './info/info'
 import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, trailChipText, trailClick } from './peopleEffects'
 
-type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'thirdEye' | 'tunnel' | 'lean'>
+type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'disperse' | 'thirdEye' | 'tunnel' | 'lean'>
 
 // What the chips and switches draw. The sliders read their own values (ConfigSectionItems), so moving one does not draw these again.
-const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow, thirdEye, tunnel, lean } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow, thirdEye, tunnel, lean })
+const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow, disperse, thirdEye, tunnel, lean } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow, disperse, thirdEye, tunnel, lean })
 const selectCanShow = ({ video }: AppConfig): boolean => canShowPeople(video.clips)
 const selectIsVideoOn = ({ layers, video }: AppConfig): boolean => peopleSourceKind(layers, video.clips) !== null
 // The layers the Follow effects act on. Booleans, so a change of opacity or order does not draw the tab again.
@@ -142,7 +142,7 @@ export const PeopleConfigBody = (): React.ReactElement => {
       </div>
       <div className='people-group'>
         <h4 className='people-group__name' id='people-outline-name'>Outline</h4>
-        <div ref={outlineGroup} className='people-chips people-chips--three' role='group' aria-labelledby='people-outline-name'>
+        <div ref={outlineGroup} className='people-chips people-chips--four people-chips--long' role='group' aria-labelledby='people-outline-name'>
           {OUTLINE_KEYS.map((key) => {
             const isOn = people[key].value
             return (

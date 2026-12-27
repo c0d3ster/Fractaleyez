@@ -17,6 +17,7 @@ export const peopleConfig = {
   contours_DEFAULT: false,
   shockwave_DEFAULT: false,
   glow_DEFAULT: false,
+  disperse_DEFAULT: false,
 
   // Which way the Contours' lines and the Shockwave travel: out from the outline, or in toward the middle of the body.
   contoursDirection_OPTIONS: ['out', 'in'],

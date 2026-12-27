@@ -43,7 +43,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Group | Controls | How it works |
 |---|---|---|
 | Trail | Off, Smear, Echoes, Color | Pick one. A Length slider, 0.3 to 2 s, and the Silhouette and Mask Layers switches |
-| Outline | Contours, Shockwave, Glow | Chips that combine. An Out / In switch for Contours and Shockwave, and a Reach slider |
+| Outline | Contours, Shockwave, Glow, Disperse | Chips that combine. An Out / In switch for Contours and Shockwave, and a Reach slider |
 | Follow | Third eye, Tunnel, Lean | Three chips that combine. Tunnel is dimmed with Orbit off, and Lean with Orbit and Fractal both off |
 
 - Everything is off by default. Color is the trail suggested first.
@@ -64,6 +64,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Contours | The person's outline echoes outward with the music: every beat sends out a new line in a palette color. With In, the lines close in on the middle of the body |
 | Shockwave | On a loud beat, a ring in the person's shape bursts out and bends everything behind it |
 | Glow | Light around the outline that swells with the beat |
+| Disperse | On a beat, the outline breaks into square fragments that fly out from it and pull back in |
 | Third eye | The logo sits on the forehead and tilts with the head |
 | Tunnel | The far end of the orbit tunnel and the center of the fractal stay behind the head |
 | Lean | Orbit and the fractal tilt with the person's body, on top of Rotation |
@@ -81,6 +82,14 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 - With no beats, no new lines leave, and the ones already out finish their trip.
 - Each line takes the next palette color, so several are usually visible at once, like echoes. At most 8, and past that the oldest fades early.
 - It differs from Shockwave: Contours are thin lines on every beat that bend nothing, Shockwave is one burst on a loud beat that bends the picture.
+
+### Disperse
+
+- Each beat breaks the rim of the person into square fragments in three sizes. They fly out from the outline, the small ones furthest, and are back before the next beat (90 ms out, 380 ms back).
+- Reach sets how far they fly, the same slider as the other outline effects. A louder beat throws them further, up to the whole Reach, and the fragments are a little larger at a longer Reach.
+- Only the rim breaks up. The middle of the body stays whole.
+- They always fly outward: the Out / In switch does not turn them.
+- A fragment is a piece of whatever shows on the person, so it reads best where that differs from what is around them: Video on People, or a person in front of a plain room.
 
 ### Third eye
 
@@ -114,7 +123,7 @@ Added in #484, which is its spec.
 
 ## Data
 
-A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `echoes`, `color`), `trailLength`, `trailSilhouette`, `trailMask`, `contours`, `contoursDirection` (`out`, `in`), `shockwave`, `glow`, `reach`, `thirdEye`, `tunnel`, `lean`. Bare values, stored only when Video is in the stack. Old presets load with everything off, and an unknown value loads as the default.
+A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `echoes`, `color`), `trailLength`, `trailSilhouette`, `trailMask`, `contours`, `contoursDirection` (`out`, `in`), `shockwave`, `glow`, `disperse`, `reach`, `thirdEye`, `tunnel`, `lean`. Bare values, stored only when Video is in the stack. Old presets load with everything off, and an unknown value loads as the default.
 
 ## How it draws
 
@@ -171,7 +180,8 @@ Built (#483):
 - Contours: a line per beat in the next palette color, thicker (about 3 to 48 pixels at 1080p) and brighter for a louder beat, going by the loudest the hit gets in its first 120 ms, 0.05 to 0.45 screen heights a second by the energy. At most 8: the oldest starts to fade as the eighth leaves. In sends them toward the middle of the body.
 - Shockwave fires on every detected beat, like the one in Effects, and not on Auto's drop wave. Its ring is as narrow and pushes as hard as that one's, so it refracts the picture the same way, and it travels 2.2 times the Reach, out or in with the same switch as Contours. Glow always shows clearly and swells with the beat to a thick band of light, almost the whole Reach wide.
 - Reach is 5 to 50 hundredths of the screen's height, 25 by default, and sets how far all three go.
-- The people section has `contours`, `contoursDirection`, `shockwave`, `glow` and `reach`. An outline effect counts as using the mask, with Video at 0% too.
+- The people section has `contours`, `contoursDirection`, `shockwave`, `glow`, `disperse` and `reach`. An outline effect counts as using the mask, with Video at 0% too.
+- Disperse (added after #483, `outline-disperse.ts`) is drawn in the same pass, after Shockwave and before Glow: the screen is cut into squares, and a square near the outline shows the picture from back the way its fragment flew, when that place is on a person. It has no control of its own.
 - `scripts/bench/people-shots.js` has the outline shots (`docs/screenshots/people-effects/outline-*.png`), on the beeps of Chrome's fake microphone.
 
 Left:

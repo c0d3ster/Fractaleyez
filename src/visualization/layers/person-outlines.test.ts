@@ -42,11 +42,12 @@ const person = (radius = 0.25, aspect = SCREEN.aspect): Mask => {
   return { data, width: SIZE, height: SIZE }
 }
 
-const settingsOf = (on: Partial<Record<'contours' | 'shockwave' | 'glow', boolean>> = {}, direction: 'out' | 'in' = 'out', reach = 25): OutlineSettings => {
+const settingsOf = (on: Partial<Record<'contours' | 'shockwave' | 'glow' | 'disperse', boolean>> = {}, direction: 'out' | 'in' = 'out', reach = 25): OutlineSettings => {
   const people = structuredClone(configDefaults.people)
   people.contours.value = on.contours ?? false
   people.shockwave.value = on.shockwave ?? false
   people.glow.value = on.glow ?? false
+  people.disperse.value = on.disperse ?? false
   people.contoursDirection.value = direction
   people.reach.value = reach
   return people
@@ -293,14 +294,50 @@ describe('PersonOutlines', () => {
     expect(fading.w).toBeGreaterThan(rest.w)
   })
 
-  it('draws all three at once', async () => {
-    const settings = settingsOf({ contours: true, shockwave: true, glow: true })
+  it('draws all four at once', async () => {
+    const settings = settingsOf({ contours: true, shockwave: true, glow: true, disperse: true })
     await compiled(settings)
     run(FADE_FRAMES, { settings })
     expect(run(1, { settings, audio: BEAT })).toBe(true)
     expect(lines()).toHaveLength(1)
     expect(uniform<THREE.Vector3>('uWave').z).toBeGreaterThan(0)
     expect(uniform<THREE.Vector4>('uGlow').w).toBeGreaterThan(0)
+    // The fragments start at the outline, so they show from the frame after the beat.
+    run(1, { settings })
+    expect(uniform<THREE.Vector4>('uDisperse').x).toBeGreaterThan(0)
+  })
+
+  it('throws fragments out with Disperse on a beat, as far as the Reach at most, and has them home before the next', async () => {
+    const settings = settingsOf({ disperse: true }, 'out', 30)
+    await compiled(settings)
+    run(FADE_FRAMES, { settings })
+    expect(run(1, { settings })).toBe(false)
+    expect(uniform<THREE.Vector4>('uDisperse').x).toBe(0)
+    run(1, { settings, audio: BEAT })
+    expect(run(2, { settings })).toBe(true)
+    const out = uniform<THREE.Vector4>('uDisperse').clone()
+    expect(out.x).toBeGreaterThan(0.1)
+    expect(out.x).toBeLessThanOrEqual(0.3)
+    expect(out.w).toBeCloseTo(0.3)
+    expect(out.z).toBeGreaterThan(0.005)
+    run(4, { settings })
+    expect(uniform<THREE.Vector4>('uDisperse').x).toBeLessThan(out.x)
+    // 500 ms after the beat, which is the next one at 120 BPM.
+    expect(run(4, { settings })).toBe(false)
+    // A square shows the picture from back the way it flew, when that place is on a person.
+    expect(outlineFragmentShader).toMatch(/blockDistance\(middle - back\) < 0\.0/)
+    expect(outlineFragmentShader).toContain('texture2D(uPicture, uv - back)')
+  })
+
+  it('breaks the outline up another way on each burst', async () => {
+    const settings = settingsOf({ disperse: true })
+    await compiled(settings)
+    run(FADE_FRAMES, { settings })
+    run(1, { settings, audio: BEAT })
+    const first = uniform<THREE.Vector4>('uDisperse').y
+    run(12, { settings })
+    run(1, { settings, audio: BEAT })
+    expect(uniform<THREE.Vector4>('uDisperse').y).not.toBe(first)
   })
 
   it('fades one effect out over the crossfade time while another stays', async () => {

@@ -9,6 +9,7 @@ import type { Mask } from '../person-mask/masks'
 import { NO_OUTLINE, outlineDistance } from '../person-mask/outline-distance'
 import { compileWithin } from './compile-scene'
 import { stepOpacity } from './fade'
+import { OutlineDisperse } from './outline-disperse'
 import { Contours, energyShare, MAX_CONTOURS, outlineGlow, reachHeights } from './outline-motion'
 import { OutlinePass } from './outline-pass'
 import { OutlineWave } from './outline-wave'
@@ -30,7 +31,7 @@ export type OutlineFrame = {
 }
 
 /** The part of the people section the outline effects read. */
-export type OutlineSettings = Pick<PeopleConfigSection, 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'reach'>
+export type OutlineSettings = Pick<PeopleConfigSection, 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'disperse' | 'reach'>
 
 /** The screen the effects are drawn on. */
 export type OutlineScreen = {
@@ -42,13 +43,13 @@ export type OutlineScreen = {
   crossfadeMs: number
 }
 
-type Effect = 'contours' | 'shockwave' | 'glow'
+type Effect = 'contours' | 'shockwave' | 'glow' | 'disperse'
 // Two aspects this close are the same picture: the crop's share of it is worked out anew each frame.
 const SAME_ASPECT = 1e-6
-const EFFECTS: readonly Effect[] = ['contours', 'shockwave', 'glow']
+const EFFECTS: readonly Effect[] = ['contours', 'shockwave', 'glow', 'disperse']
 
 /**
- * The outline effects of the People tab (docs/prd/people-effects.md): Contours, Shockwave and Glow. All three read one thing, the distance
+ * The outline effects of the People tab (docs/prd/people-effects.md): Contours, Shockwave, Glow and Disperse. All of them read one thing, the distance
  * from the people's outline, made on the CPU once per new mask (outlineDistance) and kept in a small texture. One pass draws them over
  * the finished stack, before the kaleidoscope and the other effects, so those act on them too, and Video's opacity has no say in them.
  *
@@ -64,7 +65,8 @@ export class PersonOutlines {
   private readonly compileCamera = new THREE.Camera()
   private readonly contours = new Contours()
   private readonly wave = new OutlineWave()
-  private readonly levels: Record<Effect, number> = { contours: 0, shockwave: 0, glow: 0 }
+  private readonly disperse = new OutlineDisperse()
+  private readonly levels: Record<Effect, number> = { contours: 0, shockwave: 0, glow: 0, disperse: 0 }
   private hasStartedCompile = false
   private isCompiled = false
   private field: THREE.DataTexture | null = null
@@ -91,6 +93,7 @@ export class PersonOutlines {
         uLineColors: { value: Array.from({ length: MAX_CONTOURS }, () => new THREE.Vector3()) },
         uLineCount: { value: 0 },
         uWave: { value: new THREE.Vector3() },
+        uDisperse: { value: new THREE.Vector4() },
         uGlow: { value: new THREE.Vector4() },
       },
       depthTest: false,
@@ -132,7 +135,9 @@ export class PersonOutlines {
     const direction = settings?.contoursDirection.value ?? 'out'
     this.contours.step(deltaMs, { ...heard, isBeat: isHeard && isOn('contours') }, this.reach, direction)
     this.wave.step(deltaMs, { ...heard, isBeat: isHeard && isOn('shockwave') }, this.reach, direction)
+    this.disperse.step(deltaMs, { ...heard, isBeat: isHeard && isOn('disperse') })
     if (this.levels.contours === 0) this.contours.clear()
+    if (this.levels.disperse === 0) this.disperse.clear()
     if (this.levels.shockwave === 0) this.wave.clear()
     const { uniforms } = this.material
     uniforms.uAspect!.value = aspect
@@ -141,7 +146,8 @@ export class PersonOutlines {
     const hasLines = this.setLines(draws ? this.levels.contours * this.strength : 0)
     const hasWave = this.setWave(draws ? this.levels.shockwave * this.strength : 0)
     const hasGlow = this.setGlow(draws ? this.levels.glow * this.strength : 0, audio)
-    return hasLines || hasWave || hasGlow
+    const hasFragments = this.setDisperse(draws ? this.levels.disperse * this.strength : 0)
+    return hasLines || hasWave || hasGlow || hasFragments
   }
 
   dispose = (): void => {
@@ -151,6 +157,7 @@ export class PersonOutlines {
     this.fieldOf = null
     this.contours.clear()
     this.wave.clear()
+    this.disperse.clear()
     EFFECTS.forEach((effect) => {
       this.levels[effect] = 0
     })
@@ -227,6 +234,14 @@ export class PersonOutlines {
     const into: THREE.Vector3 = this.material.uniforms.uWave!.value
     into.set(wave?.distance ?? 0, wave?.halfWidth ?? 0, (wave?.bend ?? 0) * level)
     return into.z !== 0
+  }
+
+  /** The fragments fly less far while the effect fades, so they are home when it is gone. */
+  private setDisperse = (level: number): boolean => {
+    const thrown = level > 0 ? this.disperse.draw(this.reach) : null
+    const into: THREE.Vector4 = this.material.uniforms.uDisperse!.value
+    into.set((thrown?.spread ?? 0) * level, thrown?.seed ?? 0, thrown?.cell ?? 0, thrown?.limit ?? 0)
+    return into.x > 0
   }
 
   private setGlow = (level: number, audio: AudioSnapshot): boolean => {
