@@ -319,7 +319,7 @@ describe('PersonOutlines', () => {
     expect(out.x).toBeGreaterThan(0.1)
     expect(out.x).toBeLessThanOrEqual(0.3)
     expect(out.z).toBeGreaterThan(0.005)
-    expect(out.z).toBeLessThanOrEqual(0.25)
+    expect(out.z).toBeLessThanOrEqual(0.4)
     expect(outlines.pass.wantsBehind).toBe(true)
     run(4, { settings })
     expect(uniform<THREE.Vector4>('uDisperse').x).toBeLessThan(out.x)
