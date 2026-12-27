@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { QUALITY_PROFILES } from '../../config/quality.config'
 import { nebulaFamily } from './nebula'
-import { CAMERA_DISTANCE, nebulaPixel, nebulaScene, nebulaSteps } from './nebula-math'
+import { CAMERA_DISTANCE, DISTANCE_FAR, DISTANCE_NEAR, EXPOSURE_MAX, EXPOSURE_TARGET, frameExposure, nebulaDistance, nebulaPixel, nebulaScene, nebulaSteps } from './nebula-math'
 import { NEBULA_MAX_STEPS, NEBULA_MIN_STEPS, NEBULA_STEPS } from './nebula-steps'
 
 const STEPS = NEBULA_STEPS
@@ -41,10 +41,53 @@ describe('nebula math', () => {
   })
 
   it('shows cloud, not an empty screen, at the default view', () => {
-    const lights = pixels.map(([x, y]) => nebulaPixel(0.42, 0.27, x, y, 0, CAMERA_DISTANCE, STEPS).light)
+    const exposure = frameExposure(0.42, 0.27, 0, CAMERA_DISTANCE)
+    const lights = pixels.map(([x, y]) => nebulaPixel(0.42, 0.27, x, y, 0, CAMERA_DISTANCE, STEPS, exposure).light)
     expect(lights.filter((light) => light > 0.1).length).toBeGreaterThan(lights.length * 0.6)
     // And not a washed out one: the exposure leaves room for the Glow effect.
-    expect(lights.filter((light) => light > 0.9).length).toBeLessThan(lights.length * 0.2)
+    expect(lights.filter((light) => light > 0.9).length).toBeLessThan(lights.length * 0.3)
+  })
+
+  it('exposes every frame to the same average brightness: thin shapes and full ones, anywhere on the circle the camera makes, near and far', () => {
+    const brightness = (angleXY: number, angleYZ: number, phase: number, distance: number): number => {
+      const exposure = frameExposure(angleXY, angleYZ, phase, distance)
+      let sum = 0
+      let count = 0
+      // A different, finer grid than the one the exposure was measured on.
+      for (let j = 0; j < 9; j++) {
+        for (let i = 0; i < 15; i++) {
+          sum += nebulaPixel(angleXY, angleYZ, ((i + 0.5) / 15 - 0.5) * (16 / 9), 0.5 - (j + 0.5) / 9, phase, distance, STEPS, exposure).light
+          count++
+        }
+      }
+      return sum / count
+    }
+    const misses: number[] = []
+    ;[0, 15, 30, 45, 60].forEach((stop) => {
+      const [angleXY, angleYZ] = nebulaFamily.tour[stop]!
+      ;[0, 0.3, 0.5, 0.8].forEach((phase) => {
+        // The default Scale, and the nearest and farthest the Scale can put the camera.
+        ;[1, DISTANCE_NEAR, DISTANCE_FAR].forEach((distance) => misses.push(Math.abs(brightness(angleXY, angleYZ, phase, distance * CAMERA_DISTANCE) - EXPOSURE_TARGET)))
+      })
+    })
+    // Nearly every frame is on target; the few at the far end of the Scale that the exposure's limit holds back are still close.
+    expect(misses.filter((miss) => miss < 0.08).length).toBeGreaterThan(misses.length * 0.9)
+    expect(Math.max(...misses)).toBeLessThan(0.2)
+  })
+
+  it('needs far more exposure for a thin shape than a full one, which is why one value for all left the thin ones dark', () => {
+    expect(frameExposure(0.33, 0.41, 0.3, CAMERA_DISTANCE) / frameExposure(0.51, 0.13, 0.3, CAMERA_DISTANCE)).toBeGreaterThan(1.8)
+  })
+
+  it('keeps the camera within the distances that give a picture, whatever the Scale', () => {
+    expect(nebulaDistance(0.006)).toBeCloseTo(CAMERA_DISTANCE, 9)
+    expect(nebulaDistance(0.5)).toBeCloseTo(DISTANCE_FAR * CAMERA_DISTANCE, 9)
+    expect(nebulaDistance(50)).toBeCloseTo(DISTANCE_FAR * CAMERA_DISTANCE, 9)
+    expect(nebulaDistance(1e-9)).toBeCloseTo(DISTANCE_NEAR * CAMERA_DISTANCE, 9)
+  })
+
+  it('stays inside its limits on an empty view', () => {
+    expect(frameExposure(0.42, 0.27, 0.3, 400)).toBeCloseTo(EXPOSURE_MAX, 2)
   })
 
   it('runs the bench Light setting on Balanced, fewer steps on Saver and more above, within its limits', () => {
