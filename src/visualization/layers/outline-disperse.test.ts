@@ -53,6 +53,12 @@ describe('OutlineDisperse', () => {
     expect(depthAt(1, 0.05)).toBeCloseTo(0.25)
   })
 
+  it('reaches out evenly up to the default Reach and more jaggedly the longer it is', () => {
+    const disperse = new OutlineDisperse()
+    disperse.step(10, beat())
+    expect([0.05, 0.25, 0.375, 0.5].map((reach) => disperse.draw(reach)?.jagged)).toEqual([0, 0, 0.5, 1])
+  })
+
   it('spreads the same pattern again from where it is when a beat comes while it is out', () => {
     const disperse = new OutlineDisperse()
     disperse.step(10, beat())

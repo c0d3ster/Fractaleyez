@@ -80,7 +80,9 @@ const SHOTS = {
   'outline-disperse': { setup: `${PLAIN};${outline(['disperse'], { reach: 50 })}`, settle: 9000, onBeat: true },
   'outline-disperse-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${outline(['disperse', 'glow'])}`, settle: 9000, onBeat: true },
   // Over the Orbit, which shows through where the person has broken up.
-  'outline-disperse-orbit': { setup: `${ORBIT_BEHIND};${outline(['disperse'], { reach: 40 })}`, settle: 9000, onBeat: true },
+  'outline-disperse-orbit': { setup: `${ORBIT_BEHIND};${outline(['disperse'])}`, settle: 9000, onBeat: true },
+  // The longest Reach, where the pieces reach out in jagged spikes.
+  'outline-disperse-long': { setup: `${ORBIT_BEHIND};${outline(['disperse'], { reach: 50 })}`, settle: 9000, onBeat: true },
   'outline-all': { setup: `${PLAIN};${outline(['contours', 'shockwave', 'glow', 'disperse'])}`, settle: 9000 },
   // With a trail and a region: Video only on the people, a Color trail behind them and the outlines over both.
   'outline-trail-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('color')};${outline(['contours', 'glow'])}`, settle: 9000 },

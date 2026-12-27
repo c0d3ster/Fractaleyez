@@ -87,7 +87,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 - Each beat breaks the outer part of the person into sharp, irregular pieces that fly out past the outline and are back before the next beat (90 ms out, 380 ms back).
 - The pieces come in three sizes (about 7, 15 and 30 pixels at 1080p), in a new pattern each burst. Each carries its bit of the picture unstretched, so it stays as sharp as the person. The small ones fly furthest, and there are fewer the further out.
-- How far they get is uneven around the body: broad stretches of the outline (about a tenth of the screen's height each) throw their pieces the whole way and others a quarter of it, so the pieces reach out in plumes and not an even ring.
+- Up to the default Reach (25) the pieces reach out evenly all round. Past it their reach turns jagged, more the longer the Reach: some spots on the outline throw their pieces much further than their neighbors, so at 50 they reach out in thin spikes. The pieces themselves stay sharp and unstretched.
 - How much of the person breaks up goes by how heavy the hit is: 5% of the screen's height into the body on the quietest beat, 25% on the loudest. More pieces leave near the outline than deep inside. At 25% most of a head or an arm comes apart.
 - Where a piece has left, what is behind the person shows through: the stack as it is off a person. That needs a layer on People or Background. With every layer on Everywhere there is nothing else behind them, so the body stays whole and only the pieces past the outline show.
 - Reach sets how far the pieces fly past the outline, the same slider as the other outline effects. A louder beat throws them further, up to the whole Reach.

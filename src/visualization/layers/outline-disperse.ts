@@ -8,6 +8,10 @@ const DISPERSE_QUIET_SHARE = 0.45
 // How deep into a person the part that breaks up goes, in screen heights: on the quietest beat and on the loudest. The Reach does not change it.
 export const BREAK_QUIET = 0.05
 export const BREAK_LOUD = 0.25
+// The Reach, in screen heights, up to which the pieces reach out evenly all round, and the one where they are at their most jagged. The
+// first is the default Reach and the second the longest.
+export const JAGGED_FROM = 0.25
+export const JAGGED_FULL = 0.5
 // Below this share of the way out the person counts as whole, and the next beat spreads them in a new pattern. Further out, it keeps the pattern.
 const HOME_SHARE = 0.15
 
@@ -19,6 +23,8 @@ export type DrawnDisperse = {
   seed: number
   /** How deep into a person the part that breaks up goes, in screen heights: more for a heavier hit. What is behind them shows through it. */
   depth: number
+  /** How jagged the pieces' reach is, 0 (even all round) to 1 (thin spikes): more at a longer Reach. */
+  jagged: number
 }
 
 const easeOut = (share: number): number => 1 - (1 - share) ** 3
@@ -55,7 +61,7 @@ export class OutlineDisperse {
     if (this.ageMs === null) return null
     const loud = DISPERSE_QUIET_SHARE + (1 - DISPERSE_QUIET_SHARE) * this.loudness
     const out = this.share()
-    return { spread: reach * loud * out, seed: this.seed, depth: (BREAK_QUIET + (BREAK_LOUD - BREAK_QUIET) * this.loudness) * out }
+    return { spread: reach * loud * out, seed: this.seed, depth: (BREAK_QUIET + (BREAK_LOUD - BREAK_QUIET) * this.loudness) * out, jagged: clamp01((reach - JAGGED_FROM) / (JAGGED_FULL - JAGGED_FROM)) }
   }
 
   clear = (): void => {
