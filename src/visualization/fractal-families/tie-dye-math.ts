@@ -1,0 +1,163 @@
+/**
+ * The math behind Tie Dye, on the CPU (the shader in shaders/tie-dye-fragment.glsl.ts runs the same steps per pixel; the Type thumbnail
+ * and the tests use this copy).
+ *
+ * The picture is a dyed, pleated cloth seen in log-polar coordinates: `around` is the angle as a share of a full turn (0 to 1) and
+ * `deep` is log r in loop periods (log r / log zoom, less the loop's phase). Everything is built from pieces that repeat exactly once
+ * around the circle and once per period (bands with whole numbers of arms and turns, pleats with whole numbers of folds, noise on a
+ * lattice that wraps both ways), so the picture joins up around the circle, and zooming in by one period shows the same picture again:
+ * the dive loops with no seam at every Scale.
+ *
+ * A pixel gets two numbers. Its palette position is which dye it took: the band it sits in (a spiral arm, a ring, a blotch), pushed
+ * back and forth by the pleats, which is what makes the jagged edges. Its depth is how much dye it took, 0 (a fold the dye barely
+ * reached, pale) to 1 (a valley where the dye pooled and sat longest, dark and saturated).
+ */
+export type TieDyePattern = {
+  key: 'bullseye' | 'spiral' | 'crumple'
+  /** Palette passes around the circle: 0 for rings, 1 for a spiral whose arms are the palette's colors. A whole number. */
+  arms: number
+  /** Palette passes per loop period going outward. A whole number, so one period later every color is back where it was. */
+  turns: number
+  /** Folds around the circle, coarse and fine. Whole numbers. */
+  pleats: readonly [number, number]
+}
+
+/** In tour order: index 0, 1 and 2 are the shape pad's rows and the tour's thirds. Spiral is in the middle, where the Tour starts. */
+export const TIE_DYE_PATTERNS: readonly TieDyePattern[] = [
+  { key: 'bullseye', arms: 0, turns: 2, pleats: [30, 62] },
+  { key: 'spiral', arms: 1, turns: 1, pleats: [22, 52] },
+  // Crumple has no bands or pleats: its dye and creases come from the noise alone.
+  { key: 'crumple', arms: 0, turns: 0, pleats: [0, 0] },
+]
+export const CRUMPLE_ROW = 2
+
+/** The zoom per loop period. */
+export const TIE_DYE_ZOOM = 8
+/** The noise lattice's coarsest cells: around the circle and per period. Their ratio (2 pi / log zoom) keeps the cells square on screen. */
+export const NOISE_AROUND = 6
+export const NOISE_DEEP = 2
+export const NOISE_OCTAVES = 3
+/** Light streaks per palette pass: the folds the dye barely reached run along the bands. */
+export const STREAKS = 6
+
+const fract = (value: number): number => value - Math.floor(value)
+const mod = (value: number, by: number): number => value - Math.floor(value / by) * by
+const clamp01 = (value: number): number => Math.max(0, Math.min(1, value))
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t
+const smoothstep = (from: number, to: number, value: number): number => {
+  const t = clamp01((value - from) / (to - from))
+  return t * t * (3 - 2 * t)
+}
+/** A triangle wave of period 1: 0 at whole numbers, 1 half way between. */
+export const triangle = (value: number): number => Math.abs(2 * (value - Math.floor(value + 0.5)))
+
+// A hash of a lattice point to 0..1 with no sine in it, so the GPU and the CPU agree closely (Dave Hoskins' hash12).
+const hash = (x: number, y: number): number => {
+  let a = fract(x * 0.1031)
+  let b = fract(y * 0.1031)
+  const d = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33)
+  a += d
+  b += d
+  return fract((a + b) * a)
+}
+
+/** How much of a pattern with this many repeats per pixel survives: all of it below one in six, none of it at one in two. */
+const keep = (repeatsPerPixel: number): number => clamp01(1.5 - 3 * repeatsPerPixel)
+
+/**
+ * Smooth noise, 0 to 1, that repeats once around the circle and once per period. `scale` multiplies the coarsest lattice, `seed` picks
+ * an unrelated field. `perPixel` is how much of the circle one pixel spans: an octave too fine to draw fades to its mean, so the
+ * center, where everything gets small, does not shimmer.
+ */
+export const wrappedNoise = (around: number, deep: number, scale: number, seed: number, perPixel: number): number => {
+  let total = 0
+  let weight = 0
+  let amplitude = 1
+  for (let octave = 0; octave < NOISE_OCTAVES; octave++) {
+    const cellsAround = NOISE_AROUND * scale * Math.pow(2, octave)
+    const cellsDeep = NOISE_DEEP * scale * Math.pow(2, octave)
+    const x = around * cellsAround
+    const y = deep * cellsDeep
+    const column = Math.floor(x)
+    const row = Math.floor(y)
+    const fx = x - column
+    const fy = y - row
+    const sx = fx * fx * (3 - 2 * fx)
+    const sy = fy * fy * (3 - 2 * fy)
+    const offset = 37 * (seed + octave)
+    const at = (i: number, j: number): number => hash(mod(column + i, cellsAround) + offset, mod(row + j, cellsDeep) + 2 * offset)
+    const value = mix(mix(at(0, 0), at(1, 0), sx), mix(at(0, 1), at(1, 1), sx), sy)
+    total += amplitude * (0.5 + (value - 0.5) * keep(perPixel * cellsAround))
+    weight += amplitude
+    amplitude *= 0.55
+  }
+  return total / weight
+}
+
+export type TieDyeSample = {
+  /** Palette position, in palette passes. Bands add whole numbers to it per turn and per period. */
+  position: number
+  /** How much dye: 0 pale, 0.5 the plain color, 1 dark and saturated. */
+  depth: number
+}
+
+// Crumple: blotches of dye, pale along the creases of the scrunched cloth. `tone` is the fine unevenness every pattern's depth gets.
+const crumple = (t: number, around: number, deep: number, perPixel: number, blotch: number, tone: number, contrast: number): TieDyeSample => {
+  const folds = mix(2, 4, t)
+  const crease = Math.min(triangle(folds * wrappedNoise(around, deep, 2, 6, perPixel)), triangle(folds * wrappedNoise(around, deep, 2, 7, perPixel) + 0.3))
+  const depth = 0.1 + 0.9 * smoothstep(0, 0.75, crease) + tone
+  return { position: 2.2 * wrappedNoise(around, deep, 1, 5, perPixel) + 0.5 * blotch, depth: clamp01(0.5 + (depth - 0.5) * contrast) }
+}
+
+/**
+ * One pattern at a point. `tight` (0 to 1, the shape's real part) is how tight the ties were: loose is wide soft bands with gentle
+ * edges and even color, tight is sharp jagged pleats and strong light and dark.
+ */
+export const tieDyeSample = (pattern: TieDyePattern, tight: number, around: number, deep: number, perPixel: number): TieDyeSample => {
+  const t = clamp01(tight)
+  const wander = wrappedNoise(around, deep, 1, 1, perPixel)
+  const blotch = wrappedNoise(around, deep, 2, 2, perPixel)
+  const grain = wrappedNoise(around, deep, 8, 3, perPixel)
+  const cloud = wrappedNoise(around, deep, 4, 4, perPixel)
+  const contrast = mix(0.45, 1, t)
+
+  if (pattern.pleats[0] === 0) return crumple(t, around, deep, perPixel, blotch, 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5), contrast)
+
+  // The pleats: two folds, each fading out where it gets too fine to draw.
+  const [coarse, fine] = pattern.pleats
+  const coarseKeep = keep(perPixel * coarse)
+  const fineKeep = keep(perPixel * fine)
+  const zig = (0.5 + (triangle(coarse * around + 1.2 * (wander - 0.5)) - 0.5) * coarseKeep + 0.45 * (0.5 + (triangle(fine * around + 2 * (blotch - 0.5)) - 0.5) * fineKeep)) / 1.45
+  const band = pattern.arms * around + pattern.turns * deep
+  const position = band + mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5)
+
+  // Streaks along the bands: pale where a fold kept the dye out, dark where it pooled in a pleat's valley.
+  const streakKeep = keep(perPixel * STREAKS * Math.hypot(pattern.arms, (pattern.turns * 2 * Math.PI) / Math.log(TIE_DYE_ZOOM)))
+  const streak = 0.5 + (triangle(STREAKS * position + 0.5 * (cloud - 0.5)) - 0.5) * streakKeep
+  const reach = 0.1 + 0.4 * smoothstep(0.35, 0.75, blotch) * (0.35 + 0.65 * zig)
+  const soft = 0.25 * (1 - t)
+  const light = smoothstep(reach - 0.08 - soft, reach + 0.3 + soft, streak)
+  const pool = smoothstep(0.55, 1, streak) * smoothstep(0.3, 0.8, 1 - zig)
+  const raw = 0.12 + 0.5 * light + 0.38 * pool + 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5)
+  return { position, depth: clamp01(0.5 + (raw - 0.5) * contrast) }
+}
+
+/**
+ * One pixel of the picture. `x`, `y` are screen coordinates in view units (the center is 0), `pixel` one pixel's size in the same
+ * units, `phase` the loop's progress in periods.
+ */
+export const tieDyePixel = (pattern: TieDyePattern, tight: number, x: number, y: number, pixel: number, phase: number): TieDyeSample => {
+  const r = Math.max(Math.hypot(x, y), 1e-6)
+  const around = Math.atan2(y, x) / (2 * Math.PI) + 0.5
+  const deep = Math.log(r) / Math.log(TIE_DYE_ZOOM) - phase
+  return tieDyeSample(pattern, tight, around, deep, pixel / (2 * Math.PI * r))
+}
+
+/** The pattern drawn at the shape's imaginary part (rounded; the shader blends two patterns between rows). */
+export const patternAt = (row: number): TieDyePattern => TIE_DYE_PATTERNS[Math.max(0, Math.min(TIE_DYE_PATTERNS.length - 1, Math.round(row)))]!
+
+/** How pale the lightest folds get (the share of cloth showing through) and how dark the deepest dye. */
+export const PALE_CLOTH = 0.58
+export const CLOTH_COLOR: readonly [number, number, number] = [0.97, 0.96, 0.93]
+export const DEEP_SHADE = 0.55
+export const DEEP_SATURATION = 1.25

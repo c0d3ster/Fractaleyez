@@ -6,6 +6,7 @@ import { mcmullenFamily } from './mcmullen'
 import { cubicFamily, quarticFamily } from './multibrot'
 import { quadraticFamily } from './quadratic'
 import { sineFamily } from './sine'
+import { tieDyeFamily } from './tie-dye'
 
 export * from './complex'
 export * from './family'
@@ -16,9 +17,10 @@ export { mcmullenFamily } from './mcmullen'
 export { cubicFamily, quarticFamily } from './multibrot'
 export { quadraticFamily } from './quadratic'
 export { sineFamily } from './sine'
+export { tieDyeFamily } from './tie-dye'
 
 /** Every family the Type picker offers, in its order. A preset stores the index, so only ever append. */
-export const FRACTAL_FAMILIES: readonly FractalFamily[] = [quadraticFamily, cubicFamily, quarticFamily, mcmullenFamily, exponentialFamily, sineFamily, bubblesFamily]
+export const FRACTAL_FAMILIES: readonly FractalFamily[] = [quadraticFamily, cubicFamily, quarticFamily, mcmullenFamily, exponentialFamily, sineFamily, bubblesFamily, tieDyeFamily]
 
 /** The family a stored `fractal.family` value names; anything unknown is the classic one. */
 export const getFractalFamily = (index: number): FractalFamily => FRACTAL_FAMILIES[Math.round(index)] ?? quadraticFamily
