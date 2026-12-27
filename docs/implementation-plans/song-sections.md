@@ -89,6 +89,29 @@ What is left, on the songs the model never saw: of the 323 drops with a clear st
 
 The numbers above with the shipped model on these same songs (drop F1 0.58) are higher because that model was trained on them; only the fold numbers say how it does on new music.
 
+## Look-ahead labeler
+
+A second model for when the whole song is on hand: a first draft of the labels to correct by ear, and later the reading for a track loaded on a deck before it plays. It is the same two stages of trees as the live tracker, with inputs the live one cannot have. `dump-features.mts --reverse` reads each song back to front, so the same 85 features describe what follows a moment, and `merge-ahead.py` puts them beside the forward ones (170 columns); stage 2 also gets stage 1's output over the next seconds (`train.py --ahead`). Same labels (drops moved onto the hit), same tree settings, same decoder, so the difference below is the look-ahead alone. To fit in memory, stage 2 trains on one slot in three away from any drop (20 s), at three times the weight.
+
+Out of fold on SSME (339 songs, 435 drops), Python decoder at the shipped settings:
+
+| | Drops on the hit P / R / F1 | Buildup F1 | Break F1 | Drop F1, expert labels |
+|---|---|---|---|---|
+| Clean, live | 0.496 / 0.451 / 0.472 | 0.442 | 0.577 | 0.443 |
+| Clean, look-ahead | 0.530 / 0.547 / 0.538 | 0.539 | 0.618 | 0.516 |
+| Room, live | 0.492 / 0.469 / 0.480 | 0.436 | 0.581 | 0.449 |
+| Room, look-ahead | 0.533 / 0.538 / 0.535 | 0.533 | 0.619 | 0.501 |
+| Laptop, live | 0.478 / 0.377 / 0.422 | 0.395 | 0.543 | 0.406 |
+| Laptop, look-ahead | 0.456 / 0.409 / 0.432 | 0.497 | 0.587 | 0.434 |
+
+Buildups gain most (about 0.10 F1 on every feed): knowing what a climb led to is what the live stage 1 lacks. Drops found on the hit go from 45% to 55% on the clean feed, which is the one a file gives.
+
+`label-ahead.py` writes the draft labels of a folder of songs in `gt.json`'s shape, from `models/lookahead-sections.pkl` (the two stages trained on all of SSME; scikit-learn 1.9.1). It moves each drop onto the largest low-end step within 1.5 s, the rule `snap-drops.py` uses. With that, 52% of the drops are marked within 0.25 s of the moved expert time (25% as called, 18% for the live model as called), and 56% within the on-the-hit window at P 0.55. That number flatters the labeler, since both times come from the same rule; it says the mark is on a step, not that the step is the one a listener would pick.
+
+Tried and not kept: picking the drops as the peaks of the model's output over the whole song in place of the live decoder (drop F1 on the hit 0.47 against 0.54; it finds a few more within 3 s but times them worse).
+
+Not done: no outside model is in it yet. All-In-One (beats, downbeats, segment boundaries) and Beat This! need the audio, which is not in this dataset's band levels, so their downbeats and boundaries as inputs, and a pass over the whole song's phrase structure, are the next things to add where the audio is. Nothing here was checked by ear.
+
 ## Song changes when the tempo changes
 
 A song crossfaded into one of a clearly different tempo, or a click to another song mid-track, used to go unnoticed: the boundary model hears gaps, fades and band shape, not tempo, and was trained only on gaps and short crossfades. One session ran its song clock for 10 minutes.

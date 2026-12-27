@@ -42,6 +42,9 @@ def pair(name: str, default: tuple[float, float]) -> tuple[float, float]:
 # Slots from DROP_POS around a labelled drop are the positives; the rest of DROP_IGNORE is left out of training (neither a drop nor not one).
 # The defaults suit labels to the second; with the drops moved onto the hit (snap-drops.py) pass --drop-pos 0,1 --drop-ignore=-0.25,2.5:
 # the slots before a hit then count as not a drop, so the model does not fire in the gap before one.
+# --ahead: the look-ahead labeler. The features carry what follows each slot as well (merge-ahead.py) and stage 2 also gets stage 1's output
+# over the next seconds. It needs the whole song, so it cannot run live and is not exported for the tracker.
+AHEAD = '--ahead' in sys.argv
 LOOSE_POS = (-0.5, 1.25)
 LOOSE_IGNORE = (-2.0, 3.0)
 DROP_POS = pair('--drop-pos', LOOSE_POS)
@@ -117,6 +120,14 @@ def load(dirs: list[str], gt: dict, grid: bool = True) -> dict:
         'ignore': np.concatenate(ignores), 'groups': np.concatenate(groups), 'ids': ids, 'conds': conds,
         'starts': np.concatenate([[0], np.cumsum(lengths)]),
     }
+
+
+def memory_ahead(p: np.ndarray, starts: np.ndarray) -> np.ndarray:
+    """memory() over the seconds that follow each slot instead of the ones before it: for the look-ahead labeler only."""
+    out = []
+    for a, b in zip(starts[:-1], starts[1:]):
+        out.append(memory(p[a:b][::-1], np.array([0, b - a]))[::-1])
+    return np.concatenate(out)
 
 
 def groups_to_track(data: dict) -> np.ndarray:
@@ -200,9 +211,29 @@ def main() -> None:
     for c, name in ((1, 'build'), (2, 'break')):
         print(f'stage1 {name}: P %.3f R %.3f F1 %.3f (argmax, out of fold)' % slot_f1(y, pred, c))
 
-    X2 = np.concatenate([X, p1, memory(p1, starts)], axis=1)
+    # --save-model <file>: the look-ahead labeler's two stages, trained on every song, pickled for label-ahead.py.
+    save_path = sys.argv[sys.argv.index('--save-model') + 1] if '--save-model' in sys.argv else None
+    if save_path and not AHEAD:
+        sys.exit('--save-model is for the look-ahead labeler (--ahead); the live model is written with --export')
+    stage1_all = HistGradientBoostingClassifier(**STAGE1, random_state=SEED).fit(X, y, sample_weight=weight) if save_path else None
+    stage2_inputs = [X, p1, memory(p1, starts)]
+    if AHEAD:
+        stage2_inputs.append(memory_ahead(p1, starts))
+    # The look-ahead inputs are twice as wide, so they stay float32 (the trees bin them anyway); the live model keeps float64 so it trains as before.
+    kind = np.float32 if AHEAD else np.float64
+    X2 = np.concatenate([part.astype(kind, copy=False) for part in stage2_inputs], axis=1)
+    del stage2_inputs
+    if AHEAD:
+        # Stage 2 has its own copy now, and two more of this size do not fit beside the fit's working memory.
+        X = data['X'] = X[:0]
     keep = ~data['ignore']
-    p2 = np.zeros(len(X))
+    if AHEAD:
+        # To fit in memory: away from any drop (20 s) one slot in three is trained on, at three times the weight.
+        near = maximum_filter1d(data['drop'].astype(np.int8), size=int(40 / SLOT) + 1, mode='constant') > 0
+        thinned = ~near & (np.arange(len(near)) % 3 != 0)
+        keep = keep & ~thinned
+        weight2 = np.where(near, weight2, weight2 * 3)
+    p2 = np.zeros(len(X2))
     for f, (train, test) in enumerate(folds):
         train = train[keep[train]]
         model = HistGradientBoostingClassifier(**STAGE2, random_state=SEED).fit(X2[train], data['drop'][train], sample_weight=weight2[train])
@@ -224,7 +255,14 @@ def main() -> None:
             json.dump(bundle(fold_models[f]['stage1'], fold_models[f]['stage2']), open(os.path.join(out, f'fold{f}.json'), 'w'), separators=(',', ':'))
         print('exported fold models')
 
+    if save_path:
+        import sklearn
+        stage2_all = HistGradientBoostingClassifier(**STAGE2, random_state=SEED).fit(X2[keep], data['drop'][keep], sample_weight=weight2[keep])
+        pickle.dump({'names': data['names'], 'stage1': stage1_all, 'stage2': stage2_all, 'sklearn': sklearn.__version__}, open(save_path, 'wb'))
+        print('saved', save_path, os.path.getsize(save_path) // 1024, 'KB')
     if '--export' in sys.argv:
+        if AHEAD:
+            sys.exit('--export writes the live tracker model; the look-ahead labeler is saved with --save-model')
         path = sys.argv[sys.argv.index('--export') + 1]
         # Stage 2 is trained on out-of-fold stage 1 output (what it will see at run time), and shipped with stage 1 trained on everything.
         m1 = HistGradientBoostingClassifier(**STAGE1, random_state=SEED).fit(X, y, sample_weight=weight)
