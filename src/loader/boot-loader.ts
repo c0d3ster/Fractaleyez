@@ -72,8 +72,8 @@ export class BootLoader {
   /** Whether the visual is hidden behind it: what shows meanwhile does not matter, so nothing needs to wait or fade. */
   isCovering = (): boolean => this.isCovered
 
-  /** `source` is what the look finds people in. */
-  start = (source: PeopleSourceKind): void => {
+  /** `source` is what the look finds people in, and `clips` the clips when it is those. */
+  start = (source: PeopleSourceKind, clips: readonly string[] = []): void => {
     if (this.root) return
     this.letters = [...TITLE].map(createLetter)
     const eye = element('loader__eye', element('loader__solid', ...Array.from({ length: SLICES }, (_, index) => createSlice(index))))
@@ -84,7 +84,7 @@ export class BootLoader {
     this.lastFrameAt = performance.now()
     this.draw(this.lastFrameAt)
     document.body.appendChild(this.root)
-    this.hold = peopleRegions.hold(source)
+    this.hold = peopleRegions.hold(source, clips)
     void this.hold.ready
       .then(() => Promise.race([startupTimeline.reached('meaningful'), wait(LAYERS_WAIT_MS)]))
       .then(() => {

@@ -1,9 +1,10 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 
 import { perfProbe } from '../perf'
 import { videoFrameSignal } from '../video-frame-signal'
 import { checkGpu } from './check-gpu'
 import { MaskError, MaskFailure } from './mask-error'
+import { putMask } from './mask-texture'
 import { hasPeople, Mask } from './masks'
 import { isMaskResponse, MaskRequest, MaskResponse } from './messages'
 import { isModelCached } from './model-cache'
@@ -215,15 +216,8 @@ export class WorkerPersonMask implements PersonMaskSource {
   }
 
   /** Puts a mask in the texture, which is replaced only when the size changes. */
-  private show = ({ data, width, height }: Mask): THREE.DataTexture => {
-    if (this.texture?.image.width !== width || this.texture.image.height !== height) {
-      this.texture?.dispose()
-      this.texture = new THREE.DataTexture(data, width, height, THREE.RedFormat)
-      this.texture.minFilter = THREE.LinearFilter
-      this.texture.magFilter = THREE.LinearFilter
-    }
-    this.texture.image.data = data
-    this.texture.needsUpdate = true
+  private show = (mask: Mask): THREE.DataTexture => {
+    this.texture = putMask(this.texture, mask)
     return this.texture
   }
 

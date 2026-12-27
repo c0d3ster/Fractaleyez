@@ -31,6 +31,13 @@ export const clipUrl = (clip: string, fullRes: boolean = wantsFullRes()): string
   return LIGHT_CLIPS[clip] ?? clip
 }
 
+// The built-in clips whose people were found ahead of time (`pnpm clip-outlines`), so the people model never has to look at them.
+const CLIPS_WITH_OUTLINES: ReadonlySet<string> = new Set(['galaxy.mp4', 'earth.mp4', 'shuffling.mp4'])
+
+/** Where a clip's saved outlines are, or null for a clip or a camera without any. */
+export const clipOutlinesUrl = (clip: string): string | null =>
+  CLIPS_WITH_OUTLINES.has(clip) ? `/clip-outlines/${clip.replace(/\.[^.]+$/, '')}.outlines` : null
+
 export const videoConfig = {
   clips: ['galaxy.mp4', 'earth.mp4'],
   allClips: ['galaxy.mp4', 'earth.mp4', 'shuffling.mp4', LIVE_CLIP],

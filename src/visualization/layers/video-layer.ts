@@ -97,7 +97,7 @@ type VideoSlot = {
   exposure: ExposureWatch | null
 }
 
-type HeldPicture = Pick<PeopleView, 'picture' | 'mask' | 'clip' | 'strength' | 'arrivedAt'>
+type HeldPicture = Pick<PeopleView, 'picture' | 'mask' | 'clip' | 'strength' | 'arrivedAt' | 'isSaved'>
 
 export type VideoLayerOptions = {
   /** Compiles what the compositor needs to show a trail off the layer's region (LayerCompositor.compileSpill). A trail waits for it. */
@@ -221,7 +221,7 @@ export class VideoLayer implements Layer {
     if (!slot) return null
     if (isLiveClip(slot.src)) return { kind: 'camera' }
     const isCameraNext = this.incoming !== null && isLiveClip(this.incoming.src)
-    return { kind: 'clip', video: slot.video, arrivedAt: slot.arrivedAt, isCameraNext }
+    return { kind: 'clip', video: slot.video, name: slot.src, arrivedAt: slot.arrivedAt, isCameraNext }
   }
 
   /**
@@ -580,6 +580,9 @@ export class VideoLayer implements Layer {
         if (!this.isHeld(slot)) {
           slot.shownAt = now
           this.redrawGate.markDirty()
+          videoFrameSignal.mark()
+        } else if (this.peopleView?.isSaved) {
+          // Its outline is already here, so it can be drawn as soon as any other clip's frame.
           videoFrameSignal.mark()
         }
       }

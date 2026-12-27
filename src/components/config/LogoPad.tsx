@@ -40,6 +40,7 @@ const toPercent = (fraction: number): string => `${fraction * 100}%`
 // Without the leading zero (.50, not 0.50), so the X, Y and Zoom readouts fit on one line.
 const format = (value: number): string => value.toFixed(2).replace(/^0\./, '.')
 
+const selectClips = (config: AppConfig): AppConfig['video']['clips'] => config.video.clips
 const selectLogo = (config: AppConfig): AppConfig['logo'] => config.logo
 // Whether the look has the logo follow someone. Whether anyone can be found is not in the config (canFindPeople).
 const selectFollows = ({ layers, people, video }: AppConfig): boolean => logoFollows(layers, people, video.clips, { canFind: true })
@@ -66,7 +67,8 @@ const sizeOf = ({ width, height }: PadPoint): PadSize => ({ width, height })
 const LogoPadInner = ({ updateConfigItem, resetConfigItem }: LogoPadProps): React.ReactElement => {
   const logo = useConfigSelector(selectLogo)
   const wantsFollow = useConfigSelector(selectFollows)
-  const canFind = useSyncExternalStore(peopleRegions.subscribe, canFindPeople)
+  const clips = useConfigSelector(selectClips)
+  const canFind = useSyncExternalStore(peopleRegions.subscribe, () => canFindPeople(clips))
   const follows = wantsFollow && canFind
   const grab = useRef<Grab>(NO_GRAB)
   const firstPress = useRef<{ at: number, target: LogoPadTarget }>({ at: 0, target: 'empty' })

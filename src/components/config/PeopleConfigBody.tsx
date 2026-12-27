@@ -6,7 +6,7 @@ import './PeopleConfigBody.css'
 import type { AppConfig, ContoursDirection, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import { isTypeOn } from '../../config/layerStack'
 import { peopleSourceKind } from '../../visualization/layers/plan'
-import { canRunPeopleModel, peopleRegions } from '../../visualization/person-mask'
+import { canShowPeople, peopleRegions } from '../../visualization/person-mask'
 import { ConfigSectionItems } from './ConfigSectionItems'
 import { shallowEqual } from './context/configStore'
 import { useConfigContext } from './context/ConfigProvider'
@@ -19,6 +19,7 @@ type Picked = Pick<PeopleConfigSection, 'trail' | 'contours' | 'contoursDirectio
 
 // What the chips and switches draw. The sliders read their own values (ConfigSectionItems), so moving one does not draw these again.
 const selectPicked = ({ people: { trail, contours, contoursDirection, shockwave, glow, thirdEye, tunnel, lean } }: AppConfig): Picked => ({ trail, contours, contoursDirection, shockwave, glow, thirdEye, tunnel, lean })
+const selectCanShow = ({ video }: AppConfig): boolean => canShowPeople(video.clips)
 const selectIsVideoOn = ({ layers, video }: AppConfig): boolean => peopleSourceKind(layers, video.clips) !== null
 // The layers the Follow effects act on. Booleans, so a change of opacity or order does not draw the tab again.
 const selectIsOrbitOn = ({ layers }: AppConfig): boolean => isTypeOn(layers, 'orbit')
@@ -43,7 +44,8 @@ export const PeopleConfigBody = (): React.ReactElement => {
   const people = useConfigSelector(selectPicked, shallowEqual)
   const isVideoOn = useConfigSelector(selectIsVideoOn)
   const regions = useSyncExternalStore(peopleRegions.subscribe, peopleRegions.getState)
-  const notice = peopleNotice(regions, canRunPeopleModel(), isVideoOn)
+  const canShow = useConfigSelector(selectCanShow)
+  const notice = peopleNotice(regions, canShow, isVideoOn)
   const { trail, contoursDirection } = people
   const picked = trail.value
   const isOff = picked === 'off'
