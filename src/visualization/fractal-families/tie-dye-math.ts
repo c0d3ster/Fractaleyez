@@ -13,23 +13,33 @@
  * reached, pale) to 1 (a valley where the dye pooled and sat longest, dark and saturated).
  */
 export type TieDyePattern = {
-  key: 'bullseye' | 'spiral' | 'crumple'
-  /** Palette passes around the circle: 0 for rings, 1 for a spiral whose arms are the palette's colors. A whole number. */
+  key: 'bullseye' | 'sunburst' | 'spiral' | 'mandala' | 'crumple'
+  /** Palette passes around the circle: 0 for rings, 1 for a spiral whose arms are the palette's colors, 2 for a sunburst's wedges. A whole number. */
   arms: number
   /** Palette passes per loop period going outward. A whole number, so one period later every color is back where it was. */
   turns: number
-  /** Folds around the circle, coarse and fine. Whole numbers. */
+  /** Folds, coarse and fine. Whole numbers. */
   pleats: readonly [number, number]
+  /** Which way the pleats are counted: around the circle (the bands zigzag as they go round), or outward per period (a sunburst's wedges zigzag as they go out). */
+  pleatsRun: 'around' | 'outward'
+  /** Mirrored wedges around the circle (a mandala's points), 0 for none. The angle is folded back and forth this many times. */
+  mirror: number
+  /** How far, in palette passes, the bands shift from a mirrored wedge's seam to its middle: what bends rings into petals. Negative pushes the middle outward, so the petals are round with cusps between them. */
+  lift: number
+  /** The pleats' strength against the spiral's. */
+  zigzag: number
 }
 
-/** In tour order: index 0, 1 and 2 are the shape pad's rows and the tour's thirds. Spiral is in the middle, where the Tour starts. */
+/** In tour order: each index is a row of the shape pad and a share of the tour. Spiral is in the middle, where the Tour starts. */
 export const TIE_DYE_PATTERNS: readonly TieDyePattern[] = [
-  { key: 'bullseye', arms: 0, turns: 2, pleats: [30, 62] },
-  { key: 'spiral', arms: 1, turns: 1, pleats: [22, 52] },
+  { key: 'bullseye', arms: 0, turns: 2, pleats: [30, 62], pleatsRun: 'around', mirror: 0, lift: 0, zigzag: 1 },
+  { key: 'sunburst', arms: 2, turns: 0, pleats: [5, 11], pleatsRun: 'outward', mirror: 0, lift: 0, zigzag: 0.6 },
+  { key: 'spiral', arms: 1, turns: 1, pleats: [22, 52], pleatsRun: 'around', mirror: 0, lift: 0, zigzag: 1 },
+  { key: 'mandala', arms: 0, turns: 2, pleats: [5, 12], pleatsRun: 'around', mirror: 8, lift: -0.45, zigzag: 0.8 },
   // Crumple has no bands or pleats: its dye and creases come from the noise alone.
-  { key: 'crumple', arms: 0, turns: 0, pleats: [0, 0] },
+  { key: 'crumple', arms: 0, turns: 0, pleats: [0, 0], pleatsRun: 'around', mirror: 0, lift: 0, zigzag: 0 },
 ]
-export const CRUMPLE_ROW = 2
+export const CRUMPLE_ROW = TIE_DYE_PATTERNS.length - 1
 
 /** The zoom per loop period. */
 export const TIE_DYE_ZOOM = 8
@@ -115,24 +125,33 @@ const crumple = (t: number, around: number, deep: number, perPixel: number, blot
  */
 export const tieDyeSample = (pattern: TieDyePattern, tight: number, around: number, deep: number, perPixel: number): TieDyeSample => {
   const t = clamp01(tight)
-  const wander = wrappedNoise(around, deep, 1, 1, perPixel)
-  const blotch = wrappedNoise(around, deep, 2, 2, perPixel)
-  const grain = wrappedNoise(around, deep, 8, 3, perPixel)
-  const cloud = wrappedNoise(around, deep, 4, 4, perPixel)
+  // A mirrored pattern folds the angle back and forth, and reads its noise along the fold, so every wedge is its neighbor's mirror.
+  const folded = pattern.mirror > 0 ? triangle(pattern.mirror * around) : around
+  const noiseAround = pattern.mirror > 0 ? folded / (2 * pattern.mirror) : around
+  const wander = wrappedNoise(noiseAround, deep, 1, 1, perPixel)
+  const blotch = wrappedNoise(noiseAround, deep, 2, 2, perPixel)
+  const grain = wrappedNoise(noiseAround, deep, 8, 3, perPixel)
+  const cloud = wrappedNoise(noiseAround, deep, 4, 4, perPixel)
   const contrast = mix(0.45, 1, t)
 
   if (pattern.pleats[0] === 0) return crumple(t, around, deep, perPixel, blotch, 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5), contrast)
 
-  // The pleats: two folds, each fading out where it gets too fine to draw.
+  // The pleats: two folds, each fading out where it gets too fine to draw. `rate` is how fast their coordinate moves against the angle.
+  const outward = (2 * Math.PI) / Math.log(TIE_DYE_ZOOM)
+  const foldRate = pattern.mirror > 0 ? 2 * pattern.mirror : 1
+  const along = pattern.pleatsRun === 'outward' ? deep : folded
+  const rate = pattern.pleatsRun === 'outward' ? outward : foldRate
   const [coarse, fine] = pattern.pleats
-  const coarseKeep = keep(perPixel * coarse)
-  const fineKeep = keep(perPixel * fine)
-  const zig = (0.5 + (triangle(coarse * around + 1.2 * (wander - 0.5)) - 0.5) * coarseKeep + 0.45 * (0.5 + (triangle(fine * around + 2 * (blotch - 0.5)) - 0.5) * fineKeep)) / 1.45
-  const band = pattern.arms * around + pattern.turns * deep
-  const position = band + mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5)
+  const coarseKeep = keep(perPixel * coarse * rate)
+  const fineKeep = keep(perPixel * fine * rate)
+  const zig = (0.5 + (triangle(coarse * along + 1.2 * (wander - 0.5)) - 0.5) * coarseKeep + 0.45 * (0.5 + (triangle(fine * along + 2 * (blotch - 0.5)) - 0.5) * fineKeep)) / 1.45
+  // The lift follows a quarter sine across a wedge: steep at the seam, flat in the middle, so each wedge is a round petal with a cusp
+  // between it and the next, not a straight-sided point.
+  const band = pattern.arms * around + pattern.turns * deep + pattern.lift * Math.sin(0.5 * Math.PI * folded)
+  const position = band + pattern.zigzag * mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5)
 
   // Streaks along the bands: pale where a fold kept the dye out, dark where it pooled in a pleat's valley.
-  const streakKeep = keep(perPixel * STREAKS * Math.hypot(pattern.arms, (pattern.turns * 2 * Math.PI) / Math.log(TIE_DYE_ZOOM)))
+  const streakKeep = keep(perPixel * STREAKS * Math.hypot(pattern.arms + (pattern.mirror > 0 ? Math.abs(pattern.lift) * foldRate * 0.5 * Math.PI : 0), pattern.turns * outward))
   const streak = 0.5 + (triangle(STREAKS * position + 0.5 * (cloud - 0.5)) - 0.5) * streakKeep
   const reach = 0.1 + 0.4 * smoothstep(0.35, 0.75, blotch) * (0.35 + 0.65 * zig)
   const soft = 0.25 * (1 - t)
