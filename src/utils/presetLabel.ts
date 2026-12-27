@@ -3,10 +3,13 @@
 /** The form a preset name is saved in: trimmed, with every run of whitespace collapsed to one space. */
 export const normalizePresetName = (name: string): string => name.trim().replace(/\s+/g, ' ')
 
-/** Human-readable label: camelCase → words; does not add spaces before capitals that already follow a space. */
+/**
+ * Human-readable label: camelCase → words; does not add spaces before capitals that already follow a space.
+ * After a digit only a capital that starts a word is split off, so `area51Dive` splits and `3D` or `4K` stays whole.
+ */
 export const toLabel = (name: string): string =>
   normalizePresetName(name)
-    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/([a-z])(?=[A-Z])|(\d)(?=[A-Z][a-z])/g, '$& ')
     .replace(/^./, c => c.toUpperCase())
 
 /** The body of a save refused because its label matches another visible preset's (server/services/NameConflictError.ts). */

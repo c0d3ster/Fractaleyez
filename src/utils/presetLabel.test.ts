@@ -16,6 +16,11 @@ describe('toLabel', () => {
     expect(toLabel('default')).toBe('Default')
   })
 
+  it('keeps a number and its letter together', () => {
+    expect(toLabel('@user 3D')).toBe('@user 3D')
+    expect(toLabel('spin3D')).toBe('Spin3D')
+  })
+
   it('leaves a name that already reads as a label alone', () => {
     expect(toLabel('My Preset')).toBe('My Preset')
     expect(toLabel('  My   Preset ')).toBe('My Preset')
