@@ -265,7 +265,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
   const getVisualCenter = (): { x: number; y: number } => steeringFractal()?.getSteerPosition() ?? camera.getTrailPosition()
-  const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter, () => followed?.tunnel ?? null)
+  const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter, () => followed?.tunnel ?? null, compositor.renderBehind)
   compileWithin(compileScene(renderer, compositor.getScene(), compositor.getCamera()))
     .catch(() => undefined)
     .then(() => {

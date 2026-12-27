@@ -76,9 +76,11 @@ const SHOTS = {
   'outline-shockwave-in': { setup: `${PLAIN};${outline(['shockwave'], { direction: 'in', reach: 50 })}`, settle: 9000, onBeat: true },
   // The Shockwave in Effects on the same picture, to compare how the two refract.
   'effects-shockwave': { setup: `${PLAIN};${set('effects', 'shockwave', true)}`, settle: 9000, onBeat: true },
-  // The fragments are out for under half a second after a beat.
+  // The person is spread out for under half a second after a beat.
   'outline-disperse': { setup: `${PLAIN};${outline(['disperse'], { reach: 50 })}`, settle: 9000, onBeat: true },
   'outline-disperse-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${outline(['disperse', 'glow'])}`, settle: 9000, onBeat: true },
+  // Over the Orbit, which shows through where the person has broken up.
+  'outline-disperse-orbit': { setup: `${ORBIT_BEHIND};${outline(['disperse'], { reach: 40 })}`, settle: 9000, onBeat: true },
   'outline-all': { setup: `${PLAIN};${outline(['contours', 'shockwave', 'glow', 'disperse'])}`, settle: 9000 },
   // With a trail and a region: Video only on the people, a Color trail behind them and the outlines over both.
   'outline-trail-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('color')};${outline(['contours', 'glow'])}`, settle: 9000 },

@@ -64,7 +64,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Contours | The person's outline echoes outward with the music: every beat sends out a new line in a palette color. With In, the lines close in on the middle of the body |
 | Shockwave | On a loud beat, a ring in the person's shape bursts out and bends everything behind it |
 | Glow | Light around the outline that swells with the beat |
-| Disperse | On a beat, the outline breaks into square fragments that fly out from it and pull back in |
+| Disperse | On a beat, the outer part of the person breaks into pieces that spread outward, and what is behind them shows through. Then it pulls back in |
 | Third eye | The logo sits on the forehead and tilts with the head |
 | Tunnel | The far end of the orbit tunnel and the center of the fractal stay behind the head |
 | Lean | Orbit and the fractal tilt with the person's body, on top of Rotation |
@@ -85,11 +85,12 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 ### Disperse
 
-- Each beat breaks the rim of the person into square fragments in three sizes. They fly out from the outline, the small ones furthest, and are back before the next beat (90 ms out, 380 ms back).
-- Reach sets how far they fly, the same slider as the other outline effects. A louder beat throws them further, up to the whole Reach, and the fragments are a little larger at a longer Reach.
-- Only the rim breaks up. The middle of the body stays whole.
-- They always fly outward: the Out / In switch does not turn them.
-- A fragment is a piece of whatever shows on the person, so it reads best where that differs from what is around them: Video on People, or a person in front of a plain room.
+- Each beat breaks up the outer part of the person and spreads it out past the outline along fine rays, then pulls it back in before the next beat (90 ms out, 380 ms back).
+- How much of the person breaks up goes by how heavy the hit is: 5% of the screen's height into the body on the quietest beat, 25% on the loudest. At 25% most of a head or an arm comes apart.
+- The pieces come in three sizes laid over each other (fine dust, shards, chunks), at the picture's own sharpness. No blocks.
+- Where the person has broken up, what is behind them shows through: the stack as it is off a person. That needs a layer on People or Background. With every layer on Everywhere there is nothing else behind them, so the body stays whole and only the spread past the outline shows.
+- Reach sets how far the pieces go past the outline, the same slider as the other outline effects. A louder beat sends them further, up to the whole Reach.
+- They always go outward: the Out / In switch does not turn them.
 
 ### Third eye
 
@@ -181,7 +182,7 @@ Built (#483):
 - Shockwave fires on every detected beat, like the one in Effects, and not on Auto's drop wave. Its ring is as narrow and pushes as hard as that one's, so it refracts the picture the same way, and it travels 2.2 times the Reach, out or in with the same switch as Contours. Glow always shows clearly and swells with the beat to a thick band of light, almost the whole Reach wide.
 - Reach is 5 to 50 hundredths of the screen's height, 25 by default, and sets how far all three go.
 - The people section has `contours`, `contoursDirection`, `shockwave`, `glow`, `disperse` and `reach`. An outline effect counts as using the mask, with Video at 0% too.
-- Disperse (added after #483, `outline-disperse.ts`) is drawn in the same pass, after Shockwave and before Glow: the screen is cut into squares, and a square near the outline shows the picture from back the way its fragment flew, when that place is on a person. It has no control of its own.
+- Disperse (#507, `outline-disperse.ts`) is drawn in the same pass, after Shockwave and before Glow: the outer part of the person is stretched out along the way the distance grows and thinned by noise at three sizes. Where it has thinned on a person the pass shows the stack as it is off a person, which the compositor draws into a target of the pass's own (`LayerCompositor.renderBehind`, one more composite) only while a burst is out. It has no control of its own.
 - `scripts/bench/people-shots.js` has the outline shots (`docs/screenshots/people-effects/outline-*.png`), on the beeps of Chrome's fake microphone.
 
 Left:

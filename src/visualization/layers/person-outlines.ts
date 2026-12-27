@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import type { Pass } from 'postprocessing'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import type { PeopleConfigSection } from '../../config/configDefaults'
@@ -11,7 +10,7 @@ import { compileWithin } from './compile-scene'
 import { stepOpacity } from './fade'
 import { OutlineDisperse } from './outline-disperse'
 import { Contours, energyShare, MAX_CONTOURS, outlineGlow, reachHeights } from './outline-motion'
-import { OutlinePass } from './outline-pass'
+import { DrawBehind, OutlinePass } from './outline-pass'
 import { OutlineWave } from './outline-wave'
 import { Crop, drawnAspect } from './video-crop'
 import { outlineFragmentShader, outlineVertexShader } from './person-outlines.glsl'
@@ -58,7 +57,7 @@ const EFFECTS: readonly Effect[] = ['contours', 'shockwave', 'glow', 'disperse']
  * is no pass, no program and no texture. The program compiles ahead (`compileAsync`), and nothing shows until it has.
  */
 export class PersonOutlines {
-  readonly pass: Pass
+  readonly pass: OutlinePass
   private readonly material: THREE.ShaderMaterial
   // A triangle with only positions, as postprocessing draws a pass with, so the program compiled ahead is the one the pass uses.
   private readonly compileGeometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
@@ -77,7 +76,8 @@ export class PersonOutlines {
   private reach = reachHeights(NaN)
   private readonly glowColor = new THREE.Vector3()
 
-  constructor(private readonly renderer: THREE.WebGLRenderer) {
+  /** `drawBehind` draws the stack as it is off a person, which the Disperse shows through the people. Without it they stay whole. */
+  constructor(private readonly renderer: THREE.WebGLRenderer, drawBehind?: DrawBehind) {
     this.material = new THREE.ShaderMaterial({
       vertexShader: outlineVertexShader,
       fragmentShader: outlineFragmentShader,
@@ -94,13 +94,14 @@ export class PersonOutlines {
         uLineCount: { value: 0 },
         uWave: { value: new THREE.Vector3() },
         uDisperse: { value: new THREE.Vector4() },
+        uBehind: { value: null },
         uGlow: { value: new THREE.Vector4() },
       },
       depthTest: false,
       depthWrite: false,
       blending: THREE.NoBlending,
     })
-    this.pass = new OutlinePass(this.material)
+    this.pass = new OutlinePass(this.material, drawBehind)
   }
 
   /** Whether an effect is there to draw, one that is fading out included. While it is, the people's mask stays in use. */
@@ -236,11 +237,12 @@ export class PersonOutlines {
     return into.z !== 0
   }
 
-  /** The fragments fly less far while the effect fades, so they are home when it is gone. */
+  /** The people spread less far while the effect fades, so they are whole when it is gone. */
   private setDisperse = (level: number): boolean => {
     const thrown = level > 0 ? this.disperse.draw(this.reach) : null
     const into: THREE.Vector4 = this.material.uniforms.uDisperse!.value
-    into.set((thrown?.spread ?? 0) * level, thrown?.seed ?? 0, thrown?.cell ?? 0, thrown?.limit ?? 0)
+    into.set((thrown?.spread ?? 0) * level, thrown?.seed ?? 0, (thrown?.depth ?? 0) * level, 0)
+    this.pass.wantsBehind = into.x > 0
     return into.x > 0
   }
 

@@ -302,12 +302,12 @@ describe('PersonOutlines', () => {
     expect(lines()).toHaveLength(1)
     expect(uniform<THREE.Vector3>('uWave').z).toBeGreaterThan(0)
     expect(uniform<THREE.Vector4>('uGlow').w).toBeGreaterThan(0)
-    // The fragments start at the outline, so they show from the frame after the beat.
+    // It starts at the outline, so it shows from the frame after the beat.
     run(1, { settings })
     expect(uniform<THREE.Vector4>('uDisperse').x).toBeGreaterThan(0)
   })
 
-  it('throws fragments out with Disperse on a beat, as far as the Reach at most, and has them home before the next', async () => {
+  it('spreads the rim of the person out with Disperse on a beat, as far as the Reach at most, and has them whole before the next', async () => {
     const settings = settingsOf({ disperse: true }, 'out', 30)
     await compiled(settings)
     run(FADE_FRAMES, { settings })
@@ -318,18 +318,20 @@ describe('PersonOutlines', () => {
     const out = uniform<THREE.Vector4>('uDisperse').clone()
     expect(out.x).toBeGreaterThan(0.1)
     expect(out.x).toBeLessThanOrEqual(0.3)
-    expect(out.w).toBeCloseTo(0.3)
     expect(out.z).toBeGreaterThan(0.005)
+    expect(out.z).toBeLessThanOrEqual(0.25)
+    expect(outlines.pass.wantsBehind).toBe(true)
     run(4, { settings })
     expect(uniform<THREE.Vector4>('uDisperse').x).toBeLessThan(out.x)
     // 500 ms after the beat, which is the next one at 120 BPM.
     expect(run(4, { settings })).toBe(false)
-    // A square shows the picture from back the way it flew, when that place is on a person.
-    expect(outlineFragmentShader).toMatch(/blockDistance\(middle - back\) < 0\.0/)
+    expect(outlines.pass.wantsBehind).toBe(false)
+    // A pixel shows the rim's picture from back along its ray, and where the rim has thinned out on a person, what is behind them.
     expect(outlineFragmentShader).toContain('texture2D(uPicture, uv - back)')
+    expect(outlineFragmentShader).toMatch(/reach < 0\.0 \? texture2D\(uBehind, uv\)\.rgb : color/)
   })
 
-  it('breaks the outline up another way on each burst', async () => {
+  it('spreads in another pattern on each burst', async () => {
     const settings = settingsOf({ disperse: true })
     await compiled(settings)
     run(FADE_FRAMES, { settings })
