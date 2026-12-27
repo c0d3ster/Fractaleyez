@@ -12,8 +12,12 @@ import { perfProbe } from '../perf'
 import type { PeopleView } from '../person-mask'
 import { planLayers, targetOpacity, usesRegions } from './plan'
 import { RegionFade } from './region-fade'
+import { Crop, FULL_CROP } from './video-crop'
 
-type MaskView = Pick<PeopleView, 'mask' | 'strength' | 'clip'>
+type MaskView = Pick<PeopleView, 'mask' | 'strength' | 'clip'> & {
+  /** The part of the picture the mask was made from that is on the screen. */
+  crop: Crop
+}
 
 export type LayerCompositorOptions = {
   /** Per-layer render target scale against the drawing buffer (default 1). Soft layers can go below 1. */
@@ -82,6 +86,7 @@ export class LayerCompositor {
       uPersonStrength: { value: 0 },
       uHasMask: { value: false },
       uMaskMirrored: { value: true },
+      uMaskCrop: { value: new THREE.Vector4(0, 0, 1, 1) },
       uCount: { value: 0 },
     }
     for (let i = 0; i < MAX_COMPOSITE_LAYERS; i++) uniforms[`uLayer${i}`] = { value: this.blank }
@@ -152,6 +157,8 @@ export class LayerCompositor {
     this.material.uniforms.uHasMask!.value = people !== null
     // The camera is drawn mirrored, a clip is not.
     this.material.uniforms.uMaskMirrored!.value = people?.clip === null
+    const { x, y, width, height } = people?.crop ?? FULL_CROP
+    this.material.uniforms.uMaskCrop!.value.set(x, y, width, height)
     // Every layer in the stack, not only the planned ones: one at opacity 0 is not drawn, but what it plays goes on.
     order.forEach((key) => this.layers.get(key)?.update?.(deltaTime))
     let spill: Spill | null = null

@@ -12,6 +12,7 @@ import { stepOpacity } from './fade'
 import { Contours, energyShare, MAX_CONTOURS, outlineGlow, reachHeights } from './outline-motion'
 import { OutlinePass } from './outline-pass'
 import { OutlineWave } from './outline-wave'
+import { Crop, drawnAspect } from './video-crop'
 import { outlineFragmentShader, outlineVertexShader } from './person-outlines.glsl'
 
 /** The people in the Video layer's picture this frame, as the outline effects take them. */
@@ -24,6 +25,8 @@ export type OutlineFrame = {
   strength: number
   /** When the frame the mask was made from came. A new time is a new mask. */
   arrivedAt: number
+  /** The part of the picture that is on the screen. */
+  crop: Crop
 }
 
 /** The part of the people section the outline effects read. */
@@ -40,6 +43,8 @@ export type OutlineScreen = {
 }
 
 type Effect = 'contours' | 'shockwave' | 'glow'
+// Two aspects this close are the same picture: the crop's share of it is worked out anew each frame.
+const SAME_ASPECT = 1e-6
 const EFFECTS: readonly Effect[] = ['contours', 'shockwave', 'glow']
 
 /**
@@ -79,6 +84,7 @@ export class PersonOutlines {
         uDistance: { value: null },
         uFieldSize: { value: new THREE.Vector2(1, 1) },
         uMaskMirrored: { value: false },
+        uMaskCrop: { value: new THREE.Vector4(0, 0, 1, 1) },
         uAspect: { value: 1 },
         uPixel: { value: 0.001 },
         uLines: { value: Array.from({ length: MAX_CONTOURS }, () => new THREE.Vector3()) },
@@ -115,8 +121,10 @@ export class PersonOutlines {
     if (frame) {
       this.strength = frame.strength
       this.material.uniforms.uMaskMirrored!.value = frame.isMirrored
+      const { x, y, width, height: cropHeight } = frame.crop
+      this.material.uniforms.uMaskCrop!.value.set(x, y, width, cropHeight)
       // Only while something shows it: a mask that comes while every effect is off costs nothing.
-      if (this.isShowing()) this.measure(frame, aspect)
+      if (this.isShowing()) this.measure(frame, drawnAspect(aspect, frame.crop))
     }
     // A beat only starts something from an outline that is there. What is already out goes on either way.
     const isHeard = audio.beat.fresh && frame !== null && frame.strength > 0
@@ -167,11 +175,11 @@ export class PersonOutlines {
     }
   }
 
-  /** Makes the distance from this mask's outline, unless it is the one already made. */
+  /** Makes the distance from this mask's outline, unless it is the one already made. `aspect` is the whole picture's as drawn, so moving the crop makes nothing new. */
   private measure = ({ cells, arrivedAt }: OutlineFrame, aspect: number): void => {
     const { data, width, height } = cells
     const made = this.fieldOf
-    if (made && made.data === data && made.arrivedAt === arrivedAt && made.aspect === aspect && this.field?.image.width === width && this.field.image.height === height) return
+    if (made && made.data === data && made.arrivedAt === arrivedAt && Math.abs(made.aspect - aspect) < SAME_ASPECT && this.field?.image.width === width && this.field.image.height === height) return
     this.fieldOf = { data, arrivedAt, aspect }
     this.fieldCount++
     this.distances = outlineDistance(cells, aspect, this.distances ?? undefined)

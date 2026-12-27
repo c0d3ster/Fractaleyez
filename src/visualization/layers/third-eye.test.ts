@@ -136,7 +136,7 @@ describe('the Third eye on a drawn person', () => {
     const people = [drawPerson(person, ASPECT)]
     let last = tracker.step(16, EYE, null, { aspect: ASPECT, crossfadeMs: 400 })
     for (let ms = 16; ms <= 2000; ms += 16) {
-      last = tracker.step(16, EYE, { people, isMirrored: source === null, source, arrivedAt: Math.floor(ms / 48) * 48 }, { aspect: ASPECT, crossfadeMs: 400 })
+      last = tracker.step(16, EYE, { people, isMirrored: source === null, source, arrivedAt: Math.floor(ms / 48) * 48, crop: { x: 0, y: 0, width: 1, height: 1 } }, { aspect: ASPECT, crossfadeMs: 400 })
     }
     if (!last.head) throw new Error('nobody was followed')
     return { head: last.head, amount: last.eye, placeAmount: last.eye, aspect: ASPECT }

@@ -66,6 +66,7 @@ export type OutlineFrame = { mask: Mask; people: readonly PersonShape[] }
 /** The outlines of one clip, unpacked. */
 export type ClipOutlines = {
   clip: string
+  fps: number
   frameCount: number
   /** Nobody is in any frame. */
   isEmpty: boolean
@@ -104,6 +105,7 @@ export const unpackOutlines = async (packed: Uint8Array<ArrayBuffer>): Promise<C
   })
   return {
     clip,
+    fps,
     frameCount,
     isEmpty: total === 0,
     at: (seconds) => {

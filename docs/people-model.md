@@ -67,6 +67,8 @@ Add `?masks=1` to the address (`https://www.fractaleyez.com/?masks=1`) and turn 
 
 `pnpm clip-outlines` runs the same model and decoding over every built-in clip and writes what it finds to `public/clip-outlines/`, so nobody's machine has to: a phone plays them at the clip's own frame rate, and nothing is downloaded but the outlines (311 KB for `shuffling.mp4`). It leaves out anyone who shows for a moment only, like a reflection. It runs on the CPU at about a second a frame, downloads the model from the production bucket (or reads `PEOPLE_MODEL_PATH`), and needs ffmpeg.
 
+It also saves where the largest person is through the clip to `src/config/clipFocus.json`, smoothed, for the crop that follows them on a narrow screen.
+
 Run it after a clip is added or replaced. Each file has the hash of its clip, and a test fails when they no longer match. If a file does not download, the app uses the model on that clip.
 
 ## Checking the mask on a photo

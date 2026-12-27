@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configDefaults } from '../../config/configDefaults'
 import { PersonTrail, TrailFrame } from './person-trail'
 import { ECHO_COUNT, HISTORY_CAP } from './trail-history'
+import { FULL_CROP } from './video-crop'
 
 const FRAME_MS = 50
 const CROSSFADE_MS = 500
@@ -37,7 +38,7 @@ const makeRenderer = (): THREE.WebGLRenderer => {
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 const frameOf = (changes: Partial<TrailFrame> = {}): TrailFrame =>
-  ({ picture: new THREE.Texture(), mask: new THREE.Texture(), isMirrored: true, strength: 1, arrivedAt: clock, source: '0:dancer.mp4', ...changes })
+  ({ picture: new THREE.Texture(), mask: new THREE.Texture(), isMirrored: true, strength: 1, arrivedAt: clock, source: '0:dancer.mp4', crop: FULL_CROP, ...changes })
 
 /** Runs frames as the Video layer does: the fades move, then the trail is drawn. Each frame has a new mask unless `frame` says otherwise. */
 const run = (frames: number, wanted: 'off' | 'smear' | 'echoes' | 'color', { hasPeople = true, frame = (): TrailFrame | null => frameOf(), length = 1 } = {}): boolean => {

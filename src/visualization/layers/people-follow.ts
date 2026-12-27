@@ -1,6 +1,7 @@
 import { HeadTracker } from '../person-mask'
 import type { PersonShape } from '../person-mask'
 import { stepOpacity } from './fade'
+import { Crop, drawnAspect, FULL_CROP, toScreen } from './video-crop'
 
 /** The picture the people were found in: PeopleView's side of it. */
 export type FollowFrame = {
@@ -11,13 +12,15 @@ export type FollowFrame = {
   source: object | null
   /** When that picture came. The same time again is the same mask. */
   arrivedAt: number
+  /** The part of the picture that is on the screen. */
+  crop: Crop
 }
 
 /** Which Follow effects have something to act on (usesThirdEye, usesTunnel and usesLean in plan.ts). */
 export type FollowSettings = { thirdEye: boolean; tunnel: boolean; lean: boolean }
 
 export type FollowScreen = {
-  /** The screen's width over its height, which the mask is stretched over. */
+  /** The screen's width over its height. */
   aspect: number
   /** How long an effect takes to come in or go out. */
   crossfadeMs: number
@@ -64,6 +67,7 @@ export class PeopleFollow {
   private source: object | null | undefined
   private arrivedAt: number | null = null
   private isMirrored = false
+  private crop = FULL_CROP
   private tunnel = 0
   private lean = 0
   private eye = 0
@@ -85,25 +89,26 @@ export class PeopleFollow {
     const { head, presence } = this.tracker.ease(deltaMs)
     if (!head || presence < GONE) return NOTHING
     const side = this.isMirrored ? -1 : 1
-    const x = this.isMirrored ? 1 - head.x : head.x
+    const { x, y } = toScreen(head, this.crop, this.isMirrored)
     const tilt = side * head.tilt
     return {
-      tunnel: { x: scaled(2 * x - 1, presence * this.tunnel), y: scaled(1 - 2 * head.y, presence * this.tunnel) },
+      tunnel: { x: scaled(2 * x - 1, presence * this.tunnel), y: scaled(1 - 2 * y, presence * this.tunnel) },
       lean: scaled(tilt, presence * this.lean),
       eye: scaled(presence, this.eye),
-      head: { x, y: head.y, width: head.width, tilt, presence },
+      head: { x, y, width: head.width / this.crop.height, tilt, presence },
     }
   }
 
-  private look = ({ people, isMirrored, source, arrivedAt }: FollowFrame, aspect: number): void => {
+  private look = ({ people, isMirrored, source, arrivedAt, crop }: FollowFrame, aspect: number): void => {
     // Another clip, or the camera after one: its people are not these, so nobody is followed over.
     if (source !== this.source) this.tracker?.reset()
     // A head still on show was placed in the old picture's way round: turned over, it does not jump across the screen.
     if (isMirrored !== this.isMirrored) this.tracker?.mirror()
-    if (source !== this.source || arrivedAt !== this.arrivedAt) this.tracker?.step(people, aspect, arrivedAt)
+    if (source !== this.source || arrivedAt !== this.arrivedAt) this.tracker?.step(people, drawnAspect(aspect, crop), arrivedAt)
     this.source = source
     this.arrivedAt = arrivedAt
     this.isMirrored = isMirrored
+    this.crop = crop
   }
 
   /** No picture to look at: whoever was followed is let go, so the next picture starts over, and what is drawn eases back. */

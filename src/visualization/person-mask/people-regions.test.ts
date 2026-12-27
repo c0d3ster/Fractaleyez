@@ -582,6 +582,7 @@ describe('PeopleRegions: people in a clip', () => {
     /** Someone from the second second on, whose mask is the time. */
     const outlines: ClipOutlines = {
       clip: '',
+      fps: 25,
       frameCount: 100,
       isEmpty: false,
       at: (seconds) => {

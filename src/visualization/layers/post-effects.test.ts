@@ -73,7 +73,7 @@ const audioOf = (fresh = false): AudioSnapshot => ({ energy: 8, energyAverage: 8
 
 const people = (): typeof configDefaults.people => window.config.people
 
-const outlineInput = (strength = 1): OutlineInput => ({ settings: people(), frame: { cells, isMirrored: true, strength, arrivedAt: clock } })
+const outlineInput = (strength = 1): OutlineInput => ({ settings: people(), frame: { cells, isMirrored: true, strength, arrivedAt: clock, crop: { x: 0, y: 0, width: 1, height: 1 } } })
 
 /** One frame, and what it drew. */
 const frame = (input: OutlineInput = outlineInput(), fresh = false): Drawn[] => {
