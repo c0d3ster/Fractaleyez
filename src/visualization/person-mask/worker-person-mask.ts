@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 
+import { perfProbe } from '../perf'
 import { videoFrameSignal } from '../video-frame-signal'
 import { checkGpu } from './check-gpu'
 import { MaskError, MaskFailure } from './mask-error'
@@ -139,6 +140,7 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.isWanted = true
     this.sentArrival = arrivedAt
     this.sentFrame = frame
+    perfProbe.stamp('people.sent')
     this.send({ type: 'frame', frame: copy }, [copy])
   }
 
@@ -200,6 +202,7 @@ export class WorkerPersonMask implements PersonMaskSource {
     if (response.type === 'progress') return this.setState({ status: 'loading', loaded: response.loaded, total: response.total })
     this.isBusy = false
     this.hasAnswered = true
+    perfProbe.since('people.sent', 'people.model')
     if (!this.isWanted || this.sentArrival === null || this.sentFrame === null) return response.frame.close()
     const isAnyone = hasPeople(response.mask)
     // An empty mask leaves the last person's in the texture for their fade out, unless that one is from before the camera was away.
