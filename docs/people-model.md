@@ -59,6 +59,10 @@ The browser asks the server for a worker's script each time the worker starts, s
 - After a release with a new model version, turn a region on once while online before a show with no network.
 - The browser may clear the cache when the disk is nearly full. A private window loses it when it closes.
 
+## How fast it runs on a device
+
+Add `?masks=1` to the address (`https://www.fractaleyez.com/?masks=1`) and turn a people region on with the camera. It writes the masks a second, the time the model takes for each, how far the picture is behind and the frame rate over the visual, new every 5 seconds. It is there for phones, which have no console. Read it again after a minute, since a warm phone slows down. The model files only load on the live site and on `localhost:3000`, not on a preview.
+
 ## Checking the mask on a photo
 
 The dev server has a page that runs one photo through the worker and tints the people. It is not part of a build. It works before the upload, with the model from a `browser-vision-bench` checkout:

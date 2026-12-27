@@ -457,6 +457,10 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   if (preset) applyPresetStart(preset.start)
 }
 
+if (new URLSearchParams(window.location.search).get('masks') === '1') {
+  void import(/* webpackChunkName: "mask-readout" */ './visualization/perf/mask-readout').then(({ startMaskReadout }) => startMaskReadout(peopleRegions.getState))
+}
+
 window.setTimeout(() => {
   initWithMicrophone()
   void startVisualsOnBootPreset()
