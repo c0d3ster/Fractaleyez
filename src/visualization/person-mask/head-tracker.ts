@@ -1,7 +1,8 @@
+import { bodyLean } from './body-lean'
 import type { Mask, PersonShape } from './masks'
 
 // Follows the head of the largest person in the picture, from each person's own grid (docs/prd/people-effects.md, Third eye). Pure: no
-// picture, no GPU and no clock of its own. Tunnel, Lean and the Third eye all read the one head it gives.
+// picture, no GPU and no clock of its own. Tunnel and the Third eye read the head it gives, and Lean the whole body (bodyLean).
 
 const EDGE = 128
 /** A head is about this much taller than it is wide, as seen on the screen. */
@@ -41,6 +42,8 @@ const TILT_RELEASE_HALF_LIFE_MS = 300
 const POSITION_HALF_LIFE_MS = 40
 const TILT_HALF_LIFE_MS = 90
 const PRESENCE_HALF_LIFE_MS = 180
+// The lean moves the whole picture, so it is much calmer: eased twice over, it starts and stops gently instead of jerking.
+const LEAN_HALF_LIFE_MS = 150
 
 /** Where a head is in a frame. */
 export type Head = {
@@ -50,8 +53,8 @@ export type Head = {
   /** How wide it is, in frame heights (so in the screen's proportions, not the stretched mask's). */
   width: number
   /**
-   * How far the body leans: the line from the middle of the chest to the head, in radians clockwise from straight up as the frame is
-   * drawn on the screen. Mirroring the picture flips its sign.
+   * How far the head is off the chest: the line from the middle of the chest to it, in radians clockwise from straight up as the frame is
+   * drawn on the screen. Mirroring the picture flips its sign. The Third eye sits along it. It is quick, and an arm can throw it.
    */
   tilt: number
 }
@@ -60,7 +63,12 @@ export type Head = {
 export type HeadReading = Omit<Head, 'tilt'> & { tilt: number | null }
 
 /** The head as it is drawn this frame, and how much it counts: 0 with nobody there, 1 once someone has been for a moment. */
-export type HeadPose = { head: Head | null; presence: number }
+export type HeadPose = {
+  head: Head | null
+  presence: number
+  /** How far the whole body leans (bodyLean), calmly: what Lean tilts the picture by. Radians clockwise, as the tilt. */
+  lean: number
+}
 
 /** A stretch of one row that is on the person, in cells from the frame's left edge (a cell's middle is at its index plus a half). */
 type Run = { left: number; right: number }
@@ -205,6 +213,10 @@ export class HeadTracker {
   private head: Head | null = null
   private shown: Head | null = null
   private presence = 0
+  private lean: number | null = null
+  // The lean eased once, and again.
+  private easedLean: number | null = null
+  private shownLean = 0
   private steppedAt: number | null = null
   private unseenMs = 0
   private largerMs = 0
@@ -224,6 +236,7 @@ export class HeadTracker {
       return
     }
     this.followed = person.shape.box
+    this.lean = bodyLean(person.shape.cells, aspect) ?? this.lean
     this.read(person.shape.cells, aspect, elapsed)
   }
 
@@ -241,7 +254,14 @@ export class HeadTracker {
         tilt: from.tilt + (head.tilt - from.tilt) * follow(deltaMs, TILT_HALF_LIFE_MS),
       }
     }
-    return { head: this.shown, presence: this.presence }
+    if (this.lean !== null) {
+      // The first person's lean is taken as it is: nothing shows yet for it to move from.
+      const isFirst = this.easedLean === null
+      const move = isFirst ? 1 : follow(deltaMs, LEAN_HALF_LIFE_MS)
+      this.easedLean = (this.easedLean ?? 0) + (this.lean - (this.easedLean ?? 0)) * move
+      this.shownLean += (this.easedLean - this.shownLean) * move
+    }
+    return { head: this.shown, presence: this.presence, lean: this.shownLean }
   }
 
   /**
@@ -250,6 +270,9 @@ export class HeadTracker {
    */
   mirror = (): void => {
     if (this.shown) this.shown = { ...this.shown, x: 1 - this.shown.x, tilt: -this.shown.tilt }
+    this.shownLean = -this.shownLean
+    if (this.easedLean !== null) this.easedLean = -this.easedLean
+    if (this.lean !== null) this.lean = -this.lean
   }
 
   /** Starts over, for another picture (a change of clip or camera): nobody is followed, and what is drawn fades out from where it is. */
