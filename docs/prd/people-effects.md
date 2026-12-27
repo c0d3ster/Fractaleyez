@@ -199,7 +199,7 @@ Left:
 - The speeds, widths and brightness are first guesses, tuned on the fake outline only.
 Depends on: M1
 Open decision: none
-- The logo's outline effects (#508, stacked on #507): the logo section has the same six settings, and a second `PersonOutlines` draws them in a pass right after the people's. Its mask is the logo layer's own picture shrunk to 120 cells high and read back without waiting (`LogoMask`, `logo-mask.ts`, `readRenderTargetPixelsAsync`), so it is a frame or two behind the logo. For the Disperse the compositor draws the stack without the logo (`LayerCompositor.renderWithout`).
+- The logo's outline effects (#511, stacked on #507): the logo section has the same six settings, and a second `PersonOutlines` draws them in a pass right after the people's. Its mask is the logo layer's own picture shrunk to 120 cells high and read back without waiting (`LogoMask`, `logo-mask.ts`, `readRenderTargetPixelsAsync`), so it is a frame or two behind the logo. For the Disperse the compositor draws the stack without the logo (`LayerCompositor.renderWithout`).
 
 ### M3: People in clips
 
