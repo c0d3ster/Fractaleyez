@@ -135,6 +135,8 @@ const SHARED_UNIFORMS = [
 ] as const
 const WIDE_BLEND_HALF_LIFE_SECONDS = 0.4
 const RADIUS_HALF_LIFE_SECONDS = 0.15
+// A view radius this close to its target (in log space) counts as there (see settle).
+const SETTLED_LOG_RADIUS = 1e-3
 // A zoom point that moves farther than this many view radii (and at least DIVE_JUMP_MIN_DISTANCE) in one frame jumped to
 // another point, which gets a pull-out and dive (DiveTransit) instead of a cut. Shape changes move it far less per frame.
 const DIVE_JUMP_RADII = 20
@@ -548,6 +550,11 @@ export class JuliaVisualizer {
     this.manualHopIm = 0
     this.switcherooHop = 0
     this.hasTourPosition = false
+    this.resetDive()
+  }
+
+  /** Forgets the zoom point and everything measured around it, so the next frame starts on the shape it is given instead of flying there. */
+  private resetDive(): void {
     this.previousFixedPoint = null
     this.previousShapeFixedPoint = null
     this.diveTransit.reset()
@@ -669,6 +676,66 @@ export class JuliaVisualizer {
     if (referenceMultiplier === undefined || this.lastLambdaMag <= 1) return 1
     const factor = Math.log(referenceMultiplier) / Math.log(this.lastLambdaMag)
     return Math.max(ZOOM_RATE_MIN_FACTOR, Math.min(ZOOM_RATE_MAX_FACTOR, factor))
+  }
+
+  private targetViewRadius(): number {
+    return scaleToRadius(this.sections.user.scaleFactor.value / SCALE_UNITS_PER_SLIDER_STEP, this.family.wholeSetRadius)
+  }
+
+  /**
+   * Jumps to the config's Type, shape and Scale instead of easing there. For a layer coming back from hidden, where the glide from its old
+   * look would show; with nothing changed the dive carries on where it was.
+   */
+  settle(): void {
+    this.syncFamily()
+    this.dropOutgoing()
+    this.familyFade = 1
+    if (this.material) {
+      this.material.transparent = false
+      this.material.uniforms.uOpacity!.value = 1
+    }
+    this.cycloneAmount = window.config.effects.cyclone.value ? 1 : 0
+    // Never drawn yet: the first update places everything itself.
+    if (!this.hasViewRadius) return
+
+    const { tour, lockLayout } = this.sections.fractal
+    if (tour.value !== this.lastTourValue) {
+      this.manual = false
+      this.switcherooHop = 0
+      this.lastTourValue = tour.value
+    }
+    const radius = this.targetViewRadius()
+    const isSameView = Math.abs(Math.log(radius / this.viewRadius)) < SETTLED_LOG_RADIUS && !this.diveTransit.active && !this.zoomTransit
+    this.viewRadius = radius
+    this.wideBlend = radius > this.family.seamSafeRadius ? 1 : 0
+    const isSameShape = this.settleShape()
+    if (isSameView && isSameShape) return
+    this.lockAmount = lockLayout.value ? 1 : 0
+    this.loopProgress = 0
+    this.lastWrapIndex = 0
+    this.logZoom = 0
+    this.spinAngle = 0
+    this.resetDive()
+  }
+
+  /** Puts the shape on its target. Returns whether it was already there. */
+  private settleShape(): boolean {
+    if (this.manual) {
+      const re = this.manualHomeRe + this.manualHopRe
+      const im = this.manualHomeIm + this.manualHopIm
+      const wasThere = re === this.manualRe && im === this.manualIm
+      this.manualRe = re
+      this.manualIm = im
+      this.manualVelocityRe = 0
+      this.manualVelocityIm = 0
+      return wasThere
+    }
+    // After a Type change the next update places the tour.
+    if (!this.hasTourPosition) return false
+    const target = this.currentTourTarget()
+    const isThere = this.tourGlider.position === target
+    this.tourGlider.reset(target)
+    return isThere
   }
 
   private syncFamily(): void {
@@ -896,7 +963,7 @@ export class JuliaVisualizer {
     // How much the fractal is moving, 0 at Speed 0 up to 1 at the default Speed. The slow drifts that change the picture on
     // their own (the shape's circling drift, the hue drift, the pulls that tidy up the zoom) all run at this pace, so at Speed 0
     // nothing changes: the picture stays exactly the same, and switching Type and back finds it as it was.
-    const motion = Math.max(0, Math.min(1, window.config.user.speed.value / SPEED_DEFAULT))
+    const motion = Math.max(0, Math.min(1, this.sections.user.speed.value / SPEED_DEFAULT))
     this.driftPhase += dt * C_DRIFT_SPEED * motion
     // In the family's own parameter units (see FractalFamily.parameterScale).
     const { parameterScale } = this.family
@@ -912,7 +979,7 @@ export class JuliaVisualizer {
       MAX_SPEED_MULTIPLIER,
       1 + this.smoothEnergy * ENERGY_SPEED_GAIN + peakValue * PEAK_SPEED_BOOST,
     )
-    const { speed, rotationSpeed } = window.config.user
+    const { speed, rotationSpeed } = this.sections.user
     const effects = window.config.effects
 
     // Wob Wob: like Hopalong's backward jerk on a beat, the zoom recoils (briefly reverses) while the peak decays.
@@ -920,9 +987,10 @@ export class JuliaVisualizer {
     const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (LOOP_PERIODS / this.loopPeriods) * this.wideDiveFactor() * dt
     this.loopProgress += progressDelta
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
-    const turn = this.headingFollower.takeTurn(this.rotation)
+    const { isLeaving } = this.sections
+    const turn = isLeaving ? 0 : this.headingFollower.takeTurn(this.rotation)
     this.rotation = (this.rotation + turn + rotationSpeed.value * userConfig.rotationSpeed_RAD_PER_SEC_PER_UNIT * dt) % (Math.PI * 2)
-    userHeading.report(this.rotation)
+    if (!isLeaving) userHeading.report(this.rotation)
 
     // During a fly the new point's dive runs on without wrapping (loopT past 1), so the fly can hand over to it mid-motion; the wrap
     // it skipped happens on the first frame after, seamlessly as always.
@@ -957,7 +1025,7 @@ export class JuliaVisualizer {
     this.lastTourValue = tourValue
 
     // Scale sets the view's starting radius; ease it in log space so dragging the slider glides.
-    const targetRadius = scaleToRadius(window.config.user.scaleFactor.value / SCALE_UNITS_PER_SLIDER_STEP, this.family.wholeSetRadius)
+    const targetRadius = this.targetViewRadius()
     if (!this.hasViewRadius) {
       this.viewRadius = targetRadius
       this.hasViewRadius = true
@@ -1088,7 +1156,7 @@ export class JuliaVisualizer {
     // Steering: the convergence point moves toward where the camera pad / mouse points (pad y grows downward,
     // the shader's offset y grows upward, hence the flip). The shift is in normalized frame space, so it
     // steers the dive without breaking the self-similar loop.
-    const range = window.config.user.sway.value
+    const range = this.sections.user.sway.value
     const pad = window.getVirtualCameraPosition?.() ?? { x: 0, y: 0 }
     const padX = Math.max(-range, Math.min(range, pad.x))
     const padY = Math.max(-range, Math.min(range, pad.y))

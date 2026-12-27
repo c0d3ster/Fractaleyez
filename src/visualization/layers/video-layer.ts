@@ -176,7 +176,7 @@ export class VideoLayer implements Layer {
   /** `startsOn` says whether the layer is on as it is built; after that ConfigProvider's events say when its clips start and stop. */
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    private readonly sections: LayerSections<'video' | 'people'>,
+    private readonly sections: Pick<LayerSections<'video' | 'people'>, 'video' | 'people'>,
     startsOn: boolean,
     private readonly options: VideoLayerOptions = {},
   ) {

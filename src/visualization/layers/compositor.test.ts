@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 
-import type { LayersConfigSection } from '../../config/configDefaults'
+import type { BlendMode, LayersConfigSection } from '../../config/configDefaults'
 import { configDefaults } from '../../config/configDefaults'
-import { regionWeights } from './composite.glsl'
+import { BLEND_CODES, regionWeights } from './composite.glsl'
 import { LayerCompositor } from './compositor'
 import type { Layer } from './layer'
 
@@ -160,5 +160,49 @@ describe('a layer\'s spill', () => {
 
   it('compiles the spill\'s program once', () => {
     expect(spilling.compileSpill()).toBe(spilling.compileSpill())
+  })
+})
+
+describe('a layer that a preset leaves out or brings in', () => {
+  const metaWith = (isOn: boolean, blendMode: BlendMode): LayersConfigSection['meta'] => {
+    const { meta } = configDefaults.layers
+    return { ...meta, fractal: { ...meta.fractal, blendMode, enabled: { ...meta.fractal.enabled, value: isOn }, opacity: { ...meta.fractal.opacity, value: 1 } } }
+  }
+  const make = (): { layer: { render: Mock; resize: Mock; dispose: Mock; onShown: Mock }; frame: (meta: LayersConfigSection['meta'], count?: number) => void; blend: () => number; stack: LayerCompositor } => {
+    const renderer = { getDrawingBufferSize: (size: THREE.Vector2) => size.set(4, 4) } as unknown as THREE.WebGLRenderer
+    const layer = { render: vi.fn(), resize: vi.fn(), dispose: vi.fn(), onShown: vi.fn() }
+    const stack = new LayerCompositor(renderer, new Map([['fractal', layer]]), { isJoined: () => true })
+    const frame = (meta: LayersConfigSection['meta'], count = 1): void => {
+      for (let i = 0; i < count; i++) stack.renderLayers(FRAME_MS, Object.create(null), ['fractal'], meta)
+    }
+    const { material } = stack.getScene().children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+    return { layer, frame, stack, blend: () => material.uniforms.uBlend?.value[0] }
+  }
+
+  it('fades out with the blend mode it was on with', () => {
+    const { frame, blend, stack } = make()
+    frame(metaWith(true, 'screen'), 10)
+    expect(blend()).toBe(BLEND_CODES.screen)
+    frame(metaWith(false, 'mask'), 5)
+    expect(stack.isShowing('fractal')).toBe(true)
+    expect(blend()).toBe(BLEND_CODES.screen)
+    frame(metaWith(false, 'mask'), 6)
+    expect(stack.isShowing('fractal')).toBe(false)
+    frame(metaWith(true, 'mask'))
+    expect(blend()).toBe(BLEND_CODES.mask)
+  })
+
+  it('is told once, before its first draw, each time it starts to show', () => {
+    const { layer, frame } = make()
+    frame(metaWith(true, 'mask'), 10)
+    expect(layer.onShown).toHaveBeenCalledTimes(1)
+    expect(layer.onShown.mock.invocationCallOrder[0]).toBeLessThan(layer.render.mock.invocationCallOrder[0] ?? 0)
+    // Back on before it was gone: it never stopped showing.
+    frame(metaWith(false, 'mask'), 5)
+    frame(metaWith(true, 'mask'), 10)
+    expect(layer.onShown).toHaveBeenCalledTimes(1)
+    frame(metaWith(false, 'mask'), 11)
+    frame(metaWith(true, 'mask'))
+    expect(layer.onShown).toHaveBeenCalledTimes(2)
   })
 })

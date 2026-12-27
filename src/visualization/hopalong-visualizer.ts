@@ -9,6 +9,7 @@ import { userConfig } from '../config/user.config'
 import { userHeading, wrapAngle } from '../config/heading'
 import { HeadingFollower } from '../config/headingFollower'
 import { DisplayedColor } from '../config/colorTransition'
+import { presetLoadCount } from '../config/presetLoads'
 import { getDisplayedColor } from '../config/displayedColor'
 import { sampleLut } from '../config/paletteLut'
 import { getMusicSpeedMultiplier } from './music-speed'
@@ -56,6 +57,8 @@ type OrbitFade = {
   outgoing: ParticleSystem[]
   elapsedMs: number
   durationMs: number
+  /** The Scale it was made at, which says where its systems wrap back to the far end. */
+  scaleFactor: number
 }
 
 export class HopalongVisualizer {
@@ -93,6 +96,8 @@ export class HopalongVisualizer {
   private frozen: boolean
   /** Older orbit-shape generations still fading out, oldest first. */
   private orbitFades: OrbitFade[]
+  /** Shapes dropped by settle, freed after the next draw (freeRetired). */
+  private retiredFades: OrbitFade[] = []
   /** Current (newest) orbit shape's own fade-in progress. */
   private orbitIncomingElapsedMs: number
   /**
@@ -101,6 +106,7 @@ export class HopalongVisualizer {
    */
   private bearing = userHeading.angle
   private readonly headingFollower = new HeadingFollower(userHeading)
+  private seenLoads = presetLoadCount()
 
   /** `sections` are the Orbit layer's own (layerSections), read live. */
   constructor(private readonly sections: LayerSections<'orbit' | 'particle'>) {
@@ -132,7 +138,7 @@ export class HopalongVisualizer {
       d: this.sections.orbit.d.value,
       e: this.sections.orbit.e.value,
       kind: this.sections.orbit.kind.value,
-      scaleFactor: window.config.user.scaleFactor.value
+      scaleFactor: this.sections.user.scaleFactor.value
     }
     this.orbit = { subsets: [], xMin: 0, xMax: 0, yMin: 0, yMax: 0, scaleX: 0, scaleY: 0, drawn: 0 }
     this.updateInterval = undefined
@@ -186,7 +192,7 @@ export class HopalongVisualizer {
         })
         particles.position.x = 0
         particles.position.y = 0
-        particles.position.z = -this.levelDepth * level - (s * this.levelDepth / this.layers) + window.config.user.scaleFactor.value / 2
+        particles.position.z = -this.levelDepth * level - (s * this.levelDepth / this.layers) + this.sections.user.scaleFactor.value / 2
         this.colorize(particles, s)
         this.objects.push(particles)
         this.scene.add(particles)
@@ -211,14 +217,18 @@ export class HopalongVisualizer {
 
     // A type or scale change crossfades on the frame it happens, before anything reshapes: the objects on screen hold the old orbit and
     // fade out with it, and a beat reshape or a kick left over from the old type would otherwise write the new shape into them first.
+    // A preset load does it on its first frame too, not on the poll, so its bearing below never turns the old orbit at full opacity.
+    const loads = presetLoadCount()
     if (
       !this.frozen
-      && (this.sections.orbit.kind.value !== this.lastOrbitParams.kind
-        || window.config.user.scaleFactor.value !== this.lastOrbitParams.scaleFactor)
+      && (loads !== this.seenLoads
+        || this.sections.orbit.kind.value !== this.lastOrbitParams.kind
+        || this.sections.user.scaleFactor.value !== this.lastOrbitParams.scaleFactor)
     ) {
       this.kick = 0
       this.updateOrbit()
     }
+    this.seenLoads = loads
 
     const switcherooBeat = audioData.beat.fresh && window.config.effects.switcheroo.value && !this.frozen
     // A smooth type takes Switcheroo as a kick that bends its shape and eases back; the others reshape on the beat.
@@ -229,18 +239,19 @@ export class HopalongVisualizer {
     this.elapsedTime += deltaTime
 
     const musicSpeedMultiplier = getMusicSpeedMultiplier(audioData)
-    if (smooth && !this.frozen) this.morph(deltaTime, switcherooBeat, window.config.user.speed.value * musicSpeedMultiplier)
+    if (smooth && !this.frozen) this.morph(deltaTime, switcherooBeat, this.sections.user.speed.value * musicSpeedMultiplier)
 
     // Seconds-based like Julia (deltaTime is in ms), so the spin rate doesn't depend on the frame rate. The turn is what a
     // drag on the Rotation dial still owes; every system takes it the way it takes the step, so Cyclone's opposite
     // groups turn opposite ways and the dial follows the clockwise group.
-    const rotationStep = window.config.user.rotationSpeed.value * userConfig.rotationSpeed_RAD_PER_SEC_PER_UNIT
+    const rotationStep = this.sections.user.rotationSpeed.value * userConfig.rotationSpeed_RAD_PER_SEC_PER_UNIT
       * musicSpeedMultiplier * (this.deltaTime / 1000)
-    const turn = this.headingFollower.takeTurn(this.bearing)
+    const isLeaving = this.frozen || this.sections.isLeaving
+    const turn = isLeaving ? 0 : this.headingFollower.takeTurn(this.bearing)
     const spin = rotationStep + turn
     this.bearing = wrapAngle(this.bearing + spin)
     // A visualizer fading out is not the one on screen, so it must not move the dial.
-    if (!this.frozen) userHeading.report(this.bearing)
+    if (!isLeaving) userHeading.report(this.bearing)
 
     let count = 0
     let switcherooGenerated = false
@@ -279,16 +290,16 @@ export class HopalongVisualizer {
         }
       }
 
-      this.applyParticleMotion(obj, count, musicSpeedMultiplier, wasAudioPeak, spin)
+      this.applyParticleMotion(obj, count, musicSpeedMultiplier, wasAudioPeak, spin, this.lastOrbitParams.scaleFactor)
 
       // Every still-fading orbit generation's outgoing objects should keep drifting/rotating/
       // color-shifting just like they would have without the fade -- only their shape and
       // opacity differ from the incoming set, so they get the same per-frame motion, paired
-      // by index.
+      // by index. Not the turn, which is the new orbit's bearing, nor its Scale, which would move them to the other end of the tunnel.
       this.orbitFades.forEach((fade) => {
         const outgoingObj = fade.outgoing[index]
         if (outgoingObj) {
-          this.applyParticleMotion(outgoingObj, count, musicSpeedMultiplier, wasAudioPeak, spin)
+          this.applyParticleMotion(outgoingObj, count, musicSpeedMultiplier, wasAudioPeak, rotationStep, fade.scaleFactor)
         }
       })
 
@@ -364,9 +375,9 @@ export class HopalongVisualizer {
   }
 
   /** `spin` is how far this frame turns the clockwise group (the Rotation step plus any turn a drag on the dial asked for). */
-  private applyParticleMotion = (obj: ParticleSystem, count: number, musicSpeedMultiplier: number, applyPeakEffects: boolean, spin: number): void => {
+  private applyParticleMotion = (obj: ParticleSystem, count: number, musicSpeedMultiplier: number, applyPeakEffects: boolean, spin: number, scaleFactor: number): void => {
     // Per-second like the rotation below; delta is clamped to maxMotionDeltaMs.
-    const zStep = window.config.user.speed.value * musicSpeedMultiplier * userConfig.speed_UNITS_PER_SEC_PER_UNIT
+    const zStep = this.sections.user.speed.value * musicSpeedMultiplier * userConfig.speed_UNITS_PER_SEC_PER_UNIT
       * (Math.min(this.deltaTime, maxMotionDeltaMs) / 1000)
     obj.position.z += zStep
 
@@ -376,7 +387,7 @@ export class HopalongVisualizer {
       }
     }
 
-    if (obj.position.z > window.config.user.scaleFactor.value / 2) {
+    if (obj.position.z > scaleFactor / 2) {
       obj.position.setZ(-(this.levels - 1) * this.levelDepth + this.levelDepth)
     }
 
@@ -421,6 +432,25 @@ export class HopalongVisualizer {
     if (this.scene.rotation.z !== turn) this.scene.rotation.z = turn
   }
 
+  /** Shows the config's orbit at once, at full opacity, with no older shape fading out. For a layer coming back from hidden. */
+  settle = (): void => {
+    this.kick = 0
+    this.updateOrbit()
+    this.orbitFades.forEach((fade) => {
+      fade.outgoing.forEach((obj) => this.scene.remove(obj))
+      this.retiredFades.push(fade)
+    })
+    this.orbitFades = []
+    this.orbitIncomingElapsedMs = getParticleCrossfadeDurationMs()
+    this.setObjectsOpacity(this.objects, 1)
+  }
+
+  /** Frees what settle dropped. Called once the new shape has drawn, so the program they share is never without a user. */
+  freeRetired = (): void => {
+    this.retiredFades.forEach(this.finalizeOutgoingOrbitFade)
+    this.retiredFades = []
+  }
+
   updateOrbit(): void {
     if (this.frozen) return
 
@@ -430,7 +460,7 @@ export class HopalongVisualizer {
     const newD = this.sections.orbit.d.value
     const newE = this.sections.orbit.e.value
     const newKind = this.sections.orbit.kind.value
-    const newScaleFactor = window.config.user.scaleFactor.value
+    const newScaleFactor = this.sections.user.scaleFactor.value
 
     const paramsChanged = newA !== this.lastOrbitParams.a
       || newB !== this.lastOrbitParams.b
@@ -446,6 +476,7 @@ export class HopalongVisualizer {
     // computed relative to the old scaleFactor -- shift them by half the delta so depth/wrap
     // behavior stays consistent under the new one, same compensation the old in-place
     // updateOrbit() applied before this became a crossfade.
+    const oldScaleFactor = this.lastOrbitParams.scaleFactor
     const depthShift = (newScaleFactor - this.lastOrbitParams.scaleFactor) / 2
 
     const sameType = newKind === this.lastOrbitParams.kind && newScaleFactor === this.lastOrbitParams.scaleFactor
@@ -464,7 +495,7 @@ export class HopalongVisualizer {
       this.hueValues[s] = Math.random()
     }
 
-    this.startOrbitFade(depthShift)
+    this.startOrbitFade(depthShift, oldScaleFactor)
   }
 
   /**
@@ -479,7 +510,7 @@ export class HopalongVisualizer {
    * top of the shape change. Up to MAX_CROSSFADE_GENERATIONS generations can be alive at once,
    * each fading out independently, matching OrbitLayer's particle crossfade.
    */
-  private startOrbitFade = (depthShift: number): void => {
+  private startOrbitFade = (depthShift: number, scaleFactor: number): void => {
     // Adding a new generation would exceed the cap -- force-finish the oldest still-fading
     // one(s) immediately to make room, rather than growing the list unbounded.
     while (this.orbitFades.length >= MAX_CROSSFADE_GENERATIONS - 1) {
@@ -524,7 +555,7 @@ export class HopalongVisualizer {
 
     this.objects = incoming
     this.orbitIncomingElapsedMs = 0
-    this.orbitFades.push({ outgoing, elapsedMs: 0, durationMs: getParticleCrossfadeDurationMs() })
+    this.orbitFades.push({ outgoing, elapsedMs: 0, durationMs: getParticleCrossfadeDurationMs(), scaleFactor })
   }
 
   private advanceOrbitFade = (deltaTime: number): void => {
@@ -562,7 +593,7 @@ export class HopalongVisualizer {
   generateOrbit(kick = 0): void {
     this.prepareOrbit()
 
-    const scale_factor_l = window.config.user.scaleFactor.value
+    const scale_factor_l = this.sections.user.scaleFactor.value
     const type = getOrbitType(this.sections.orbit.kind.value)
     const knobs = { a, b, c, d, e }
     const params = kick !== 0 && type.kick ? type.kick(knobs, kick) : knobs
