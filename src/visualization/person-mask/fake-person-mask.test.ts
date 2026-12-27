@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { CameraFrame } from './person-mask-source'
 import { FakePersonMask } from './fake-person-mask'
-import { findHead } from './head-tracker'
+import { findHead } from './find-head'
 
 const makeFrame = (): CameraFrame => ({ data: new Uint8ClampedArray(4), width: 1, height: 1, colorSpace: 'srgb' })
 
