@@ -17,6 +17,8 @@ import { LogoPad } from '../config/LogoPad'
 import { LogoSpritePicker } from '../config/LogoSpritePicker'
 import { LogoTypePicker } from '../config/LogoTypePicker'
 import { LogoMotionChips } from '../config/LogoConfigBody'
+import { LogoOutlineControls, showsLogoOutlines } from '../config/LogoOutlineControls'
+import { isFeatureEnabled } from '../../config/featureFlags'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
 import { ShapePad } from '../config/ShapePad'
 import { ParticleSpriteHud } from '../huds'
@@ -98,13 +100,19 @@ const FractalShape = (): React.ReactElement => {
   )
 }
 
-/** Motion: the desktop's two pills (3D and Lean, or Lean and Cycle for a Bloom shape), then Size, Spin and Shake. */
-const LogoMotion = (): React.ReactElement => (
-  <>
-    <LogoMotionChips />
-    <OneSliderSection {...ONE_SLIDER_SETS.logoMotion} />
-  </>
-)
+/** Motion: the desktop's two pills (3D and Lean, or Lean and Cycle for a Bloom shape), then Size, Spin, Shake and the Outline Reach on the one slider, then the outline effects' chips. */
+const LogoMotion = (): React.ReactElement => {
+  // The Outline Reach is on the one slider only where the outline effects show at all.
+  const hasOutlines = useConfigSelector(({ logo }) => showsLogoOutlines(isFeatureEnabled('peopleEffects'), logo))
+  const { logoMotion } = ONE_SLIDER_SETS
+  return (
+    <>
+      <LogoMotionChips />
+      <OneSliderSection {...logoMotion} items={hasOutlines ? logoMotion.items : logoMotion.items.filter((item) => item !== 'reach')} />
+      <LogoOutlineControls withReach={false} />
+    </>
+  )
+}
 
 /** Shape: the Bloom shape's four knobs; Single and Zoom have none, so it says where they come from. */
 const LogoShape = (): React.ReactElement => {

@@ -24,9 +24,10 @@ import { LayerSet } from './layer-set'
 import { FractalLayer } from './fractal-layer'
 import { LeavingConfig } from './leaving-config'
 import { LogoLayer } from './logo-layer'
+import { LogoMask } from './logo-mask'
 import { OrbitLayer } from './orbit-layer'
 import { Follow, PeopleFollow } from './people-follow'
-import { effectsUseMask, targetOpacity, usesLean, usesThirdEye, usesTunnel, wantsRegions } from './plan'
+import { effectsUseMask, targetOpacity, usesLean, usesOutlines, usesThirdEye, usesTunnel, wantsRegions } from './plan'
 import { PostEffects } from './post-effects'
 import { EyeDrop } from './eye-drop'
 import { TunnelBend } from './tunnel-projection'
@@ -265,7 +266,13 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // The center of the visual: where the fractal's steering has got to while it is drawn (the center its own shockwave
   // ring expands from, so the post-processing wave stays on it), otherwise the Orbit camera's trail.
   const getVisualCenter = (): { x: number; y: number } => steeringFractal()?.getSteerPosition() ?? camera.getTrailPosition()
-  const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter, () => followed?.tunnel ?? null, compositor.renderBehind)
+  const effects = new PostEffects(renderer, compositor.getScene(), compositor.getCamera(), getVisualCenter, () => followed?.tunnel ?? null, compositor.renderBehind, (target) => {
+    const logo = stack.frontMost(LogoLayer, isVisible)
+    if (logo) compositor.renderWithout(logo, target)
+    else compositor.renderBehind(target)
+  })
+  // The logo's shape for its outline effects, read only while one of them is on or fading out.
+  const logoMask = new LogoMask(renderer)
   compileWithin(compileScene(renderer, compositor.getScene(), compositor.getCamera()))
     .catch(() => undefined)
     .then(() => {
@@ -381,9 +388,17 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       }
       // The outline effects are the Video layer's, so with it off they have nothing to draw on. Its opacity has no say: at 0% only they show.
       const { layers, people: peopleEffects } = window.config
+      // The logo's are its own layer's: its picture this frame is shrunk to a mask, which they read as the people's read theirs.
+      const logoLayer = stack.frontMost(LogoLayer, isVisible)
+      const logoSettings = logoLayer?.getLogoSection() ?? null
+      const readsLogo = logoLayer && ((logoSettings !== null && usesOutlines(logoSettings)) || effects.drawsLogoOutlines())
+      const logoShape = logoMask.step(readsLogo ? compositor.getPictureOf(logoLayer) : null)
       effects.render(audio, deltaTime, {
         settings: isTypeOn(layers, 'video') ? peopleEffects : null,
         frame: people && { cells: people.cells, isMirrored: people.clip === null, strength: people.strength, arrivedAt: people.arrivedAt, crop: people.crop },
+      }, {
+        settings: logoSettings,
+        frame: logoShape && { cells: logoShape.cells, isMirrored: false, strength: 1, arrivedAt: logoShape.arrivedAt, crop: FULL_CROP, extent: logoShape.extent },
       })
     },
     canvas: renderer.domElement,
@@ -408,6 +423,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       quality.setVideoDropProvider(null)
       quality.setMaskRateProvider(null)
       effects.dispose()
+      logoMask.dispose()
       compositor.dispose()
       peopleRegions.stop()
       camera.dispose()

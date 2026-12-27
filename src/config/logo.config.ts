@@ -24,6 +24,19 @@ export const logoConfig = {
   shake_DEFAULT: 0,
   shake_STEP_SIZE: 0.01,
 
+  // The outline effects around the logo's shape, the same ones as the people's (people.config.ts), all off by default.
+  contours_DEFAULT: false,
+  shockwave_DEFAULT: false,
+  glow_DEFAULT: false,
+  disperse_DEFAULT: false,
+  contoursDirection_OPTIONS: ['out', 'in'],
+  contoursDirection_DEFAULT: 'out',
+  // Hundredths of the screen's height, like the people's Reach.
+  reach_MIN: 5,
+  reach_MAX: 50,
+  reach_DEFAULT: 25,
+  reach_STEP_SIZE: 1,
+
   // Single is the logo alone, Zoom the endless zoom into the image (its rate follows the user Speed), and the rest are Bloom shapes: the
   // logo as an IFS, every copy spawning smaller copies by the shape's rule (logo-bloom.ts, BLOOM_SHAPES).
   type_OPTIONS: ['single', 'zoom', 'ring', 'edge', 'tree', 'spiral'],

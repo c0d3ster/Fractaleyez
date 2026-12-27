@@ -10,7 +10,7 @@ export type OneSliderSet = { section: 'orbit' | 'particle' | 'logo' | 'color'; i
 export const ONE_SLIDER_SETS = {
   orbitShape: { section: 'orbit', items: ['a', 'b', 'c', 'd', 'e'], label: 'Orbit shape' },
   orbitParticles: { section: 'particle', items: ['particlesPerLayer', 'particleSize', 'layers', 'levels'], label: 'Particles' },
-  logoMotion: { section: 'logo', items: ['size', 'spinSpeed', 'shake'], label: 'Logo motion' },
+  logoMotion: { section: 'logo', items: ['size', 'spinSpeed', 'shake', 'reach'], label: 'Logo motion' },
   // The Shape tab, while a Bloom shape is picked.
   logoBloom: { section: 'logo', items: ['bloomCopies', 'bloomShrink', 'bloomReach', 'bloomTwist'], label: 'Bloom' },
   // The Color tab (ColorTab.html), under the palettes and the range bar.

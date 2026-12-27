@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { ConfigSectionItems } from './ConfigSectionItems'
 import { LayerTabs, useLayerSubTabs } from './LayerTabs'
+import { LogoOutlineControls } from './LogoOutlineControls'
 import { LogoPad } from './LogoPad'
 import { LogoSpritePicker } from './LogoSpritePicker'
 import { LogoTypePicker } from './LogoTypePicker'
@@ -52,6 +53,7 @@ const LogoConfigBodyInner = ({ updateConfigItem }: ActionsProps): React.ReactEle
           <>
             <LogoMotionChips />
             <ConfigSectionItems name='logo' only={['size', 'spinSpeed', 'shake']} onChange={updateConfigItem} />
+            <LogoOutlineControls />
           </>
         )}
         {tab === 'shape' && <LogoShapeKnobs />}
@@ -62,6 +64,6 @@ const LogoConfigBodyInner = ({ updateConfigItem }: ActionsProps): React.ReactEle
 
 /**
  * The Logo config: the Type picker on top, then Image (the logo image and the pad), Motion (3D and Lean, or Lean and Cycle for a Bloom shape, then Size, Spin
- * and Shake) and Shape (the Bloom shape's four knobs), the same tabs as the mobile logo page (docs/prd/layer-picker.md).
+ * and Shake, then the outline effects) and Shape (the Bloom shape's four knobs), the same tabs as the mobile logo page (docs/prd/layer-picker.md).
  */
 export const LogoConfigBody = connectConfigActions(LogoConfigBodyInner)

@@ -68,11 +68,12 @@ export class OutlineDisperse {
     this.loudness = heardLoudness(clamp01(loudness), level, 0)
   }
 
-  draw = (reach: number): DrawnDisperse | null => {
+  /** `extent` is how tall the shape is, as a share of the screen's height: that much less of a small one breaks up. */
+  draw = (reach: number, extent = 1): DrawnDisperse | null => {
     if (this.ageMs === null) return null
     const loud = DISPERSE_QUIET_SHARE + (1 - DISPERSE_QUIET_SHARE) * this.loudness
     const out = this.share()
-    const deep = (BREAK_QUIET + (BREAK_LOUD - BREAK_QUIET) * this.loudness) * breakScale(reach)
+    const deep = (BREAK_QUIET + (BREAK_LOUD - BREAK_QUIET) * this.loudness) * breakScale(reach) * extent
     return { spread: reach * loud * out, seed: this.seed, depth: deep * out, jagged: clamp01((reach - JAGGED_FROM) / (JAGGED_FULL - JAGGED_FROM)) }
   }
 

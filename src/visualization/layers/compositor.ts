@@ -59,6 +59,8 @@ export class LayerCompositor {
   private readonly regionFade = new RegionFade()
   // The last mask drawn with, so the layers can fade back to Everywhere when it is lost.
   private lastPeople: MaskView | null = null
+  // The layers drawn this frame, by their slot in the composite.
+  private drawnKeys: LayerId[] = []
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly material: THREE.ShaderMaterial
@@ -183,6 +185,7 @@ export class LayerCompositor {
       blends[slot] = BLEND_CODES.mask
     }
     this.material.uniforms.uCount!.value = planned.length
+    this.drawnKeys = planned.map(({ key }) => key)
     this.showSpill(spill)
   }
 
@@ -256,7 +259,7 @@ export class LayerCompositor {
 
   /**
    * Draws the stack as it is off a person, everywhere: a layer on People is left out and one on Background is whole. What the Disperse
-   * shows where a person has thinned out. The same as the frame itself while no layer has a region.
+   * shows where a piece of a person has left. The same as the frame itself while no layer has a region.
    */
   renderBehind = (target: THREE.WebGLRenderTarget): void => {
     const hasMask = this.material.uniforms.uHasMask!
@@ -265,6 +268,29 @@ export class LayerCompositor {
     this.renderer.setRenderTarget(target)
     this.renderer.render(this.scene, this.camera)
     hasMask.value = had
+  }
+
+  /** Draws the stack without one layer: what the Disperse shows where a piece of the logo has left. The frame itself when that layer is not drawn. */
+  renderWithout = (layer: Layer, target: THREE.WebGLRenderTarget): void => {
+    const slot = this.slotOf(layer)
+    const opacities: number[] = this.material.uniforms.uOpacity!.value
+    const had = slot === null ? 0 : opacities[slot] ?? 0
+    if (slot !== null) opacities[slot] = 0
+    this.renderer.setRenderTarget(target)
+    this.renderer.render(this.scene, this.camera)
+    if (slot !== null) opacities[slot] = had
+  }
+
+  /** The picture a layer drew this frame (its own target), or null when it was not drawn. */
+  getPictureOf = (layer: Layer): THREE.Texture | null => {
+    const slot = this.slotOf(layer)
+    const key = slot === null ? undefined : this.drawnKeys[slot]
+    return (key && this.targets.get(key)?.texture) ?? null
+  }
+
+  private slotOf = (layer: Layer): number | null => {
+    const slot = this.drawnKeys.findIndex((key) => this.layers.get(key) === layer)
+    return slot < 0 ? null : slot
   }
 
   /** Draws the composite pass straight to the screen. */

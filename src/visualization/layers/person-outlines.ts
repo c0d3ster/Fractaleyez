@@ -27,9 +27,11 @@ export type OutlineFrame = {
   arrivedAt: number
   /** The part of the picture that is on the screen. */
   crop: Crop
+  /** How tall the shape is, as a share of the screen's height: the Disperse breaks up that much less of a small one. A whole screen without it. */
+  extent?: number
 }
 
-/** The part of the people section the outline effects read. */
+/** The part of the people section the outline effects read. The logo section has the same settings under the same names. */
 export type OutlineSettings = Pick<PeopleConfigSection, 'contours' | 'contoursDirection' | 'shockwave' | 'glow' | 'disperse' | 'reach'>
 
 /** The screen the effects are drawn on. */
@@ -79,8 +81,7 @@ export class PersonOutlines {
   private fieldOf: { data: Uint8Array; arrivedAt: number; aspect: number } | null = null
   private fieldCount = 0
   private strength = 0
-  // How many beats the Glow has changed color on, while Color Shift is on.
-  private glowStep = 0
+  private extent = 1
   private reach = reachHeights(NaN)
   private readonly glowColor = new THREE.Vector3()
 
@@ -132,6 +133,7 @@ export class PersonOutlines {
     if (settings) this.reach = reachHeights(settings.reach.value)
     if (frame) {
       this.strength = frame.strength
+      this.extent = frame.extent ?? 1
       this.material.uniforms.uMaskMirrored!.value = frame.isMirrored
       const { x, y, width, height: cropHeight } = frame.crop
       this.material.uniforms.uMaskCrop!.value.set(x, y, width, cropHeight)
@@ -250,7 +252,7 @@ export class PersonOutlines {
 
   /** The people spread less far while the effect fades, so they are whole when it is gone. */
   private setDisperse = (level: number): boolean => {
-    const thrown = level > 0 ? this.disperse.draw(this.reach) : null
+    const thrown = level > 0 ? this.disperse.draw(this.reach, this.extent) : null
     const into: THREE.Vector4 = this.material.uniforms.uDisperse!.value
     into.set((thrown?.spread ?? 0) * level, thrown?.seed ?? 0, (thrown?.depth ?? 0) * level, thrown?.jagged ?? 0)
     this.pass.wantsBehind = into.x > 0
