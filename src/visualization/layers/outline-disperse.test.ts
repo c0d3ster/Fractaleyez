@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { DISPERSE_BACK_MS, DISPERSE_OUT_MS, OutlineDisperse } from './outline-disperse'
+import { BREAK_LOUD, BREAK_QUIET, DISPERSE_BACK_MS, DISPERSE_OUT_MS, OutlineDisperse } from './outline-disperse'
 import type { OutlineBeat } from './outline-motion'
 
 const REACH = 0.25
@@ -22,7 +22,7 @@ describe('OutlineDisperse', () => {
     expect(disperse.draw(REACH)).toBeNull()
   })
 
-  it('throws the fragments the whole Reach on the loudest beat, and less far on a quiet one', () => {
+  it('spreads the whole Reach on the loudest beat, and less far on a quiet one', () => {
     expect(spreadAfter(DISPERSE_OUT_MS, 10)).toBeCloseTo(REACH)
     const quiet = spreadAfter(DISPERSE_OUT_MS, 10, 0)
     expect(quiet).toBeGreaterThan(REACH * 0.3)
@@ -39,14 +39,21 @@ describe('OutlineDisperse', () => {
     expect(spreadAfter(240, 8)).toBeCloseTo(spreadAfter(240, 40))
   })
 
-  it('makes the fragments larger for a longer Reach', () => {
-    const disperse = new OutlineDisperse()
-    disperse.step(16, beat())
-    expect(disperse.draw(0.5)?.cell).toBeGreaterThan(disperse.draw(0.05)?.cell ?? Infinity)
-    expect(disperse.draw(0.5)?.limit).toBe(0.5)
+  it('breaks up 5% of the screen height into a person on the quietest hit and 25% on the heaviest, whatever the Reach', () => {
+    const depthAt = (loudness: number, reach: number): number => {
+      const disperse = new OutlineDisperse()
+      disperse.step(10, beat(loudness))
+      for (let passed = 0; passed < DISPERSE_OUT_MS; passed += 10) disperse.step(10, { ...QUIET, level: loudness })
+      return disperse.draw(reach)?.depth ?? 0
+    }
+    expect([BREAK_QUIET, BREAK_LOUD]).toEqual([0.05, 0.25])
+    expect(depthAt(0, REACH)).toBeCloseTo(0.05)
+    expect(depthAt(0.5, REACH)).toBeCloseTo(0.15)
+    expect(depthAt(1, REACH)).toBeCloseTo(0.25)
+    expect(depthAt(1, 0.05)).toBeCloseTo(0.25)
   })
 
-  it('throws the same fragments again from where they are when a beat comes while they are out', () => {
+  it('spreads the same pattern again from where it is when a beat comes while it is out', () => {
     const disperse = new OutlineDisperse()
     disperse.step(10, beat())
     for (let passed = 0; passed < 250; passed += 10) disperse.step(10, { ...QUIET, level: 1 })
@@ -57,7 +64,7 @@ describe('OutlineDisperse', () => {
     // One frame further in, and no jump back to the outline.
     expect(after?.spread).toBeCloseTo(before?.spread ?? 0, 1)
     expect(after?.spread).toBeGreaterThan(0.1)
-    // Home again, the next beat breaks the outline up anew.
+    // Whole again, the next beat spreads a new pattern.
     for (let passed = 0; passed < 600; passed += 10) disperse.step(10, QUIET)
     disperse.step(10, beat())
     expect(disperse.draw(REACH)?.seed).not.toBe(before?.seed)

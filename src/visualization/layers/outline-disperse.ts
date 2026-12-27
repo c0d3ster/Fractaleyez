@@ -1,36 +1,35 @@
 import { clamp01, heardLoudness, OutlineBeat } from './outline-motion'
 
-// How long the fragments take to fly out, and then to pull back in. Together under a beat at 120 BPM, so they are home for the next one.
+// How long the person takes to spread out, and then to pull back in. Together under a beat at 120 BPM, so they are whole for the next one.
 export const DISPERSE_OUT_MS = 90
 export const DISPERSE_BACK_MS = 380
-// How far the quietest beat throws them, as a share of the Reach. The loudest throws them the whole Reach.
+// How far the quietest beat spreads them, as a share of the Reach. The loudest spreads them the whole Reach.
 const DISPERSE_QUIET_SHARE = 0.45
-// The smallest fragments' side in screen heights: about 10 pixels on a 1080p screen at the shortest Reach, and 19 at the longest.
-const CELL_BASE = 0.008
-const CELL_PER_REACH = 0.02
-// Below this share of the way out the fragments count as home, and the next beat breaks the outline up anew. Further out, it throws the same ones again.
+// How deep into a person the part that breaks up goes, in screen heights: on the quietest beat and on the loudest. The Reach does not change it.
+export const BREAK_QUIET = 0.05
+export const BREAK_LOUD = 0.25
+// Below this share of the way out the person counts as whole, and the next beat spreads them in a new pattern. Further out, it keeps the pattern.
 const HOME_SHARE = 0.15
 
-/** The Disperse's fragments as they are drawn. */
+/** The Disperse as it is drawn. */
 export type DrawnDisperse = {
-  /** How far the furthest fragment is from where it came from, in screen heights. */
+  /** How far the people's rim is drawn out past their outline at most, in screen heights. */
   spread: number
-  /** Which way the outline is broken up: another for each burst. */
+  /** Which pattern of rays and dust the burst has: another for each one. */
   seed: number
-  /** The side of the smallest fragments, in screen heights. */
-  cell: number
-  /** The furthest a fragment gets at this Reach, which is where it has faded out. */
-  limit: number
+  /** How deep into a person the part that breaks up goes, in screen heights: more for a heavier hit. What is behind them shows through it. */
+  depth: number
 }
 
 const easeOut = (share: number): number => 1 - (1 - share) ** 3
 const easeInOut = (share: number): number => share * share * (3 - 2 * share)
 
 /**
- * The Disperse: on a beat the people's outline breaks into square fragments that fly out from it, the small ones furthest, and pull back
- * in before the next beat. A louder beat throws them further (heardLoudness), up to the Reach. Where they are depends only on how long
- * ago the beat was, so it is the same at any frame rate. A beat while they are still out throws the same fragments again from where they
- * are, so nothing jumps.
+ * The Disperse: on a beat the outer part of each person breaks into pieces of many sizes that spread out past their outline, so what is
+ * behind them shows through, and pull back in before the next beat. A heavier hit (heardLoudness) breaks up more of them, from
+ * BREAK_QUIET to BREAK_LOUD deep, and spreads it further, up to the Reach. How far it is
+ * out depends only on how long ago the beat was, so it is the same at any frame rate. A beat while it is still out spreads the same
+ * pattern again from where it is, so nothing jumps.
  */
 export class OutlineDisperse {
   private ageMs: number | null = null
@@ -55,7 +54,8 @@ export class OutlineDisperse {
   draw = (reach: number): DrawnDisperse | null => {
     if (this.ageMs === null) return null
     const loud = DISPERSE_QUIET_SHARE + (1 - DISPERSE_QUIET_SHARE) * this.loudness
-    return { spread: reach * loud * this.share(), seed: this.seed, cell: CELL_BASE + CELL_PER_REACH * reach, limit: reach }
+    const out = this.share()
+    return { spread: reach * loud * out, seed: this.seed, depth: (BREAK_QUIET + (BREAK_LOUD - BREAK_QUIET) * this.loudness) * out }
   }
 
   clear = (): void => {
@@ -63,7 +63,7 @@ export class OutlineDisperse {
     this.from = 0
   }
 
-  /** How far out the fragments are, 0 to 1: out fast from where the last burst left them, then back in. */
+  /** How far out they are, 0 to 1: out fast from where the last burst left them, then back in. */
   private share = (): number => {
     if (this.ageMs === null) return 0
     if (this.ageMs < DISPERSE_OUT_MS) return this.from + (1 - this.from) * easeOut(this.ageMs / DISPERSE_OUT_MS)

@@ -6,6 +6,7 @@ import { CAMERA_STEER_SCREEN_FRACTION_PER_PAD_UNIT, getParticleCrossfadeDuration
 import { perfProbe, startupTimeline } from '../perf'
 import { compileWithin } from './compile-scene'
 import { KaleidoscopeEffect } from './kaleidoscope-effect'
+import type { DrawBehind } from './outline-pass'
 import { OutlineFrame, OutlineSettings, PersonOutlines } from './person-outlines'
 import { usesOutlines } from './plan'
 import { autoMode } from '../../automode'
@@ -77,6 +78,8 @@ export class PostEffects {
     private readonly getCameraPosition: () => { x: number; y: number },
     /** How far the center of the visual is moved on top of that, in -1..1 across and up (the People tab's Tunnel). */
     private readonly getCenterShift?: () => { x: number; y: number } | null,
+    /** Draws the stack as it is off a person (LayerCompositor.renderBehind), for the people's Disperse. */
+    private readonly drawBehind?: DrawBehind,
   ) {
     // The composite is one full-screen quad, so the composer's buffers need no depth.
     this.composer = new EffectComposer(renderer, { depthBuffer: false })
@@ -160,7 +163,7 @@ export class PostEffects {
     const isWanted = settings !== null && usesOutlines(settings)
     if (!this.outlines) {
       if (!isWanted) return false
-      this.outlines = new PersonOutlines(this.renderer)
+      this.outlines = new PersonOutlines(this.renderer, this.drawBehind)
       this.composer.addPass(this.outlines.pass, OUTLINE_PASS_INDEX)
     }
     const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)

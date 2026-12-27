@@ -254,6 +254,19 @@ export class LayerCompositor {
     return this.effectiveOpacity
   }
 
+  /**
+   * Draws the stack as it is off a person, everywhere: a layer on People is left out and one on Background is whole. What the Disperse
+   * shows where a person has thinned out. The same as the frame itself while no layer has a region.
+   */
+  renderBehind = (target: THREE.WebGLRenderTarget): void => {
+    const hasMask = this.material.uniforms.uHasMask!
+    const had = hasMask.value
+    hasMask.value = false
+    this.renderer.setRenderTarget(target)
+    this.renderer.render(this.scene, this.camera)
+    hasMask.value = had
+  }
+
   /** Draws the composite pass straight to the screen. */
   composite = (): void => {
     this.renderer.setRenderTarget(null)
