@@ -344,6 +344,31 @@ describe('PersonOutlines', () => {
     expect(uniform<THREE.Vector4>('uDisperse').y).not.toBe(first)
   })
 
+  it('gives the Glow another color of the palette on each beat with Color Shift on, and its first color without', async () => {
+    const settings = settingsOf({ glow: true })
+    await compiled(settings)
+    const shifted = (frames: number, audio: AudioSnapshot, colorShift: boolean): THREE.Vector3 => {
+      for (let i = 0; i < frames; i++) {
+        clock += FRAME_MS
+        outlines.step(FRAME_MS, settings, { cells, isMirrored: true, strength: 1, arrivedAt: clock, crop: FULL_CROP }, audio, { ...SCREEN, colorShift })
+      }
+      const { x, y, z } = uniform<THREE.Vector4>('uGlow')
+      return new THREE.Vector3(x, y, z).normalize()
+    }
+    const first = shifted(FADE_FRAMES, audioOf(), false)
+    // A beat without Color Shift swells the Glow and leaves its color.
+    shifted(1, BEAT, false)
+    expect(shifted(30, audioOf(), false).distanceTo(first)).toBeLessThan(1e-6)
+    shifted(1, BEAT, true)
+    const second = shifted(30, audioOf(), true)
+    expect(second.distanceTo(first)).toBeGreaterThan(0.05)
+    // It holds between beats, and moves on again at the next.
+    expect(shifted(10, audioOf(), true).distanceTo(second)).toBeLessThan(1e-6)
+    shifted(1, BEAT, true)
+    expect(shifted(30, audioOf(), true).distanceTo(second)).toBeGreaterThan(0.05)
+    expect(shifted(1, audioOf(), false).distanceTo(first)).toBeLessThan(1e-6)
+  })
+
   it('fades one effect out over the crossfade time while another stays', async () => {
     const both = settingsOf({ contours: true, glow: true })
     await compiled(both)
