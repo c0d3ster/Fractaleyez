@@ -63,6 +63,7 @@ The Fractal layer shows a Julia set that you fall into forever. The shape of the
   - **Bouquet**: the exponential map, `c·eᶻ`. Plumes, feathers and hairs that reach out forever (a "Cantor bouquet").
   - **Ribbon**: the sine map, `c·sin z`. A band of ferns and spiral flowers, repeating left and right forever.
   - **Bubbles**: an Apollonian packing, inversions in mirrors and a circle. Rings of bubbles streaming out of a black hole, with triangle, square and hex cells.
+  - **Tie Dye**: a pleated, dyed cloth, not a formula's set. Spiral arms, rings or crumpled blotches with jagged pleats, pale where the folds kept the dye out and dark where it pooled. The Shape pad goes from loosely tied to tightly tied.
 - **Tour** slider walks the path of shapes.
 - **Shape pad** shows the Type's map (the Mandelbrot set for Classic). Drag on it to pick any `c` yourself, and double-click to hand control back to the Tour slider. The Julia set for the point you pick is the one the main view shows.
 - **Lock Layout** (on by default) turns the view with the fractal's spiral as it zooms, so the dark areas hold their place on screen and the detail swirls out around them. Off, the view dives straight in and the whole layout turns instead.

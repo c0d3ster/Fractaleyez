@@ -3,30 +3,15 @@ import { BUBBLE_CELLS, bubblePixel, cellAt, zoomPerPeriod } from './bubbles-math
 import { complex, type Complex } from './complex'
 import type { FractalFamily } from './family'
 import { fixedPointResult } from './koenigs'
+import { rowTour } from './row-tour'
 
 // The shape is (bubble size, cell row): the real part runs 0 (bubbles touching) to 1 (fattest), the imaginary part picks the cell
 // shape by row (0 triangle, 1 square, 2 hex). Between rows the shader mixes the two cells, so the tour glides from one shape to the next.
 const ROWS = BUBBLE_CELLS.length - 1
 
 // The tour gives each cell shape a third: the lattice is lightest (bubbles touching) at the thirds' edges, where the shapes fade into
-// each other, and heaviest (fattest bubbles) in the middle of each third, at 1/6, 1/2 and 5/6 of the slider. Dense stops keep a
-// Switcheroo hop (a fixed number of stops) as small a move as on the other Types.
-const STOPS_PER_SHAPE = 20
-const FADE = 0.12 // the share of a third on each side of a boundary over which the row changes
-const smooth = (t: number): number => t * t * (3 - 2 * t)
-export const bubblesTourShape = (x: number): readonly [number, number] => {
-  const third = Math.min(ROWS, Math.floor(x * (ROWS + 1)))
-  const local = x * (ROWS + 1) - third
-  const size = Math.sin(Math.PI * Math.max(0, Math.min(1, local)))
-  // Near a boundary the row slides to the neighbor's, while the size is near 0 on both sides.
-  let row = third
-  if (local < FADE && third > 0) row = third - 0.5 + 0.5 * smooth(local / FADE)
-  if (local > 1 - FADE && third < ROWS) row = third + 0.5 * smooth((local - (1 - FADE)) / FADE)
-  return [size, row]
-}
-const STOP_COUNT = STOPS_PER_SHAPE * (ROWS + 1) + 1
-const TOUR = Array.from({ length: STOP_COUNT }, (_, k) => bubblesTourShape(k / (STOP_COUNT - 1)))
-const MIDDLE = (row: number): number => Math.round(((row + 0.5) / (ROWS + 1)) * (STOP_COUNT - 1))
+// each other, and heaviest (fattest bubbles) in the middle of each third, at 1/6, 1/2 and 5/6 of the slider (see row-tour.ts).
+const { tour: TOUR, middle: MIDDLE } = rowTour(ROWS)
 
 const THUMB_VIEW = 1.7
 const THUMB_SIZE = 0.5

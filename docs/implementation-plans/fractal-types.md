@@ -6,7 +6,7 @@ The fractal layer started as one Julia set, z² + c, with an endless zoom. PR #3
 
 ## Status
 
-Seven types are in (`src/visualization/fractal-families/`; the first six in PR #355, Bubbles after):
+Eight types are in (`src/visualization/fractal-families/`; the first six in PR #355, Bubbles and Tie Dye after):
 
 | Type | Map | Look |
 | --- | --- | --- |
@@ -17,8 +17,9 @@ Seven types are in (`src/visualization/fractal-families/`; the first six in PR #
 | Bouquet | c·eᶻ | plumes, feathers and hairs (a Cantor bouquet) |
 | Ribbon | c·sin z | a band of ferns and spiral flowers repeating forever |
 | Bubbles | a reflection group (mirrors and a circle) | rings of bubbles streaming out of a black hole; triangle, square and hex cells |
+| Tie Dye | pleated bands over wrapped noise, in log-polar coordinates | a dyed cloth: spiral arms, rings or crumpled blotches with jagged pleats, pale folds and dark pools |
 
-Switching types crossfades over the Crossfade Duration. Every type loops its zoom seamlessly, has named shapes that sit exactly on Tour stops, and is checked by `fractal-families.test.ts` (a repelling fixed point at every stop, the zoom coordinate matching the map, shapes on the pad). Bubbles is not an escape-time set, so it has its own shader and its own tests (below).
+Switching types crossfades over the Crossfade Duration. Every type loops its zoom seamlessly, has named shapes that sit exactly on Tour stops, and is checked by `fractal-families.test.ts` (a repelling fixed point at every stop, the zoom coordinate matching the map, shapes on the pad). Bubbles and Tie Dye are not escape-time sets, so each has its own shader and its own tests (below).
 
 ## Bubbles
 
@@ -35,6 +36,22 @@ Bubbles is the first type that is not a Julia set. It draws a **reflection group
 **Tests.** `bubbles-math.test.ts`: the fold always lands in the triangle, one loop period later every pixel is the same (its color half a cycle on), each cell is symmetric around the center, and the hole is the same size for every cell at the default Scale.
 
 **Open.** Lock Layout does nothing for Bubbles (it has no black side to follow). Options worth trying later: a Ride slider (colors pinned to the screen instead of riding), the around count as a setting, and the earlier cross-shaped dive (the hole-centered Apollonian picture) as a second mode.
+
+## Tie Dye
+
+Tie Dye is a dyed, pleated cloth, not a set of a formula. It is a Type with its own shader, like Bubbles. The math is in `fractal-families/tie-dye-math.ts` (CPU copy, used by the Type thumbnail and the tests) and `shaders/tie-dye-fragment.glsl.ts` (the same steps per pixel).
+
+**The picture.** Every pixel gets two numbers. Its palette position is which dye it took: the band it sits in, pushed back and forth by the pleats, which makes the jagged edges. Its depth is how much dye it took, from a fold the dye barely reached (pale: the color mixed toward cloth white) through the plain color to a valley where the dye pooled and sat longest (darker and more saturated). Streaks of light and dark run along the bands, broken up by noise. There is no black, so the layer covers whatever is behind it under the `mask` blend.
+
+**The zoom.** The cloth is drawn in log-polar coordinates: the angle as a share of a turn, and log r in loop periods (a period is an 8x zoom). Every piece repeats exactly once around the circle and once per period: bands have whole numbers of arms and turns, pleats whole numbers of folds, and the noise sits on a lattice that wraps both ways. So the picture joins up around the circle, and one period later it is the same picture. The loop is seamless at every Scale (`seamSafeRadius` is infinite), with no turn. Because the picture looks the same at every size, Scale zooms it while the slider moves and settles on the same kind of picture; the dive slows to a stop at the wide end like the other Types (`diveSettlesWide`). Noise octaves, pleats and streaks each fade to their mean where they get finer than a couple of pixels, so the center does not shimmer.
+
+**The shape.** The shape's real part is how tight the ties were, 0 to 1: loose is wide soft bands, gentle edges and even color; tight is sharp jagged pleats and strong light and dark. The imaginary part is the pattern by row: 0 Bullseye (rings, two palette passes per period), 1 Spiral (one palette pass around the circle and one per period, so each color is an arm), 2 Crumple (blotches of dye with pale creases, from the noise alone). Between rows the shader draws both and mixes them. The tour is the same as Bubbles' (`row-tour.ts`): each pattern a third, tightest in the middle (the named shapes Bullseye, Spiral and Crumple) and loosest at the edges, where the patterns fade into each other. Spiral is the middle row, so the Tour starts on it. 61 stops. The audio and slow drift only nudge the tightness, never the row.
+
+**Color.** The palette position rides with the cloth, so colors stream outward as it zooms. The banded patterns wrap the palette around the circle, so they take whole palette passes only: Cycles is rounded, and never less than 1. Crumple takes Cycles as it is. Glow brightens the whole cloth a little.
+
+**Tests.** `tie-dye-math.test.ts`: one period later every pixel has the same depth and a color a whole number of passes on, a point one zoom further out matches the point one period earlier, there is no seam where the angle wraps, values stay in range at the center, and tighter ties give more light and dark.
+
+**Open.** Crumple is the weakest of the three and could use real crease lines. The number of spiral arms, turns and pleats are fixed per pattern (they must be whole numbers, so they cannot slide on the pad); a setting for them is the next step. Scale has no lasting effect on a picture that looks the same at every size; it could set the pleat count instead.
 
 ## Next types
 
