@@ -63,15 +63,17 @@ The browser asks the server for a worker's script each time the worker starts, s
 
 A phone runs the large model at about 3 masks a second, so phones (`src/utils/isPhone.ts`) use MediaPipe's Selfie Segmentation (Apache 2.0, `public/licenses/mediapipe-selfie-segmentation.txt`) for the camera instead. It runs on the processor through ONNX Runtime's plain build, one thread, in its own worker (`light-mask.worker.ts`), so it needs no WebGPU and leaves the GPU to the visuals. On the shuffling clip, cropped to a phone's shape, its outline overlaps the large model's by 91% on a typical frame.
 
-Everything else starts with the large model, and `ModelPicker` (`model-picker.ts`) goes to the light one when:
+Everything else uses both (`ModelPicker`, `model-picker.ts`). The light one finds people from the first moment, and the large one starts behind it: once the light one is ready, so the two downloads don't share the connection, or at once when its files are kept here from an earlier visit. It takes over when it has an outline of a picture as new as the one on show. If it is first, the light one never shows. So a preset with a webcam region opens as soon as either model runs.
+
+The light one stays, or comes back, when:
 
 - the large one cannot run or fails, for example without WebGPU, or on a preview, which cannot load its files;
 - it stays below 8 masks a second for 3 seconds (`PeopleRegions.judgeModel`). Auto quality waits for that before it lowers a tier;
 - the quality is set to Saver by hand, for as long as it is.
 
-The large model goes on until the light one has an outline. After the first two it stays light until the page is loaded again. If the light one fails, the large one stays.
+The model in use goes on until the other has an outline. After the first two it stays light until the page is loaded again. If the light one fails, the large one stays.
 
-- Its two files are part of the build, not in the bucket: webpack puts them in `public/people-model/`, named by their contents. The download is about 4 MB. They work on previews, and there is no offline copy.
+- Its two files are part of the build, not in the bucket: webpack puts them in `public/people-model/`, named by their contents. The download is about 4 MB. They work on previews, and browsers keep them for a year, since a changed file has a new name (`vercel.json`). They are downloaded ahead of time before the large model's (`light-preload.ts`), except on data saver, mobile data, and where the large model is kept already.
 - It does not tell people apart: each patch of the mask counts as one person (`light-mask.ts`), so two who overlap are one until they part. Small patches are left out.
 - `?people=light` and `?people=full` in the address keep to one model on any device, to compare them. Use `?people=full` for a show that has to run on RF-DETR.
 - After updating `onnxruntime-web`, change `LIGHT_RUNTIME_BYTES` (`src/config/lightPeopleModel.config.ts`); a test fails until then.

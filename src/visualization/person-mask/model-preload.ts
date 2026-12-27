@@ -14,7 +14,7 @@ declare global {
 }
 
 /** Nobody asked for the download, so it leaves alone a viewer who saves data or pays for it by the byte. */
-const isMetered = ({ saveData, type }: NetworkInfo = {}): boolean => saveData === true || type === 'cellular'
+export const isMetered = ({ saveData, type }: NetworkInfo = {}): boolean => saveData === true || type === 'cellular'
 
 /**
  * Downloads the model's files into the browser's cache before anything needs them, so the first region only has to start the model. All of

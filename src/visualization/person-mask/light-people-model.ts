@@ -1,16 +1,14 @@
-// MediaPipe Selfie Segmentation on the processor, for phones: it runs in the light worker only, since importing it pulls in ONNX Runtime.
+// MediaPipe Selfie Segmentation on the processor, for phones and until the large model is there: it runs in the light worker only, since importing it pulls in ONNX Runtime.
 // The visuals keep the GPU to themselves, and no WebGPU is needed.
 import * as ort from 'onnxruntime-web/wasm'
 
 import { LIGHT_MODEL_BYTES, LIGHT_RUNTIME_BYTES } from '../../config/lightPeopleModel.config'
 import { downloadFile } from './download'
 import { LIGHT_INPUT_SIZE, peopleFromLikelihood, toLightInput } from './light-mask'
+import { LIGHT_MODEL_URL, LIGHT_RUNTIME_URL } from './light-model-files'
 import { MaskError } from './mask-error'
 import type { PeopleModel } from './people-model'
 import { throttled } from './throttled'
-
-const MODEL_URL = new URL('./selfie-segmentation.onnx', import.meta.url)
-const RUNTIME_URL = new URL('onnxruntime-web/ort-wasm-simd-threaded.wasm', import.meta.url)
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -26,7 +24,7 @@ export const openLightModel = async (onProgress: (bytesSoFar: number, total: num
     loaded += bytes
     report(loaded, LIGHT_MODEL_BYTES + LIGHT_RUNTIME_BYTES)
   }
-  const [model, runtime] = await Promise.all([downloadFile(MODEL_URL.href, LIGHT_MODEL_BYTES, count), downloadFile(RUNTIME_URL.href, LIGHT_RUNTIME_BYTES, count)])
+  const [model, runtime] = await Promise.all([downloadFile(LIGHT_MODEL_URL.href, LIGHT_MODEL_BYTES, count), downloadFile(LIGHT_RUNTIME_URL.href, LIGHT_RUNTIME_BYTES, count)])
 
   ort.env.logLevel = 'error'
   ort.env.wasm.wasmBinary = runtime
