@@ -10,9 +10,9 @@ import { useAuth, useUser } from '@clerk/clerk-react'
 
 import { toStoredConfig } from '../../../config/storedConfig'
 import { logoHeading, userHeading } from '../../../config/heading'
-import { applyPresetStart } from '../../../config/presetStart'
+import { applyPresetStart, currentStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
-import { normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
+import { PresetStart, normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
 import { AppConfig, BlendMode, ConfigItem, LayerId, LayerMeta, LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
 import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
 import { particleConfig } from '../../../config/particle.config'
@@ -258,7 +258,7 @@ export const useConfigContext = (): ConfigContextValue => {
 
 /** Gives a component the context (actions and lists) as props. Config changes do not re-render it: it reads the slice it draws with `useConfigSelector`. */
 /** What a premium preview puts back when it ends: the config, its reset baseline and which preset it came from. */
-export type ConfigSnapshot = { config: AppConfig; baseline: AppConfig; presetId: string | null }
+export type ConfigSnapshot = { config: AppConfig; baseline: AppConfig; presetId: string | null; start: PresetStart }
 
 export const connectConfigActions = <P extends Partial<ConfigContextValue>>(WrappedComponent: React.ComponentType<P>) =>
   (props: Omit<P, keyof ConfigContextValue>): React.ReactElement => {
@@ -1067,9 +1067,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     config: window.config,
     baseline: presetBaselineStore.get(),
     presetId: activePresetIdRef.current,
+    start: currentStart(window.config),
   }), [])
 
-  const revertConfig = useCallback(({ config: snapshot, baseline, presetId }: ConfigSnapshot) => {
+  const revertConfig = useCallback(({ config: snapshot, baseline, presetId, start }: ConfigSnapshot) => {
     presetBaselineStore.set(baseline)
     activePresetIdRef.current = presetId
     // A preset still loading must not land on what is put back.
@@ -1077,6 +1078,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     layerUndoStore.clear()
     setConfig(snapshot)
     window.config = snapshot
+    // The preview moved the camera and both bearings, which the config does not hold.
+    applyPresetStart(start)
   }, [overtakePresetLoad])
 
   const resetConfig = useCallback(
@@ -1190,15 +1193,17 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const savePreset = useCallback(async (name: string, pack: string, force?: boolean) => {
     // The live config, read when saving, so this callback does not change (and re-render everything that holds it) with every config change.
     const live = window.config
+    // All read before the first wait, so a preset loaded meanwhile can't mix into what is saved.
+    const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle)
+    const sourcePresetId = activePresetIdRef.current ?? undefined
     const token = await getToken()
     if (!token) throw Object.assign(new Error('Not authenticated'), { response: { status: 401, data: { error: 'Not authenticated — try signing out and back in' } } })
-    const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle)
     const { data } = await axios.post<{ id: string; name: string; updatedAt?: string | null; isOwn?: boolean }>('/api/savePreset', {
       name,
       pack,
       config: storedConfig,
       force: force ?? false,
-      sourcePresetId: activePresetIdRef.current ?? undefined,
+      sourcePresetId,
     }, {
       headers: { Authorization: `Bearer ${token}` },
     })
