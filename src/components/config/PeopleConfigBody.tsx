@@ -141,7 +141,33 @@ export const PeopleConfigBody = (): React.ReactElement => {
         </div>
       </div>
       <div className='people-group'>
-        <h4 className='people-group__name' id='people-outline-name'>Outline</h4>
+        <div className='people-group__head'>
+          <h4 className='people-group__name' id='people-outline-name'>Outline</h4>
+          <div
+            className={classNames('people-switch people-switch--inline', { 'people-dimmed': dimmed.direction })}
+            role='group'
+            aria-label={`Contours and Shockwave ${contoursDirection.name.toLowerCase()}`}
+            data-people-direction
+          >
+            {contoursDirection.options.map((option, index) => {
+              const isPicked = option === contoursDirection.value
+              return (
+                <button
+                  key={option}
+                  type='button'
+                  className={classNames('people-switch__option', { 'people-switch__option--on': isPicked })}
+                  aria-pressed={isPicked}
+                  aria-disabled={notice.isBlocked}
+                  data-people-direction-option={option}
+                  {...info(describeDirection(index))}
+                  onClick={() => clickDirection(option, index)}
+                >
+                  {contoursDirection.labels[index] ?? option}
+                </button>
+              )
+            })}
+          </div>
+        </div>
         <div ref={outlineGroup} className='people-chips people-chips--four people-chips--long' role='group' aria-labelledby='people-outline-name'>
           {OUTLINE_KEYS.map((key) => {
             const isOn = people[key].value
@@ -158,30 +184,6 @@ export const PeopleConfigBody = (): React.ReactElement => {
                 onClick={() => clickOutline(key)}
               >
                 <span className='effect-chip__label'>{outlineChipText(people[key].name, isOn, regions)}</span>
-              </button>
-            )
-          })}
-        </div>
-        <div
-          className={classNames('people-switch', { 'people-dimmed': dimmed.direction })}
-          role='group'
-          aria-label={`Contours and Shockwave ${contoursDirection.name.toLowerCase()}`}
-          data-people-direction
-        >
-          {contoursDirection.options.map((option, index) => {
-            const isPicked = option === contoursDirection.value
-            return (
-              <button
-                key={option}
-                type='button'
-                className={classNames('people-switch__option', { 'people-switch__option--on': isPicked })}
-                aria-pressed={isPicked}
-                aria-disabled={notice.isBlocked}
-                data-people-direction-option={option}
-                {...info(describeDirection(index))}
-                onClick={() => clickDirection(option, index)}
-              >
-                {contoursDirection.labels[index] ?? option}
               </button>
             )
           })}

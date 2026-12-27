@@ -392,7 +392,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       const logoLayer = stack.frontMost(LogoLayer, isVisible)
       const logoSettings = logoLayer?.getLogoSection() ?? null
       const readsLogo = logoLayer && ((logoSettings !== null && usesOutlines(logoSettings)) || effects.drawsLogoOutlines())
-      const logoShape = logoMask.step(readsLogo ? compositor.getPictureOf(logoLayer) : null)
+      const logoShape = logoMask.step(readsLogo ? compositor.getPictureOf(logoLayer) : null, logoSettings?.type.value === 'zoom')
       effects.render(audio, deltaTime, {
         settings: isTypeOn(layers, 'video') ? peopleEffects : null,
         frame: people && { cells: people.cells, isMirrored: people.clip === null, strength: people.strength, arrivedAt: people.arrivedAt, crop: people.crop },

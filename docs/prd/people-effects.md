@@ -96,8 +96,9 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 ### The same effects on the logo
 
 - The Logo layer has the four outline effects too, around the logo's own shape: Contours, Shockwave, Glow and Disperse, with its own Out / In switch and its own Outline Reach. They are separate settings from the people's, so both can be on with different looks.
-- They are on the logo's Motion tab, under Shake, which stays as it is: one row of chips, and the Out / In switch and the Reach take no room until an effect that reads them is on. On a phone the Reach is a fourth setting on the page's one slider. Like the People tab they show with the `peopleEffects` flag, or in a look that has one on.
+- They are on the logo's Motion tab, under Shake, which stays as it is: one row of chips, with the Out / In switch as a small pill at the end of the Outline heading's line (the People tab's is there too), and a Reach that takes no room until an effect is on. On a phone the Reach is a fourth setting on the page's one slider. Like the People tab they show with the `peopleEffects` flag, or in a look that has one on.
 - The shape is the logo as drawn, every Type and copy: a Ring or a Spiral glows around each copy.
+- On Zoom the outline is the largest copy's. It stays with that copy until it has all but faded away (about a twentieth of it left), then moves to the next one in. At a large Size the copies outgrow the screen, the outline leaves it and the Glow washes over the picture.
 - Disperse breaks up less of a logo than of a person at the same settings, by how tall the logo is on the screen, so a small logo is not taken apart whole by a quiet hit. Where a piece has left, the stack without the logo shows.
 - No model and no camera: the logo's effects work with Video off.
 
