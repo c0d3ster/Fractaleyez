@@ -192,7 +192,7 @@ export class PostEffects {
     const outlines = existing ?? new PersonOutlines(this.renderer, drawBehind)
     if (!existing) this.composer.addPass(outlines.pass, passIndex)
     const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)
-    const draws = outlines.step(deltaMs, settings, frame, audio, { aspect: x / Math.max(1, y), height: y, crossfadeMs: getParticleCrossfadeDurationMs() })
+    const draws = outlines.step(deltaMs, settings, frame, audio, { aspect: x / Math.max(1, y), height: y, crossfadeMs: getParticleCrossfadeDurationMs(), colorShift: window.config.effects.colorShift.value })
     outlines.pass.enabled = draws
     if (isWanted || outlines.isShowing()) return { outlines, draws }
     this.composer.removePass(outlines.pass)

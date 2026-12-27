@@ -82,6 +82,8 @@ export class PersonOutlines {
   private fieldCount = 0
   private strength = 0
   private extent = 1
+  // How many beats the Glow has changed color on, while Color Shift is on.
+  private glowStep = 0
   private reach = reachHeights(NaN)
   private readonly glowColor = new THREE.Vector3()
 
