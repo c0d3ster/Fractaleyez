@@ -9,6 +9,7 @@ import { MASK_UV, compositeFragmentShader } from './composite.glsl'
 import { MAX_CONTOURS } from './outline-motion'
 import { OutlineFrame, OutlineSettings, PersonOutlines } from './person-outlines'
 import { outlineFragmentShader } from './person-outlines.glsl'
+import { cropToFill, FULL_CROP } from './video-crop'
 
 const FRAME_MS = 50
 const CROSSFADE_MS = 500
@@ -71,7 +72,7 @@ const run = (frames: number, { settings = settingsOf({ contours: true }), frame 
   let draws = false
   for (let i = 0; i < frames; i++) {
     if (newMask) clock += FRAME_MS
-    const found = frame && { cells, isMirrored: true, strength: 1, arrivedAt: clock, ...frame }
+    const found = frame && { cells, isMirrored: true, strength: 1, arrivedAt: clock, crop: FULL_CROP, ...frame }
     draws = outlines.step(FRAME_MS, settings, found, audio, { ...SCREEN, aspect })
   }
   return draws
@@ -118,10 +119,22 @@ describe('PersonOutlines', () => {
     expect(lines().at(-1)?.alpha).toBeGreaterThan(0.8)
   })
 
+  it('makes nothing new when a crop moves over the same mask, only on a new one', () => {
+    const portrait = 390 / 844
+    run(FADE_FRAMES)
+    const settle = (focus: number): number => {
+      run(1, { newMask: false, aspect: portrait, frame: { crop: cropToFill(16 / 9, portrait, focus) } })
+      return outlines.getFieldCount()
+    }
+    const made = settle(0.4)
+    expect([settle(0.41), settle(0.5), settle(0.63)]).toEqual([made, made, made])
+    expect(uniform<THREE.Vector4>('uMaskCrop').x).toBeCloseTo(0.63 - portrait / (16 / 9) / 2)
+  })
+
   it('does not start a compile, or anything else, with every effect off', () => {
     const renderer = makeRenderer()
     const idle = new PersonOutlines(renderer)
-    expect(idle.step(FRAME_MS, settingsOf(), { cells, isMirrored: true, strength: 1, arrivedAt: 1 }, BEAT, SCREEN)).toBe(false)
+    expect(idle.step(FRAME_MS, settingsOf(), { cells, isMirrored: true, strength: 1, arrivedAt: 1, crop: FULL_CROP }, BEAT, SCREEN)).toBe(false)
     expect(renderer.compileAsync).not.toHaveBeenCalled()
     expect(idle.isShowing()).toBe(false)
     expect(idle.getFieldCount()).toBe(0)

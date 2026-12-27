@@ -1,6 +1,6 @@
 // Finds the people in the built-in clips ahead of time and writes them to public/clip-outlines/<clip>.outlines (src/visualization/
 // person-mask/outline-file.ts), so the app plays them instead of running the people model on a clip it already knows. Run it after adding or
-// replacing a clip. It is the app's model and decoding on the CPU, so it needs no GPU, and it takes about a second a frame.
+// replacing a clip. Where the largest person is goes to src/config/clipFocus.json, for the crop that follows them (focus-path.ts). It is the app's model and decoding on the CPU, so it needs no GPU, and it takes about a second a frame.
 //
 //   pnpm clip-outlines                  every clip in the Video picker
 //   pnpm clip-outlines shuffling.mp4    only that one
@@ -18,11 +18,13 @@ import { clipOutlinesUrl, clipUrl, isLiveClip, videoConfig } from '../src/config
 import { decode, PERSON } from '../src/visualization/person-mask/decode.ts'
 import { shapesFromGrids } from '../src/visualization/person-mask/masks.ts'
 import { CUTOFF, INPUT_SIZE } from '../src/visualization/person-mask/model-settings.ts'
+import { FOCUS_RATE, focusPath } from '../src/visualization/person-mask/focus-path.ts'
 import { dropBlips, packOutlines } from '../src/visualization/person-mask/outline-file.ts'
 import { unpack8 } from '../src/visualization/person-mask/pack8.ts'
 import { preprocess } from '../src/visualization/person-mask/preprocess.ts'
 
 const PUBLIC_DIR = join(import.meta.dirname, '../public')
+const FOCUS_FILE = join(import.meta.dirname, '../src/config/clipFocus.json')
 const MODEL_HOST = 'https://assets.fractaleyez.com'
 const FRAME_BYTES = INPUT_SIZE * INPUT_SIZE * 4
 
@@ -58,6 +60,11 @@ const findPeople = async (session, data, width, height) => {
   return { gridWidth, gridHeight, people: shapesFromGrids(people, masks.data, gridWidth, gridHeight, width, height) }
 }
 
+const saveFocus = (clip, path) => {
+  const { [clip]: _, ...others } = JSON.parse(readFileSync(FOCUS_FILE, 'utf8'))
+  writeFileSync(FOCUS_FILE, `${JSON.stringify(path ? { ...others, [clip]: { rate: FOCUS_RATE, path } } : others)}\n`)
+}
+
 const saveClip = async (session, clip) => {
   const file = join(PUBLIC_DIR, clipUrl(clip, false))
   const { width, height, fps } = probe(file)
@@ -73,6 +80,7 @@ const saveClip = async (session, clip) => {
   const kept = dropBlips(frames)
   const packed = await packOutlines({ fps, ...grid, clip: hash, frames: kept })
   writeFileSync(join(PUBLIC_DIR, clipOutlinesUrl(clip)), packed)
+  saveFocus(clip, focusPath(kept, fps))
   const found = kept.filter((people) => people.length > 0).length
   console.log(`\r${clip}: people in ${found} of ${frames.length} frames, ${(packed.length / 1024).toFixed(0)} KB`)
 }

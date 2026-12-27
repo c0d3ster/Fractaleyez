@@ -32,14 +32,14 @@ export const compositeVertexShader = /* glsl */ `
 
 /**
  * Where the people's mask is read for the screen's own `vUv`: flipped top to bottom, since its first row is the top, and side to side for the
- * camera, which is drawn mirrored. Anything else that lies as the mask does (the distance from the outline) is read at the same place, so
- * it lines up with the people on the camera and on a clip. Needs `uMaskMirrored`.
+ * camera, which is drawn mirrored, and only the part of it that the picture is cropped to (`uMaskCrop`, a Crop). Anything else that lies as the mask does (the distance from the outline) is read at the same place, so
+ * it lines up with the people on the camera and on a clip. Needs `uMaskMirrored` and `uMaskCrop`.
  */
-export const MASK_UV = 'vec2(uMaskMirrored ? 1.0 - vUv.x : vUv.x, 1.0 - vUv.y)'
+export const MASK_UV = '(uMaskCrop.xy + uMaskCrop.zw * vec2(uMaskMirrored ? 1.0 - vUv.x : vUv.x, 1.0 - vUv.y))'
 
 /**
  * The sharpened mask at this pixel times how far everyone is faded in: 0 is off a person, 1 is on one. For a shader that draws on the screen's
- * own `vUv` and declares `uPersonMask`, `uPersonStrength` and `uMaskMirrored`.
+ * own `vUv` and declares `uPersonMask`, `uPersonStrength`, `uMaskMirrored` and `uMaskCrop`.
  */
 export const personAtGlsl = /* glsl */ `
   float personAt() {
@@ -115,6 +115,7 @@ const fragmentShader = (hasSpill: boolean): string => /* glsl */ `
   uniform float uPersonStrength;
   uniform bool uHasMask;
   uniform bool uMaskMirrored;
+  uniform vec4 uMaskCrop;
   uniform int uCount;${hasSpill ? `
   uniform sampler2D uSpill;
   uniform int uSpillSlot;

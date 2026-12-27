@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 import type { LayerSections } from '../../config/layerSections'
-import { clipUrl, isLiveClip } from '../../config/video.config'
+import { clipUrl, isLiveClip, isStretchedClip } from '../../config/video.config'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { ExposureWatch } from '../camera-exposure'
 import { cameraSource } from '../camera-source'
@@ -10,6 +10,7 @@ import type { PeopleSource, PeopleView } from '../person-mask'
 import { startupTimeline } from '../perf/startup'
 import { videoStutters } from '../stutter-monitor'
 import { videoFrameSignal } from '../video-frame-signal'
+import { focusAt } from './clip-focus'
 import { ClipTexture } from './clip-texture'
 import { compileScene } from './compile-scene'
 import { isNearEnd, stepOpacity } from './fade'
@@ -17,6 +18,7 @@ import { Layer } from './layer'
 import { OutlineShare } from './outline-share'
 import { PersonTrail, TrailFrame } from './person-trail'
 import { RedrawGate } from './redraw-gate'
+import { applyCrop, Crop, cropToFill, FULL_CROP, isSameCrop } from './video-crop'
 import { dropShare, PlaybackCounts } from './video-drop'
 import { takePrefetchedClip } from './video-prefetch'
 
@@ -50,17 +52,6 @@ const UPLOAD_INTERVAL_SLACK = 0.9
 const isClipsDetail = (detail: unknown): detail is { clips: string[] } =>
   typeof detail === 'object' && detail !== null && 'clips' in detail && Array.isArray(detail.clips)
 
-/** The camera faces the DJ, so its picture is mirrored: moving left moves the picture left, like a mirror. */
-const mirror = (texture: THREE.Texture): void => {
-  texture.repeat.x = -1
-  texture.offset.x = 1
-}
-
-const unmirror = (texture: THREE.Texture): void => {
-  texture.repeat.x = 1
-  texture.offset.x = 0
-}
-
 /** One playing clip: its <video> element, the texture sampling it, and its own resume-after-pause bookkeeping. */
 type VideoSlot = {
   // Tells one slot from another that plays the same file.
@@ -68,6 +59,8 @@ type VideoSlot = {
   video: HTMLVideoElement
   src: string
   texture: THREE.Texture
+  // The part of the picture on the screen.
+  crop: Crop
   frameHandle: number | null
   // The texture's first frame has been uploaded to the GPU ahead of use (see `warmPrepared`).
   warmed: boolean
@@ -119,6 +112,9 @@ export type VideoLayerOptions = {
  *
  * With someone outlined by a region, the fade goes through black instead (`isThroughBlack`): there is one mask, so the picture and its
  * outline leave together, and the next picture comes in with its own once that is there. `stepOutline` says how much of the outline to show.
+ *
+ * Every picture is cropped to fill the screen in its own proportions (`cropSlot`), and what is drawn from the people's mask goes by the same
+ * crop (`getPeopleCrop`).
  *
  * The `realtime` entry (`LIVE_CLIP`) is the camera feed from `cameraSource` in place of a file. It has no end, so it plays
  * until it is unselected, and crossfades in and out like a clip; it cannot be seeked, so while fading in it plays.
@@ -234,8 +230,10 @@ export class VideoLayer implements Layer {
     const isNewPicture = view?.picture !== this.peopleView?.picture || version !== this.peoplePictureVersion
     this.peopleView = view && { ...view }
     this.peoplePictureVersion = version
-    if (view && isNewPicture) (view.clip ? unmirror : mirror)(view.picture)
     const slots = [this.current, this.incoming].filter((slot) => slot !== null)
+    slots.forEach(this.cropSlot)
+    // Without its slot (just let go) the camera's is still mirrored.
+    if (view) applyCrop(view.picture, this.getPeopleCrop(), view.clip === null)
     const before = slots.map(({ hold }) => hold)
     slots.forEach((slot) => { slot.hold = this.nextHold(slot, view) })
     const isChanged = slots.some(({ hold }, i) => hold !== before[i])
@@ -248,6 +246,25 @@ export class VideoLayer implements Layer {
     })
     if (this.current) this.currentMaterial.map = this.pictureOf(this.current)
     if (this.incoming) this.incomingMaterial.map = this.pictureOf(this.incoming)
+  }
+
+  /** The part of the picture the newest mask was made from that is on the screen. */
+  getPeopleCrop = (): Crop => {
+    const view = this.peopleView
+    return (view && [this.incoming, this.current].find((slot) => slot !== null && this.isSourceOf(view, slot))?.crop) || FULL_CROP
+  }
+
+  /**
+   * Crops a picture to fill the screen in its own proportions, around the person in a built-in clip as they move, and else around its middle.
+   * Every frame: the clip moves on, a phone turns, and the size of a picture is only known once it has loaded.
+   */
+  private cropSlot = (slot: VideoSlot): void => {
+    const { video, src, texture } = slot
+    const focus = focusAt(src, video.currentTime) ?? undefined
+    const crop = isStretchedClip(src) ? FULL_CROP : cropToFill(video.videoWidth / video.videoHeight, window.innerWidth / window.innerHeight, focus)
+    if (!isSameCrop(crop, slot.crop)) this.redrawGate.markDirty()
+    slot.crop = crop
+    applyCrop(texture, crop, isLiveClip(src))
   }
 
   /**
@@ -287,7 +304,7 @@ export class VideoLayer implements Layer {
     const slot = [this.incoming, this.current].find((candidate) => candidate !== null && this.isSourceOf(view, candidate))
     if (!slot) return null
     const { picture, mask, clip, strength, arrivedAt } = view
-    return { picture, mask, isMirrored: clip === null, strength: strength * this.outlineShare, arrivedAt, source: `${slot.id}:${slot.src}` }
+    return { picture, mask, isMirrored: clip === null, strength: strength * this.outlineShare, arrivedAt, source: `${slot.id}:${slot.src}`, crop: slot.crop }
   }
 
   /** Moves the trail's fades on, and lets it go once it is off and gone. With no clip there is nothing to draw one on. */
@@ -525,7 +542,6 @@ export class VideoLayer implements Layer {
     texture.minFilter = THREE.LinearFilter
     texture.magFilter = THREE.LinearFilter
     texture.generateMipmaps = false
-    if (live) mirror(texture)
     texture.needsUpdate = true
 
     const slot: VideoSlot = {
@@ -533,6 +549,7 @@ export class VideoLayer implements Layer {
       video,
       src,
       texture,
+      crop: FULL_CROP,
       frameHandle: null,
       warmed: false,
       lastUploadedMediaMs: Number.NEGATIVE_INFINITY,
@@ -551,6 +568,7 @@ export class VideoLayer implements Layer {
       releaseLive: null,
       exposure: live ? new ExposureWatch() : null,
     }
+    this.cropSlot(slot)
     if (live) {
       slot.releaseLive = cameraSource.acquire(
         (stream) => {

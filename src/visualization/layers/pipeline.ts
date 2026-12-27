@@ -29,6 +29,7 @@ import { effectsUseMask, targetOpacity, usesLean, usesThirdEye, usesTunnel, want
 import { PostEffects } from './post-effects'
 import { EyeDrop } from './eye-drop'
 import { TunnelBend } from './tunnel-projection'
+import { Crop, FULL_CROP } from './video-crop'
 import { VideoLayer } from './video-layer'
 
 export type LayerPipeline = {
@@ -173,7 +174,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     return isLoaded(id) && baseCompiled && compiled.get(id) === true ? 'ready' : 'waiting'
   })
   // Where the people in the Video layer's picture are, with the picture that goes with them. Null until both are there, and then every region draws as Everywhere.
-  let people: PeopleView | null = null
+  let people: (PeopleView & { crop: Crop }) | null = null
   const compositor: LayerCompositor = new LayerCompositor(renderer, stack.layers, { isJoined: join.has, getPersonMask: () => people, isMaskStarting: peopleRegions.isStarting, isCovered: bootLoader.isCovering })
   // Behind the loading screen a region starts at once, since the screen is waiting for it. Otherwise a preset's region waits for the look to be
   // complete, like the UI: the model is a 32 MB download the first time and a big shader compile
@@ -203,7 +204,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     const view = peopleRegions.step(isInUse, deltaTime, renderer.initTexture, video?.getPeopleSource() ?? null)
     video?.setPeopleView(view)
     // While Video changes what it plays, the outline comes and goes with its own picture.
-    people = view && video ? { ...view, strength: view.strength * video.stepOutline(deltaTime) } : view
+    people = view && { ...view, strength: view.strength * (video?.stepOutline(deltaTime) ?? 1), crop: video?.getPeopleCrop() ?? FULL_CROP }
   }
   // The Third eye, Tunnel and Lean follow the head of the largest person: the logo sits on its forehead, the far end of the Orbit tunnel
   // and the fractal's center go behind it, and Orbit and the fractal tilt with the body. Each is added on top of what the layers do themselves, and with none on
@@ -227,7 +228,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     const { layers, people: peopleEffects } = window.config
     const isVideoOn = isTypeOn(layers, 'video')
     const settings = { thirdEye: isVideoOn && usesThirdEye(layers, peopleEffects), tunnel: isVideoOn && usesTunnel(layers, peopleEffects), lean: isVideoOn && usesLean(layers, peopleEffects) }
-    const frame = people && { people: people.people, isMirrored: people.clip === null, source: people.clip, arrivedAt: people.arrivedAt }
+    const frame = people && { people: people.people, isMirrored: people.clip === null, source: people.clip, arrivedAt: people.arrivedAt, crop: people.crop }
     const aspect = window.innerWidth / Math.max(1, window.innerHeight)
     const crossfadeMs = getParticleCrossfadeDurationMs()
     followed = follow.step(deltaTime, settings, frame, { aspect, crossfadeMs })
@@ -377,7 +378,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       const { layers, people: peopleEffects } = window.config
       effects.render(audio, deltaTime, {
         settings: isTypeOn(layers, 'video') ? peopleEffects : null,
-        frame: people && { cells: people.cells, isMirrored: people.clip === null, strength: people.strength, arrivedAt: people.arrivedAt },
+        frame: people && { cells: people.cells, isMirrored: people.clip === null, strength: people.strength, arrivedAt: people.arrivedAt, crop: people.crop },
       })
     },
     canvas: renderer.domElement,

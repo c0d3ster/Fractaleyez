@@ -6,8 +6,8 @@ const EDGE = 128
 export const NO_OUTLINE = 4
 
 /**
- * How far every cell of a mask is from the people's outline, in screen heights: positive off a person, negative on one, 0 on the outline.
- * The mask is stretched over the whole screen, so a cell is `aspect / width` wide and `1 / height` tall, and a distance is the same length
+ * How far every cell of a mask is from the people's outline, in heights of the picture: positive off a person, negative on one, 0 on the outline.
+ * The mask lies over the whole picture, whose `aspect` is as it is drawn, so a cell is `aspect / width` wide and `1 / height` tall, and a distance is the same length
  * on screen whichever way it points. With nobody in the mask it is `NO_OUTLINE` everywhere, and `-NO_OUTLINE` with a person all over it.
  *
  * The outline is where the soft mask crosses its middle value between two neighbouring cells, found between them in proportion, so it is

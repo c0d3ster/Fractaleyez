@@ -6,6 +6,7 @@ import { sampleLut } from '../../config/paletteLut'
 import { compileScene, compileWithin } from './compile-scene'
 import { stepOpacity } from './fade'
 import { trailCutoutShader, trailLayerShader, trailOverShader, trailSmearShader, trailVertexShader } from './person-trail.glsl'
+import { Crop, FULL_CROP } from './video-crop'
 import { countExpired, ECHO_COUNT, echoAlpha, isCaptureDue, pickEchoes, smearDrop, smearDropShare, TRAIL_SIZE, trailLengthMs } from './trail-history'
 
 /** The people in the Video layer's picture this frame, as the trail takes them. */
@@ -21,6 +22,8 @@ export type TrailFrame = {
   arrivedAt: number
   /** Names what the picture is from. A trail never carries over from one source to the next. */
   source: string
+  /** The part of the picture that is on the screen. */
+  crop: Crop
 }
 
 // How far a Color echo's own colors give way to its brightness in a palette color, and how much that is brightened to make up for it.
@@ -48,6 +51,9 @@ const OVER = {
  * a reduced size, one per new mask, and draws the trail from them into a picture of its own. The Video layer puts that over its picture,
  * behind the people in it now, and the compositor shows it off the layer's region too (Layer.getRegionSpill).
  *
+ * The past pictures are of the whole picture, not of the part on the screen, so a crop that follows someone moves over their trail as it
+ * does over the ground.
+ *
  * Nothing exists on the GPU until a trail shows, and all of it is freed when the trail is off again. A trail fades in and out over the
  * crossfade time, fades out with nobody in the picture, and one kind fades out before the next fades in. Its programs compile ahead
  * (`compileAsync`), and it only starts to show once they have.
@@ -73,6 +79,9 @@ export class PersonTrail {
   private smearPendingMs = 0
   private source: string | null = null
   private lastArrival: number | null = null
+  // The part of the picture on the screen, and which way round it is. Kept for when the people have left and the trail runs out.
+  private crop = FULL_CROP
+  private isMirrored = false
   // Past cutouts, oldest first, and the pictures of the ones that have aged out, to use again.
   private history: { target: THREE.WebGLRenderTarget; at: number }[] = []
   private pool: THREE.WebGLRenderTarget[] = []
@@ -89,6 +98,7 @@ export class PersonTrail {
       uPersonMask: { value: null },
       uPersonStrength: { value: 0 },
       uMaskMirrored: { value: false },
+      uMaskCrop: { value: new THREE.Vector4(0, 0, 1, 1) },
     })
     this.smear = this.makePass(trailSmearShader, {
       uPrevious: { value: null },
@@ -96,13 +106,14 @@ export class PersonTrail {
       uHasStamp: { value: false },
       uDrop: { value: 0 },
     })
-    this.layer = this.makePass(trailLayerShader, { uMap: { value: null }, uAlpha: { value: 0 }, uTint: { value: NO_TINT }, uIsFlat: { value: false } }, OVER)
+    this.layer = this.makePass(trailLayerShader, { uMap: { value: null }, uAlpha: { value: 0 }, uTint: { value: NO_TINT }, uPart: { value: new THREE.Vector4(0, 0, 1, 1) }, uIsFlat: { value: false } }, OVER)
     this.over = this.makePass(trailOverShader, {
       uTrail: { value: null },
       uHasMask: { value: false },
       uPersonMask: { value: null },
       uPersonStrength: { value: 0 },
       uMaskMirrored: { value: false },
+      uMaskCrop: { value: new THREE.Vector4(0, 0, 1, 1) },
     }, OVER)
   }
 
@@ -148,6 +159,10 @@ export class PersonTrail {
         this.forget()
         this.source = frame.source
       }
+      if (frame) {
+        this.crop = frame.crop
+        this.isMirrored = frame.isMirrored
+      }
       const fresh = frame && frame.strength > 0 && frame.arrivedAt !== this.lastArrival ? frame : null
       if (fresh) this.lastArrival = fresh.arrivedAt
       const lengthMs = trailLengthMs(lengthSeconds)
@@ -167,6 +182,8 @@ export class PersonTrail {
     uniforms.uPersonMask!.value = frame?.mask ?? this.out.texture
     uniforms.uPersonStrength!.value = frame?.strength ?? 0
     uniforms.uMaskMirrored!.value = frame?.isMirrored ?? false
+    const { x, y, width, height } = this.crop
+    uniforms.uMaskCrop!.value.set(x, y, width, height)
     this.withState(() => this.drawTo(target, this.over))
   }
 
@@ -304,6 +321,9 @@ export class PersonTrail {
     this.renderer.clear()
     const { uniforms } = this.layer.material
     uniforms.uIsFlat!.value = this.isSilhouette
+    // What is kept is mirrored already, so the part of it is counted from the other side.
+    const { x, y, width, height } = this.crop
+    uniforms.uPart!.value.set(this.isMirrored ? 1 - x - width : x, y, width, height)
     layers.forEach(({ texture, alpha, tint }) => {
       uniforms.uMap!.value = texture
       uniforms.uAlpha!.value = alpha * this.opacity

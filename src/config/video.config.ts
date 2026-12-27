@@ -38,6 +38,12 @@ const CLIPS_WITH_OUTLINES: ReadonlySet<string> = new Set(['galaxy.mp4', 'earth.m
 export const clipOutlinesUrl = (clip: string): string | null =>
   CLIPS_WITH_OUTLINES.has(clip) ? `/clip-outlines/${clip.replace(/\.[^.]+$/, '')}.outlines` : null
 
+// Drawn over the whole screen whatever its shape, where every other clip is cropped to fill it: the galaxy is square, so a crop would cut off
+// half of it on a wide screen, and it looks right stretched.
+const STRETCHED_CLIPS: ReadonlySet<string> = new Set(['galaxy.mp4'])
+
+export const isStretchedClip = (clip: string): boolean => STRETCHED_CLIPS.has(clip)
+
 export const videoConfig = {
   clips: ['galaxy.mp4', 'earth.mp4'],
   allClips: ['galaxy.mp4', 'earth.mp4', 'shuffling.mp4', LIVE_CLIP],

@@ -7,6 +7,7 @@ import { LIVE_CLIP } from '../../config/video.config'
 import { CAMERA_LINGER_MS } from '../camera-source'
 import { LayerCompositor } from './compositor'
 import { VideoLayer } from './video-layer'
+import { focusAt } from './clip-focus'
 
 vi.mock('../../config/visualizer.config', async (original) => ({ ...(await original<object>()), getParticleCrossfadeDurationMs: (): number => 1000 }))
 
@@ -227,6 +228,38 @@ describe('Video at 0% opacity: changing what it shows', () => {
     const drawn = framesToChange(1)
     expect(drawn).toBeGreaterThanOrEqual(10)
     expect(framesToChange(0)).toBe(drawn)
+  })
+})
+
+describe('the crop', () => {
+  const PORTRAIT = { innerWidth: 390, innerHeight: 844 }
+  const mapOf = (layer: VideoLayer): THREE.Texture => (Reflect.get(layer, 'currentMaterial') as THREE.MeshBasicMaterial).map as THREE.Texture
+
+  it('fills a phone with each clip in its own shape, around the dancer as she moves, and leaves the galaxy stretched', () => {
+    Object.assign(window, PORTRAIT)
+    const cropOf = (clip: string, seconds: number): { width: number; middle: number } => {
+      const { layer, frames } = makeScene([clip], 1)
+      Object.assign(videos.at(-1) ?? {}, { videoWidth: 1920, videoHeight: 1080, currentTime: seconds })
+      frames()
+      const { repeat, offset } = mapOf(layer)
+      return { width: repeat.x, middle: offset.x + repeat.x / 2 }
+    }
+    const share = 390 / 844 / (16 / 9)
+    expect(cropOf('shuffling.mp4', 3)).toEqual({ width: expect.closeTo(share), middle: expect.closeTo(focusAt('shuffling.mp4', 3) ?? NaN) })
+    expect(cropOf('shuffling.mp4', 12).middle).toBeCloseTo(focusAt('shuffling.mp4', 12) ?? NaN)
+    expect(cropOf('earth.mp4', 3)).toEqual({ width: expect.closeTo(share), middle: expect.closeTo(0.5) })
+    expect(cropOf('galaxy.mp4', 3)).toEqual({ width: 1, middle: 0.5 })
+  })
+
+  it('reads the mask with the same crop as the picture', () => {
+    Object.assign(window, PORTRAIT)
+    const scene = makeScene(['shuffling.mp4'], 1)
+    scene.found = 1
+    Object.assign(videos.at(-1) ?? {}, { videoWidth: 1920, videoHeight: 1080, currentTime: 5 })
+    scene.frames(3)
+    const { x, width } = scene.layer.getPeopleCrop()
+    const { repeat, offset } = mapOf(scene.layer)
+    expect([offset.x, repeat.x]).toEqual([x, width])
   })
 })
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DrawnPerson, drawPerson, headOfDrawn } from '../person-mask/drawn-person'
 import { LOST_MS } from '../person-mask'
 import { Follow, FollowFrame, FollowSettings, PeopleFollow } from './people-follow'
+import { Crop, cropToFill, FULL_CROP, toScreen } from './video-crop'
 
 const ASPECT = 16 / 9
 const FRAME_MS = 16
@@ -27,7 +28,7 @@ const play = (run: Run, ms: number, settings: FollowSettings, people: readonly D
   const shapes = people?.map((person) => drawPerson(person, ASPECT)) ?? null
   for (let elapsed = 0; elapsed < ms; elapsed += FRAME_MS) {
     run.clock.ms += FRAME_MS
-    const frame: FollowFrame | null = shapes && { people: shapes, isMirrored: source === null, source, arrivedAt: Math.floor(run.clock.ms / MASK_MS) * MASK_MS }
+    const frame: FollowFrame | null = shapes && { people: shapes, isMirrored: source === null, source, arrivedAt: Math.floor(run.clock.ms / MASK_MS) * MASK_MS, crop: FULL_CROP }
     run.last = run.follow.step(FRAME_MS, settings, frame, SCREEN)
   }
   return run.last
@@ -267,14 +268,32 @@ describe('PeopleFollow', () => {
     })
   })
 
+  it.each([[CLIP, false], [null, true]])('gives the head where it is on a cropped picture (from %o, mirrored: %s)', (source, isMirrored) => {
+    const people = [drawPerson(DANCER, ASPECT)]
+    const headOn = (aspect: number, part: Crop): Follow['head'] => {
+      const follow = new PeopleFollow()
+      let last = start().last
+      for (let ms = 0; ms < 2000; ms += FRAME_MS) last = follow.step(FRAME_MS, EYE, { people, isMirrored, source, arrivedAt: Math.floor(ms / MASK_MS) * MASK_MS, crop: part }, { aspect, crossfadeMs: CROSSFADE_MS })
+      return last.head
+    }
+    const portrait = 390 / 844
+    const crop = cropToFill(ASPECT, portrait, 0.3)
+    const whole = headOn(ASPECT, FULL_CROP)
+    const cropped = headOn(portrait, crop)
+    const { x, y } = toScreen(headOfDrawn(DANCER, ASPECT), crop, isMirrored)
+    expect([cropped?.x, cropped?.y]).toEqual([expect.closeTo(x, 1), expect.closeTo(y, 1)])
+    // As large and as tilted as on a screen with the picture's own shape: nothing is stretched.
+    expect([cropped?.width, cropped?.tilt]).toEqual([expect.closeTo(whole?.width ?? NaN), expect.closeTo(whole?.tilt ?? NaN)])
+  })
+
   it('steps the tracker once per new mask, not once per frame: the same mask again changes nothing', () => {
     const follow = new PeopleFollow()
     const first = [drawPerson(DANCER, ASPECT)]
     const moved = [drawPerson({ ...DANCER, x: 1.2 }, ASPECT)]
-    for (let frame = 0; frame < 60; frame++) follow.step(FRAME_MS, BOTH, { people: first, isMirrored: false, source: CLIP, arrivedAt: 100 }, SCREEN)
+    for (let frame = 0; frame < 60; frame++) follow.step(FRAME_MS, BOTH, { people: first, isMirrored: false, source: CLIP, arrivedAt: 100, crop: FULL_CROP }, SCREEN)
     // Other people under the same arrival time are the same mask, so they are not looked at.
-    let last = follow.step(FRAME_MS, BOTH, { people: moved, isMirrored: false, source: CLIP, arrivedAt: 100 }, SCREEN)
-    for (let frame = 0; frame < 60; frame++) last = follow.step(FRAME_MS, BOTH, { people: moved, isMirrored: false, source: CLIP, arrivedAt: 100 }, SCREEN)
+    let last = follow.step(FRAME_MS, BOTH, { people: moved, isMirrored: false, source: CLIP, arrivedAt: 100, crop: FULL_CROP }, SCREEN)
+    for (let frame = 0; frame < 60; frame++) last = follow.step(FRAME_MS, BOTH, { people: moved, isMirrored: false, source: CLIP, arrivedAt: 100, crop: FULL_CROP }, SCREEN)
     expect(last.head?.x).toBeCloseTo(headOfDrawn(DANCER, ASPECT).x, 2)
   })
 })

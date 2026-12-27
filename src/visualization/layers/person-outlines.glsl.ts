@@ -15,7 +15,7 @@ export const outlineVertexShader = /* glsl */ `
 `
 
 /**
- * `uDistance` holds how far each cell of the mask is from the outline, in screen heights, negative on a person (outlineDistance). It lies
+ * `uDistance` holds how far each cell of the mask is from the outline, in heights of the whole picture (`uMaskCrop` makes them screen heights), negative on a person (outlineDistance). It lies
  * as the mask does, so it is read at the same place the composite reads the mask (MASK_UV): mirrored for the camera, not for a clip. It
  * is far coarser than the screen, so it is read through a cubic B-spline (four smoothed lookups), which leaves no corner at a cell's
  * border for a line to kink on.
@@ -33,6 +33,7 @@ export const outlineFragmentShader = /* glsl */ `
   uniform sampler2D uDistance;
   uniform vec2 uFieldSize;
   uniform bool uMaskMirrored;
+  uniform vec4 uMaskCrop;
   uniform float uAspect;
   // One screen pixel, in screen heights.
   uniform float uPixel;
@@ -59,8 +60,8 @@ export const outlineFragmentShader = /* glsl */ `
     vec2 g1 = w2 + w3;
     vec2 p0 = (cell + w1 / g0 - 0.5) / uFieldSize;
     vec2 p1 = (cell + w3 / g1 + 1.5) / uFieldSize;
-    return g0.y * (g0.x * texture2D(uDistance, vec2(p0.x, p0.y)).r + g1.x * texture2D(uDistance, vec2(p1.x, p0.y)).r)
-      + g1.y * (g0.x * texture2D(uDistance, vec2(p0.x, p1.y)).r + g1.x * texture2D(uDistance, vec2(p1.x, p1.y)).r);
+    return (g0.y * (g0.x * texture2D(uDistance, vec2(p0.x, p0.y)).r + g1.x * texture2D(uDistance, vec2(p1.x, p0.y)).r)
+      + g1.y * (g0.x * texture2D(uDistance, vec2(p0.x, p1.y)).r + g1.x * texture2D(uDistance, vec2(p1.x, p1.y)).r)) / uMaskCrop.w;
   }
 
   void main() {
@@ -71,8 +72,8 @@ export const outlineFragmentShader = /* glsl */ `
       vec2 texel = 1.0 / uFieldSize;
       // The way the distance grows on screen: the field's first row is the top, and its columns run the other way for the camera.
       vec2 slope = vec2(
-        (distanceAt(at + vec2(texel.x, 0.0)) - reach) * (uMaskMirrored ? -1.0 : 1.0) / (texel.x * uAspect),
-        (reach - distanceAt(at + vec2(0.0, texel.y))) / texel.y
+        (distanceAt(at + vec2(texel.x, 0.0)) - reach) * (uMaskMirrored ? -1.0 : 1.0) / (texel.x / uMaskCrop.z * uAspect),
+        (reach - distanceAt(at + vec2(0.0, texel.y))) / (texel.y / uMaskCrop.w)
       );
       vec2 away = slope / max(length(slope), 1.0);
       float ring = 0.5 + 0.5 * cos(3.14159265 * min(abs(reach - uWave.x) / uWave.y, 1.0));

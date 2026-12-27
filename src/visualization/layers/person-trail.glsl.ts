@@ -1,7 +1,7 @@
 import { personAtGlsl } from './composite.glsl'
 
-// The passes of the people trails (person-trail.ts). Everything they keep is premultiplied by its alpha, on the screen's own `vUv`: the
-// camera's picture already mirrored, as the Video layer draws it.
+// The passes of the people trails (person-trail.ts). Everything they keep is premultiplied by its alpha, and covers the whole
+// picture, the camera's already mirrored. Only what is drawn from it (trailLayerShader) is the part on the screen.
 
 export const trailVertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -16,6 +16,7 @@ const maskUniforms = /* glsl */ `
   uniform sampler2D uPersonMask;
   uniform float uPersonStrength;
   uniform bool uMaskMirrored;
+  uniform vec4 uMaskCrop;
 `
 
 /** The person cut out of the picture their mask was made from. */
@@ -65,11 +66,13 @@ export const trailLayerShader = /* glsl */ `
   uniform float uAlpha;
   uniform vec4 uTint;
   uniform bool uIsFlat;
+  // The part of the picture on the screen, from its left and its middle: the crop as it lies mirrored.
+  uniform vec4 uPart;
 
   varying vec2 vUv;
 
   void main() {
-    vec4 texel = texture2D(uMap, vUv);
+    vec4 texel = texture2D(uMap, uPart.xy + uPart.zw * vUv);
     float brightness = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
     vec3 picture = mix(texel.rgb, uTint.rgb * brightness, uTint.a);
     gl_FragColor = vec4(uIsFlat ? min(uTint.rgb, 1.0) * texel.a : picture, texel.a) * uAlpha;

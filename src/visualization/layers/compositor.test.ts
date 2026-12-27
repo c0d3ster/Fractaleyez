@@ -6,11 +6,12 @@ import { configDefaults } from '../../config/configDefaults'
 import { regionWeights } from './composite.glsl'
 import { LayerCompositor } from './compositor'
 import type { Layer } from './layer'
+import { FULL_CROP } from './video-crop'
 
 vi.mock('../../config/visualizer.config', async (original) => ({ ...(await original<object>()), getParticleCrossfadeDurationMs: (): number => 1000 }))
 
 const FRAME_MS = 100
-const MASK = { mask: new THREE.Texture(), strength: 1, clip: null }
+const MASK = { mask: new THREE.Texture(), strength: 1, clip: null, crop: FULL_CROP }
 const PEOPLE = regionWeights('people', true)
 
 const videoMeta = (isOn: boolean): LayersConfigSection['meta'] => {
