@@ -1,7 +1,7 @@
 import { BUBBLE_START_RADIUS } from '../fractal-families/bubbles-math'
 import {
   CAMERA_DISTANCE, CAMERA_LENS, CAMERA_PITCH, CAMERA_SWING, COLOR_PER_DISTANCE, COLOR_PER_FOLD, DISTANCE_FAR, DISTANCE_NEAR, DISTANCE_POWER, EXPOSURE_BEAT, FOLD_GROW, FOLD_MAX, FOLD_NUDGE, FOLD_SHIFT, FOLD_SPHERE, GLOW_FAR, GLOW_NEAR,
-  NEBULA_FOLDS, SHAPE_RADIUS, STEP_MAX, STEP_MIN, STEP_SHARE,
+  NEBULA_FOLDS, SHAPE_RADIUS, STEP_MAX, STEP_MIN, STEP_SHARE, SURFACE_FALLOFF,
 } from '../fractal-families/nebula-math'
 import { NEBULA_MAX_STEPS, NEBULA_MIN_STEPS, STEPS_PER_ITERATION } from '../fractal-families/nebula-steps'
 import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
@@ -9,7 +9,7 @@ import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
 // The Nebula shader: the same steps as nebulaPixel in fractal-families/nebula-math.ts, per pixel (see there for the math), colored from
 // the palette at every step. It reads the fractal layer's uniforms like the escape-time shader: uC is the shape (the two fold angles),
 // uIterOffset the loop's progress in periods (half a turn of the camera each, which is the same picture), uWStart the Scale's radius
-// (the camera's distance), uMaxIter the tier's iteration count (the ray steps), uExposure the frame's exposure (FractalFamily.frameExposure).
+// (the camera's distance), uMaxIter the tier's iteration count (the ray steps), uExposure the frame's exposure (FractalFamily.frameMeasure).
 
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value))
 const glslVec3 = (value: readonly [number, number, number]): string => `vec3(${value.map(glslFloat).join(', ')})`
@@ -93,13 +93,14 @@ ${FRAME_POINT}
       vec2 hit = scene(origin + ray * travelled, turnXY, turnYZ);
       float near = abs(hit.x);
       travelled += clamp(near * ${glslFloat(STEP_SHARE)}, ${glslFloat(STEP_MIN)}, ${glslFloat(STEP_MAX)});
-      surface += near < ${glslFloat(STEP_MIN)} ? 1.0 : 0.0;
+      // A smooth falloff, not a count of the steps inside a hard distance: that count jumps as the camera moves and the picture boils.
+      surface += exp(-near * ${glslFloat(SURFACE_FALLOFF)});
       float at = (hit.y * ${glslFloat(COLOR_PER_FOLD)} + travelled * ${glslFloat(COLOR_PER_DISTANCE)}) / (2.0 * PI);
       glow += texture2D(uPalette, vec2(fract(at * uPaletteCycles + uHuePhase + uPalettePhase), 0.5)).rgb
         * exp(-near * ${glslFloat(GLOW_NEAR)} - travelled * ${glslFloat(GLOW_FAR)});
     }
     float shade = 1.0 - surface / steps;
-    // uExposure is measured for this frame (frameExposure), so thin shapes and far views are as bright on average as full, near ones.
+    // uExposure is measured for this view (frameMeasure), so thin shapes and far views are as bright on average as full, near ones.
     // A beat raises it.
     vec3 color = pow(1.0 - exp(-glow * shade * uExposure * (1.0 + ${glslFloat(EXPOSURE_BEAT)} * uGlow) / steps), vec3(1.5));
 

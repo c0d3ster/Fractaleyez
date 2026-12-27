@@ -90,6 +90,58 @@ describe('nebula math', () => {
     expect(frameExposure(0.42, 0.27, 0.3, 400)).toBeCloseTo(EXPOSURE_MAX, 2)
   })
 
+  it('holds steady in motion: a hair of camera movement changes the picture by a hair, so it does not boil', () => {
+    // 1/20000 of a loop period is about one frame of the camera's circle at the default Speed.
+    const HAIR = 0.00005
+    const picture = (angleXY: number, angleYZ: number, phase: number, exposure: number): number[] => {
+      const lights: number[] = []
+      for (let j = 0; j < 18; j++) {
+        for (let i = 0; i < 32; i++) lights.push(nebulaPixel(angleXY, angleYZ, ((i + 0.5) / 32 - 0.5) * (16 / 9), 0.5 - (j + 0.5) / 18, phase, CAMERA_DISTANCE, STEPS, exposure).light)
+      }
+      return lights
+    }
+    ;[[0.42, 0.27], [0.24, 0.27], [0.6, 0.27]].forEach(([angleXY, angleYZ]) => {
+      ;[0.2, 0.4, 0.8].forEach((phase) => {
+        const exposure = frameExposure(angleXY!, angleYZ!, phase, CAMERA_DISTANCE)
+        const before = picture(angleXY!, angleYZ!, phase, exposure)
+        const after = picture(angleXY!, angleYZ!, phase + HAIR, exposure)
+        const change = before.reduce((sum, light, k) => sum + Math.abs(light - after[k]!), 0) / before.length
+        // With a hard count of the steps at the surface this was 0.010 to 0.023 of full brightness.
+        expect(change).toBeLessThan(0.009)
+      })
+    })
+  })
+
+  it('travels the shape evenly: paced by how fast the picture is changing, it changes at about the same rate all the way round', () => {
+    const STEP = 0.002
+    const picture = (angleXY: number, angleYZ: number, phase: number, exposure: number): number[] => {
+      const lights: number[] = []
+      for (let j = 0; j < 18; j++) {
+        for (let i = 0; i < 32; i++) lights.push(nebulaPixel(angleXY, angleYZ, ((i + 0.5) / 32 - 0.5) * (16 / 9), 0.5 - (j + 0.5) / 18, phase, CAMERA_DISTANCE, STEPS, exposure).light)
+      }
+      return lights
+    }
+    ;[0, 30, 60].forEach((stop) => {
+      const [angleXY, angleYZ] = nebulaFamily.tour[stop]!
+      const unpaced: number[] = []
+      const paced: number[] = []
+      for (let k = 0; k < 24; k++) {
+        const phase = k / 24 + 0.006
+        const exposure = frameExposure(angleXY, angleYZ, phase, CAMERA_DISTANCE)
+        const before = picture(angleXY, angleYZ, phase, exposure)
+        const after = picture(angleXY, angleYZ, phase + STEP, exposure)
+        const change = before.reduce((sum, light, i) => sum + Math.abs(light - after[i]!), 0) / before.length / STEP
+        unpaced.push(change)
+        paced.push(change * nebulaFamily.frameMeasure!({ re: angleXY, im: angleYZ }, phase, 0.006).pace)
+      }
+      const spread = (values: number[]): number => Math.max(...values) / Math.min(...values)
+      // Unpaced, the same turn of the camera changes the picture three to seven times more at some points of the circle.
+      expect(spread(unpaced)).toBeGreaterThan(2.8)
+      expect(spread(paced)).toBeLessThan(2.3)
+      expect(spread(paced)).toBeLessThan(0.8 * spread(unpaced))
+    })
+  })
+
   it('runs the bench Light setting on Balanced, fewer steps on Saver and more above, within its limits', () => {
     expect(nebulaSteps(QUALITY_PROFILES.balanced.fractalIterations)).toBe(28)
     expect(nebulaSteps(QUALITY_PROFILES.saver.fractalIterations)).toBe(18)
@@ -114,18 +166,22 @@ describe('the nebula type', () => {
     })
   })
 
-  it('paints a thumbnail that is mostly cloud', () => {
-    const counts = pixels.map(([x, y]) => nebulaFamily.thumbnailPixel!(2 * x, 2 * y, 2 / 59, { re: 0.42, im: 0.27 }))
+  it('paints a thumbnail with shape in it: bright billows, dim haze and everything between', () => {
+    const counts: number[] = []
+    for (let j = 0; j < 20; j++) {
+      for (let i = 0; i < 30; i++) counts.push(nebulaFamily.thumbnailPixel!(((i / 29) * 2 - 1) * 1.5, 1 - (j / 19) * 2, 2 / 19, { re: 0.42, im: 0.27 }))
+    }
     counts.forEach((count) => {
       expect(count).toBeGreaterThanOrEqual(-1)
-      expect(count).toBeLessThanOrEqual(5)
+      expect(count).toBeLessThanOrEqual(16)
     })
-    expect(counts.filter((count) => count >= 0).length).toBeGreaterThan(counts.length * 0.6)
+    // Not one flat color: a fair share of the picture is bright, and a fair share dim.
+    expect(counts.filter((count) => count >= 0 && count < 2).length).toBeGreaterThan(counts.length * 0.1)
+    expect(counts.filter((count) => count > 5 || count < 0).length).toBeGreaterThan(counts.length * 0.15)
   })
 
-  it('circles slowly and steadily: two minutes a circle at the default Speed (a zoom loop takes 25 s), whatever the music does', () => {
+  it('circles slowly: two minutes a circle at the default Speed with no music (a zoom loop takes 25 s)', () => {
     expect(nebulaFamily.loopPace).toBeCloseTo(25 / 120, 9)
-    expect(nebulaFamily.musicPace).toBe(0)
     // The fractal layer leaves the pace alone otherwise: the multiplier equals the reference.
     expect(nebulaFamily.fixedPoint({ re: 0.42, im: 0.27 }, null).lambdaMag).toBeCloseTo(nebulaFamily.referenceMultiplier!, 9)
   })

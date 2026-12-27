@@ -134,11 +134,13 @@ const SHARED_UNIFORMS = [
   'uRotation', 'uLean', 'uCyclone', 'uSaturation', 'uGlow', 'uShockRadius', 'uShockStrength', 'uMaxIter',
 ] as const
 const WIDE_BLEND_HALF_LIFE_SECONDS = 0.4
-// A family's measured exposure (FractalFamily.frameExposure) reaches the shader this fast, so a sudden change in what the frame
+// A family's measured exposure (FractalFamily.frameMeasure) reaches the shader this fast, so a sudden change in what the frame
 // gathers (the camera passing close to the shape) is a quick fade, not a flicker.
 const EXPOSURE_HALF_LIFE_SECONDS = 0.25
 // It is measured this often, not every frame: the measure runs on the main thread, and the shader's value eases anyway.
-const EXPOSURE_MEASURE_SECONDS = 0.05
+const EXPOSURE_MEASURE_SECONDS = 0.1
+// The measured pace follows more slowly than the exposure: it is a noisier measure, and a pace that twitches is worse than one that lags.
+const PACE_HALF_LIFE_SECONDS = 0.5
 const RADIUS_HALF_LIFE_SECONDS = 0.15
 // A view radius this close to its target (in log space) counts as there (see settle).
 const SETTLED_LOG_RADIUS = 1e-3
@@ -313,6 +315,9 @@ export class JuliaVisualizer {
   private exposureFamily: FractalFamily | null = null
   private exposureTarget = 1
   private exposureAge = 0
+  // The loop pace the family measured (FractalFamily.frameMeasure), eased; it scales next frame's loop progress.
+  private paceTarget = 1
+  private measuredPace = 1
   private loopPeriods = LOOP_PERIODS
   private readonly diveTransit = new DiveTransit()
   // The drift and audio offset added to the tour's shape last frame; tour pacing measures the shape actually drawn.
@@ -994,8 +999,7 @@ export class JuliaVisualizer {
 
     // Wob Wob: like Hopalong's backward jerk on a beat, the zoom recoils (briefly reverses) while the peak decays.
     const wobWobFactor = effects.wobWob.value ? 1 - WOBWOB_RECOIL * peakValue : 1
-    const musicPace = Math.pow(musicSpeedMultiplier, this.family.musicPace ?? 1)
-    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicPace * wobWobFactor * this.zoomRateFactor() * (this.family.loopPace ?? 1) * (LOOP_PERIODS / this.loopPeriods) * this.wideDiveFactor() * dt
+    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (this.family.loopPace ?? 1) * this.measuredPace * (LOOP_PERIODS / this.loopPeriods) * this.wideDiveFactor() * dt
     this.loopProgress += progressDelta
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
     const { isLeaving } = this.sections
@@ -1293,19 +1297,22 @@ export class JuliaVisualizer {
       uniforms.uKoenigs3!.value.set(k3.re, k3.im)
       if (frame.done) this.zoomTransit = null
     }
-    // A family with its own shader can ask for a value measured on this frame's view (Nebula's exposure).
-    const { frameExposure } = this.family
+    // A family with its own shader can ask for values measured on the view being drawn (Nebula's exposure and travel pace).
+    const { frameMeasure } = this.family
     const newFamily = this.exposureFamily !== this.family
     this.exposureAge += dt
     if (newFamily || this.exposureAge >= EXPOSURE_MEASURE_SECONDS) {
       const shown = uniforms.uC!.value as THREE.Vector2
-      this.exposureTarget = frameExposure?.({ re: shown.x, im: shown.y }, uniforms.uIterOffset!.value as number, uniforms.uWStart!.value as number) ?? 1
+      const measured = frameMeasure?.({ re: shown.x, im: shown.y }, uniforms.uIterOffset!.value as number, uniforms.uWStart!.value as number)
+      this.exposureTarget = measured?.exposure ?? 1
+      this.paceTarget = measured?.pace ?? 1
       this.exposureAge = 0
     }
-    // The first frame of a Type takes its exposure at once; after that it follows.
+    // The first frame of a Type takes its values at once; after that they follow.
     this.exposureFamily = this.family
     const exposureShare = newFamily ? 1 : 1 - Math.pow(0.5, dt / EXPOSURE_HALF_LIFE_SECONDS)
     uniforms.uExposure!.value = (uniforms.uExposure!.value as number) + (this.exposureTarget - (uniforms.uExposure!.value as number)) * exposureShare
+    this.measuredPace += (this.paceTarget - this.measuredPace) * (newFamily ? 1 : 1 - Math.pow(0.5, dt / PACE_HALF_LIFE_SECONDS))
     this.trackViewMotion(dt, { radius: this.shownRadius, angle: this.orientAngle + this.spinAngle, iterOffset: uniforms.uIterOffset!.value as number })
     uniforms.uHuePhase!.value = this.huePhase
     this.cycloneAmount += ((effects.cyclone.value ? 1 : 0) - this.cycloneAmount) * (1 - Math.pow(0.5, dt / CYCLONE_HALF_LIFE_SECONDS))
