@@ -1,4 +1,5 @@
 import { logoHeading, userHeading } from './heading'
+import { AppConfig } from './configDefaults'
 import { PresetStart } from './loadedPreset'
 
 /**
@@ -11,3 +12,10 @@ export const applyPresetStart = ({ camera, bearing, logoBearing }: PresetStart):
   userHeading.set(bearing)
   if (logoBearing !== null) logoHeading.place(logoBearing)
 }
+
+/** Where the view is now, to put back later with applyPresetStart (after a premium preview). `config` is the look it belongs to. */
+export const currentStart = (config: AppConfig): PresetStart => ({
+  camera: window.getVirtualCameraPosition?.() ?? { x: 0, y: 0 },
+  bearing: userHeading.angle,
+  logoBearing: config.layers.order.includes('logo') ? logoHeading.angle : null,
+})
