@@ -53,7 +53,7 @@ Tie Dye is a dyed, pleated cloth, not a set of a formula. It is a Type with its 
 | 1 | Sunburst | wedges, two palette passes around the circle | outward, so the wedges' edges zigzag as they go out |
 | 2 | Spiral | one palette pass around the circle and one per period, so each color is an arm | around the circle |
 | 3 | Mandala | rings bent into eight round petals: the angle is folded back and forth into mirrored wedges, and the bands shift outward along a quarter sine from each wedge's seam to its middle | along the fold |
-| 4 | Crumple | blotches of dye with pale creases, from the noise alone | none |
+| 4 | Crumple | blotches of dye with black creases, from the noise alone | none |
 
 Between rows the shader draws both and mixes them. The tour gives each pattern a fifth of the slider (20 of its 100: Bullseye 0 to 20, Sunburst 20 to 40, Spiral 40 to 60, Mandala 60 to 80, Crumple 80 to 100), tightest in the middle of its share (the named shapes, at 10, 30, 50, 70 and 90) and loosest at the edges. Over the last 4 on each end of a share the pattern fades into its neighbor, half way at the boundary (`TOUR_FADE`; Bubbles keeps the shared tour's narrower fade, `row-tour.ts`). Spiral is the middle row, so the Tour's default of 50 is the tight spiral. The tour has 101 stops (one per slider step, ends included), 20 a pattern like Bubbles' cells, so a Switcheroo hop is as small a move within a pattern. The audio and slow drift only nudge the tightness, never the row.
 
