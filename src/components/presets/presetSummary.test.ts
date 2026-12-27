@@ -16,12 +16,19 @@ describe('presetPicture', () => {
     expect(pictureOf({ fractal: {}, logo: {}, layers: { meta: { fractal: { enabled: false }, logo: { enabled: false } } } })).toEqual({ kind: 'blank' })
   })
 
-  it('is the fractal before a logo or particles', () => {
-    expect(pictureOf({ orbit: {}, fractal: { family: 2 }, logo: { sprite: ['kaiber.png'] } })).toMatchObject({ kind: 'fractal', family: 2 })
+  it('is the fractal, unless a logo or particles in front of it are drawn as big as the default logo', () => {
+    const outline = { orbit: {}, fractal: { family: 2 }, logo: { sprite: ['kaiber.png'] } }
+    expect(pictureOf(outline)).toEqual({ kind: 'sprite', sprite: 'kaiber.png' })
+    expect(pictureOf({ ...outline, logo: { sprite: ['kaiber.png'], size: 0.49 } })).toMatchObject({ kind: 'fractal', family: 2 })
+    expect(pictureOf({ ...outline, layers: { order: ['orbit', 'logo', 'fractal'] } })).toMatchObject({ kind: 'fractal', family: 2 })
+    expect(pictureOf({ orbit: {}, fractal: { family: 2 } })).toMatchObject({ kind: 'fractal', family: 2 })
+    expect(pictureOf({ orbit: {}, particle: { particleSize: 50 }, fractal: { family: 2 } })).toEqual(stored)
+    // Small particles in front leave the picture to the fractal, however big the logo behind it is.
+    expect(pictureOf({ ...outline, logo: { size: 2 }, layers: { order: ['logo', 'fractal', 'orbit'] } })).toMatchObject({ kind: 'fractal', family: 2 })
   })
 
   it('is the clip only when Video is the front layer, or nothing else is on', () => {
-    const outline = { fractal: { family: 2 }, logo: {}, video: { clips: ['shuffling.mp4', 'earth.mp4'] } }
+    const outline = { fractal: { family: 2 }, logo: { size: 0.2 }, video: { clips: ['shuffling.mp4', 'earth.mp4'] } }
     expect(pictureOf(outline)).toMatchObject({ kind: 'fractal', family: 2 })
     expect(pictureOf({ ...outline, layers: { order: ['fractal', 'logo', 'video'] } })).toEqual({ kind: 'clip', src: '/clip-thumbs/shuffling.jpg' })
     expect(pictureOf({ orbit: {}, logo: {}, video: { clips: ['earth.mp4'] } })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })

@@ -96,11 +96,14 @@ export const particleRenderedSize = (particleSize: number): number => particleSi
 /** How tall the logo is drawn, as a share of the view's height. Zoom and the Bloom shapes are built around a logo of this size too. */
 export const logoRenderedSize = (logoSize: number): number => logoConfig.baseHeightFraction * logoSize
 
+// How big a logo or the particles in front of the fractal must be drawn to take the picture from it: the logo at its default Size.
+const LEAD_SIZE = logoRenderedSize(logoConfig.size_DEFAULT)
+
 /**
  * Picks what a preset's small picture shows, from what fills most of the frame. A clip leads only when Video is the front layer: further
  * back it is seen through whatever is in front of it. Then the fractal (with the clip's people cut out in front when it is only behind
- * them), then the logo or the particles, whichever is drawn bigger (how many particles there are does not count), then a clip further
- * back. A preset with no layer on shows nothing, so its picture is black.
+ * them), unless a logo or particles in front of it are drawn at least LEAD_SIZE. Then the logo or the particles, whichever is drawn bigger
+ * (how many particles there are does not count), then a clip further back. A preset with no layer on shows nothing, so its picture is black.
  */
 export const presetPicture = (outline: Outline, layers: readonly LayerSummary[]): PresetPictureSource => {
   const has = (type: LayerType): boolean => layers.some(({ layer }) => layer === type)
@@ -116,13 +119,20 @@ export const presetPicture = (outline: Outline, layers: readonly LayerSummary[])
   const shows = !has('video') || (nobody && region === 'background') ? 'everywhere' : region
   const people = has('fractal') && shows === 'background' && clip?.people ? `/${clip.people}` : null
   if (clipPicture && layers[0]?.layer === 'video' && !people) return clipPicture
-  if (has('fractal') && !(nobody && shows === 'people')) {
-    return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
-  }
+  const fractalAt = has('fractal') && !(nobody && shows === 'people') ? layers.findIndex(({ layer }) => layer === 'fractal') : -1
   const [logoSprite] = logo.sprite.value
+  // How big each is drawn, or 0 when it is off or the fractal keeps the picture from it: behind the fractal, or too small in front of it.
+  const sizeOf = (type: LayerType, size: number): number => {
+    const at = layers.findIndex(({ layer }) => layer === type)
+    if (at === -1) return 0
+    return fractalAt === -1 || (at < fractalAt && size >= LEAD_SIZE) ? size : 0
+  }
+  const logoSize = logoSprite ? sizeOf('logo', logoRenderedSize(logo.size.value)) : 0
+  const particleSize = sizeOf('orbit', particleRenderedSize(particle.particleSize.value))
   // The stored sprite is the preset's first particle.
-  if (has('orbit') && (!has('logo') || !logoSprite || particleRenderedSize(particle.particleSize.value) >= logoRenderedSize(logo.size.value))) return stored
-  if (has('logo') && logoSprite) return { kind: 'sprite', sprite: logoSprite }
+  if (particleSize > 0 && particleSize >= logoSize) return stored
+  if (logoSize > 0 && logoSprite) return { kind: 'sprite', sprite: logoSprite }
+  if (fractalAt !== -1) return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
   return clipPicture ?? stored
 }
 
