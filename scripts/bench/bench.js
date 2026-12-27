@@ -1,4 +1,4 @@
-// Usage: node bench.js <label> [--popup] [--noshock] [--secs=20] [--quality=auto|saver|balanced|quality|ultra] [--shot]
+// Usage: node bench.js <label> [--popup] [--noshock] [--secs=20] [--quality=auto|saver|balanced|quality|ultra] [--family=<index>] [--shot]
 const path = require('path')
 const fs = require('fs')
 // Paths come from the environment so this runs on any machine: PLAYWRIGHT_CORE (module to require, default 'playwright-core'),
@@ -25,6 +25,8 @@ const gpuFlag = (args.find((a) => a.startsWith('--gpu=')) || '--gpu=default').sp
 const pos = (args.find((a) => a.startsWith('--pos=')) || '--pos=0,0').split('=')[1]
 const offList = ((args.find((a) => a.startsWith('--off=')) || '--off=').split('=')[1] || '').split(',').filter(Boolean)
 const quality = (args.find((a) => a.startsWith('--quality=')) || '--quality=').split('=')[1] || null
+// --family=<index>: the fractal Type to draw (its place in FRACTAL_FAMILIES: 0 Classic ... 6 Bubbles, 7 Tie Dye, 8 Nebula), to compare what each costs.
+const family = (args.find((a) => a.startsWith('--family=')) || '--family=').split('=')[1] || null
 const shot = args.includes('--shot')
 // The popup normally gets a frame recorder, whose rAF loop makes it paint on every vsync; --norecpop leaves the popup alone, as a user's would be.
 const recPopup = !args.includes('--norecpop')
@@ -119,6 +121,7 @@ const run = async () => {
   console.log('viewport', await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
 
   if (quality) await page.evaluate((q) => window.setQuality(q), quality)
+  if (family !== null) await page.evaluate((f) => window.updateConfigItem('fractal', 'family', f), Number(family))
   if (noshock) await page.evaluate(() => window.updateConfigItem('effects', 'shockwave', false))
   else {
     const on = await page.evaluate(() => window.config.effects.shockwave.value)
@@ -207,7 +210,7 @@ const run = async () => {
   const out = {
     sync, flow, beatTimes: beatsT.map((b) => +(b - t0).toFixed(1)),
     video: { preparedFrames: rec.preparedFrames, steady: vstats(vgaps((n) => n === 1)), steadyAlone: vstats(vgaps((n, extra) => n === 1 && !extra)), steadyWithExtra: vstats(vgaps((n, extra) => n === 1 && extra)), crossfade: vstats(vgaps((n) => n > 1)), dropped: drops[0], total: drops[1], widths: [...new Set(rec.vfc.map((v) => v[4]))] },
-    label, popup, noshock, throttle, uncapped, secs, quality, tiers: rec.tiers.map(([t, setting, tier]) => ({ atSec: +((t - t0) / 1000).toFixed(1), setting, tier })), gpu, gpuUtil, off: offList, size, pos,
+    label, popup, noshock, throttle, uncapped, secs, quality, family, tiers: rec.tiers.map(([t, setting, tier]) => ({ atSec: +((t - t0) / 1000).toFixed(1), setting, tier })), gpu, gpuUtil, off: offList, size, pos,
     drawnFps, frames: dts.length, fps: +(dts.length / (dts.reduce((a, b) => a + b, 0) / 1000)).toFixed(1), beats: beatsT.length,
     frameMs: { p50: +pct(dts, 0.5).toFixed(1), p95: +pct(dts, 0.95).toFixed(1), p99: +pct(dts, 0.99).toFixed(1), max: +Math.max(...dts).toFixed(1) },
     over25: dts.filter((d) => d > 25).length, over40: dts.filter((d) => d > 40).length,
