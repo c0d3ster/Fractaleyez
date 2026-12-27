@@ -11,8 +11,10 @@
  * A pixel gets two numbers. Its palette position is which dye it took: the band it sits in (a spiral arm, a ring, a blotch), pushed
  * back and forth by the pleats, which is what makes the jagged edges. Its depth is how much dye it took, 0 (a fold the dye barely
  * reached, black) to 1 (a valley where the dye pooled and sat longest, dark and saturated). The black lets the layers behind show
- * through under the `mask` blend. It only appears toward the tight end: loosely tied, the depth stays near the middle, so the cloth is
- * evenly dyed with soft shading and covers everything.
+ * through under the `mask` blend.
+ *
+ * Two things shape a pattern, apart from each other (TieDyeLook): how jagged its pleats are, and how much black it has. Without black
+ * the depth stays near the middle, so the cloth is evenly dyed with soft shading and covers everything.
  */
 export type TieDyePattern = {
   key: 'bullseye' | 'sunburst' | 'spiral' | 'mandala' | 'crumple'
@@ -114,19 +116,39 @@ export type TieDyeSample = {
 }
 
 // Crumple: blotches of dye, undyed along the creases of the scrunched cloth. `tone` is the fine unevenness every pattern's depth gets.
-const crumple = (t: number, around: number, deep: number, perPixel: number, blotch: number, tone: number, contrast: number): TieDyeSample => {
-  const folds = mix(2, 4, t)
+const crumple = (jagged: number, around: number, deep: number, perPixel: number, blotch: number, tone: number, contrast: number): TieDyeSample => {
+  const folds = mix(2, 4, jagged)
   const crease = Math.min(triangle(folds * wrappedNoise(around, deep, 2, 6, perPixel)), triangle(folds * wrappedNoise(around, deep, 2, 7, perPixel) + 0.3))
   const depth = 0.1 + 0.9 * smoothstep(0, 0.75, crease) + tone
   return { position: 2.2 * wrappedNoise(around, deep, 1, 5, perPixel) + 0.5 * blotch, depth: clamp01(0.5 + (depth - 0.5) * contrast) }
 }
 
+/** How a pattern is drawn. Each is 0 to 1 and they are independent, so all four corners exist: soft or jagged, with or without black. */
+export type TieDyeLook = {
+  /** How sharp the pleats are: 0 is wide soft bands with gentle edges, 1 sharp jagged ones. */
+  jagged: number
+  /** How much black: 0 is evenly dyed with soft shading, 1 has black where the folds kept the dye out and strong light and dark. */
+  black: number
+}
+
+/** On the black side of the shape pad the black is fully in by this far across, and the pleats only start to sharpen from JAGGED_FROM. */
+export const BLACK_FULL = 0.45
+export const JAGGED_FROM = 0.5
+
 /**
- * One pattern at a point. `tight` (0 to 1, the shape's real part) is how tight the ties were: loose is wide soft bands with gentle
- * edges and even color, tight is sharp jagged pleats and strong light and dark.
+ * The look at the shape's real part, -1 to 1. 0 is soft with no black. Going left the pleats sharpen and it stays fully dyed. Going
+ * right the black comes in first, while the bands are still soft, and then the pleats sharpen: so soft with black sits a little right
+ * of the middle and jagged with black at the far right.
  */
-export const tieDyeSample = (pattern: TieDyePattern, tight: number, around: number, deep: number, perPixel: number): TieDyeSample => {
-  const t = clamp01(tight)
+export const tieDyeLook = (across: number): TieDyeLook =>
+  across <= 0
+    ? { jagged: Math.min(1, -across) + 0, black: 0 }
+    : { jagged: smoothstep(JAGGED_FROM, 1, across), black: smoothstep(0, BLACK_FULL, across) }
+
+/** One pattern at a point, drawn with a look. */
+export const tieDyeSample = (pattern: TieDyePattern, look: TieDyeLook, around: number, deep: number, perPixel: number): TieDyeSample => {
+  const jagged = clamp01(look.jagged)
+  const black = clamp01(look.black)
   // A mirrored pattern folds the angle back and forth, and reads its noise along the fold, so every wedge is its neighbor's mirror.
   const folded = pattern.mirror > 0 ? triangle(pattern.mirror * around) : around
   const noiseAround = pattern.mirror > 0 ? folded / (2 * pattern.mirror) : around
@@ -134,9 +156,9 @@ export const tieDyeSample = (pattern: TieDyePattern, tight: number, around: numb
   const blotch = wrappedNoise(noiseAround, deep, 2, 2, perPixel)
   const grain = wrappedNoise(noiseAround, deep, 8, 3, perPixel)
   const cloud = wrappedNoise(noiseAround, deep, 4, 4, perPixel)
-  const contrast = mix(0.45, 1, t)
+  const contrast = mix(0.45, 1, black)
 
-  if (pattern.pleats[0] === 0) return crumple(t, around, deep, perPixel, blotch, 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5), contrast)
+  if (pattern.pleats[0] === 0) return crumple(jagged, around, deep, perPixel, blotch, 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5), contrast)
 
   // The pleats: two folds, each fading out where it gets too fine to draw. `rate` is how fast their coordinate moves against the angle.
   const outward = (2 * Math.PI) / Math.log(TIE_DYE_ZOOM)
@@ -150,13 +172,13 @@ export const tieDyeSample = (pattern: TieDyePattern, tight: number, around: numb
   // The lift follows a quarter sine across a wedge: steep at the seam, flat in the middle, so each wedge is a round petal with a cusp
   // between it and the next, not a straight-sided point.
   const band = pattern.arms * around + pattern.turns * deep + pattern.lift * Math.sin(0.5 * Math.PI * folded)
-  const position = band + pattern.zigzag * mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5)
+  const position = band + pattern.zigzag * mix(0.035, 0.15, jagged) * (zig - 0.5) + mix(0.1, 0.05, jagged) * (blotch - 0.5)
 
   // Streaks along the bands: undyed where a fold kept the dye out, dark where it pooled in a pleat's valley.
   const streakKeep = keep(perPixel * STREAKS * Math.hypot(pattern.arms + (pattern.mirror > 0 ? Math.abs(pattern.lift) * foldRate * 0.5 * Math.PI : 0), pattern.turns * outward))
   const streak = 0.5 + (triangle(STREAKS * position + 0.5 * (cloud - 0.5)) - 0.5) * streakKeep
   const reach = 0.1 + 0.4 * smoothstep(0.35, 0.75, blotch) * (0.35 + 0.65 * zig)
-  const soft = 0.25 * (1 - t)
+  const soft = 0.25 * (1 - black)
   const light = smoothstep(reach - 0.08 - soft, reach + 0.3 + soft, streak)
   const pool = smoothstep(0.55, 1, streak) * smoothstep(0.3, 0.8, 1 - zig)
   const raw = 0.12 + 0.5 * light + 0.38 * pool + 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5)
@@ -167,11 +189,11 @@ export const tieDyeSample = (pattern: TieDyePattern, tight: number, around: numb
  * One pixel of the picture. `x`, `y` are screen coordinates in view units (the center is 0), `pixel` one pixel's size in the same
  * units, `phase` the loop's progress in periods.
  */
-export const tieDyePixel = (pattern: TieDyePattern, tight: number, x: number, y: number, pixel: number, phase: number): TieDyeSample => {
+export const tieDyePixel = (pattern: TieDyePattern, look: TieDyeLook, x: number, y: number, pixel: number, phase: number): TieDyeSample => {
   const r = Math.max(Math.hypot(x, y), 1e-6)
   const around = Math.atan2(y, x) / (2 * Math.PI) + 0.5
   const deep = Math.log(r) / Math.log(TIE_DYE_ZOOM) - phase
-  return tieDyeSample(pattern, tight, around, deep, pixel / (2 * Math.PI * r))
+  return tieDyeSample(pattern, look, around, deep, pixel / (2 * Math.PI * r))
 }
 
 /** The pattern drawn at the shape's imaginary part (rounded; the shader blends two patterns between rows). */
