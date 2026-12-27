@@ -9,7 +9,7 @@ import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
 
 import { toStoredConfig } from '../../../config/storedConfig'
-import { userHeading } from '../../../config/heading'
+import { logoHeading, userHeading } from '../../../config/heading'
 import { applyPresetStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
@@ -1192,7 +1192,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const live = window.config
     const token = await getToken()
     if (!token) throw Object.assign(new Error('Not authenticated'), { response: { status: 401, data: { error: 'Not authenticated — try signing out and back in' } } })
-    const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.(), userHeading.angle)
+    const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle)
     const { data } = await axios.post<{ id: string; name: string; updatedAt?: string | null; isOwn?: boolean }>('/api/savePreset', {
       name,
       pack,

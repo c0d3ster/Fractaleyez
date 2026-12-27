@@ -120,8 +120,11 @@ export const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig =
   }
 }
 
-/** Where the view starts when a preset loads: the camera pad spot and the Rotation bearing (radians). Motion state, so not in the live config. */
-export type PresetStart = { camera: StoredCamera; bearing: number }
+/**
+ * Where the view starts when a preset loads: the camera pad spot, the Rotation bearing and the logo's Spin bearing (radians; null when the
+ * preset has no logo). Motion state, so not in the live config.
+ */
+export type PresetStart = { camera: StoredCamera; bearing: number; logoBearing: number | null }
 
 export type ReadPreset = { config: AppConfig; start: PresetStart }
 
@@ -133,5 +136,6 @@ export type ReadPreset = { config: AppConfig; start: PresetStart }
 export const readPreset = (stored: Record<string, unknown>): ReadPreset => {
   const loaded = normalizeLoadedPreset(stored)
   const config = stored.video === undefined && !isTypeOn(loaded.layers, 'video') ? { ...loaded, video: configDefaults.video, people: configDefaults.people } : loaded
-  return { config, start: { camera: cameraStart(stored.user, config.user.sway.value), bearing: bearingStart(stored.user) } }
+  const logoBearing = config.layers.order.includes('logo') ? bearingStart(stored.logo) : null
+  return { config, start: { camera: cameraStart(stored.user, config.user.sway.value), bearing: bearingStart(stored.user), logoBearing } }
 }

@@ -129,6 +129,14 @@ describe('bearing', () => {
     expect(toStoredConfig(withLayers(allOff)).user).not.toHaveProperty('bearing')
   })
 
+  it('stores the logo its own bearing, only with the logo in the stack', () => {
+    const bearing = (40 * Math.PI) / 180
+    const stored = toStoredConfig(withLayers({ ...allOff, logo: true }), undefined, undefined, bearing)
+    expect(stored.logo).toMatchObject({ bearing: 40 })
+    expect(stored.user).not.toHaveProperty('bearing')
+    expect(toStoredConfig(withLayers(allOff), undefined, undefined, bearing)).not.toHaveProperty('logo')
+  })
+
   it('reads it back as radians, 0 when missing or not a number', () => {
     expect(bearingStart({ bearing: 110 })).toBeCloseTo((110 * Math.PI) / 180)
     expect(bearingStart({ bearing: -90 })).toBeCloseTo((270 * Math.PI) / 180)
