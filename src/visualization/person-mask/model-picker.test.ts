@@ -25,10 +25,11 @@ const fakeModel = () => {
     getLatest: () => model.latest,
     preload: vi.fn(),
     prepareOffline: vi.fn(async () => true),
-    /** Finishes loading, and has an outline. */
-    show: () => {
+    isDownloaded: vi.fn(async () => false),
+    /** Has finished loading, and has an outline of the picture that came then. */
+    show: (arrivedAt = 0) => {
       model.state = { status: 'ready' }
-      model.latest = Object.create(null)
+      model.latest = Object.assign(Object.create(null), { arrivedAt })
     },
     fail: () => {
       model.state = { status: 'failed', reason: 'no-webgpu', message: '' }
@@ -41,48 +42,110 @@ const fakeModel = () => {
 let full: ReturnType<typeof fakeModel>
 let light: ReturnType<typeof fakeModel>
 let picker: ModelPicker
+const preloadLight = vi.fn(async () => undefined)
 const step = (): void => picker.update(FRAME, STEP_MS)
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 beforeEach(() => {
   full = fakeModel()
   light = fakeModel()
-  picker = new ModelPicker(full, light)
+  preloadLight.mockClear()
+  picker = new ModelPicker(full, light, preloadLight)
 })
 
-/** The large model, running. */
+/** The large model running, after the light one. */
 const startFull = (): void => {
   picker.start()
+  light.show()
+  step()
   full.show()
   step()
 }
 
-describe('ModelPicker', () => {
-  it('starts the large model, and leaves the light one alone', () => {
+describe('ModelPicker: the first outlines', () => {
+  it('are the light model\'s, and the large one downloads only once that is ready', () => {
+    picker.start()
+    step()
+    expect([light.start.mock.calls.length, full.start.mock.calls.length]).toEqual([1, 0])
+    light.show()
+    step()
+    expect([picker.getState().status, picker.getLatest()]).toEqual(['ready', light.latest])
+    expect(full.start).toHaveBeenCalledOnce()
+    // The large one is still coming, which is nothing Auto quality has to wait for.
+    expect([picker.isLight(), picker.isSwitching(), picker.canLighten()]).toEqual([true, false, false])
+  })
+
+  it('give way to the large model once it has one, and then the light one is let go', () => {
     startFull()
     expect(picker.getLatest()).toBe(full.latest)
-    expect(light.start).not.toHaveBeenCalled()
+    expect(light.stop).toHaveBeenCalledOnce()
     expect([picker.isLight(), picker.canLighten()]).toEqual([false, true])
   })
 
-  it('goes to the light model at once when the large one cannot run', () => {
+  it('never step back to an older picture: the one on show waits until the large model has caught up', () => {
     picker.start()
-    full.fail()
-    expect(picker.getState().status).toBe('loading')
-    expect(light.start).toHaveBeenCalledOnce()
-    light.show()
+    light.show(100)
+    step()
+    full.show(60)
+    light.update.mockClear()
     step()
     expect(picker.getLatest()).toBe(light.latest)
+    expect(light.update).not.toHaveBeenCalled()
+    expect(light.idle).toHaveBeenCalled()
+    full.show(100)
+    step()
+    expect(picker.getLatest()).toBe(full.latest)
   })
 
+  it('are whichever comes first when the large model is here from an earlier visit', async () => {
+    full.isDownloaded.mockResolvedValue(true)
+    picker.start()
+    await flush()
+    step()
+    expect(full.start).toHaveBeenCalledOnce()
+    full.state = { status: 'ready' }
+    expect(picker.getState().status).toBe('ready')
+    full.show()
+    step()
+    expect(picker.getLatest()).toBe(full.latest)
+  })
+
+  it('stay the light model\'s when the large one cannot run', () => {
+    picker.start()
+    light.show()
+    step()
+    full.fail()
+    step()
+    step()
+    expect(picker.getLatest()).toBe(light.latest)
+    expect(full.start).toHaveBeenCalledOnce()
+  })
+
+  it('come from the large model when the light one fails', () => {
+    picker.start()
+    light.fail()
+    expect(picker.getState().status).toBe('loading')
+    full.show()
+    step()
+    expect(picker.getLatest()).toBe(full.latest)
+    expect(picker.canLighten()).toBe(false)
+  })
+
+  it('say why when neither runs', () => {
+    picker.start()
+    light.fail()
+    step()
+    full.fail()
+    expect(picker.getState().status).toBe('failed')
+  })
+})
+
+describe('ModelPicker: going back to the light model', () => {
   it('keeps the large model on screen until the light one has an outline', () => {
     startFull()
     picker.lighten()
     step()
     expect([picker.getLatest(), picker.isSwitching(), picker.canLighten()]).toEqual([full.latest, true, false])
-    expect(light.update).toHaveBeenLastCalledWith(FRAME, STEP_MS, undefined)
-    light.state = { status: 'ready' }
-    step()
-    expect(picker.getLatest()).toBe(full.latest)
     light.show()
     step()
     expect(picker.getLatest()).toBe(light.latest)
@@ -90,7 +153,16 @@ describe('ModelPicker', () => {
     expect([picker.isSwitching(), picker.isLight()]).toEqual([false, true])
   })
 
-  it('stays on the light model after a slow stretch, also when the regions are off and on again', () => {
+  it('is at once when the large one stops working', () => {
+    startFull()
+    full.fail()
+    expect(picker.getState().status).toBe('loading')
+    light.show()
+    step()
+    expect(picker.getLatest()).toBe(light.latest)
+  })
+
+  it('is for good after a slow stretch, also when the regions are off and on again', () => {
     startFull()
     picker.lighten()
     step()
@@ -98,11 +170,13 @@ describe('ModelPicker', () => {
     step()
     picker.stop()
     picker.start()
-    expect(light.start).toHaveBeenCalledTimes(2)
+    light.show()
+    step()
+    step()
     expect(full.start).toHaveBeenCalledOnce()
   })
 
-  it('stays on the large model when the light one fails, and does not try it again', () => {
+  it('does not happen when the light one fails, and is not tried again', () => {
     startFull()
     picker.lighten()
     step()
@@ -110,19 +184,11 @@ describe('ModelPicker', () => {
     step()
     step()
     expect(picker.getLatest()).toBe(full.latest)
-    expect(light.start).toHaveBeenCalledOnce()
+    expect(light.start).toHaveBeenCalledTimes(2)
     expect([picker.isSwitching(), picker.canLighten()]).toEqual([false, false])
   })
 
-  it('says why when neither runs', () => {
-    picker.start()
-    full.fail()
-    step()
-    light.fail()
-    expect(picker.getState().status).toBe('failed')
-  })
-
-  it('uses the light model only for as long as it is preferred', () => {
+  it('lasts as long as it is preferred', () => {
     startFull()
     picker.preferLight(true)
     step()
@@ -135,25 +201,54 @@ describe('ModelPicker', () => {
     full.show()
     step()
     expect([picker.isLight(), picker.getLatest()]).toEqual([false, full.latest])
-    expect(light.stop).toHaveBeenCalledOnce()
   })
 
-  it('drops a change that is no longer wanted before it is done', () => {
+  it('is dropped when it is no longer wanted before it is done', () => {
     startFull()
     picker.preferLight(true)
     step()
     picker.preferLight(false)
     step()
-    expect(light.stop).toHaveBeenCalledOnce()
+    expect(light.stop).toHaveBeenCalledTimes(2)
     expect([picker.isSwitching(), picker.getLatest()]).toEqual([false, full.latest])
   })
+})
 
-  it('does not download the large model ahead of time where the light one is preferred', () => {
+describe('ModelPicker: downloading ahead of time', () => {
+  it('gets the light model first, then the large one', async () => {
+    let finish = (): void => undefined
+    preloadLight.mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve(undefined)
+    }))
+    picker.preload()
+    await flush()
+    expect(preloadLight).toHaveBeenCalledOnce()
+    expect(full.preload).not.toHaveBeenCalled()
+    finish()
+    await flush()
+    expect(full.preload).toHaveBeenCalledOnce()
+  })
+
+  it('leaves out the light model where the large one is here already', async () => {
+    full.isDownloaded.mockResolvedValue(true)
+    picker.preload()
+    await flush()
+    expect(preloadLight).not.toHaveBeenCalled()
+    expect(full.preload).toHaveBeenCalledOnce()
+  })
+
+  it('does nothing once a region is in use, which gets both by itself', async () => {
+    picker.start()
+    picker.preload()
+    await flush()
+    expect([preloadLight.mock.calls.length, full.preload.mock.calls.length]).toEqual([0, 0])
+  })
+
+  it('leaves out the large model where the light one is preferred', async () => {
     picker.preferLight(true)
     picker.preload()
+    await flush()
+    expect(preloadLight).toHaveBeenCalledOnce()
     expect(full.preload).not.toHaveBeenCalled()
-    picker.preferLight(false)
-    picker.preload()
-    expect(full.preload).toHaveBeenCalledOnce()
   })
 })

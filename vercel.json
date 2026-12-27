@@ -8,6 +8,12 @@
       "schedule": "0 0 */5 * *"
     }
   ],
+  "headers": [
+    {
+      "source": "/people-model/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    }
+  ],
   "rewrites": [
     {
       "source": "/terms",

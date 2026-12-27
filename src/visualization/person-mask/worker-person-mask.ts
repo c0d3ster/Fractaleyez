@@ -84,12 +84,15 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.preloading = new ModelPreload(code)
   }
 
+  /** Whether the model's files are kept here, so `start` downloads nothing. */
+  isDownloaded = async (): Promise<boolean> => this.filesUrl !== '' && isModelCached(this.filesUrl)
+
   /**
    * Makes `start` work with no network later on, where the model was downloaded before; without it nothing is requested. Resolves to
    * false when that failed and is worth another try.
    */
   prepareOffline = async (): Promise<boolean> => {
-    if (!this.filesUrl || !(await isModelCached(this.filesUrl))) return true
+    if (!(await this.isDownloaded())) return true
     return this.code.hold()
   }
 

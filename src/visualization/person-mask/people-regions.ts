@@ -12,6 +12,7 @@ import { CameraCapture, CameraPicture } from './camera-capture'
 import type { MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
 import type { Mask, PersonShape } from './masks'
+import { preloadLightModel } from './light-preload'
 import { ModelPicker } from './model-picker'
 import { MaskReading, ModelRate } from './model-rate'
 import { FakeMaskModel } from './fake-mask-model'
@@ -448,14 +449,14 @@ const fakeMask = addressSetting(FAKE_MASK_PARAM)
 const wantedModel = addressSetting(PEOPLE_MODEL_PARAM)
 
 /**
- * Phones get the light model, which keeps up with their camera. Anything else starts with the large one and goes to the light one where that
- * cannot run or is too slow, or on Saver. `?people=light` and `?people=full` in the address keep to one, to compare them or for a show.
+ * Phones get the light model, which keeps up with their camera. Anything else has it until the large one is there, and goes back to it
+ * where that cannot run or is too slow, or on Saver. `?people=light` and `?people=full` in the address keep to one, to compare them or for a show.
  */
 const createModel = (): PeopleMaskModel => {
   if (fakeMask !== null) return new FakeMaskModel(fakeMask === 'slow' ? FAKE_LOAD_MS : 0)
   if (wantedModel === 'full') return new WorkerPersonMask()
   if (wantedModel === 'light' || isPhone()) return createLightPersonMask()
-  return new ModelPicker(new WorkerPersonMask(), createLightPersonMask())
+  return new ModelPicker(new WorkerPersonMask(), createLightPersonMask(), preloadLightModel)
 }
 
 /** Whether a people model can run here at all. The light one only needs to pass camera frames to a worker, and the large one WebGPU. */
