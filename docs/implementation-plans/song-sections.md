@@ -230,6 +230,15 @@ The two sets label differently. Raveform calls most of the rise before a drop a 
   Changing only the seed moves the baseline by 0.005 mean F1, so A and B together is a real gain of about 0.009 mean F1 and 0.02 drop
   F1, found with both seeds; B alone and the sweep alone are not clear. Not shipped yet: the app would have to run both riser models and
   feed their scores to the section features.
+- **The riser score and the snare and clap roll** as features (`dump-extras.mts`): the shipped riser detector's score, its 4 s mean and 10 s max, and the roll read from `DrumHits` (snare and clap hits a second over 1, 2, 4 and 8 s, how much that has sped up, the gap between the newest hits and whether it has halved in 4 s, all drum hits in the last second, kicks in the last two). 13 columns beside the 85, both stages retrained on the moved drop times, out of fold, Python decoder at the shipped settings:
+
+  | feed | build F1 | break F1 | drop F1 (expert labels) | drop F1 on the hit |
+  |------|----------|----------|-------------------------|--------------------|
+  | clean | +0.005 | +0.005 | +0.025 | +0.001 |
+  | room | +0.003 | +0.003 | +0.007 | -0.026 |
+  | laptop | -0.002 | +0.017 | -0.009 | -0.023 |
+
+  One seed, and a seed alone moves these by about 0.005, so buildups are not found better and drops on the hit are not either. The detectors do fire in buildups (the riser score reaches 0.5 in 55% of the 593 labelled ones, the roll reaches 4 hits a second in 71%) but also in 22% and 38% of 16 s stretches away from any buildup, and the band-level features already carry most of what they add.
 - **Spectral features** from the app's 512-point FFT (14-band shape, spectral novelty over 1 and 4 s, `spectrum.py`): break +0.004, drop -0.03 F1. Not used, so the audio pipeline is unchanged.
 - **Lagged copies of the features** (2 and 4 s back): +0.002. Not used.
 - **Waiting before calling a drop** (`exp_delay.py`): a detector trained on "a drop landed 1, 1.5, 2 or 3 s ago", with the features at the drop moment next to the current ones, scored 0.35, 0.32, 0.30 and 0.29 drop F1 against 0.39 for the one that answers at once. Two seconds after it fires, real drops and false alarms look the same (bass still full in 79% against 69%, same level and beat rate): most false alarms are the music really coming back to full (the end of a fill, the next phrase) where the labels have no drop. What tells them apart is where it falls in the song's phrasing, not what follows, which points at a bar and phrase grid.
