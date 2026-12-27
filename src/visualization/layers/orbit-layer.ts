@@ -23,6 +23,8 @@ export class OrbitLayer implements Layer {
   private crossfades: ParticleCrossfade[] = []
   /** Current (newest) visualizer's own fade-in progress. */
   private incomingElapsedMs = getParticleCrossfadeDurationMs()
+  /** Generations dropped while hidden (onShown), freed after the next draw: freeing them first would free the program the new one uses. */
+  private retired: ParticleCrossfade[] = []
   /** How far the orbit tilts with a person's body, in radians clockwise (the People tab's Lean). */
   private lean = 0
 
@@ -49,6 +51,25 @@ export class OrbitLayer implements Layer {
     this.visualizer.setLean(this.lean)
     this.renderer.render(this.visualizer.getScene(), this.camera)
     this.renderer.setRenderTarget(null)
+    this.freeRetired()
+  }
+
+  /** Takes the config as it is now with no crossfade: what the orbit was before it was hidden must not fade out again as it comes in. */
+  onShown = (): void => {
+    if (this.particleConfigChanged()) this.startCrossfade()
+    this.visualizer.settle()
+    this.crossfades.forEach((cf) => {
+      cf.outgoing.objects.forEach((obj) => cf.outgoing.scene.add(obj))
+      this.retired.push(cf)
+    })
+    this.crossfades = []
+    this.incomingElapsedMs = getParticleCrossfadeDurationMs()
+  }
+
+  private freeRetired = (): void => {
+    this.retired.forEach(this.finalizeOutgoing)
+    this.retired = []
+    this.visualizer.freeRetired()
   }
 
   /** Tilts the orbit with a person's body (HopalongVisualizer.setLean). Set before the frame's render. */
@@ -62,6 +83,7 @@ export class OrbitLayer implements Layer {
   dispose = (): void => {
     this.crossfades.forEach(this.finalizeOutgoing)
     this.crossfades = []
+    this.freeRetired()
     this.visualizer.destroyVisualization()
   }
 

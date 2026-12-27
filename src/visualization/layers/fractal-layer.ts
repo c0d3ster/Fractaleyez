@@ -44,6 +44,8 @@ export class FractalLayer implements Layer {
 
   clearShape = (): void => this.visualizer.clearShape()
 
+  onShown = (): void => this.visualizer.settle()
+
   // A hidden layer is not updated, so a Switcheroo hop's Tour ghost would stay on the dimmed slider.
   onHidden = (): void => {
     this.visualizer.clearTourGhost()

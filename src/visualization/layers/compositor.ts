@@ -51,6 +51,8 @@ export class LayerCompositor {
   private readonly isMaskStarting: () => boolean
   private readonly isCovered: () => boolean
   private readonly effectiveOpacity: Partial<Record<LayerId, number>> = {}
+  // Each layer's meta when it was last on: a preset without the layer resets its blend mode and region while it is still fading out.
+  private readonly lastOnMeta: Partial<LayersConfigSection['meta']> = {}
   private readonly wasActive: Partial<Record<LayerId, boolean>> = {}
   private readonly blank: THREE.DataTexture
   private drewRegions = false
@@ -134,7 +136,8 @@ export class LayerCompositor {
   /** Draws every planned layer into its target and points the composite pass at them. `order` (back to front) may hold layers that left the stack, which fade out. */
   renderLayers = (deltaTime: number, audio: AudioSnapshot, order: readonly LayerId[], meta: LayersConfigSection['meta']): void => {
     perfProbe.begin('layers.plan')
-    const planned = planLayers(order, meta, this.stepOpacities(deltaTime, order, meta))
+    const opacitiesNow = this.stepOpacities(deltaTime, order, meta)
+    const planned = planLayers(order, this.withLeavingMeta(order, meta), opacitiesNow)
       .filter(({ key }) => this.isActive(key))
       .slice(0, MAX_COMPOSITE_LAYERS)
     perfProbe.end('layers.plan')
@@ -194,6 +197,24 @@ export class LayerCompositor {
     material.uniforms.uSpillCutOut!.value = spill.isCutOut
   }
 
+  /** Whether a layer is on screen, one fading out included. */
+  isShowing = (key: LayerId): boolean => (this.effectiveOpacity[key] ?? 0) > 0
+
+  /** The meta to draw with: a layer that is off but still fading out keeps the blend mode and region it was on with. */
+  private withLeavingMeta = (order: readonly LayerId[], meta: LayersConfigSection['meta']): LayersConfigSection['meta'] => {
+    let shown = meta
+    order.forEach((key) => {
+      const own = meta[key]
+      if (own?.enabled.value) {
+        this.lastOnMeta[key] = own
+        return
+      }
+      const last = this.lastOnMeta[key]
+      if (last && this.isShowing(key)) shown = { ...shown, [key]: last }
+    })
+    return shown
+  }
+
   private isActive = (key: LayerId): boolean => {
     const layer = this.layers.get(key)
     if (!layer || this.isJoined?.(key) === false) return false
@@ -227,6 +248,7 @@ export class LayerCompositor {
       }
       const next = current === undefined ? target : stepOpacity(current, target, deltaTime, durationMs)
       this.effectiveOpacity[key] = next
+      if (!current && next > 0) layer?.onShown?.()
       if (next === 0 && target === 0) layer?.onHidden?.()
     })
     return this.effectiveOpacity

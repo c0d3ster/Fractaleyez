@@ -10,6 +10,7 @@ import { useAuth, useUser } from '@clerk/clerk-react'
 
 import { toStoredConfig } from '../../../config/storedConfig'
 import { logoHeading, userHeading } from '../../../config/heading'
+import { countPresetLoad } from '../../../config/presetLoads'
 import { applyPresetStart, currentStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { PresetStart, normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
@@ -1004,6 +1005,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const prevClips = effectiveClips(window.config)
     setConfig(next)
     window.config = next
+    countPresetLoad()
     // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.
     window.clearJuliaShape?.()
     applyPresetStart(start)
@@ -1078,6 +1080,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     layerUndoStore.clear()
     setConfig(snapshot)
     window.config = snapshot
+    countPresetLoad()
     // The preview moved the camera and both bearings, which the config does not hold.
     applyPresetStart(start)
   }, [overtakePresetLoad])

@@ -42,6 +42,11 @@ export type Layer = {
 
   /** Whether it goes by this layer's own region as the people do, so it is cut out where they are (a silhouette). Omitted means it always shows. */
   isSpillCutOut?: () => boolean
+  /**
+   * Called on the frame the layer starts to show again after being hidden, before it draws: whatever changed meanwhile applies at once, since
+   * easing or crossfading into it would show the old look first. Omitted means nothing eases.
+   */
+  onShown?: () => void
   /** Called every frame the layer is fully faded out (effective and target opacity 0), e.g. to free its resources. */
   onHidden?: () => void
 }

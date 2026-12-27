@@ -153,3 +153,59 @@ describe('JuliaVisualizer tunnel', () => {
     expect(centerOf(viz)).toEqual(before)
   })
 })
+
+describe('JuliaVisualizer settle', () => {
+  const drawn = (viz: JuliaVisualizer): { c: number[]; radius: number; opacity: number; meshes: number; logZoom: number } => {
+    let materials: THREE.ShaderMaterial[] = []
+    const renderer = {
+      setRenderTarget: () => undefined,
+      render: (scene: THREE.Scene) => {
+        materials = []
+        scene.traverseVisible((object) => {
+          if (object instanceof THREE.Mesh && object.material instanceof THREE.ShaderMaterial) materials.push(object.material)
+        })
+      },
+    }
+    viz.renderTo(renderer as unknown as THREE.WebGLRenderer, new THREE.WebGLRenderTarget(4, 4))
+    const uniforms = materials[0]!.uniforms
+    return { c: uniforms.uC!.value.toArray(), radius: uniforms.uWStart!.value, opacity: uniforms.uOpacity!.value, meshes: materials.length, logZoom: uniforms.uLogZoom!.value }
+  }
+
+  it.each(['same', 'another'])('draws the shape, Scale and Type of the config on the first frame back (%s Type)', (kind) => {
+    const { viz } = build(0)
+    for (let frame = 0; frame < 20; frame++) viz.update(FRAME_MS, quiet)
+    const { config } = window
+    const { family, tour } = config.fractal
+    tour.value = tour.value === tour.max ? tour.min : tour.max
+    config.user.scaleFactor.value *= 0.6
+    if (kind === 'another') family.value = 1
+    viz.settle()
+    viz.update(FRAME_MS, quiet)
+    const back = drawn(viz)
+
+    const fresh = new JuliaVisualizer(layerSections('fractal'))
+    fresh.init()
+    made.push(fresh)
+    fresh.update(FRAME_MS, quiet)
+    const expected = drawn(fresh)
+    expect(back.meshes).toBe(1)
+    expect(back.opacity).toBe(1)
+    expect(back.radius).toBeCloseTo(expected.radius, 9)
+    // Within the slow drift on c, which has moved on a little since the first frame.
+    expect(back.c[0]).toBeCloseTo(expected.c[0]!, 2)
+    expect(back.c[1]).toBeCloseTo(expected.c[1]!, 2)
+  })
+
+  it('carries the dive on where it was when nothing changed', () => {
+    const { viz } = build(0)
+    for (let frame = 0; frame < 60; frame++) viz.update(FRAME_MS, quiet)
+    const before = drawn(viz)
+    viz.settle()
+    viz.update(FRAME_MS, quiet)
+    const after = drawn(viz)
+    expect(before.logZoom).toBeLessThan(0)
+    expect(after.logZoom).toBeLessThan(before.logZoom)
+    expect(after.logZoom).toBeCloseTo(before.logZoom, 1)
+    expect(after.c).toEqual(before.c)
+  })
+})

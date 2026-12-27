@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 import type { AudioSnapshot } from '../../audioanalysis/audio-snapshot'
 import type { LayerId, LayerType } from '../../config/configDefaults'
-import { layerSections } from '../../config/layerSections'
+import { type LayerSections, layerSections } from '../../config/layerSections'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { isLayerOn, isTypeOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
@@ -22,6 +22,7 @@ import type { Layer } from './layer'
 import { LayerJoin } from './layer-join'
 import { LayerSet } from './layer-set'
 import { FractalLayer } from './fractal-layer'
+import { LeavingConfig } from './leaving-config'
 import { LogoLayer } from './logo-layer'
 import { OrbitLayer } from './orbit-layer'
 import { Follow, PeopleFollow } from './people-follow'
@@ -117,11 +118,14 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   }
   // A shape picked on the pad before any fractal exists, applied to the first one built.
   let pendingShape: { re: number; im: number } | null = null
+  // A layer that is fading out keeps the settings it was on with (LeavingConfig).
+  const leaving = new LeavingConfig((id) => compositor.isShowing(id))
+  const sectionsOf = (id: LayerId): LayerSections => layerSections(id, () => leaving.configFor(id))
   const stack = new LayerSet({
-    video: (id) => new VideoLayer(renderer, layerSections(id), isOn(id), { compileSpill: (): Promise<void> => compositor.compileSpill() }),
-    fractal: (id) => new FractalLayer(renderer, layerSections(id)),
-    orbit: (id) => new OrbitLayer(renderer, layerSections(id), camera.getCamera()),
-    logo: (id) => new LogoLayer(renderer, layerSections(id), () => !firstLayerShown),
+    video: (id) => new VideoLayer(renderer, sectionsOf(id), isOn(id), { compileSpill: (): Promise<void> => compositor.compileSpill() }),
+    fractal: (id) => new FractalLayer(renderer, sectionsOf(id)),
+    orbit: (id) => new OrbitLayer(renderer, sectionsOf(id), camera.getCamera()),
+    logo: (id) => new LogoLayer(renderer, sectionsOf(id), () => !firstLayerShown),
   }, (id, layer) => {
     // The other fractal Types compile in the background, one at a time (see warm).
     if (layer instanceof FractalLayer) {
@@ -353,6 +357,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     render: (deltaTime, audio) => {
       const { order, meta } = window.config.layers
       stack.sync(order)
+      leaving.record(order)
       stepPeople(deltaTime)
       stepFollow(deltaTime)
       startCompiles()
