@@ -40,7 +40,13 @@ export type OutlineScreen = {
   height: number
   /** How long an effect takes to fade in or out. */
   crossfadeMs: number
+  /** Whether the Color Shift effect is on: the Glow then takes another color of the palette on each beat. */
+  colorShift?: boolean
 }
+
+// How far through the palette the Glow moves on a beat with Color Shift on: the golden ratio's share, so beats in a row are well apart
+// and the colors do not come round again for a long while.
+const GLOW_SHIFT = 0.381966
 
 type Effect = 'contours' | 'shockwave' | 'glow' | 'disperse'
 // Two aspects this close are the same picture: the crop's share of it is worked out anew each frame.
@@ -73,6 +79,8 @@ export class PersonOutlines {
   private fieldOf: { data: Uint8Array; arrivedAt: number; aspect: number } | null = null
   private fieldCount = 0
   private strength = 0
+  // How many beats the Glow has changed color on, while Color Shift is on.
+  private glowStep = 0
   private reach = reachHeights(NaN)
   private readonly glowColor = new THREE.Vector3()
 
@@ -114,7 +122,7 @@ export class PersonOutlines {
    * Moves the effects on by one frame and sets up what the pass draws. `settings` is the people section, or null when there is nothing
    * to draw outlines on (Video off), and `frame` the people found, or null with no mask. Returns whether the pass has anything to draw.
    */
-  step = (deltaMs: number, settings: OutlineSettings | null, frame: OutlineFrame | null, audio: AudioSnapshot, { aspect, height, crossfadeMs }: OutlineScreen): boolean => {
+  step = (deltaMs: number, settings: OutlineSettings | null, frame: OutlineFrame | null, audio: AudioSnapshot, { aspect, height, crossfadeMs, colorShift = false }: OutlineScreen): boolean => {
     const wants = (effect: Effect): boolean => settings?.[effect].value === true
     if (EFFECTS.some(wants)) this.startCompile()
     const isOn = (effect: Effect): boolean => wants(effect) && this.isCompiled && frame !== null
@@ -134,6 +142,9 @@ export class PersonOutlines {
     const isHeard = audio.beat.fresh && frame !== null && frame.strength > 0
     const heard = { loudness: energyShare(audio.beat.energy), level: energyShare(audio.energy), energy: energyShare((audio.energy + audio.energyAverage) / 2) }
     const direction = settings?.contoursDirection.value ?? 'out'
+    // With Color Shift the Glow moves on through the palette on each beat, and is back at its first color without it.
+    if (!colorShift) this.glowStep = 0
+    else if (isHeard && isOn('glow')) this.glowStep++
     this.contours.step(deltaMs, { ...heard, isBeat: isHeard && isOn('contours') }, this.reach, direction)
     this.wave.step(deltaMs, { ...heard, isBeat: isHeard && isOn('shockwave') }, this.reach, direction)
     this.disperse.step(deltaMs, { ...heard, isBeat: isHeard && isOn('disperse') })
@@ -253,7 +264,7 @@ export class PersonOutlines {
       return false
     }
     const { intensity, width } = outlineGlow(audio.beat.value, energyShare(Math.max(audio.beat.energy, audio.energy)), this.reach)
-    this.colorAt(0, this.glowColor, intensity * level)
+    this.colorAt((this.glowStep * GLOW_SHIFT) % 1, this.glowColor, intensity * level)
     into.set(this.glowColor.x, this.glowColor.y, this.glowColor.z, width)
     return true
   }

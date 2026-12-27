@@ -63,7 +63,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 | Color echoes | The same copies, each tinted from the palette |
 | Contours | The person's outline echoes outward with the music: every beat sends out a new line in a palette color. With In, the lines close in on the middle of the body |
 | Shockwave | On a loud beat, a ring in the person's shape bursts out and bends everything behind it |
-| Glow | Light around the outline that swells with the beat |
+| Glow | Light around the outline that swells with the beat. With the Color Shift effect on it takes another palette color on each beat |
 | Disperse | On a beat, the outer part of the person breaks into sharp pieces that fly outward, and what is behind them shows through. Then they come back |
 | Third eye | The logo sits on the forehead and tilts with the head |
 | Tunnel | The far end of the orbit tunnel and the center of the fractal stay behind the head |

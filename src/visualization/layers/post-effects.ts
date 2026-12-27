@@ -167,7 +167,7 @@ export class PostEffects {
       this.composer.addPass(this.outlines.pass, OUTLINE_PASS_INDEX)
     }
     const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)
-    const draws = this.outlines.step(deltaMs, settings, frame, audio, { aspect: x / Math.max(1, y), height: y, crossfadeMs: getParticleCrossfadeDurationMs() })
+    const draws = this.outlines.step(deltaMs, settings, frame, audio, { aspect: x / Math.max(1, y), height: y, crossfadeMs: getParticleCrossfadeDurationMs(), colorShift: window.config.effects.colorShift.value })
     this.outlines.pass.enabled = draws
     if (isWanted || this.outlines.isShowing()) return draws
     this.composer.removePass(this.outlines.pass)
