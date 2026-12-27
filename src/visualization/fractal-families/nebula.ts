@@ -3,7 +3,7 @@ import { nebulaFragmentShader } from '../shaders/nebula-fragment.glsl'
 import { complex } from './complex'
 import type { FractalFamily } from './family'
 import { fixedPointResult } from './koenigs'
-import { CAMERA_DISTANCE, frameExposure, NEBULA_WIDE_RADIUS, nebulaDistance, nebulaPixel, nebulaSteps } from './nebula-math'
+import { CAMERA_DISTANCE, DISTANCE_FAR, frameExposure, frameMeasure, NEBULA_WIDE_RADIUS, nebulaDistance, nebulaPixel, nebulaSteps } from './nebula-math'
 
 // The shape is the two angles each fold turns by, in radians: the real part turns x into y, the imaginary part y into z. The pad covers
 // the angles where the folds keep the shape together as cloud.
@@ -22,21 +22,32 @@ const ANGLE_OFFSET_SCALE = 0.15
 
 // The camera circles half a turn per loop period, and a loop is two periods, so one loop is one full circle. A zoom's loop takes 25 s
 // at the default Speed with no music (the fractal layer's base loop speed), which is far too fast for a camera drifting round a cloud:
-// this is how long the circle takes instead, at a steady pace. The Speed slider scales it; the music does not (musicPace 0), since its
-// multiplier follows each frame's energy and made the camera lurch. The music shows in the Glow and in the shape instead.
+// this is how long the circle takes instead. The Speed slider and the music's speed multiplier shorten it as they do every Type's loop.
 const ZOOM_LOOP_SECONDS = 25
 const CIRCLE_SECONDS = 120
+// The same turn of the camera changes the picture several times more at some points of its circle than at others, so the loop is paced
+// by how fast the picture is changing (frameMeasure): slower where it changes fast, faster where it barely moves, so the shape is
+// travelled evenly. This is the change the pace aims for (the typical one around the circle, so a circle still takes about
+// CIRCLE_SECONDS), and how far the pace may go either way.
+const TYPICAL_CHANGE = 16
+const PACE_MIN = 0.4
+const PACE_MAX = 2.5
 // The multiplier only has to be a zoom the fractal layer leaves at its own pace (it equals the reference).
 const PERIOD_MULTIPLIER = 4
 
-// The thumbnail's counts: a few steps through the palette for the hue, and black (-1) where the cloud is too thin to see.
+// The thumbnail: the whole shape from the camera's farthest distance, at a point of its circle where the shape is off square. A count
+// is how dim the cloud is there (the pickers draw a count c at brightness exp(-c / THUMB_COUNTS_PER_FALL), and step through the
+// palette with it), so the billows show as bright shapes fading through the palette into the dark, and black (-1) where there is none.
 const THUMB_STEPS = nebulaSteps(QUALITY_PROFILES.balanced.fractalIterations)
-const THUMB_HUE = 5
-const THUMB_DARK = 0.06
+const THUMB_PHASE = 0.3
+const THUMB_DISTANCE = DISTANCE_FAR * CAMERA_DISTANCE
+const THUMB_COUNTS_PER_FALL = 6.25
+const THUMB_MAX_COUNT = 16
+const THUMB_DARK = 0.04
 // The thumbnail's exposure, measured once per shape (every pixel of a thumbnail asks for the same one).
 let thumbExposure: { re: number; im: number; value: number } | null = null
 const exposureForThumb = (re: number, im: number): number => {
-  if (thumbExposure?.re !== re || thumbExposure.im !== im) thumbExposure = { re, im, value: frameExposure(re, im, 0, CAMERA_DISTANCE) }
+  if (thumbExposure?.re !== re || thumbExposure.im !== im) thumbExposure = { re, im, value: frameExposure(re, im, THUMB_PHASE, THUMB_DISTANCE) }
   return thumbExposure.value
 }
 
@@ -66,7 +77,6 @@ export const nebulaFamily: FractalFamily = {
   seamSafeRadius: Number.POSITIVE_INFINITY,
   referenceMultiplier: PERIOD_MULTIPLIER,
   loopPace: ZOOM_LOOP_SECONDS / CIRCLE_SECONDS,
-  musicPace: 0,
   diveSettlesWide: true,
   lockLayoutUnused: true,
   // There is no fixed point to dive into: the motion is the shader's own camera, at the pace loopPace sets.
@@ -79,11 +89,15 @@ export const nebulaFamily: FractalFamily = {
   mapIterations: (c) => 4 + 10 * Math.max(0, Math.min(1, 0.5 + (c.re - ANGLE_XY.middle) / (2.8 * ANGLE_XY.reach))) + 6 * Math.max(0, Math.min(1, 0.5 + (c.im - ANGLE_YZ.middle) / (2.8 * ANGLE_YZ.reach))),
   glsl: { step: 'return z;', escaped: 'return true;', smooth: 'return n;' },
   fragmentShader: nebulaFragmentShader,
-  // Every frame is exposed to the same average brightness, whatever the shape, the camera's place on its circle and the Scale.
-  frameExposure: (c, phase, scaleRadius) => frameExposure(c.re, c.im, phase, nebulaDistance(scaleRadius)),
+  // Every frame is exposed to the same average brightness, whatever the shape, the camera's place on its circle and the Scale, and
+  // the loop is paced so the picture changes at an even rate.
+  frameMeasure: (c, phase, scaleRadius) => {
+    const { exposure, change } = frameMeasure(c.re, c.im, phase, nebulaDistance(scaleRadius))
+    return { exposure, pace: Math.max(PACE_MIN, Math.min(PACE_MAX, TYPICAL_CHANGE / Math.max(change, 1e-6))) }
+  },
   // The thumbnail's x, y run about -1 to 1 over its height; the camera's screen has the half height as 0.5.
   thumbnailPixel: (x, y, _pixel, c) => {
-    const { light, hue } = nebulaPixel(c.re, c.im, 0.5 * x, 0.5 * y, 0, CAMERA_DISTANCE, THUMB_STEPS, exposureForThumb(c.re, c.im))
-    return light < THUMB_DARK ? -1 : THUMB_HUE * hue
+    const { light } = nebulaPixel(c.re, c.im, 0.5 * x, 0.5 * y, THUMB_PHASE, THUMB_DISTANCE, THUMB_STEPS, exposureForThumb(c.re, c.im))
+    return light < THUMB_DARK ? -1 : Math.min(THUMB_MAX_COUNT, -Math.log(light) * THUMB_COUNTS_PER_FALL)
   },
 }

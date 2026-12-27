@@ -33,6 +33,13 @@ export const CAMERA_LENS = 1.15
 export const STEP_MIN = 0.004
 export const STEP_MAX = 0.5
 export const STEP_SHARE = 0.7
+/**
+ * How fast the surface shade falls off away from the shape. Each step this close to the shape darkens the pixel a little, which is
+ * what draws the cloud's rings and dark centers. It is a smooth falloff on purpose: counting the steps inside a hard distance (as the
+ * bench shader does, within STEP_MIN) makes a pixel jump whenever the camera moves a hair, since the count changes by whole steps on
+ * a surface with endless fine detail, and the whole picture boils in motion.
+ */
+export const SURFACE_FALLOFF = 250
 /** How fast the light falls off away from the shape and along the ray, and how the color turns with each. */
 export const GLOW_NEAR = 30
 export const GLOW_FAR = 0.25
@@ -52,8 +59,9 @@ export const EXPOSURE_MIN = 1.2
 export const EXPOSURE_MAX = 14
 /** How much a beat adds to the exposure at full Glow, as a share of it. */
 export const EXPOSURE_BEAT = 0.5
-/** The rays a frame's exposure is measured on: a grid across the screen, marched on the CPU with the Balanced tier's steps. */
-export const EXPOSURE_GRID: readonly [number, number] = [6, 4]
+/** The rays a frame is measured on (its exposure, and how fast it is changing): a grid across the screen, marched on the CPU with the
+ * Balanced tier's steps. Fewer rays made the measure of change too rough to pace the loop evenly. */
+export const EXPOSURE_GRID: readonly [number, number] = [9, 5]
 export const EXPOSURE_STEPS = NEBULA_STEPS
 /** The screen the measure assumes (wider screens see a little more of the sides). */
 const EXPOSURE_ASPECT = 16 / 9
@@ -159,7 +167,7 @@ const marchRay = (turns: Turns, x: number, y: number, phase: number, distance: n
     marchScene(turns, fromX + rayX * travelled, fromY + rayY * travelled, fromZ + rayZ * travelled)
     const near = Math.abs(lastDistance)
     travelled += Math.max(STEP_MIN, Math.min(STEP_MAX, near * STEP_SHARE))
-    if (near < STEP_MIN) surface += 1
+    surface += Math.exp(-near * SURFACE_FALLOFF)
     const weight = Math.exp(-near * GLOW_NEAR - travelled * GLOW_FAR)
     const turn = lastNearAxis * COLOR_PER_FOLD + travelled * COLOR_PER_DISTANCE
     total += weight
@@ -170,21 +178,24 @@ const marchRay = (turns: Turns, x: number, y: number, phase: number, distance: n
   return (total * (1 - surface / steps)) / steps
 }
 
-/**
- * The exposure for a frame: the one that makes the average brightness of a grid of rays across the screen EXPOSURE_TARGET. It moves
- * smoothly with the shape, the loop's phase and the Scale, since the rays do.
- */
-export const frameExposure = (angleXY: number, angleYZ: number, phase: number, distance: number): number => {
+/** How far along the loop (in periods) the second set of rays is marched, to see how fast the picture is changing. */
+export const TRAVEL_STEP = 0.002
+
+// The light each ray of the measuring grid gathers at a point of the loop.
+const gatherGrid = (turns: Turns, phase: number, distance: number): number[] => {
   const [columns, rows] = EXPOSURE_GRID
-  const turns = turnsFor(angleXY, angleYZ)
   const gathered: number[] = []
   for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < columns; i++) {
-      gathered.push(marchRay(turns, ((i + 0.5) / columns - 0.5) * EXPOSURE_ASPECT, 0.5 - (j + 0.5) / rows, phase, distance, EXPOSURE_STEPS))
-    }
+    for (let i = 0; i < columns; i++) gathered.push(marchRay(turns, ((i + 0.5) / columns - 0.5) * EXPOSURE_ASPECT, 0.5 - (j + 0.5) / rows, phase, distance, EXPOSURE_STEPS))
   }
-  const brightness = (exposure: number): number => gathered.reduce((sum, light) => sum + Math.pow(1 - Math.exp(-light * exposure), 1.5), 0) / gathered.length
-  // Brightness only rises with exposure, so halving the range finds it.
+  return gathered
+}
+const exposed = (light: number, exposure: number): number => Math.pow(1 - Math.exp(-light * exposure), 1.5)
+
+// The exposure that makes the average brightness of the grid EXPOSURE_TARGET. Brightness only rises with exposure, so halving the
+// range finds it.
+const exposureFor = (gathered: readonly number[]): number => {
+  const brightness = (exposure: number): number => gathered.reduce((sum, light) => sum + exposed(light, exposure), 0) / gathered.length
   let low = EXPOSURE_MIN
   let high = EXPOSURE_MAX
   for (let k = 0; k < 14; k++) {
@@ -193,4 +204,26 @@ export const frameExposure = (angleXY: number, angleYZ: number, phase: number, d
     else high = middle
   }
   return 0.5 * (low + high)
+}
+
+/**
+ * The exposure for a frame: the one that makes the average brightness of a grid of rays across the screen EXPOSURE_TARGET. It moves
+ * smoothly with the shape, the loop's phase and the Scale, since the rays do.
+ */
+export const frameExposure = (angleXY: number, angleYZ: number, phase: number, distance: number): number =>
+  exposureFor(gatherGrid(turnsFor(angleXY, angleYZ), phase, distance))
+
+/**
+ * What the fractal layer asks of a frame: its exposure, and how fast the picture is changing there, as the average change of
+ * brightness per pixel per loop period (the grid marched again a little further along the loop). The same turn of the camera moves the
+ * picture several times more at some points of its circle than at others (where it passes close to the shape, most of all), so the
+ * layer paces the loop by this to travel the shape evenly.
+ */
+export const frameMeasure = (angleXY: number, angleYZ: number, phase: number, distance: number): { exposure: number; change: number } => {
+  const turns = turnsFor(angleXY, angleYZ)
+  const here = gatherGrid(turns, phase, distance)
+  const ahead = gatherGrid(turns, phase + TRAVEL_STEP, distance)
+  const exposure = exposureFor(here)
+  const change = here.reduce((sum, light, k) => sum + Math.abs(exposed(ahead[k]!, exposure) - exposed(light, exposure)), 0) / here.length / TRAVEL_STEP
+  return { exposure, change }
 }

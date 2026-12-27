@@ -109,12 +109,6 @@ export type FractalFamily = {
    * slower than a zoom dives). Speed, the music and Wob Wob still scale it. Unset is 1.
    */
   loopPace?: number
-  /**
-   * How much the music's energy speeds the loop: 1 (unset) is the full multiplier every Type's zoom gets, 0 none, so the loop runs at
-   * a steady pace set by Speed alone. The multiplier follows each frame's energy, which gives a zoom its punch but makes a slow camera
-   * lurch.
-   */
-  musicPace?: number
   /** Where the zoom dives and how it loops, for parameter c. `previous` is the last frame's fixed point, to stay on the same one. */
   fixedPoint: (c: Complex, previous: Complex | null) => FixedPointResult
   step: StepInPlace
@@ -154,8 +148,10 @@ export type FractalFamily = {
    */
   thumbnailPixel?: (x: number, y: number, pixel: number, c: Complex) => number
   /**
-   * For a family whose own shader needs a value measured per frame: called each frame with the shape drawn, the loop's progress in
-   * periods and the Scale's radius, and handed to the shader as `uExposure` (1 without it). Must be cheap: it runs on the main thread.
+   * For a family whose own shader needs values measured on the view being drawn: called several times a second with the shape, the
+   * loop's progress in periods and the Scale's radius. `exposure` is handed to the shader as `uExposure` (1 without the hook), and
+   * `pace` multiplies the loop's speed on top of `loopPace` (so a camera path can travel its shape evenly). Both are eased. Must be
+   * cheap: it runs on the main thread.
    */
-  frameExposure?: (c: Complex, phase: number, scaleRadius: number) => number
+  frameMeasure?: (c: Complex, phase: number, scaleRadius: number) => { exposure: number; pace: number }
 }
