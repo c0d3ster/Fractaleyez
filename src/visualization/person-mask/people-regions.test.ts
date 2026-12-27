@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LIVE_CLIP } from '../../config/video.config'
 import { configDefaults } from '../../config/configDefaults'
-import { cameraSource } from '../camera-source'
+import { CameraSource, cameraSource } from '../camera-source'
 import { VideoLayer } from '../layers/video-layer'
 import { QualityController } from '../quality-controller'
 import { CAMERA_KEEP_MS, CAMERA_WAIT_MS, MODEL_KEEP_MS, PeopleRegions, PeopleSource } from './people-regions'
+import type { ClipOutlines } from './outline-file'
+import { SavedOutlines } from './saved-outlines'
 import { WorkerPersonMask } from './worker-person-mask'
 
 const FRAME_MS = 16
@@ -44,6 +46,7 @@ type FakeVideo = ReturnType<typeof createFakeVideo>
 
 class FakeVideoFrame {
   close = vi.fn()
+  readonly timestamp = clock * 1000
   constructor(readonly image: FakeVideo) {}
 }
 
@@ -573,6 +576,112 @@ describe('PeopleRegions: people in a clip', () => {
     expect(shown()?.current).toBe(sent()[0])
     await flush()
     expect([getUserMedia.mock.calls.length, videos.length, regions.getState()]).toMatchObject([0, 1, { phase: 'on', usesCamera: false }])
+  })
+
+  describe('with its people found ahead of time', () => {
+    /** Someone from the second second on, whose mask is the time. */
+    const outlines: ClipOutlines = {
+      clip: '',
+      frameCount: 100,
+      isEmpty: false,
+      at: (seconds) => {
+        const mask = { data: new Uint8Array(4).fill(seconds < 1 ? 0 : 200), width: 2, height: 2 }
+        return { mask, people: seconds < 1 ? [] : [{ box: [0, 0, 1, seconds / 100], cells: mask }] }
+      },
+    }
+    const makeSaved = (load: () => Promise<ClipOutlines> = async () => outlines): PeopleRegions => {
+      const saved = new SavedOutlines((clip) => (clip === 'saved.mp4' ? '/saved' : null), load)
+      const regions = new PeopleRegions({ mask: new WorkerPersonMask('https://files.test'), saved, camera: new CameraSource(), now: () => clock })
+      running.push(regions)
+      return regions
+    }
+
+    it('shows every frame with its own outline, with no model and nothing for Auto quality to judge', async () => {
+      const { draw, shown } = makeClipLayer(['saved.mp4'])
+      const [clip] = videos
+      const regions = makeSaved()
+      expect(draw(regions)).toBeNull()
+      expect(regions.getState().phase).toBe('starting')
+      await flush()
+      clock = 1000
+      for (let i = 0; i < 200; i++) {
+        frameOf(clip)
+        const view = draw(regions)
+        expect(view?.arrivedAt).toBe(clock)
+        expect(view?.people[0]?.box[3]).toBeCloseTo(clock / 100_000)
+        expect(shown()?.current).toMatchObject({ image: clip, timestamp: clock * 1000 })
+      }
+      expect([workers.length, regions.getState().phase, regions.getModelRate()]).toEqual([0, 'on', null])
+      regions.stop()
+    })
+
+    it('starts the model for the camera, and keeps the last outline until the first live one', async () => {
+      const { draw, select } = makeClipLayer(['saved.mp4'])
+      const [clip] = videos
+      const regions = makeSaved()
+      draw(regions)
+      await flush()
+      clock = 1500
+      frameOf(clip)
+      expect(draw(regions)?.strength).toBe(1)
+      const source: PeopleSource = { kind: 'camera' }
+      step(regions, true, FRAME_MS, source)
+      expect(workers).toHaveLength(1)
+      answer({ type: 'ready' })
+      step(regions, true, FRAME_MS, source)
+      await flush()
+      newPicture()
+      expect(step(regions, true, FRAME_MS, source)?.clip).toBe(clip)
+      answerNewest()
+      expect(step(regions, true, FRAME_MS, source)?.clip).toBeNull()
+      select([])
+    })
+
+    it('lets a look with only saved clips show once their outlines are in', async () => {
+      const regions = makeSaved()
+      const hold = regions.hold('clip', ['saved.mp4'])
+      const settled = vi.fn()
+      void hold.ready.then(settled)
+      step(regions, false)
+      await flush()
+      step(regions, false)
+      await flush()
+      expect([settled.mock.calls.length, workers.length]).toEqual([1, 0])
+      hold.release()
+    })
+
+    it('goes back to the model when the outlines do not download', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const { draw } = makeClipLayer(['saved.mp4'])
+      const regions = makeSaved(async () => { throw new Error('HTTP 404') })
+      draw(regions)
+      await flush()
+      draw(regions)
+      expect(workers).toHaveLength(1)
+    })
+
+    it('holds a camera look until the model runs, whatever clip is on screen', async () => {
+      const { draw } = makeClipLayer(['saved.mp4'])
+      const [clip] = videos
+      const regions = makeSaved()
+      const hold = regions.hold('camera')
+      const settled = vi.fn()
+      void hold.ready.then(settled)
+      draw(regions)
+      await flush()
+      frameOf(clip)
+      draw(regions)
+      await flush()
+      expect([settled.mock.calls.length, getUserMedia.mock.calls.length]).toEqual([0, 0])
+      answer({ type: 'ready' })
+      draw(regions)
+      await flush()
+      newPicture()
+      draw(regions)
+      await flush()
+      expect(settled).toHaveBeenCalledOnce()
+      hold.release()
+    })
   })
 
   it('keeps the last mask while the clip has no frame to copy', () => {

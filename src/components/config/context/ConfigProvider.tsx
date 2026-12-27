@@ -975,11 +975,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
     if (overtaken()) return
 
-    // A look with a people region or effect is wrong until the model (and the camera, if it shows it) runs, so the one on screen plays on until then.
+    // A look with a people region or effect is wrong until the model runs or the clip's outlines are in (and the camera, if it shows it), so the one on screen plays on until then.
     const { layers, video, people } = readPreset(cfg).config
     const source = usesPeopleMask(layers, people) ? peopleSourceKind(layers, video.clips) : null
     if (source) {
-      const hold = peopleRegions.hold(source)
+      const hold = peopleRegions.hold(source, video.clips)
       regionsHoldRef.current = hold
       await hold.ready
       if (overtaken()) return

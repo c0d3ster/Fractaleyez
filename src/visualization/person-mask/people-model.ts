@@ -6,11 +6,9 @@ import { decode, PERSON } from './decode'
 import { MaskError } from './mask-error'
 import { Mask, maskFromGrids, PersonShape, shapesFromGrids } from './masks'
 import { loadModelFiles } from './model-cache'
+import { CUTOFF, INPUT_SIZE } from './model-settings'
 import { preprocess } from './preprocess'
 
-const INPUT_SIZE = 312
-/** How sure the model must be that it sees a person (docs/prd/people-regions.md, Model). */
-const CUTOFF = 0.3
 const PROGRESS_MS = 100
 const SESSION_OPTIONS: ort.InferenceSession.SessionOptions = {
   // Only one provider is named, so the runtime fails instead of quietly moving the whole model to the CPU.

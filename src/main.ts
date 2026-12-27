@@ -17,7 +17,7 @@ import { logoFollows, peopleSourceKind, usesPeopleMask } from './visualization/l
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
-import { canFindPeople, canRunPeopleModel, peopleRegions } from './visualization/person-mask'
+import { canFindPeople, canShowPeople, peopleRegions } from './visualization/person-mask'
 import { FRAME_GAP_MS, motionStepMs, shouldDrawForVideoFrame, shouldDrawUnderCap } from './visualization/frame-cap'
 import { loadTracker } from './visualization/load-tracker'
 import { logStartupReport, perfProbe, STARTUP_WATCH_MS, startupTimeline } from './visualization/perf'
@@ -260,7 +260,7 @@ const startVisuals = (): void => {
   const { isLogoOnHead, getLogoCenter, dropLogo } = pipeline
   const isFollowing = (): boolean => {
     const { layers, people, video } = window.config
-    return logoFollows(layers, people, video.clips, { canFind: canFindPeople(), isOnHead: isLogoOnHead() })
+    return logoFollows(layers, people, video.clips, { canFind: canFindPeople(video.clips), isOnHead: isLogoOnHead() })
   }
   startLogoDrag({ canvas: pipeline.canvas, getOutline: pipeline.getLogoOutline, isFollowing, getCenter: getLogoCenter, onRelease: dropLogo })
   // The mouse wheel over the visual zooms it (the Scale setting, like a pinch).
@@ -440,10 +440,10 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
   if (preset) {
     bootOnPreset(preset.id, preset.config)
     startupTimeline.mark('boot-preset')
-    // Without WebGPU no region or people effect can show, and with Video off there is nobody to find, so there is nothing to wait for.
+    // Without WebGPU only the clips with saved outlines have people, and with Video off there is nobody to find, so there is nothing to wait for.
     const { layers, video, people } = preset.config
-    const source = canRunPeopleModel() && usesPeopleMask(layers, people) ? peopleSourceKind(layers, video.clips) : null
-    if (source) bootLoader.start(source)
+    const source = canShowPeople(video.clips) && usesPeopleMask(layers, people) ? peopleSourceKind(layers, video.clips) : null
+    if (source) bootLoader.start(source, video.clips)
   }
   try {
     startVisuals()

@@ -63,6 +63,12 @@ The browser asks the server for a worker's script each time the worker starts, s
 
 Add `?masks=1` to the address (`https://www.fractaleyez.com/?masks=1`) and turn a people region on with the camera. It writes the masks a second, the time the model takes for each, how far the picture is behind and the frame rate over the visual, new every 5 seconds. It is there for phones, which have no console. Read it again after a minute, since a warm phone slows down. The model files only load on the live site and on `localhost:3000`, not on a preview.
 
+## The built-in clips
+
+`pnpm clip-outlines` runs the same model and decoding over every built-in clip and writes what it finds to `public/clip-outlines/`, so nobody's machine has to: a phone plays them at the clip's own frame rate, and nothing is downloaded but the outlines (311 KB for `shuffling.mp4`). It leaves out anyone who shows for a moment only, like a reflection. It runs on the CPU at about a second a frame, downloads the model from the production bucket (or reads `PEOPLE_MODEL_PATH`), and needs ffmpeg.
+
+Run it after a clip is added or replaced. Each file has the hash of its clip, and a test fails when they no longer match. If a file does not download, the app uses the model on that clip.
+
 ## Checking the mask on a photo
 
 The dev server has a page that runs one photo through the worker and tints the people. It is not part of a build. It works before the upload, with the model from a `browser-vision-bench` checkout:
