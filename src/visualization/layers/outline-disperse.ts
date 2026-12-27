@@ -13,9 +13,9 @@ const HOME_SHARE = 0.15
 
 /** The Disperse as it is drawn. */
 export type DrawnDisperse = {
-  /** How far the people's rim is drawn out past their outline at most, in screen heights. */
+  /** How far the furthest piece is from where it came from, in screen heights. */
   spread: number
-  /** Which pattern of rays and dust the burst has: another for each one. */
+  /** Which way the people break up: another for each burst. */
   seed: number
   /** How deep into a person the part that breaks up goes, in screen heights: more for a heavier hit. What is behind them shows through it. */
   depth: number
@@ -25,11 +25,11 @@ const easeOut = (share: number): number => 1 - (1 - share) ** 3
 const easeInOut = (share: number): number => share * share * (3 - 2 * share)
 
 /**
- * The Disperse: on a beat the outer part of each person breaks into pieces of many sizes that spread out past their outline, so what is
- * behind them shows through, and pull back in before the next beat. A heavier hit (heardLoudness) breaks up more of them, from
- * BREAK_QUIET to BREAK_LOUD deep, and spreads it further, up to the Reach. How far it is
- * out depends only on how long ago the beat was, so it is the same at any frame rate. A beat while it is still out spreads the same
- * pattern again from where it is, so nothing jumps.
+ * The Disperse: on a beat the outer part of each person breaks into pieces of several sizes that fly out past their outline, so what is
+ * behind them shows through, and come back before the next beat. A heavier hit (heardLoudness) breaks up more of them, from
+ * BREAK_QUIET to BREAK_LOUD deep, and throws the pieces further, up to the Reach. How far they are out depends only on how long ago the
+ * beat was, so it is the same at any frame rate. A beat while they are still out throws the same pieces again from where they are, so
+ * nothing jumps.
  */
 export class OutlineDisperse {
   private ageMs: number | null = null
