@@ -6,7 +6,7 @@ The fractal layer started as one Julia set, z² + c, with an endless zoom. PR #3
 
 ## Status
 
-Eight types are in (`src/visualization/fractal-families/`; the first six in PR #355, Bubbles and Tie Dye after):
+Nine types are in (`src/visualization/fractal-families/`; the first six in PR #355, Bubbles, Tie Dye and Nebula after):
 
 | Type | Map | Look |
 | --- | --- | --- |
@@ -18,8 +18,9 @@ Eight types are in (`src/visualization/fractal-families/`; the first six in PR #
 | Ribbon | c·sin z | a band of ferns and spiral flowers repeating forever |
 | Bubbles | a reflection group (mirrors and a circle) | rings of bubbles streaming out of a black hole; triangle, square and hex cells |
 | Tie Dye | pleated bands over wrapped noise, in log-polar coordinates | a dyed cloth: rings, a sunburst, spiral arms, a mandala or crumpled blotches, with jagged pleats, black folds and dark pools |
+| Nebula | a ray-marched kaleidoscopic IFS, close to a Mandelbox | soft colored cloud around a folded 3D shape, with the camera circling it |
 
-Switching types crossfades over the Crossfade Duration. Every type loops its zoom seamlessly, has named shapes that sit exactly on Tour stops, and is checked by `fractal-families.test.ts` (a repelling fixed point at every stop, the zoom coordinate matching the map, shapes on the pad). Bubbles and Tie Dye are not escape-time sets, so each has its own shader and its own tests (below).
+Switching types crossfades over the Crossfade Duration. Every type loops its zoom seamlessly, has named shapes that sit exactly on Tour stops, and is checked by `fractal-families.test.ts` (a repelling fixed point at every stop, the zoom coordinate matching the map, shapes on the pad). Bubbles, Tie Dye and Nebula are not escape-time sets, so each has its own shader and its own tests (below).
 
 ## Bubbles
 
@@ -100,3 +101,23 @@ How the fractals work, for anyone who wants the math, is part of the app-wide Le
 
 - Where the Learn page lives: a route in the app, or a page on the marketing site that the app links to.
 - Whether types beyond the first few are free or part of a paid tier.
+
+## Nebula
+
+Nebula is the ray-marched shape from the browser vision bench's load shader (`browser-vision-bench`, `src/live/load.ts`), run at about its Light setting, where it reads as soft colored cloud. The math is in `fractal-families/nebula-math.ts` (CPU copy, used by the Type thumbnail and the tests) and `shaders/nebula-fragment.glsl.ts` (the same steps per pixel).
+
+**The picture.** A point in space is folded nine times: mirrored into the positive corner, shifted, turned by two angles, and pushed out of a sphere. The distance to the shape is read off what is left. A ray is marched from the camera through each pixel in a fixed number of steps, and every step adds light: brightest where the ray grazes the shape, colored from the palette by how near the folds came to an axis and by how far the ray has gone. With few steps the light never resolves into a surface, which is the look: more steps would sharpen it into a hard fractal and cost more.
+
+**Steps and cost.** The tier's iteration count (`uMaxIter`, the fractal layer's one quality lever) sets the ray steps: 18 on Saver, 28 on Balanced (the bench's Light), 37 on Quality, 56 on Ultra, never under 16 or over 64 (`nebula-steps.ts`). Each step is nine folds and one palette lookup, so a pixel on Balanced is about 250 folds. That is heavier than an escape-time Type at the same tier. It has not been timed on a real GPU.
+
+**The motion.** There is no zoom into a point. The camera circles the shape, half a turn per loop period, and swings in and out by 12% once a period. The first fold mirrors x and z, so the shape looks the same from the opposite side: half a turn is the same picture, and the loop wraps with no seam at every Scale (`seamSafeRadius` is infinite). The loop runs at half pace (`PERIOD_MULTIPLIER` against `referenceMultiplier`), so a full circle takes about 50 s at the default Speed. Scale is the camera's distance (the same power of the Scale radius as Bubbles' view): zoomed in is inside the cloud, zoomed out shows the whole shape.
+
+**The shape.** The shape is the two angles each fold turns by, in radians: the real part turns x into y (0.24 to 0.60 on the tour), the imaginary part y into z (0.13 to 0.41). The tour crosses the pad left to right in one slow wave and passes the middle of both ranges (0.42, 0.27, the bench's own center) at 50. A small change of angle is a big change of shape, so the audio and slow drift are scaled down to 15%. There are no named shapes yet.
+
+**Color and brightness.** Every step looks its color up in the palette, so Cycles, phase and Color Shift work as on the other Types. The exposure is lower than the bench's (2.4 against 6): the bench fills the screen with pale color, which bloomed to white with Glow on, and the lower value keeps the colors strong and leaves dark between the billows for the `mask` blend. A beat raises the exposure (Glow).
+
+**Mirroring.** The folds that make the cloud also mirror it, so the picture is symmetric left to right whenever the camera faces the shape square on (four times a circle), and less so in between. It cannot be removed without changing the shape.
+
+**Tests.** `nebula-math.test.ts`: one period later every pixel is the same, the shape is mirrored in x and z, every tour shape gives finite light in range, the default view is mostly cloud and not washed out, and the steps per tier.
+
+**Open.** Frame time on real hardware. Names for shapes worth stopping at. A step count of its own in the quality tiers, if riding on the iteration count proves too coarse.
