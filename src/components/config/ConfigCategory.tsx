@@ -44,7 +44,7 @@ type ConfigCategoryProps = {
   dragHandle?: React.ReactNode
   /** Where the surface lists the stack: takes the layer out of it, with a × beside the reset button. */
   onRemove?: () => void
-  /** Pop-out only: drawn above the header, left of the reset button. */
+  /** Drawn left of the reset button: above the header in the pop-out, inside it in the sidebar (plain sections, not a layer's header). */
   actions?: React.ReactNode
   children?: React.ReactNode
 }
@@ -122,6 +122,8 @@ const ConfigCategoryInner = React.memo(({ name, isOpen, expanded = false, toggle
         : (
           <h3 className={classNames('category-title', { 'category-title--closed': !isOpen })} onClick={handleToggle}>
             {name} config
+            {/* The header's click folds the section, so a control's own click stays its own. */}
+            {!expanded && actions && <span className='category-title__actions' onClick={(event) => event.stopPropagation()}>{actions}</span>}
             {!expanded && resetButton}
           </h3>
         )}

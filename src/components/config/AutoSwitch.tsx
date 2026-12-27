@@ -6,12 +6,12 @@ import './AutoSwitch.css'
 
 type AutoSwitchProps = {
   caption?: string
-  /** The expanded view: a small round A, beside the section's reset button. */
+  /** A small round A beside the section's reset button, in the sidebar and the expanded view. */
   small?: boolean
 }
 
 /**
- * The Effects area's Auto switch, centered at the bottom of the Effects card. It is `config.auto.effects`, so a preset saves it and loading
+ * The Effects area's Auto switch: a small A in the Effects header, and on the mobile Effects tab a pill at the bottom. It is `config.auto.effects`, so a preset saves it and loading
  * one sets it. Effects is the only Auto area so far; the root switch over all areas (`setAllAuto`) gets its own control once there are two.
  * A `caption` after the name says what it does (the mobile Effects tab, where there is no hover text).
  */
