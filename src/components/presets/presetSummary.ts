@@ -1,7 +1,7 @@
 import { type ColorConfigSection, type LayerRegion, type LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
 import { logoConfig } from '../../config/logo.config'
-import { buildRangeLut } from '../../config/colorState'
+import { buildColorState } from '../../config/colorState'
 import { lutToCssGradient } from '../../config/paletteLut'
 import { CUSTOM_PALETTE, PALETTE_BY_ID } from '../../config/palettes'
 import { normalizeLoadedPreset } from '../../config/loadedPreset'
@@ -137,12 +137,14 @@ export const presetPicture = (outline: Outline, layers: readonly LayerSummary[])
 }
 
 /**
- * The colors a preset uses as a CSS gradient, for the strip along its image: the range it takes from its palette, as strong as its Saturation
- * makes it. Null at Saturation 0, where no palette color is left and particles show in their image's own colors.
+ * The colors a preset plays as a CSS gradient, for the strip along its image, read the way the fractal reads them: the range it takes from
+ * its palette, out and back unless Hard Edge leaves the seam, starting at its Phase and run through once per Cycle, as strong as its
+ * Saturation makes it. Under one Cycle it still shows the whole pass, since the visuals drift through all of it. Null at Saturation 0,
+ * where no palette color is left and particles show in their image's own colors.
  */
 export const presetPaletteStrip = (outline: Outline): string | null => {
-  const { color } = normalizeLoadedPreset(outline)
-  return color.saturation.value > 0 ? lutToCssGradient(buildRangeLut(color), 0, 1, color.saturation.value) : null
+  const { lut, phase, cycles, saturation } = buildColorState(normalizeLoadedPreset(outline).color)
+  return saturation > 0 ? lutToCssGradient(lut, phase, Math.max(cycles, 1), saturation) : null
 }
 
 /** How fast it moves: Speed sets the pace (0 to 20, default 2), and a strong Rotation either way spins it. */
