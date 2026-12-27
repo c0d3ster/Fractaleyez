@@ -5,6 +5,8 @@ import type { Mask } from '../person-mask/masks'
 /** The mask's height in cells. Its width follows the screen's shape. About what the people's masks have, so the outline effects cost the same. */
 export const LOGO_MASK_HEIGHT = 120
 const LOGO_MASK_MAX_WIDTH = 320
+/** How much the logo's coverage is multiplied by for a mask that counts what is faint: a copy fading out is part of the shape until about a twentieth of it is left. */
+export const FAINT_GAIN = 10
 // Each cell of the mask is the average of this many reads across and down of the logo's picture, so a thin stroke is not stepped over.
 const TAPS = 4
 
@@ -45,6 +47,7 @@ const fragmentShader = /* glsl */ `
 
   uniform sampler2D uLogo;
   uniform vec2 uCell;
+  uniform float uGain;
   varying vec2 vUv;
 
   void main() {
@@ -54,7 +57,7 @@ const fragmentShader = /* glsl */ `
         alpha += texture2D(uLogo, vUv + (vec2(float(x), float(y)) + 0.5 - ${(TAPS / 2).toFixed(1)}) * uCell / ${TAPS.toFixed(1)}).a;
       }
     }
-    gl_FragColor = vec4(0.0, 0.0, 0.0, alpha / ${(TAPS * TAPS).toFixed(1)});
+    gl_FragColor = vec4(0.0, 0.0, 0.0, min(alpha / ${(TAPS * TAPS).toFixed(1)} * uGain, 1.0));
   }
 `
 
@@ -76,13 +79,17 @@ export class LogoMask {
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {}
 
-  /** The newest mask of `logo`, the logo layer's picture, starting the next read. Null with no picture, and until the first read is in. */
-  step = (logo: THREE.Texture | null): LogoShape | null => {
+  /**
+   * The newest mask of `logo`, the logo layer's picture, starting the next read. Null with no picture, and until the first read is in.
+   * With `countsFaint` a part that is fading out stays in the shape until it is nearly gone, where otherwise it leaves at half: for the
+   * Zoom, whose largest copy then keeps the outline until it has faded away, and the next one takes it over.
+   */
+  step = (logo: THREE.Texture | null, countsFaint = false): LogoShape | null => {
     if (!logo || typeof this.renderer.readRenderTargetPixelsAsync !== 'function') {
       this.newest = null
       return null
     }
-    if (!this.isReading) this.read(logo)
+    if (!this.isReading) this.read(logo, countsFaint ? FAINT_GAIN : 1)
     return this.newest
   }
 
@@ -97,7 +104,7 @@ export class LogoMask {
     this.newest = null
   }
 
-  private read = (logo: THREE.Texture): void => {
+  private read = (logo: THREE.Texture, gain: number): void => {
     const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)
     const height = LOGO_MASK_HEIGHT
     const width = Math.max(1, Math.min(LOGO_MASK_MAX_WIDTH, Math.round((height * x) / Math.max(1, y))))
@@ -107,7 +114,7 @@ export class LogoMask {
       this.material = new THREE.ShaderMaterial({
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
         fragmentShader,
-        uniforms: { uLogo: { value: null }, uCell: { value: new THREE.Vector2() } },
+        uniforms: { uLogo: { value: null }, uCell: { value: new THREE.Vector2() }, uGain: { value: 1 } },
         depthTest: false,
         depthWrite: false,
         blending: THREE.NoBlending,
@@ -117,6 +124,7 @@ export class LogoMask {
     }
     this.material.uniforms.uLogo!.value = logo
     this.material.uniforms.uCell!.value.set(1 / width, 1 / height)
+    this.material.uniforms.uGain!.value = gain
     this.renderer.setRenderTarget(this.target)
     this.renderer.render(this.scene, this.camera)
     this.renderer.setRenderTarget(null)

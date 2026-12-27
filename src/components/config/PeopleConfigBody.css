@@ -65,6 +65,41 @@
   cursor: not-allowed;
 }
 
+/* A group's name with a small control at the end of its line (the Outline's Out / In), so the control takes no row of its own. */
+.people-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin: 0 0 .4rem;
+}
+
+.people-group__head .people-group__name {
+  margin: 0;
+}
+
+/* Out / In on the group's line: one small pill with a line down the middle, the picked half lit. */
+.people-switch--inline {
+  flex: none;
+  display: inline-grid;
+  margin-top: 0;
+}
+
+.people-switch--inline .people-switch__option {
+  padding: .1rem .6rem;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.people-switch--inline .people-switch__option:first-child {
+  border-radius: 999px 0 0 999px;
+  border-right: 1px solid #BBB;
+}
+
+.people-switch--inline .people-switch__option:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
 /* Out / In for the Contours: two halves of one control under the outline chips, the picked one lit like a chip that is on. */
 .people-switch {
   display: grid;

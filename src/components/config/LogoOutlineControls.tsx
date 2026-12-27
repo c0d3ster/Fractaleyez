@@ -22,7 +22,7 @@ const REACH_ONLY = ['reach'] as const
 /** Whether the logo's Motion tab has the outline effects: with the `peopleEffects` flag, or in a look that has one of them on. */
 export const showsLogoOutlines = (flagOn: boolean, logo: Pick<LogoConfigSection, OutlineKey>): boolean => flagOn || usesOutlines(logo)
 
-/** Which of the logo's outline controls show: the Out / In switch with Contours or Shockwave on, and the Reach with any of the four. */
+/** Which of the logo's outline controls have something to act on: the Out / In switch with Contours or Shockwave on (dimmed without), and the Reach with any of the four (not there without). */
 export const logoOutlineShown = (logo: Pick<LogoConfigSection, OutlineKey>): { direction: boolean; reach: boolean } => ({
   direction: logo.contours.value || logo.shockwave.value,
   reach: usesOutlines(logo),
@@ -30,7 +30,8 @@ export const logoOutlineShown = (logo: Pick<LogoConfigSection, OutlineKey>): { d
 
 /**
  * The outline effects around the logo's shape, on its Motion tab: the people's four (Contours, Shockwave, Glow, Disperse) as chips that
- * combine and flash on a beat while they are on. The Out / In switch and the Reach take no room until an effect that reads them is on.
+ * combine and flash on a beat while they are on. The Out / In switch is a small pill at the end of the group's name, and the Reach takes
+ * no room until an effect is on.
  * `withReach` is off where the Reach is drawn elsewhere (the mobile page's one slider).
  */
 export const LogoOutlineControls = ({ withReach = true }: { withReach?: boolean }): React.ReactElement | null => {
@@ -78,7 +79,32 @@ export const LogoOutlineControls = ({ withReach = true }: { withReach?: boolean 
 
   return (
     <div className='people-group' data-logo-outlines>
-      <h4 className='people-group__name' id='logo-outline-name'>Outline</h4>
+      <div className='people-group__head'>
+        <h4 className='people-group__name' id='logo-outline-name'>Outline</h4>
+        <div
+          className={classNames('people-switch people-switch--inline', { 'people-dimmed': !shown.direction })}
+          role='group'
+          aria-label={`Contours and Shockwave ${contoursDirection.name.toLowerCase()}`}
+          data-logo-direction
+        >
+          {contoursDirection.options.map((option, index) => {
+            const isPicked = option === contoursDirection.value
+            return (
+              <button
+                key={option}
+                type='button'
+                className={classNames('people-switch__option', { 'people-switch__option--on': isPicked })}
+                aria-pressed={isPicked}
+                data-logo-direction-option={option}
+                {...info(describeDirection(index))}
+                onClick={() => clickDirection(option, index)}
+              >
+                {contoursDirection.labels[index] ?? option}
+              </button>
+            )
+          })}
+        </div>
+      </div>
       <div ref={group} className='people-chips people-chips--four people-chips--long' role='group' aria-labelledby='logo-outline-name'>
         {OUTLINE_KEYS.map((key) => {
           const isOn = logo[key].value
@@ -98,26 +124,6 @@ export const LogoOutlineControls = ({ withReach = true }: { withReach?: boolean 
           )
         })}
       </div>
-      {shown.direction && (
-        <div className='people-switch' role='group' aria-label={`Contours and Shockwave ${contoursDirection.name.toLowerCase()}`} data-logo-direction>
-          {contoursDirection.options.map((option, index) => {
-            const isPicked = option === contoursDirection.value
-            return (
-              <button
-                key={option}
-                type='button'
-                className={classNames('people-switch__option', { 'people-switch__option--on': isPicked })}
-                aria-pressed={isPicked}
-                data-logo-direction-option={option}
-                {...info(describeDirection(index))}
-                onClick={() => clickDirection(option, index)}
-              >
-                {contoursDirection.labels[index] ?? option}
-              </button>
-            )
-          })}
-        </div>
-      )}
       {withReach && shown.reach && (
         <div data-logo-reach>
           <ConfigSectionItems name='logo' only={REACH_ONLY} onChange={updateConfigItem} />
