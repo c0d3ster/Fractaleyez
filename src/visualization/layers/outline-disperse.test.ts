@@ -55,6 +55,14 @@ describe('OutlineDisperse', () => {
     expect(depthAt(1, 0.375)).toBeCloseTo(0.325)
   })
 
+  it('breaks up less of a shape that is smaller than the screen', () => {
+    const disperse = new OutlineDisperse()
+    disperse.step(10, beat())
+    disperse.step(DISPERSE_OUT_MS, { ...QUIET, level: 1 })
+    expect(disperse.draw(REACH, 0.4)?.depth).toBeCloseTo(0.1)
+    expect(disperse.draw(REACH, 0.4)?.spread).toBeCloseTo(disperse.draw(REACH)?.spread ?? 0)
+  })
+
   it('reaches out evenly up to the default Reach and more jaggedly the longer it is', () => {
     const disperse = new OutlineDisperse()
     disperse.step(10, beat())

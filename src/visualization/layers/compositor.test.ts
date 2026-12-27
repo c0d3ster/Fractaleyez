@@ -121,6 +121,44 @@ describe('a layer with a per-frame update', () => {
   })
 })
 
+describe('the stack without one layer', () => {
+  const size = (into: THREE.Vector2): THREE.Vector2 => into.set(4, 4)
+  const layerOf = (): Layer => ({ render: vi.fn(), resize: vi.fn(), dispose: vi.fn() })
+  const { meta } = configDefaults.layers
+  const on = <Key extends 'video' | 'logo'>(key: Key): LayersConfigSection['meta'][Key] => ({ ...meta[key], enabled: { ...meta[key].enabled, value: true }, opacity: { ...meta[key].opacity, value: 1 } })
+  const both: LayersConfigSection['meta'] = { ...meta, video: on('video'), logo: on('logo') }
+
+  it('is drawn with that layer at no opacity, and leaves the frame as it was', () => {
+    const seen: number[][] = []
+    const logo = layerOf()
+    const video = layerOf()
+    const stack: LayerCompositor = new LayerCompositor({
+      getDrawingBufferSize: size,
+      setRenderTarget: vi.fn(),
+      render: (scene: THREE.Scene) => seen.push([...(scene.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms.uOpacity?.value as number[]]),
+    } as unknown as THREE.WebGLRenderer, new Map([['video', video], ['logo', logo]]), { isJoined: () => true })
+    for (let frame = 0; frame < 30; frame++) stack.renderLayers(FRAME_MS, Object.create(null), ['video', 'logo'], both)
+    const target = new THREE.WebGLRenderTarget(4, 4)
+    stack.renderWithout(logo, target)
+    stack.composite()
+    const [without, after] = seen
+    expect(without?.filter((opacity) => opacity > 0)).toHaveLength(1)
+    expect(after?.filter((opacity) => opacity > 0)).toHaveLength(2)
+    // A layer that is not drawn leaves the frame whole.
+    stack.renderWithout(layerOf(), target)
+    expect(seen[2]).toEqual(after)
+  })
+
+  it('hands out the picture a layer drew this frame, and none for one that was not drawn', () => {
+    const logo = layerOf()
+    const stack = new LayerCompositor({ getDrawingBufferSize: size } as unknown as THREE.WebGLRenderer, new Map([['logo', logo]]), { isJoined: () => true })
+    expect(stack.getPictureOf(logo)).toBeNull()
+    for (let frame = 0; frame < 30; frame++) stack.renderLayers(FRAME_MS, Object.create(null), ['logo'], both)
+    expect(stack.getPictureOf(logo)).toBeInstanceOf(THREE.Texture)
+    expect(stack.getPictureOf(layerOf())).toBeNull()
+  })
+})
+
 describe('a layer\'s spill', () => {
   const spill = new THREE.Texture()
   let hasSpill: boolean

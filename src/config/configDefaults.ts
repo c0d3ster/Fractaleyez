@@ -191,6 +191,13 @@ export type LogoConfigSection = {
   size: SliderItem // multiplier on the logo's base size
   spinSpeed: SliderItem
   shake: SliderItem
+  // The outline effects around the logo's shape: the people's, under the same names, so one pass draws either (PersonOutlines).
+  contours: CheckboxItem
+  contoursDirection: SelectItem<ContoursDirection>
+  shockwave: CheckboxItem
+  glow: CheckboxItem
+  disperse: CheckboxItem
+  reach: SliderItem // hundredths of the screen's height
   positionX: SliderItem // set by the logo pad, no row of its own
   positionY: SliderItem
   focusX: SliderItem // where the zoom dives in, set by the logo pad
@@ -456,6 +463,21 @@ export const configDefaults: AppConfig = {
     size: { name: 'Size', description: 'How big the logo is, as a multiple of its base size.', type: 'slider', defaultValue: logoConfig.size_DEFAULT, value: logoConfig.size_DEFAULT, min: logoConfig.size_MIN, max: logoConfig.size_MAX, step: logoConfig.size_STEP_SIZE },
     spinSpeed: { name: 'Spin Speed', description: 'How fast the logo spins. 0 holds it still and negative spins it the other way. With Zoom on it twists the zoom into a spiral, tighter the faster it spins.', type: 'slider', defaultValue: logoConfig.spinSpeed_DEFAULT, value: logoConfig.spinSpeed_DEFAULT, min: logoConfig.spinSpeed_MIN, max: logoConfig.spinSpeed_MAX, step: logoConfig.spinSpeed_STEP_SIZE },
     shake: { name: 'Shake', description: 'How hard the logo jitters on a beat.', type: 'slider', defaultValue: logoConfig.shake_DEFAULT, value: logoConfig.shake_DEFAULT, min: logoConfig.shake_MIN, max: logoConfig.shake_MAX, step: logoConfig.shake_STEP_SIZE },
+    contours: { name: 'Contours', description: 'The logo\'s outline echoes with the music: every beat sends out a new line in the next palette color.', type: 'checkbox', defaultValue: logoConfig.contours_DEFAULT, value: logoConfig.contours_DEFAULT },
+    contoursDirection: {
+      name: 'Direction',
+      description: 'Which way the Contours and the Shockwave travel.',
+      type: 'select',
+      defaultValue: logoConfig.contoursDirection_DEFAULT,
+      value: logoConfig.contoursDirection_DEFAULT,
+      options: logoConfig.contoursDirection_OPTIONS,
+      labels: ['Out', 'In'],
+      optionDescriptions: ['Contours and Shockwave travel out from the outline.', 'Contours and Shockwave close in on the middle of the logo.'],
+    },
+    shockwave: { name: 'Shockwave', description: 'On a beat, a ring in the logo\'s shape bursts from its outline and bends everything it passes.', type: 'checkbox', defaultValue: logoConfig.shockwave_DEFAULT, value: logoConfig.shockwave_DEFAULT },
+    glow: { name: 'Glow', description: 'Light around the logo\'s outline that swells with the beat.', type: 'checkbox', defaultValue: logoConfig.glow_DEFAULT, value: logoConfig.glow_DEFAULT },
+    disperse: { name: 'Disperse', description: 'On a beat, the edge of the logo breaks into sharp pieces that fly outward, and what is behind it shows through. Then they come back.', type: 'checkbox', defaultValue: logoConfig.disperse_DEFAULT, value: logoConfig.disperse_DEFAULT },
+    reach: { name: 'Outline Reach', description: 'How far from the logo\'s outline its outline effects reach, as a share of the height of the screen.', type: 'slider', defaultValue: logoConfig.reach_DEFAULT, value: logoConfig.reach_DEFAULT, min: logoConfig.reach_MIN, max: logoConfig.reach_MAX, step: logoConfig.reach_STEP_SIZE },
     positionX: { name: 'Position X', type: 'slider', defaultValue: logoConfig.positionX_DEFAULT, value: logoConfig.positionX_DEFAULT, min: logoConfig.positionX_MIN, max: logoConfig.positionX_MAX, step: logoConfig.positionX_STEP_SIZE },
     positionY: { name: 'Position Y', type: 'slider', defaultValue: logoConfig.positionY_DEFAULT, value: logoConfig.positionY_DEFAULT, min: logoConfig.positionY_MIN, max: logoConfig.positionY_MAX, step: logoConfig.positionY_STEP_SIZE },
     focusX: { name: 'Focus X', type: 'slider', defaultValue: logoConfig.focusX_DEFAULT, value: logoConfig.focusX_DEFAULT, min: logoConfig.focusX_MIN, max: logoConfig.focusX_MAX, step: logoConfig.focusX_STEP_SIZE },

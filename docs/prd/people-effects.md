@@ -93,6 +93,14 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 - Reach sets how far the pieces fly past the outline, the same slider as the other outline effects. A louder beat throws them further, up to the whole Reach.
 - They always fly outward: the Out / In switch does not turn them.
 
+### The same effects on the logo
+
+- The Logo layer has the four outline effects too, around the logo's own shape: Contours, Shockwave, Glow and Disperse, with its own Out / In switch and its own Outline Reach. They are separate settings from the people's, so both can be on with different looks.
+- They are on the logo's Motion tab, under Shake, which stays as it is: one row of chips, and the Out / In switch and the Reach take no room until an effect that reads them is on. On a phone the Reach is a fourth setting on the page's one slider. Like the People tab they show with the `peopleEffects` flag, or in a look that has one on.
+- The shape is the logo as drawn, every Type and copy: a Ring or a Spiral glows around each copy.
+- Disperse breaks up less of a logo than of a person at the same settings, by how tall the logo is on the screen, so a small logo is not taken apart whole by a quiet hit. Where a piece has left, the stack without the logo shows.
+- No model and no camera: the logo's effects work with Video off.
+
 ### Third eye
 
 - The head is the top of the largest person's outline: its width gives the size, and the line from the shoulders gives the tilt. While too little of the body shows to read the tilt, the last one is kept for half a second and then eases upright.
@@ -191,6 +199,7 @@ Left:
 - The speeds, widths and brightness are first guesses, tuned on the fake outline only.
 Depends on: M1
 Open decision: none
+- The logo's outline effects (#508, stacked on #507): the logo section has the same six settings, and a second `PersonOutlines` draws them in a pass right after the people's. Its mask is the logo layer's own picture shrunk to 120 cells high and read back without waiting (`LogoMask`, `logo-mask.ts`, `readRenderTargetPixelsAsync`), so it is a frame or two behind the logo. For the Disperse the compositor draws the stack without the logo (`LayerCompositor.renderWithout`).
 
 ### M3: People in clips
 

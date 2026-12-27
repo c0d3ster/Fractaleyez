@@ -120,6 +120,61 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('PostEffects and the logo\'s outline effects', () => {
+  // The logo's own section, as its layer hands it over.
+  let logo: typeof configDefaults.logo
+  beforeEach(() => {
+    logo = structuredClone(configDefaults.logo)
+  })
+  const logoInput = (): OutlineInput => ({ settings: logo, frame: { cells, isMirrored: false, strength: 1, arrivedAt: clock, crop: { x: 0, y: 0, width: 1, height: 1 }, extent: 0.5 } })
+  const both = (count: number): Drawn[] => {
+    let last: Drawn[] = []
+    for (let i = 0; i < count; i++) {
+      clock += FRAME_MS
+      drawn = []
+      effects.render(audioOf(), FRAME_MS, outlineInput(), logoInput())
+      last = drawn
+    }
+    return last
+  }
+
+  it('has no pass for them with every one off', () => {
+    both(3)
+    expect(effects.drawsLogoOutlines()).toBe(false)
+    expect(drawn.some(isOutline)).toBe(false)
+  })
+
+  it('draws them in a pass of their own, after the people\'s', async () => {
+    logo.glow.value = true
+    both(1)
+    await flush()
+    expect(both(2).map(isOutline)).toEqual([false, true, false])
+    expect(effects.drawsLogoOutlines()).toBe(true)
+    expect(effects.drawsOutlines()).toBe(false)
+    people().glow.value = true
+    both(1)
+    await flush()
+    const drew = both(2)
+    expect(drew.map(isOutline)).toEqual([false, true, true, false])
+    // The people's first: it draws on the composite, and the logo's on what the people's drew.
+    const [composite, peoplePass, logoPass] = drew
+    const pictureOf = ({ material }: Drawn): unknown => material instanceof THREE.ShaderMaterial && material.uniforms.uPicture?.value
+    expect(peoplePass && pictureOf(peoplePass)).toBe(composite?.target?.texture)
+    expect(logoPass && pictureOf(logoPass)).toBe(peoplePass?.target?.texture)
+  })
+
+  it('lets the pass go once the last of them has faded out', async () => {
+    logo.glow.value = true
+    both(1)
+    await flush()
+    both(2)
+    logo.glow.value = false
+    both(Math.ceil(CROSSFADE_MS / FRAME_MS) + 2)
+    expect(effects.drawsLogoOutlines()).toBe(false)
+    expect(drawn.some(isOutline)).toBe(false)
+  })
+})
+
 describe('PostEffects and the outline effects', () => {
   it('has no outline pass with every effect off, and draws the composite straight to the screen', () => {
     const drew = frames(3)

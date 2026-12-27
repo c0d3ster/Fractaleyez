@@ -48,6 +48,9 @@ export class LogoLayer implements Layer {
   private bloomCap: number | null = null
   private eye: ThirdEye | null = null
 
+  /** The logo section this layer draws from, for what is drawn around the logo by others (its outline effects). */
+  getLogoSection = (): LogoConfigSection => this.sections.logo
+
   // Its opaque caps and walls hide the far face and the inside of the 3D solid.
   readonly needsDepth = true
 

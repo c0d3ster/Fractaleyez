@@ -39,6 +39,13 @@ const LOGO_OVER = [
   set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false),
   set('logo', 'positionX', 0.85), set('logo', 'positionY', 0.8), set('logo', 'size', 1),
 ].join(';')
+// The logo alone on black, large and in the middle, with the outline effects that are on, by name.
+const logoOutline = (on, { reach = 25, type = 'single' } = {}) => [
+  ...['fractal', 'orbit', 'video'].map((key) => `window.setLayerEnabled('${key}', false)`), `window.setLayerEnabled('logo', true)`,
+  set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false),
+  set('logo', 'type', type), set('logo', 'positionX', 0.5), set('logo', 'positionY', 0.5), set('logo', 'size', 1.6), set('logo', 'spinSpeed', 0),
+  ...['contours', 'shockwave', 'glow', 'disperse'].map((key) => set('logo', key, on.includes(key))), set('logo', 'reach', reach),
+].join(';')
 const trail = (kind, length = 1) => `${set('people', 'trail', kind)};${set('people', 'trailLength', length)}`
 
 // Each shot: the page code that sets the look up, and the address's fakeMask value (`slow` pretends to download the model first).
@@ -83,6 +90,11 @@ const SHOTS = {
   'outline-disperse-orbit': { setup: `${ORBIT_BEHIND};${outline(['disperse'])}`, settle: 9000, onBeat: true },
   // The longest Reach, where the pieces reach out in jagged spikes.
   'outline-disperse-long': { setup: `${ORBIT_BEHIND};${outline(['disperse'], { reach: 50 })}`, settle: 9000, onBeat: true },
+  // The same effects around the logo's shape, which is read back from its own picture.
+  'logo-glow': { setup: logoOutline(['glow', 'contours']), settle: 9000 },
+  'logo-disperse': { setup: logoOutline(['disperse']), settle: 9000, onBeat: true },
+  'logo-disperse-orbit': { setup: `${logoOutline(['disperse', 'glow'])};window.setLayerEnabled('orbit', true)`, settle: 9000, onBeat: true },
+  'logo-spiral': { setup: logoOutline(['glow', 'contours'], { type: 'spiral' }), settle: 9000 },
   'outline-all': { setup: `${PLAIN};${outline(['contours', 'shockwave', 'glow', 'disperse'])}`, settle: 9000 },
   // With a trail and a region: Video only on the people, a Color trail behind them and the outlines over both.
   'outline-trail-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('color')};${outline(['contours', 'glow'])}`, settle: 9000 },

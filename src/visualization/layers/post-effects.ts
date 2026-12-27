@@ -40,7 +40,7 @@ export const OUTLINE_PASS_INDEX = 1
 
 /** What the people's outline effects are drawn from this frame (PersonOutlines.step). */
 export type OutlineInput = {
-  /** The people section, or null when there is nothing to draw outlines on (Video off or out of the stack). */
+  /** The section with the outline effects' settings (people or logo), or null when there is nothing to draw outlines on (its layer off or out of the stack). */
   settings: OutlineSettings | null
   /** The people found, or null with no mask. */
   frame: OutlineFrame | null
@@ -69,6 +69,8 @@ export class PostEffects {
   private glowLevel: number | null = null
   // The people's outline effects, made when one is first on and let go once none is and the last has faded out.
   private outlines: PersonOutlines | null = null
+  // The logo's, the same effects around its shape, in a pass of their own after the people's.
+  private logoOutlines: PersonOutlines | null = null
   private readonly bufferSize = new THREE.Vector2()
 
   constructor(
@@ -80,6 +82,8 @@ export class PostEffects {
     private readonly getCenterShift?: () => { x: number; y: number } | null,
     /** Draws the stack as it is off a person (LayerCompositor.renderBehind), for the people's Disperse. */
     private readonly drawBehind?: DrawBehind,
+    /** Draws the stack without the logo (LayerCompositor.renderWithout), for the logo's Disperse. */
+    private readonly drawBehindLogo?: DrawBehind,
   ) {
     // The composite is one full-screen quad, so the composer's buffers need no depth.
     this.composer = new EffectComposer(renderer, { depthBuffer: false })
@@ -158,29 +162,49 @@ export class PostEffects {
   /** Whether the outline effects' pass exists. It does not with every one of them off. */
   hasOutlinePass = (): boolean => this.outlines !== null
 
-  /** Moves the outline effects on and says whether their pass draws this frame. The pass and all it holds exist only while one is on or fading out. */
-  private stepOutlines = (deltaMs: number, audio: AudioSnapshot, { settings, frame }: OutlineInput): boolean => {
+  /** Whether one of the logo's outline effects is there to draw, one fading out included. Until it is gone the logo's mask stays in use. */
+  drawsLogoOutlines = (): boolean => this.logoOutlines?.isShowing() ?? false
+
+  /** Moves the people's outline effects on and says whether their pass draws this frame. The pass and all it holds exist only while one is on or fading out. */
+  private stepOutlines = (deltaMs: number, audio: AudioSnapshot, input: OutlineInput): boolean => {
+    const { outlines, draws } = this.stepOutlinesOf(this.outlines, deltaMs, audio, input, this.drawBehind, OUTLINE_PASS_INDEX)
+    this.outlines = outlines
+    return draws
+  }
+
+  /** The same for the logo's, whose pass comes right after the people's. */
+  private stepLogoOutlines = (deltaMs: number, audio: AudioSnapshot, input: OutlineInput): boolean => {
+    const { outlines, draws } = this.stepOutlinesOf(this.logoOutlines, deltaMs, audio, input, this.drawBehindLogo, OUTLINE_PASS_INDEX + (this.outlines ? 1 : 0))
+    this.logoOutlines = outlines
+    return draws
+  }
+
+  private stepOutlinesOf = (
+    existing: PersonOutlines | null,
+    deltaMs: number,
+    audio: AudioSnapshot,
+    { settings, frame }: OutlineInput,
+    drawBehind: DrawBehind | undefined,
+    passIndex: number,
+  ): { outlines: PersonOutlines | null; draws: boolean } => {
     const isWanted = settings !== null && usesOutlines(settings)
-    if (!this.outlines) {
-      if (!isWanted) return false
-      this.outlines = new PersonOutlines(this.renderer, this.drawBehind)
-      this.composer.addPass(this.outlines.pass, OUTLINE_PASS_INDEX)
-    }
+    if (!existing && !isWanted) return { outlines: null, draws: false }
+    const outlines = existing ?? new PersonOutlines(this.renderer, drawBehind)
+    if (!existing) this.composer.addPass(outlines.pass, passIndex)
     const { x, y } = this.renderer.getDrawingBufferSize(this.bufferSize)
-    const draws = this.outlines.step(deltaMs, settings, frame, audio, { aspect: x / Math.max(1, y), height: y, crossfadeMs: getParticleCrossfadeDurationMs(), colorShift: window.config.effects.colorShift.value })
-    this.outlines.pass.enabled = draws
-    if (isWanted || this.outlines.isShowing()) return draws
-    this.composer.removePass(this.outlines.pass)
-    this.outlines.dispose()
-    this.outlines = null
-    return false
+    const draws = outlines.step(deltaMs, settings, frame, audio, { aspect: x / Math.max(1, y), height: y, crossfadeMs: getParticleCrossfadeDurationMs() })
+    outlines.pass.enabled = draws
+    if (isWanted || outlines.isShowing()) return { outlines, draws }
+    this.composer.removePass(outlines.pass)
+    outlines.dispose()
+    return { outlines: null, draws: false }
   }
 
   /**
    * Beat-driven effect state, then renders the composite scene through the effects to the screen. `deltaMs` is the time since the last
-   * frame, and `outlines` what the people's outline effects are drawn from.
+   * frame, `outlines` what the people's outline effects are drawn from and `logoOutlines` what the logo's are.
    */
-  render = (audio: AudioSnapshot, deltaMs = 0, outlines: OutlineInput = { settings: null, frame: null }): void => {
+  render = (audio: AudioSnapshot, deltaMs = 0, outlines: OutlineInput = { settings: null, frame: null }, logoOutlines: OutlineInput = { settings: null, frame: null }): void => {
     const { kaleidoscope, kaleidoscopeCount, kaleidoscopeMode, kaleidoscopeSource } = window.config.effects
     const mode = Math.round(kaleidoscopeMode.value)
     // Auto, while it is on, decides the fold (on and how many wedges); the stored settings stay as they are. Mode and source are still the user's.
@@ -210,7 +234,8 @@ export class PostEffects {
     // starts after a long idle stretch must not get all of that time in its first frame and finish at once.
     const deltaTime = this.clock.getDelta()
     // Outlines are drawn by the composer, so a frame that has one cannot take the short way to the screen.
-    const drawOutlines = this.stepOutlines(deltaMs, audio, outlines)
+    const drawPeopleOutlines = this.stepOutlines(deltaMs, audio, outlines)
+    const drawOutlines = this.stepLogoOutlines(deltaMs, audio, logoOutlines) || drawPeopleOutlines
     if (drawGlow === null || (!drawGlow && this.isIdle() && !drawOutlines)) this.drawCompositeDirect()
     else this.composer.render(deltaTime)
   }
@@ -286,6 +311,8 @@ export class PostEffects {
   dispose = (): void => {
     this.outlines?.dispose()
     this.outlines = null
+    this.logoOutlines?.dispose()
+    this.logoOutlines = null
     this.composer.dispose()
     this.compileQuad.dispose()
   }
