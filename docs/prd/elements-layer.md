@@ -5,7 +5,7 @@ Inputs: `docs/prd/layer-picker.md` (registry, stack, instances, plan limits), `d
 
 ## Summary
 
-A new layer that puts weather and forces of nature over the show. Its Type is one element: Rain, Lightning, Fire, Ice or Quake. It moves with Speed and energy and hits on the beat, like the other layers, and the usual effects run over it. Rain, Ice, Fire and Quake also bend the layers behind them, so droplets refract, frost blurs, heat shimmers and the ground shakes.
+A new layer that puts weather and forces of nature over the show. Its Type is one element: Rain, Lightning, Fire, Ice, Quake or Clouds. It moves with Speed and energy and hits on the beat, like the other layers, and the usual effects run over it. Rain, Ice, Fire, Quake and Clouds also bend the layers behind them, so droplets refract, frost blurs, heat shimmers, the ground shakes and haze softens.
 
 ## Problem
 
@@ -29,15 +29,15 @@ Every layer today draws its own picture. None of them acts on the rest of the sh
 ## Stack behavior
 
 - One `elements` section, keyed by the layer's instance id per the Layer Picker's Instance ids (today the id is `elements`).
-- Default blend `screen`, so the element lights what is under it without knocking it out.
+- Default blend `screen`, so the element lights what is under it without knocking it out. Screen only reaches what the `mask` and `over` layers in front of it leave visible, so an element behind another layer stays behind it. Clouds is the one element that can also cover: with the layer's blend set to `over` its alpha is the cloud's thickness, so thick cloud hides what is behind it and thin cloud lets it through.
 - Added at the front like any layer. Distortion only reaches layers below it, so moving it back changes what it bends.
 - Motion runs on the global Speed times `getMusicSpeedMultiplier`, like Orbit and Space. At Speed 0 the element holds still, and hits still fire.
 - Changing element crossfades over the particle crossfade duration. Knob values carry over.
-- The Rotation dial, Cyclone and Wob Wob do not apply. Rain falls down and fire rises whatever the orbit is doing.
+- The Rotation dial, Cyclone and Wob Wob do not apply. Rain falls down, fire rises and clouds drift whatever the orbit is doing.
 
 ## Plans
 
-Rain is planned as free, and Lightning, Fire, Ice and Quake as Lucid. The split, the 15s previews and the lock itself live in `docs/prd/monetization.md` (Free and Lucid options, M5.5), not here. Presets that use a Lucid element play in full for everyone. The `elementsLayer` flag comes off only once M5.5 there is in.
+Rain is planned as free, and Lightning, Fire, Ice, Quake and Clouds as Lucid. The split, the 15s previews and the lock itself live in `docs/prd/monetization.md` (Free and Lucid options, M5.5), not here. Presets that use a Lucid element play in full for everyone. The `elementsLayer` flag comes off only once M5.5 there is in.
 
 ## Elements
 
@@ -50,14 +50,23 @@ Each element has parts, shown as chips. All parts are on by default.
 | Fire | Flames, Embers, Haze | layered noise flames rising from the bottom edge; rising sparks; heat shimmer | heat shimmer above the flames | energy sets height and turbulence; beats throw embers |
 | Ice | Frost, Cracks, Snow | crystal growth inward from the edges; fracture lines that heal; falling flakes | frost blurs and cracks offset | energy speeds the snow; beats crack the frost |
 | Quake | Cracks, Shake, Debris | glowing fissures; a jolt of everything behind; dust and rocks kicked up | shake and fissure offset | energy sets the rumble; beats jolt and open cracks |
+| Clouds | Billows, Haze, Glow | layers of noise clouds, each pushed around by slower noise so it billows, drifting sideways and toward the viewer; a thin mist between them; light inside the cloud | haze blurs | energy thickens the cloud and speeds its churn; beats light it from inside |
 
 Music comes from `AudioSnapshot` only (`energy`, `energyAverage` and `beat`), the same feed Orbit and the logo use. No drum model and no section tracker.
 
 The global effects (Glow, Shockwave, Kaleidoscope) run on the composite, so they apply to Elements with no extra work.
 
+### Clouds
+
+- **Look.** Soft colored cloud, not a flat fog: a few layers of noise at different depths, each warped by slower noise, moving at different rates so the near cloud passes faster than the far. With Natural colors on it is white and gray sky cloud; off, the palette position drifts across the cloud field, so Cycles and Color Shift recolor it like any other layer.
+- **Motion.** The cloud comes toward the viewer on Speed and drifts sideways on Wind. Noise looks the same at every size, so the approach loops with no seam: fine detail fades in as the large shapes grow past the screen. At Speed 0 it holds still and only churns slowly.
+- **Knobs.** Intensity is cover, from a few wisps to a full sky. Size is the size of the billows. Reaction is how much the energy thickens it and how bright the beats light it. Wind is the drift. Distortion is the Haze blur.
+- **Parts.** Billows is the cloud itself. Haze is the thin mist between billows and the blur of the layers behind it (the same blur amount in the offset map that frost uses). Glow lights the cloud from inside on a beat, brightest in the thickest cloud, and falls under the flash limit below.
+- **Not this.** The ray-marched cloud picture (the folded 3D shape from the vision bench's load shader) is a fractal Type, not an element: it is a whole picture to fly into, with a Shape pad and a Tour. Clouds here is weather over the show. The two can share the noise code.
+
 ### Flash safety
 
-Lightning flashes and Fire flares never produce more than 3 large bright flashes in any second, whatever the knobs or tempo (the WCAG 2.3.1 limit). Extra hits draw dim bolts or are dropped. The limit is shared by all Elements instances.
+Lightning flashes, Fire flares and the Clouds Glow never produce more than 3 large bright flashes in any second, whatever the knobs or tempo (the WCAG 2.3.1 limit). Extra hits draw dim bolts or are dropped. The limit is shared by all Elements instances.
 
 ## Later, in Auto mode
 
@@ -79,12 +88,12 @@ The composite shader unrolls one sampler per slot up to `COMPOSITE_SLOTS` (`laye
 
 ```ts
 export type ElementsConfigSection = {
-  element: SelectItem<'rain' | 'lightning' | 'fire' | 'ice' | 'quake'> // shown as Type
+  element: SelectItem<'rain' | 'lightning' | 'fire' | 'ice' | 'quake' | 'clouds'> // shown as Type
   parts: MultiselectItem // camelCase part names across all elements
-  intensity: SliderItem // how much of it: drops, strikes, flame coverage, frost, cracks
-  size: SliderItem // scale of each drop, bolt, flame, crystal or fissure
+  intensity: SliderItem // how much of it: drops, strikes, flame coverage, frost, cracks, cloud cover
+  size: SliderItem // scale of each drop, bolt, flame, crystal, fissure or billow
   reaction: SliderItem // how hard the music drives it; 0 is ambient only
-  wind: SliderItem // -1 to 1: rain slant, flame lean, bolt drift, snow drift, shake direction
+  wind: SliderItem // -1 to 1: rain slant, flame lean, bolt drift, snow drift, shake direction, cloud drift
   distortion: SliderItem // lens strength; dimmed for Lightning
   natural: CheckboxItem // on: the element's own colors; off: the Color config's palette
 }
@@ -97,7 +106,7 @@ export type ElementsConfigSection = {
 
 ## UI
 
-- The layer body leads with the Type row (five thumbnails), like Fractal and Orbit, then sub-tabs Element | Look: Element holds the part chips and knobs, Look holds Natural colors.
+- The layer body leads with the Type row (six thumbnails), like Fractal and Orbit, then sub-tabs Element | Look: Element holds the part chips and knobs, Look holds Natural colors.
 - Chips show only the current element's parts.
 - A knob with nothing to act on (Distortion on Lightning) is dimmed with `config-inactive`, not hidden.
 - One sidebar accordion, one 205px expanded column, the same blocks stacked on the mobile layer page. It must end above the info strip at 822px.
@@ -107,12 +116,13 @@ export type ElementsConfigSection = {
 
 - Particles (drops, flakes, embers, debris) are instanced and moved in the vertex shader, so CPU cost does not grow with count. The glass droplets are the exception: a CPU list capped at 300 that merges and slides.
 - Each quality tier gets an `elementsScale` (render target size) and a particle share. Saver turns distortion off.
+- Clouds is one full-screen noise pass at `elementsScale`, with no particles. Each tier sets its cloud layers and noise octaves; Saver draws one layer.
 - Only the element on screen compiles at startup. The others go through `background-warm.ts`.
 - Budget: one Elements layer adds under 2 ms of GPU time on the dev laptop at Balanced, two add under 4 ms.
 
 ## Milestones
 
-Stacks: `elements-rain: M1 -> M2 -> M3`, `elements-light: M4`, `elements-heat: M5`, `elements-lens: M6 -> M7`
+Stacks: `elements-rain: M1 -> M2 -> M3`, `elements-light: M4`, `elements-heat: M5`, `elements-lens: M6 -> M7`, `elements-sky: M8`
 
 All sit behind the `elementsLayer` feature flag.
 
@@ -172,6 +182,14 @@ Acceptance: beats jolt the layers below while layers above hold still; no screen
 Depends on: M6
 Open decision: none
 
+### M8: Clouds
+
+Status: todo
+Billows and Glow first, then Haze once the blur path from M6 is in.
+Acceptance: clouds read as clouds at every Intensity from wisps to full cover; the approach loops with no visible seam at any Speed and holds still at Speed 0; Wind drifts them both ways; energy thickens them and beats light them within the flash limit; with the blend on `screen` black is transparent, and on `over` thick cloud hides the layers behind while thin cloud does not; Haze blurs only the layers below; frame time stays in budget.
+Depends on: M1 (Haze also needs M6)
+Open decision: none
+
 ## Open questions
 
-None.
+- Clouds is listed as Lucid with the other elements after Rain. Confirm, or make it a second free element.
