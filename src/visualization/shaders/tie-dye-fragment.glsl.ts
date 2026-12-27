@@ -1,12 +1,12 @@
 import { BUBBLE_DEFAULT_VIEW, BUBBLE_START_RADIUS, BUBBLE_VIEW_POWER } from '../fractal-families/bubbles-math'
 import {
-  CRUMPLE_ROW, DEEP_SATURATION, DEEP_SHADE, DYED_FROM, NOISE_AROUND, NOISE_DEEP, NOISE_OCTAVES, STREAKS, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, UNDYED_BELOW,
+  BLACK_FULL, CRUMPLE_ROW, DEEP_SATURATION, DEEP_SHADE, DYED_FROM, JAGGED_FROM, NOISE_AROUND, NOISE_DEEP, NOISE_OCTAVES, STREAKS, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, UNDYED_BELOW,
   type TieDyePattern,
 } from '../fractal-families/tie-dye-math'
 import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
 
 // The Tie Dye shader: the same steps as tieDyePixel in fractal-families/tie-dye-math.ts, per pixel (see there for the math). It reads
-// the fractal layer's uniforms like the escape-time shader: uC is the shape (how tight the ties were, pattern row), uIterOffset the
+// the fractal layer's uniforms like the escape-time shader: uC is the shape (the look, tieDyeLook; and the pattern row), uIterOffset the
 // loop's progress in periods (every whole period is the same picture), uWStart the Scale's radius.
 
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value))
@@ -89,8 +89,10 @@ export const tieDyeFragmentShader = /* glsl */ `
   }
 
   // One pattern at a point: x is the palette position (in palette passes), y the dye's depth (0 none, 1 dark).
-  vec2 tieDye(float row, float tight, vec2 at, float perPixel) {
-    float t = clamp(tight, 0.0, 1.0);
+  vec2 tieDye(float row, float across, vec2 at, float perPixel) {
+    // The look (tieDyeLook): left of the middle the pleats sharpen with no black; right of it the black comes in first, then the pleats.
+    float jagged = across <= 0.0 ? min(1.0, -across) : smoothstep(${glslFloat(JAGGED_FROM)}, 1.0, across);
+    float black = smoothstep(0.0, ${glslFloat(BLACK_FULL)}, across);
     float arms = ${perPattern((p) => p.arms)};
     float turns = ${perPattern((p) => p.turns)};
     float coarse = ${perPattern((p) => p.pleats[0])};
@@ -109,13 +111,13 @@ export const tieDyeFragmentShader = /* glsl */ `
     float blotch = wrappedNoise(noiseAt, 2.0, 2.0, perPixel);
     float grain = wrappedNoise(noiseAt, 8.0, 3.0, perPixel);
     float cloud = wrappedNoise(noiseAt, 4.0, 4.0, perPixel);
-    float contrast = mix(0.45, 1.0, t);
+    float contrast = mix(0.45, 1.0, black);
     float tone = 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5);
 
     if (crumpled) {
       // Crumple: blotches of dye, undyed along the creases of the scrunched cloth.
       float position = 2.2 * wrappedNoise(at, 1.0, 5.0, perPixel) + 0.5 * blotch;
-      float folds = mix(2.0, 4.0, t);
+      float folds = mix(2.0, 4.0, jagged);
       float crease = min(triangle(folds * wrappedNoise(at, 2.0, 6.0, perPixel)), triangle(folds * wrappedNoise(at, 2.0, 7.0, perPixel) + 0.3));
       float raw = 0.1 + 0.9 * smoothstep(0.0, 0.75, crease) + tone;
       return vec2(position, clamp(0.5 + (raw - 0.5) * contrast, 0.0, 1.0));
@@ -129,13 +131,13 @@ export const tieDyeFragmentShader = /* glsl */ `
       + 0.45 * (0.5 + (triangle(fine * along + 2.0 * (blotch - 0.5)) - 0.5) * keep(perPixel * fine * rate))) / 1.45;
     // The lift follows a quarter sine across a wedge, so each wedge is a round petal with a cusp between it and the next.
     float band = arms * at.x + turns * at.y + lift * sin(0.5 * PI * folded);
-    float position = band + zigzag * mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5);
+    float position = band + zigzag * mix(0.035, 0.15, jagged) * (zig - 0.5) + mix(0.1, 0.05, jagged) * (blotch - 0.5);
 
     // Streaks along the bands: undyed where a fold kept the dye out, dark where it pooled in a pleat's valley.
     float streakKeep = keep(perPixel * ${glslFloat(STREAKS)} * length(vec2(arms + (mirror > 0.5 ? abs(lift) * foldRate * 0.5 * PI : 0.0), turns * ${glslFloat(OUTWARD)})));
     float streak = 0.5 + (triangle(${glslFloat(STREAKS)} * position + 0.5 * (cloud - 0.5)) - 0.5) * streakKeep;
     float reach = 0.1 + 0.4 * smoothstep(0.35, 0.75, blotch) * (0.35 + 0.65 * zig);
-    float soft = 0.25 * (1.0 - t);
+    float soft = 0.25 * (1.0 - black);
     float light = smoothstep(reach - 0.08 - soft, reach + 0.3 + soft, streak);
     float pool = smoothstep(0.55, 1.0, streak) * smoothstep(0.3, 0.8, 1.0 - zig);
     float raw = 0.12 + 0.5 * light + 0.38 * pool + tone;
