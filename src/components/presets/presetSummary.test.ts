@@ -19,9 +19,9 @@ describe('presetPicture', () => {
   it('is the logo, the stock eye too, unless the particles are drawn bigger', () => {
     expect(pictureOf({ logo: {} })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
     expect(pictureOf({ orbit: {}, logo: { sprite: ['kaiber.png'] } })).toEqual({ kind: 'sprite', sprite: 'kaiber.png' })
-    // At the default Size the logo is 0.3 of the view's height, which a near particle reaches at Size 150.
-    expect(pictureOf({ orbit: {}, particle: { particleSize: 149 }, logo: {} })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
-    expect(pictureOf({ orbit: {}, particle: { particleSize: 150 }, logo: {} })).toEqual(stored)
+    // At the default Size the logo is 0.3 of the view's height, which a near particle reaches at Size 50.
+    expect(pictureOf({ orbit: {}, particle: { particleSize: 49 }, logo: {} })).toEqual({ kind: 'sprite', sprite: 'fractaleye.png' })
+    expect(pictureOf({ orbit: {}, particle: { particleSize: 50 }, logo: {} })).toEqual(stored)
     expect(pictureOf({ orbit: {}, particle: { particleSize: 30 }, logo: { size: 0.1 } })).toEqual(stored)
   })
 
