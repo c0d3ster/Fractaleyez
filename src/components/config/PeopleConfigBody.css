@@ -20,7 +20,7 @@
   color: #ddd;
 }
 
-/* A row of chips sharing its width: the four trails (pick one), or the three outline effects (switches that combine). */
+/* A row of chips sharing its width: the four trails (pick one), the four outline effects or the three Follow effects (switches that combine). */
 .people-chips {
   display: grid;
   gap: .4rem;
@@ -34,9 +34,16 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-/* Too narrow for four names in a row (a small sidebar): two rows of two. Three still fit. */
+/* Too narrow for four short names in a row (a small sidebar): two rows of two. Three still fit. */
 @container (max-width: 15rem) {
   .people-chips--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The outline effects' names are longer (Shockwave, Contours: about 62px each at the smallest size), so four in a row need about 270px. */
+@container (max-width: 17rem) {
+  .people-chips--long {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

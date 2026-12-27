@@ -13,7 +13,7 @@ export const usesPeopleEffect = (people: PeopleConfigSection): boolean =>
   people.trail.value !== 'off' || usesOutlines(people) || FOLLOW_KEYS.some((key) => people[key].value)
 
 /** The outline effects, in the order of their chips. Each is a switch, and they combine. */
-export const OUTLINE_KEYS = ['contours', 'shockwave', 'glow'] as const
+export const OUTLINE_KEYS = ['contours', 'shockwave', 'glow', 'disperse'] as const
 export type OutlineKey = typeof OUTLINE_KEYS[number]
 
 type PeopleTabConditions = {
@@ -89,7 +89,7 @@ export const outlineClick = (isOn: boolean, { isBlocked, canRetry }: PeopleNotic
   return canRetry ? 'retry' : 'toggle'
 }
 
-/** The outline chips that flash on a beat: the ones that are on, since all three act on it. None while the effects cannot show. */
+/** The outline chips that flash on a beat: the ones that are on, since all of them act on it. None while the effects cannot show. */
 export const pulsingOutlines = (people: Pick<PeopleConfigSection, OutlineKey>, { isBlocked }: Pick<PeopleNotice, 'isBlocked'>): OutlineKey[] =>
   isBlocked ? [] : OUTLINE_KEYS.filter((key) => people[key].value)
 

@@ -23,7 +23,7 @@ const VIDEO_ONLY = ['fractal', 'orbit', 'logo'].map((key) => `window.setLayerEna
 const PLAIN = [VIDEO_ONLY, set('effects', 'glow', false), set('effects', 'kaleidoscope', false), set('effects', 'shockwave', false)].join(';')
 // The outline effects that are on, by name, with the Out / In switch and the Reach.
 const outline = (on, { direction = 'out', reach = 25 } = {}) =>
-  [...['contours', 'shockwave', 'glow'].map((key) => set('people', key, on.includes(key))), set('people', 'contoursDirection', direction), set('people', 'reach', reach)].join(';')
+  [...['contours', 'shockwave', 'glow', 'disperse'].map((key) => set('people', key, on.includes(key))), set('people', 'contoursDirection', direction), set('people', 'reach', reach)].join(';')
 // The Follow effects that are on, by name.
 const follow = (on) => ['thirdEye', 'tunnel', 'lean'].map((key) => set('people', key, on.includes(key))).join(';')
 // Video on the people only, over the Orbit alone, with nothing spinning or drifting but what follows the person.
@@ -76,7 +76,10 @@ const SHOTS = {
   'outline-shockwave-in': { setup: `${PLAIN};${outline(['shockwave'], { direction: 'in', reach: 50 })}`, settle: 9000, onBeat: true },
   // The Shockwave in Effects on the same picture, to compare how the two refract.
   'effects-shockwave': { setup: `${PLAIN};${set('effects', 'shockwave', true)}`, settle: 9000, onBeat: true },
-  'outline-all': { setup: `${PLAIN};${outline(['contours', 'shockwave', 'glow'])}`, settle: 9000 },
+  // The fragments are out for under half a second after a beat.
+  'outline-disperse': { setup: `${PLAIN};${outline(['disperse'], { reach: 50 })}`, settle: 9000, onBeat: true },
+  'outline-disperse-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${outline(['disperse', 'glow'])}`, settle: 9000, onBeat: true },
+  'outline-all': { setup: `${PLAIN};${outline(['contours', 'shockwave', 'glow', 'disperse'])}`, settle: 9000 },
   // With a trail and a region: Video only on the people, a Color trail behind them and the outlines over both.
   'outline-trail-region': { setup: `${PLAIN};window.setLayerRegion('video', 'people');${trail('color')};${outline(['contours', 'glow'])}`, settle: 9000 },
   // Video at 0%: no picture, only the outlines.
@@ -271,7 +274,7 @@ const run = async () => {
     }
     const state = await page.evaluate(() => ({
       trail: window.config.people.trail.value,
-      outline: ['contours', 'shockwave', 'glow'].filter((key) => window.config.people[key].value).join('+') || null,
+      outline: ['contours', 'shockwave', 'glow', 'disperse'].filter((key) => window.config.people[key].value).join('+') || null,
       direction: window.config.people.contoursDirection.value,
       reach: window.config.people.reach.value,
       videoOpacity: window.config.layers.meta.video.opacity.value,

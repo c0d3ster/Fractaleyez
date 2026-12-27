@@ -139,7 +139,7 @@ describe('effectsUseMask', () => {
 
   it('counts each outline effect, alone, so a preset with only one starts the model and waits for it on load', () => {
     const layers = makeLayers()
-    ;(['contours', 'shockwave', 'glow'] as const).forEach((key) => {
+    ;(['contours', 'shockwave', 'glow', 'disperse'] as const).forEach((key) => {
       const people = structuredClone(configDefaults.people)
       expect(usesOutlines(people)).toBe(false)
       people[key].value = true

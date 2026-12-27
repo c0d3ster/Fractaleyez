@@ -40,8 +40,9 @@ export const planLayers = (
 export const wantsRegions = (order: readonly LayerId[], meta: LayersConfigSection['meta']): boolean =>
   order.some((key) => targetOpacity(meta, key) > 0 && meta[key]?.region !== 'everywhere')
 
-/** Whether a look has an outline effect on: Contours, Shockwave or Glow. They are drawn over the finished stack, whatever Video's opacity. */
-export const usesOutlines = ({ contours, shockwave, glow }: Pick<PeopleConfigSection, 'contours' | 'shockwave' | 'glow'>): boolean => contours.value || shockwave.value || glow.value
+/** Whether a look has an outline effect on: Contours, Shockwave, Glow or Disperse. They are drawn over the finished stack, whatever Video's opacity. */
+export const usesOutlines = ({ contours, shockwave, glow, disperse }: Pick<PeopleConfigSection, 'contours' | 'shockwave' | 'glow' | 'disperse'>): boolean =>
+  contours.value || shockwave.value || glow.value || disperse.value
 
 /** Whether Tunnel has something to move: it is on and so is an Orbit or a Fractal layer. */
 export const usesTunnel = (layers: LayersConfigSection, { tunnel }: Pick<PeopleConfigSection, 'tunnel'>): boolean =>
