@@ -7,9 +7,10 @@ import { CameraSource, cameraSource } from '../camera-source'
 import { VideoLayer } from '../layers/video-layer'
 import { QualityController } from '../quality-controller'
 import { CAMERA_KEEP_MS, CAMERA_WAIT_MS, MODEL_KEEP_MS, PeopleRegions, PeopleSource } from './people-regions'
+import { ModelPicker } from './model-picker'
 import type { ClipOutlines } from './outline-file'
 import { SavedOutlines } from './saved-outlines'
-import { WorkerPersonMask } from './worker-person-mask'
+import { createLightPersonMask, WorkerPersonMask } from './worker-person-mask'
 
 const FRAME_MS = 16
 
@@ -1037,5 +1038,89 @@ describe('PeopleRegions: a slow model', () => {
     expect([quality.getTier(), isOnThroughout]).toEqual(['saver', true])
     step(regions, false)
     expect(regions.getModelRate()).toBeNull()
+  })
+
+  describe('with a light one to go to', () => {
+    const RATE = 60
+    let regions: PeopleRegions
+    let quality: QualityController
+    let isLightPreferred = false
+    let isOnThroughout = true
+    let at = 0
+
+    beforeEach(async () => {
+      at = 0
+      isLightPreferred = false
+      isOnThroughout = true
+      regions = new PeopleRegions({ mask: new ModelPicker(new WorkerPersonMask('https://files.test'), createLightPersonMask()), now: () => clock, prefersLight: () => isLightPreferred })
+      running.push(regions)
+      quality = new QualityController()
+      quality.setMaskRateProvider(regions.getModelRate)
+      step(regions)
+      answer({ type: 'ready' })
+      step(regions)
+      await flush()
+    })
+
+    /** Answers a worker's newest frame, if it has one that is not answered yet. */
+    const answered = new WeakMap<FakeWorker, number>()
+    const answerWorker = (worker: FakeWorker | undefined): void => {
+      const frames = (worker?.postMessage.mock.calls ?? []).map(([request]) => request).filter(({ type }) => type === 'frame')
+      if (!worker || frames.length <= (answered.get(worker) ?? 0)) return
+      answered.set(worker, frames.length)
+      worker.onmessage({ data: { type: 'mask', frame: frames.at(-1).frame, mask: { data: new Uint8Array(4).fill(255), width: 2, height: 2 }, people: [] } })
+    }
+
+    /** A camera at 30 a second, with each model's masks this many frames apart. */
+    const play = (seconds: number, fullTakes: number, lightTakes = 3): void => {
+      for (let frame = 0; frame < RATE * seconds; frame++, at++) {
+        if (frame % 2 === 0) newPicture()
+        if (frame % fullTakes === fullTakes - 1) answerWorker(workers[0])
+        if (frame % lightTakes === lightTakes - 1) answerWorker(workers[1])
+        const view = step(regions, true, 1000 / RATE)
+        if (at > fullTakes) isOnThroughout &&= view !== null
+        quality.recordFrame(1000 / RATE, (at * 1000) / RATE)
+      }
+    }
+
+    it('goes to it when too slow, with no gap on screen, and leaves the quality alone', () => {
+      const tier = quality.getTier()
+      play(5, 12)
+      expect(workers).toHaveLength(1)
+      play(4, 12)
+      expect(workers).toHaveLength(2)
+      // Still downloading: the large one goes on, and Auto waits.
+      play(10, 12)
+      expect([regions.isLight(), regions.getModelRate()]).toEqual([false, 'unknown'])
+      workers[1]?.onmessage({ data: { type: 'ready' } })
+      play(10, 12)
+      expect(regions.isLight()).toBe(true)
+      expect(regions.getModelRate()).toBeGreaterThanOrEqual(12)
+      expect(workers[0]?.terminate).toHaveBeenCalled()
+      expect([quality.getTier(), isOnThroughout]).toEqual([tier, true])
+    })
+
+    it('lowers the quality after all when the light one is slow too', () => {
+      play(9, 12)
+      workers[1]?.onmessage({ data: { type: 'ready' } })
+      play(40, 12, 12)
+      expect([regions.isLight(), quality.getTier()]).toEqual([true, 'saver'])
+    })
+
+    it('stays on the large one at 10 a second, and through a slow moment', () => {
+      play(20, 6)
+      play(2, 12)
+      play(10, 6)
+      expect(workers).toHaveLength(1)
+    })
+
+    it('goes to it on Saver, however fast the large one is', () => {
+      play(5, 3)
+      isLightPreferred = true
+      play(1, 3)
+      workers[1]?.onmessage({ data: { type: 'ready' } })
+      play(2, 3)
+      expect([regions.isLight(), isOnThroughout]).toEqual([true, true])
+    })
   })
 })

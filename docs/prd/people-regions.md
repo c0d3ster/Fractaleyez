@@ -122,12 +122,13 @@ On Auto quality, the mask rate moves the tier as well as the frame rate does:
 
 | Masks a second | What Auto does |
 |---|---|
-| Below 8 for 3 seconds | Drops one tier, and repeats down to Saver if it is still slow |
+| Below 8 for 3 seconds | Goes to the light model first (below). With that one running, or none to go to, drops one tier, and repeats down to Saver if it is still slow |
 | 8 to 12 | Nothing, so it doesn't bounce between two tiers |
 | 12 or more for 10 seconds | May climb again, if the frame rate allows it too |
 
 - If a climb makes the mask slow again, Auto drops back and waits longer before the next try, as it already does for Ultra.
-- On Saver, or when the user picked the tier, nothing else changes. Regions stay on with a slower mask and a choppier camera picture, even past 200 ms of lag.
+- The light model (`docs/people-model.md`, The light model) comes before a lower tier, whether the tier is Auto's or the user's. The large one goes on until the light one has an outline, so nothing on screen shows the change, and it stays light until the page is loaded again. Saver picked by hand goes to it at once, and a machine that cannot run the large one starts with it. `?people=full` turns all of this off.
+- When neither is left to change, nothing else does. Regions stay on with a slower mask and a choppier camera picture, even past 200 ms of lag.
 
 Regions are never switched off for being slow, because a People layer would then cover the whole frame mid-show.
 

@@ -10,16 +10,18 @@ export type MaskReadoutInput = {
   summary: Pick<ProbeSummary, 'counters' | 'latencies'>
   fps: number
   quality: string
+  /** Which people model runs. */
+  model: string
 }
 
 const inMs = (value: number | undefined): string => (value === undefined ? '-' : `${Math.round(value)} ms`)
 
 /** What the readout says about the last few seconds, a line each. */
-export const maskReadoutLines = ({ phase, message, elapsedMs, summary: { counters, latencies }, fps, quality }: MaskReadoutInput): string[] => {
+export const maskReadoutLines = ({ phase, message, elapsedMs, summary: { counters, latencies }, fps, quality, model }: MaskReadoutInput): string[] => {
   const masks = counters['people.masks'] ?? 0
   return [
     `Masks a second: ${((masks * 1000) / elapsedMs).toFixed(1)}`,
-    `Model, each mask: ${inMs(latencies['people.model']?.p50)}`,
+    `Model: ${model}, each mask ${inMs(latencies['people.model']?.p50)}`,
     `Picture is behind by: ${inMs(latencies['people.lag']?.p50)}`,
     `Visuals: ${Math.round(fps)} fps, ${quality}`,
     `People: ${message ?? phase}`,
@@ -30,7 +32,7 @@ export const maskReadoutLines = ({ phase, message, elapsedMs, summary: { counter
  * `?masks=1` in the address: how fast the people model runs on this device, written over the visual, for phones, which have no console.
  * It takes no touches. The numbers are of the last five seconds, so one taken a minute in shows what a warm phone does.
  */
-export const startMaskReadout = (readPeople: () => { phase: string; message: string | null }): void => {
+export const startMaskReadout = (readPeople: () => { phase: string; message: string | null; model: string }): void => {
   const { perfProbe } = window
   if (!perfProbe) return
   perfProbe.enable()
