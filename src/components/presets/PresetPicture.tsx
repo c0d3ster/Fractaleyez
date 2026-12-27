@@ -89,6 +89,8 @@ type PresetPictureProps = {
 /** The small square picture next to a preset's name. */
 export const PresetPicture = ({ source, sprite, userSprite }: PresetPictureProps): React.ReactElement => {
   if (source?.kind === 'fractal') return <FractalTile picture={source} />
+  if (source?.kind === 'blank') return <span className='preset-sprite preset-sprite--blank' aria-hidden />
   if (source?.kind === 'clip') return <img src={source.src} alt='' className='preset-sprite preset-sprite--video' />
-  return <img src={presetSpriteSrc(source?.sprite ?? sprite, userSprite)} alt='' className='preset-sprite' />
+  const own = source?.kind === 'sprite' ? source.sprite : null
+  return <img src={presetSpriteSrc(own ?? sprite, userSprite)} alt='' className='preset-sprite' />
 }

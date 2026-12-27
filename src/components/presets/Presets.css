@@ -229,6 +229,11 @@
   object-fit: cover;
 }
 
+/* A preset with no layer on: the black it shows. */
+.preset-sprite--blank {
+  background: #000;
+}
+
 .preset-sprite--over {
   position: absolute;
   inset: 0;
