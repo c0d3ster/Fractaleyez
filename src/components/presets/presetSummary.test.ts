@@ -74,20 +74,43 @@ describe('presetPicture', () => {
 })
 
 describe('presetPaletteStrip', () => {
-  // How bright a gray strip is at its two ends, 0 to 255.
+  // How bright a gray strip is along its length, 0 to 255.
+  const redsOf = (outline: Record<string, unknown>): number[] => [...(presetPaletteStrip(outline) ?? '').matchAll(/rgb\((\d+)/g)].map(([, red]) => Number(red))
   const endsOf = (outline: Record<string, unknown>): number[] => {
-    const reds = [...(presetPaletteStrip(outline) ?? '').matchAll(/rgb\((\d+)/g)].map(([, red]) => Number(red))
+    const reds = redsOf(outline)
     return [reds[0] ?? NaN, reds.at(-1) ?? NaN]
   }
+  // How many times the strip goes from dark to bright.
+  const risesOf = (outline: Record<string, unknown>): number => redsOf(outline).filter((red, i, reds) => red >= 128 && (reds[i - 1] ?? 255) < 128).length
+  const ramp = { palette: ['custom'], customStops: ['#000000', '#ffffff'] }
 
-  it('runs through a custom palette, the other way when it is reversed', () => {
-    const color = { palette: ['custom'], customStops: ['#000000', '#ffffff'] }
+  it('runs through a custom palette with Hard Edge, the other way when it is reversed', () => {
+    const color = { ...ramp, paletteHardEdge: true }
     const [first = NaN, last = NaN] = endsOf({ color })
     expect(first).toBeLessThan(5)
     expect(last).toBeGreaterThan(250)
     const [reversedFirst = NaN, reversedLast = NaN] = endsOf({ color: { ...color, paletteReverse: true } })
     expect(reversedFirst).toBeGreaterThan(250)
     expect(reversedLast).toBeLessThan(5)
+  })
+
+  it('plays a palette that does not loop out and back, as the visuals do', () => {
+    const reds = redsOf({ color: ramp })
+    expect(reds[0]).toBeLessThan(5)
+    expect(Math.max(...reds)).toBeGreaterThan(250)
+    expect(reds.at(-1)).toBeLessThan(15)
+  })
+
+  it('runs through the palette once per Cycle, and once under one Cycle', () => {
+    expect(risesOf({ color: ramp })).toBe(1)
+    expect(risesOf({ color: { ...ramp, paletteCycles: 3 } })).toBe(3)
+    expect(presetPaletteStrip({ color: { ...ramp, paletteCycles: 0.25 } })).toBe(presetPaletteStrip({ color: ramp }))
+  })
+
+  it('starts at the Phase', () => {
+    const [first = NaN, last = NaN] = endsOf({ color: { ...ramp, palettePhase: 0.5 } })
+    expect(first).toBeGreaterThan(250)
+    expect(last).toBeGreaterThan(240)
   })
 
   it('fades with Saturation, and is gone at 0', () => {
@@ -100,7 +123,7 @@ describe('presetPaletteStrip', () => {
   })
 
   it('shows only the range the preset takes from its palette', () => {
-    const [first = NaN, last = NaN] = endsOf({ color: { palette: ['mono'], rangeStart: 0, rangeEnd: 0.5 } })
+    const [first = NaN, last = NaN] = endsOf({ color: { palette: ['mono'], rangeStart: 0, rangeEnd: 0.5, paletteHardEdge: true } })
     expect(first).toBeLessThan(5)
     expect(last).toBeGreaterThan(80)
     expect(last).toBeLessThan(200)
