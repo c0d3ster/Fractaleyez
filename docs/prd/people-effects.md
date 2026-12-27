@@ -103,8 +103,9 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 
 Added in #484, which is its spec.
 
-- It follows the tilt of the body, the line from the shoulders to the head, not where the person stands. It comes from the same tracker as the head.
-- The tilt adds to the bearing that Rotation turns, for Orbit and the fractal together. A look that spins keeps spinning at its speed and leans with the person, and with Rotation at 0 the visual tilts the same way and by the same angle as the person.
+- It follows the tilt of the whole body, not where the person stands: the line that fits their outline best from the feet to the head (`bodyLean`), so it also turns with a camera that tilts. It first followed the line from the chest to the head, which an arm or big hair could swing by 60 degrees in half a second.
+- It is eased twice over (a half-life of 0.15 s each), so the visual glides after the person instead of twitching with every step.
+- The tilt adds to the bearing that Rotation turns, for Orbit and the fractal together. A look that spins keeps spinning at its speed and leans with the person, and with Rotation at 0 the visual tilts the same way and by about the same angle as the person.
 - It never changes the stored Rotation or the bearing the Rotation dial draws, and dragging the dial works as before.
 - With Cyclone on, half of Orbit's systems turn the other way, but all of them lean the same way. The fractal's Cyclone twist is not touched either: Lean tilts the whole picture.
 - The camera's picture is mirrored, so the tilt is mirrored with it: the visual leans the way the person is seen to lean.
@@ -223,7 +224,7 @@ Built (#485):
 
 Left:
 - **Owner check**, not run yet: the tunnel stays behind the head on a real person, at 1 to 3 m, Lean follows a dancing person without jitter, and the eye stays on the forehead while dancing, close up and at 1 to 3 m.
-- A lean past about 25 degrees reads a little short (26 for 30), where the raised shoulder runs into the head. Hands held together over the head hide it: the head stays where it was for 0.4 s, then follows the hands.
+- Lean reads a little short (17 for 20 degrees, 26 for 30), and one raised arm pulls it by about 7 degrees, or 12 up close. Hands held together over the head hide it: the head stays where it was for 0.4 s, then follows the hands.
 - How far the tunnel bends up close and the smoothing times are first guesses, tuned on the fake outline only.
 Depends on: M2
 Open decision: none

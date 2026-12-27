@@ -33,7 +33,7 @@ export type ScreenHead = {
   y: number
   /** How wide it is, in screen heights. */
   width: number
-  /** The body's lean, in radians clockwise as seen. */
+  /** How far the head is off the chest, in radians clockwise as seen. */
   tilt: number
   /** How much it counts, from 0 with nobody there to 1. */
   presence: number
@@ -86,16 +86,15 @@ export class PeopleFollow {
     this.tracker ??= new HeadTracker()
     if (!frame || !isWanted) this.forget()
     else this.look(frame, aspect)
-    const { head, presence } = this.tracker.ease(deltaMs)
+    const { head, presence, lean } = this.tracker.ease(deltaMs)
     if (!head || presence < GONE) return NOTHING
     const side = this.isMirrored ? -1 : 1
     const { x, y } = toScreen(head, this.crop, this.isMirrored)
-    const tilt = side * head.tilt
     return {
       tunnel: { x: scaled(2 * x - 1, presence * this.tunnel), y: scaled(1 - 2 * y, presence * this.tunnel) },
-      lean: scaled(tilt, presence * this.lean),
+      lean: scaled(side * lean, presence * this.lean),
       eye: scaled(presence, this.eye),
-      head: { x, y, width: head.width / this.crop.height, tilt, presence },
+      head: { x, y, width: head.width / this.crop.height, tilt: side * head.tilt, presence },
     }
   }
 
