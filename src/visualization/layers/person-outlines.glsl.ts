@@ -4,8 +4,6 @@ import { MAX_CONTOURS } from './outline-motion'
 /** The Disperse's pieces come in this many sizes, each half the one before. The largest are this far apart, in screen heights (30 pixels at 1080p). */
 export const DISPERSE_SIZES = 3
 export const DISPERSE_LARGEST = 0.028
-/** How wide a stretch of the outline throws its pieces about equally far, in screen heights. */
-export const DISPERSE_LOBE = 0.11
 // Where the mask is read for a place on the screen other than this pixel's.
 const MASK_AT = MASK_UV.replace(/vUv/g, 'uv')
 
@@ -35,7 +33,7 @@ export const outlineVertexShader = /* glsl */ `
  * Disperse next: the screen is cut into irregular cells (a Voronoi pattern, another for each burst) at DISPERSE_SIZES sizes, and each
  * cell is one piece, judged at its middle. On the outer part of a person, `uDisperse.z` deep (more for a heavier hit), a piece has left
  * or not by chance, more often near the outline, and where one has left the pixel shows `uBehind`, the stack as it is off a person. A
- * piece that left has flown out the way the distance grows, by its own share of `uDisperse.x`, the small ones furthest and broad stretches of the outline further than others (lobeAt): a cell that one
+ * piece that left has flown out the way the distance grows, by its own share of `uDisperse.x`, the small ones furthest, and at a long Reach (`uDisperse.w`) some spots on the outline much further than their neighbors, in jagged spikes (spikeAt): a cell that one
  * has landed in shows the picture from that far back, moved whole, so each piece is a sharp bit of the person and there are fewer of
  * them further out. Glow then adds its color, falling off away from the outline and much faster into the person, so it is a rim of light around
  * them. Each of the Contours is a line where the distance equals its own, a pixel soft at its sides: it
@@ -58,7 +56,7 @@ export const outlineFragmentShader = /* glsl */ `
   uniform int uLineCount;
   // Where the ring is, half its width and how far it pushes, negative toward the inside. No wave at a push of 0.
   uniform vec3 uWave;
-  // How far the people's pieces fly past the outline at most (x), which pattern the burst has (y) and how deep into a person they come from (z). None at an x of 0.
+  // How far the people's pieces fly past the outline at most (x), which pattern the burst has (y), how deep into a person they come from (z) and how jagged their reach is, 0 to 1 (w). None at an x of 0.
   uniform vec4 uDisperse;
   // The stack as it is off a person, for what shows where a piece of a person has left. The picture itself where there is no such thing.
   uniform sampler2D uBehind;
@@ -102,10 +100,10 @@ export const outlineFragmentShader = /* glsl */ `
     return 1.0 - pow(1.0 - 0.9 * pow(smoothstep(-uDisperse.z, 0.0, dist), 0.8), ${(1 / 3).toFixed(4)});
   }
 
-  // How far the pieces from around a place get, as a share of the whole way: broad stretches of the outline throw them far and others
-  // hardly at all, so they reach out in plumes instead of an even ring. Smooth noise, one lobe to DISPERSE_LOBE of the screen's height.
-  float lobeAt(vec2 screen) {
-    vec2 p = screen / ${DISPERSE_LOBE.toFixed(3)};
+  // How far the pieces straight out from one spot on the outline get, as a share of the whole way: fine noise along the outline, so at a
+  // long Reach (uDisperse.w) they reach out in thin jagged spikes. All the pieces of one spike share its spot, a few pixels wide.
+  float spikeAt(vec2 foot) {
+    vec2 p = foot / (uPixel * 5.0);
     vec2 corner = floor(p);
     vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
@@ -114,7 +112,7 @@ export const outlineFragmentShader = /* glsl */ `
       mix(hash2(corner + vec2(0.0, 1.0), 91.0).x, hash2(corner + vec2(1.0, 1.0), 91.0).x, f.x),
       f.y
     );
-    return 0.25 + 0.75 * smoothstep(0.3, 0.7, n);
+    return mix(1.0, 0.15 + 0.85 * n, uDisperse.w);
   }
 
   vec3 dispersed(vec2 uv, vec3 color, float reach) {
@@ -148,12 +146,12 @@ export const outlineFragmentShader = /* glsl */ `
         vec2 chance = hash2(cell, salt + 3.0);
         if (dist < 0.0 && chance.x < leaves(dist)) isHole = true;
         // The small ones fly the whole way, the large ones half, and most of each stay near.
-        float flight = uDisperse.x * lobeAt(site) * (0.5 + 0.25 * float(size)) * pow(hash2(cell, salt + 5.0).x, 1.5);
+        float span = 0.012;
+        vec2 slope = vec2(fieldAt(site + vec2(span, 0.0)) - dist, fieldAt(site + vec2(0.0, span)) - dist) / span;
+        vec2 away = slope / max(length(slope), 0.5);
+        float flight = uDisperse.x * spikeAt(site - away * dist) * (0.5 + 0.25 * float(size)) * pow(hash2(cell, salt + 5.0).x, 1.5);
         float from = dist - flight;
         if (from > -uDisperse.z && from < 0.0 && chance.y < leaves(from)) {
-          float span = 0.012;
-          vec2 slope = vec2(fieldAt(site + vec2(span, 0.0)) - dist, fieldAt(site + vec2(0.0, span)) - dist) / span;
-          vec2 away = slope / max(length(slope), 0.5);
           piece = vec4(texture2D(uPicture, uv - away * flight * vec2(1.0 / uAspect, 1.0)).rgb, 1.0);
         }
       }

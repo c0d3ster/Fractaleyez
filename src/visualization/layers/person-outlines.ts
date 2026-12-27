@@ -241,7 +241,7 @@ export class PersonOutlines {
   private setDisperse = (level: number): boolean => {
     const thrown = level > 0 ? this.disperse.draw(this.reach) : null
     const into: THREE.Vector4 = this.material.uniforms.uDisperse!.value
-    into.set((thrown?.spread ?? 0) * level, thrown?.seed ?? 0, (thrown?.depth ?? 0) * level, 0)
+    into.set((thrown?.spread ?? 0) * level, thrown?.seed ?? 0, (thrown?.depth ?? 0) * level, thrown?.jagged ?? 0)
     this.pass.wantsBehind = into.x > 0
     return into.x > 0
   }
