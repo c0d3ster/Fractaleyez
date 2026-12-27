@@ -11,7 +11,8 @@
  * The first fold mirrors x and z, so the shape looks the same from the opposite side: half a turn of the camera is the same picture,
  * which is what lets the loop wrap with no seam.
  */
-import { clampedSteps } from './nebula-steps'
+import { BUBBLE_START_RADIUS } from './bubbles-math'
+import { clampedSteps, NEBULA_STEPS } from './nebula-steps'
 
 export const NEBULA_FOLDS = 9
 /** The corner each fold mirrors into, and the nudge after the sphere fold that keeps the shape from being symmetric in every axis. */
@@ -24,6 +25,8 @@ export const FOLD_GROW = 1.06
 export const SHAPE_RADIUS = 0.9
 /** The camera: its distance from the center at the default Scale, how far it swings in and out over a loop period, and its lens. */
 export const CAMERA_DISTANCE = 4.2
+/** The Scale radius at its widest (0.2x): the family's wholeSetRadius. */
+export const NEBULA_WIDE_RADIUS = 0.5
 export const CAMERA_SWING = 0.12
 export const CAMERA_LENS = 1.15
 /** A step never moves less or more than this, so every pixel covers a similar stretch of the ray. */
@@ -35,11 +38,36 @@ export const GLOW_NEAR = 30
 export const GLOW_FAR = 0.25
 export const COLOR_PER_FOLD = 5
 export const COLOR_PER_DISTANCE = 1.7
-/** How much of the gathered light becomes brightness. The bench shader used 6, which fills the screen with pale color; this keeps the
- * cloud's colors strong and leaves dark between its billows, for the Glow effect to add to and the mask blend to show through. */
-export const EXPOSURE = 2.4
-/** How much a beat adds to the exposure at full Glow. */
-export const EXPOSURE_BEAT = 1.2
+/** The camera's height above the shape's middle, as an angle (radians): 0 looks at it level, which mirrors every frame top to bottom. */
+export const CAMERA_PITCH = 0
+/**
+ * The average brightness every frame is exposed to. The light a frame gathers changes a lot with the shape (thin shapes, at small turns,
+ * gather less than half the light of full ones), with where the camera is on its circle and with its distance, so no one exposure
+ * suits them all: the bench shader's 6 fills the screen with pale color at the full shapes, and a value low enough for those leaves
+ * the thin ones murky. So the exposure is measured for each frame (frameExposure) and the shader is told it.
+ */
+export const EXPOSURE_TARGET = 0.62
+/** The exposure is never outside these, so an empty view is not blown up into noise and a solid one keeps some shading. */
+export const EXPOSURE_MIN = 1.2
+export const EXPOSURE_MAX = 14
+/** How much a beat adds to the exposure at full Glow, as a share of it. */
+export const EXPOSURE_BEAT = 0.5
+/** The rays a frame's exposure is measured on: a grid across the screen, marched on the CPU with the Balanced tier's steps. */
+export const EXPOSURE_GRID: readonly [number, number] = [8, 5]
+export const EXPOSURE_STEPS = NEBULA_STEPS
+/** The screen the measure assumes (wider screens see a little more of the sides). */
+const EXPOSURE_ASPECT = 16 / 9
+
+/**
+ * The camera's distance for a Scale radius, against CAMERA_DISTANCE: 1 at the default Scale, DISTANCE_FAR at the widest (0.2x) and
+ * never nearer than DISTANCE_NEAR. The range is narrow on purpose. Nearer, the camera swings inside the shape and the screen goes
+ * black; farther, the rays' steps and the fall of light along them run out before the shape, and it fades to nothing.
+ */
+export const DISTANCE_NEAR = 0.85
+export const DISTANCE_FAR = 1.5
+export const DISTANCE_POWER = Math.log(DISTANCE_FAR) / Math.log(NEBULA_WIDE_RADIUS / BUBBLE_START_RADIUS)
+export const nebulaDistance = (scaleRadius: number): number =>
+  CAMERA_DISTANCE * Math.max(DISTANCE_NEAR, Math.min(DISTANCE_FAR, Math.pow(scaleRadius / BUBBLE_START_RADIUS, DISTANCE_POWER)))
 
 export { clampedSteps as nebulaSteps }
 
@@ -77,31 +105,40 @@ export type NebulaPixel = {
   light: number
   /** Where on the palette the pixel's light sits on average, in turns of the color wheel. */
   hue: number
+  /** The light the ray gathered per step, before the exposure. */
+  gathered: number
 }
 
 /**
  * One pixel. `x`, `y` are screen coordinates with the half height as 0.5 (the center is 0), `phase` the loop's progress in periods
- * (half a turn of the camera each), `distance` the camera's distance for the Scale, `steps` the ray steps.
+ * (half a turn of the camera each), `distance` the camera's distance for the Scale, `steps` the ray steps, `exposure` the frame's
+ * (frameExposure).
  */
-export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: number, phase: number, distance: number, steps: number): NebulaPixel => {
+export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: number, phase: number, distance: number, steps: number, exposure = 1): NebulaPixel => {
   const yaw = Math.PI * phase
   const cosYaw = Math.cos(yaw)
   const sinYaw = Math.sin(yaw)
   const reach = distance * (1 - CAMERA_SWING * Math.cos(2 * Math.PI * phase))
   const length = Math.hypot(x, y, CAMERA_LENS)
-  // The camera sits at (0, 0, -reach) looking at the center, then both it and the ray turn about the y axis.
-  const rayX = (cosYaw * x - sinYaw * CAMERA_LENS) / length
-  const rayY = y / length
-  const rayZ = (sinYaw * x + cosYaw * CAMERA_LENS) / length
-  const fromX = sinYaw * reach
-  const fromZ = -cosYaw * reach
+  // The camera sits at (0, 0, -reach) looking at the center. It is lifted by the pitch (still looking at the center), then both it and
+  // the ray turn about the y axis.
+  const cosPitch = Math.cos(CAMERA_PITCH)
+  const sinPitch = Math.sin(CAMERA_PITCH)
+  const tiltedY = cosPitch * y - sinPitch * CAMERA_LENS
+  const tiltedZ = sinPitch * y + cosPitch * CAMERA_LENS
+  const rayX = (cosYaw * x - sinYaw * tiltedZ) / length
+  const rayY = tiltedY / length
+  const rayZ = (sinYaw * x + cosYaw * tiltedZ) / length
+  const fromX = sinYaw * reach * cosPitch
+  const fromY = reach * sinPitch
+  const fromZ = -cosYaw * reach * cosPitch
   let travelled = 0
   let surface = 0
   let total = 0
   let sumCos = 0
   let sumSin = 0
   for (let i = 0; i < steps; i++) {
-    const { distance: d, nearAxis } = nebulaScene(angleXY, angleYZ, fromX + rayX * travelled, rayY * travelled, fromZ + rayZ * travelled)
+    const { distance: d, nearAxis } = nebulaScene(angleXY, angleYZ, fromX + rayX * travelled, fromY + rayY * travelled, fromZ + rayZ * travelled)
     const near = Math.abs(d)
     travelled += Math.max(STEP_MIN, Math.min(STEP_MAX, near * STEP_SHARE))
     if (near < STEP_MIN) surface += 1
@@ -111,7 +148,31 @@ export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: numb
     sumCos += weight * Math.cos(turn)
     sumSin += weight * Math.sin(turn)
   }
-  const shade = 1 - surface / steps
-  const light = Math.pow(1 - Math.exp((-total * shade * EXPOSURE) / steps), 1.5)
-  return { light, hue: Math.atan2(sumSin, sumCos) / (2 * Math.PI) + 0.5 }
+  const gathered = (total * (1 - surface / steps)) / steps
+  const light = Math.pow(1 - Math.exp(-gathered * exposure), 1.5)
+  return { light, hue: Math.atan2(sumSin, sumCos) / (2 * Math.PI) + 0.5, gathered }
+}
+
+/**
+ * The exposure for a frame: the one that makes the average brightness of a grid of rays across the screen EXPOSURE_TARGET. It moves
+ * smoothly with the shape, the loop's phase and the Scale, since the rays do.
+ */
+export const frameExposure = (angleXY: number, angleYZ: number, phase: number, distance: number): number => {
+  const [columns, rows] = EXPOSURE_GRID
+  const gathered: number[] = []
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < columns; i++) {
+      gathered.push(nebulaPixel(angleXY, angleYZ, ((i + 0.5) / columns - 0.5) * EXPOSURE_ASPECT, 0.5 - (j + 0.5) / rows, phase, distance, EXPOSURE_STEPS).gathered)
+    }
+  }
+  const brightness = (exposure: number): number => gathered.reduce((sum, light) => sum + Math.pow(1 - Math.exp(-light * exposure), 1.5), 0) / gathered.length
+  // Brightness only rises with exposure, so halving the range finds it.
+  let low = EXPOSURE_MIN
+  let high = EXPOSURE_MAX
+  for (let k = 0; k < 14; k++) {
+    const middle = 0.5 * (low + high)
+    if (brightness(middle) < EXPOSURE_TARGET) low = middle
+    else high = middle
+  }
+  return 0.5 * (low + high)
 }

@@ -1,6 +1,6 @@
-import { BUBBLE_START_RADIUS, BUBBLE_VIEW_POWER } from '../fractal-families/bubbles-math'
+import { BUBBLE_START_RADIUS } from '../fractal-families/bubbles-math'
 import {
-  CAMERA_DISTANCE, CAMERA_LENS, CAMERA_SWING, COLOR_PER_DISTANCE, COLOR_PER_FOLD, EXPOSURE, EXPOSURE_BEAT, FOLD_GROW, FOLD_MAX, FOLD_NUDGE, FOLD_SHIFT, FOLD_SPHERE, GLOW_FAR, GLOW_NEAR,
+  CAMERA_DISTANCE, CAMERA_LENS, CAMERA_PITCH, CAMERA_SWING, COLOR_PER_DISTANCE, COLOR_PER_FOLD, DISTANCE_FAR, DISTANCE_NEAR, DISTANCE_POWER, EXPOSURE_BEAT, FOLD_GROW, FOLD_MAX, FOLD_NUDGE, FOLD_SHIFT, FOLD_SPHERE, GLOW_FAR, GLOW_NEAR,
   NEBULA_FOLDS, SHAPE_RADIUS, STEP_MAX, STEP_MIN, STEP_SHARE,
 } from '../fractal-families/nebula-math'
 import { NEBULA_MAX_STEPS, NEBULA_MIN_STEPS, STEPS_PER_ITERATION } from '../fractal-families/nebula-steps'
@@ -9,7 +9,7 @@ import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
 // The Nebula shader: the same steps as nebulaPixel in fractal-families/nebula-math.ts, per pixel (see there for the math), colored from
 // the palette at every step. It reads the fractal layer's uniforms like the escape-time shader: uC is the shape (the two fold angles),
 // uIterOffset the loop's progress in periods (half a turn of the camera each, which is the same picture), uWStart the Scale's radius
-// (the camera's distance), uMaxIter the tier's iteration count (the ray steps).
+// (the camera's distance), uMaxIter the tier's iteration count (the ray steps), uExposure the frame's exposure (FractalFamily.frameExposure).
 
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value))
 const glslVec3 = (value: readonly [number, number, number]): string => `vec3(${value.map(glslFloat).join(', ')})`
@@ -37,6 +37,7 @@ export const nebulaFragmentShader = /* glsl */ `
   uniform float uShockStrength;
   uniform float uOpacity;
   uniform float uMaxIter;
+  uniform float uExposure;
 
   varying vec2 vUv;
 
@@ -65,14 +66,18 @@ export const nebulaFragmentShader = /* glsl */ `
 
   void main() {
 ${FRAME_POINT}
-    // The camera's distance follows the Scale (the same power of its radius as Bubbles' view) and swings in and out once a period.
-    float reach = ${glslFloat(CAMERA_DISTANCE)} * pow(uWStart / ${glslFloat(BUBBLE_START_RADIUS)}, ${glslFloat(BUBBLE_VIEW_POWER)})
+    // The camera's distance follows the Scale within a narrow range (nebulaDistance) and swings in and out once a period.
+    float reach = ${glslFloat(CAMERA_DISTANCE)} * clamp(pow(uWStart / ${glslFloat(BUBBLE_START_RADIUS)}, ${glslFloat(DISTANCE_POWER)}), ${glslFloat(DISTANCE_NEAR)}, ${glslFloat(DISTANCE_FAR)})
       * (1.0 - ${glslFloat(CAMERA_SWING)} * cos(2.0 * PI * uIterOffset));
     // Half a turn per period: the shape is mirrored in x and z, so that is the same picture and the loop wraps with no seam.
     mat2 yaw = turn(PI * uIterOffset);
     vec3 origin = vec3(0.0, 0.0, -reach);
     // The frame's coordinates have the half height as 1; the lens is set for a half height of 0.5.
     vec3 ray = normalize(vec3(0.5 * rotated, ${glslFloat(CAMERA_LENS)}));
+    // The camera is lifted by the pitch, still looking at the center, before it circles.
+    mat2 pitch = turn(${glslFloat(CAMERA_PITCH)});
+    ray.yz *= pitch;
+    origin.yz *= pitch;
     ray.xz *= yaw;
     origin.xz *= yaw;
     mat2 turnXY = turn(uC.x);
@@ -94,8 +99,9 @@ ${FRAME_POINT}
         * exp(-near * ${glslFloat(GLOW_NEAR)} - travelled * ${glslFloat(GLOW_FAR)});
     }
     float shade = 1.0 - surface / steps;
-    // A beat brightens the cloud.
-    vec3 color = pow(1.0 - exp(-glow * shade * (${glslFloat(EXPOSURE)} + ${glslFloat(EXPOSURE_BEAT)} * uGlow) / steps), vec3(1.5));
+    // uExposure is measured for this frame (frameExposure), so thin shapes and far views are as bright on average as full, near ones.
+    // A beat raises it.
+    vec3 color = pow(1.0 - exp(-glow * shade * uExposure * (1.0 + ${glslFloat(EXPOSURE_BEAT)} * uGlow) / steps), vec3(1.5));
 
 ${FRAME_FINISH}  }
 `

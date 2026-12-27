@@ -142,4 +142,9 @@ export type FractalFamily = {
    * at the shape `c`.
    */
   thumbnailPixel?: (x: number, y: number, pixel: number, c: Complex) => number
+  /**
+   * For a family whose own shader needs a value measured per frame: called each frame with the shape drawn, the loop's progress in
+   * periods and the Scale's radius, and handed to the shader as `uExposure` (1 without it). Must be cheap: it runs on the main thread.
+   */
+  frameExposure?: (c: Complex, phase: number, scaleRadius: number) => number
 }

@@ -134,6 +134,9 @@ const SHARED_UNIFORMS = [
   'uRotation', 'uLean', 'uCyclone', 'uSaturation', 'uGlow', 'uShockRadius', 'uShockStrength', 'uMaxIter',
 ] as const
 const WIDE_BLEND_HALF_LIFE_SECONDS = 0.4
+// A family's measured exposure (FractalFamily.frameExposure) reaches the shader this fast, so a sudden change in what the frame
+// gathers (the camera passing close to the shape) is a quick fade, not a flicker.
+const EXPOSURE_HALF_LIFE_SECONDS = 0.25
 const RADIUS_HALF_LIFE_SECONDS = 0.15
 // A view radius this close to its target (in log space) counts as there (see settle).
 const SETTLED_LOG_RADIUS = 1e-3
@@ -304,6 +307,8 @@ export class JuliaVisualizer {
   private loopProgress = 0
   private lastWrapIndex = 0
   private loopT = 0
+  // The family whose measured exposure the shader has (see EXPOSURE_HALF_LIFE_SECONDS).
+  private exposureFamily: FractalFamily | null = null
   private loopPeriods = LOOP_PERIODS
   private readonly diveTransit = new DiveTransit()
   // The drift and audio offset added to the tour's shape last frame; tour pacing measures the shape actually drawn.
@@ -445,6 +450,7 @@ export class JuliaVisualizer {
         uShockStrength: { value: 0 },
         uMaxIter: { value: this.iterationCurrent ?? QUALITY_PROFILES.quality.fractalIterations },
         uOpacity: { value: 1 },
+        uExposure: { value: 1 },
         uChainLen: { value: 0 },
         uChainPoints: { value: Array.from({ length: CHAIN_MAX + 1 }, () => new THREE.Vector2()) },
         uChainOffset: { value: new THREE.Vector2() },
@@ -1282,6 +1288,13 @@ export class JuliaVisualizer {
       uniforms.uKoenigs3!.value.set(k3.re, k3.im)
       if (frame.done) this.zoomTransit = null
     }
+    // A family with its own shader can ask for a value measured on this frame's view (Nebula's exposure).
+    const shown = uniforms.uC!.value as THREE.Vector2
+    const exposure = this.family.frameExposure?.({ re: shown.x, im: shown.y }, uniforms.uIterOffset!.value as number, uniforms.uWStart!.value as number) ?? 1
+    // The first frame of a Type takes its exposure at once; after that it follows.
+    const exposureShare = this.exposureFamily === this.family ? 1 - Math.pow(0.5, dt / EXPOSURE_HALF_LIFE_SECONDS) : 1
+    this.exposureFamily = this.family
+    uniforms.uExposure!.value = (uniforms.uExposure!.value as number) + (exposure - (uniforms.uExposure!.value as number)) * exposureShare
     this.trackViewMotion(dt, { radius: this.shownRadius, angle: this.orientAngle + this.spinAngle, iterOffset: uniforms.uIterOffset!.value as number })
     uniforms.uHuePhase!.value = this.huePhase
     this.cycloneAmount += ((effects.cyclone.value ? 1 : 0) - this.cycloneAmount) * (1 - Math.pow(0.5, dt / CYCLONE_HALF_LIFE_SECONDS))
