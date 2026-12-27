@@ -33,9 +33,11 @@ export const outlineVertexShader = /* glsl */ `
  * Disperse next: the screen is cut into irregular cells (a Voronoi pattern, another for each burst) at DISPERSE_SIZES sizes, and each
  * cell is one piece, judged at its middle. On the outer part of a person, `uDisperse.z` deep (more for a heavier hit), a piece has left
  * or not by chance, more often near the outline, and where one has left the pixel shows `uBehind`, the stack as it is off a person. A
- * piece that left has flown out the way the distance grows, by its own share of `uDisperse.x`, the small ones furthest, and at a long Reach (`uDisperse.w`) some spots on the outline much further than their neighbors, in jagged spikes (spikeAt): a cell that one
- * has landed in shows the picture from that far back, moved whole, so each piece is a sharp bit of the person and there are fewer of
- * them further out. Glow then adds its color, falling off away from the outline and much faster into the person, so it is a rim of light around
+ * piece that left has been thrown out the way the distance grows, each its own distance up to `uDisperse.x` and a little off to one side,
+ * the small ones furthest: a cell that one has landed in shows the picture from that far back, moved whole, so each piece is a sharp bit
+ * of the person, and fewer land the further out. At a long Reach (`uDisperse.w`) the cells are long shards pointing away from the
+ * outline, thrown further than the Reach and some spots much further than their neighbors (spikeAt). Where a piece has left and nothing
+ * else is behind the person (`uBehind` shows them too), the hole shows what is just outside the outline. Glow then adds its color, falling off away from the outline and much faster into the person, so it is a rim of light around
  * them. Each of the Contours is a line where the distance equals its own, a pixel soft at its sides: it
  * lights the picture up to its own color, so lines close together keep their colors instead of adding up to white.
  */
@@ -115,15 +117,26 @@ export const outlineFragmentShader = /* glsl */ `
     return mix(1.0, 0.15 + 0.85 * n, uDisperse.w);
   }
 
-  vec3 dispersed(vec2 uv, vec3 color, float reach) {
+  // The furthest a piece flies: the whole \`uDisperse.x\`, and at a long Reach well past it.
+  float farthest() {
+    return uDisperse.x * (1.0 + 0.8 * uDisperse.w);
+  }
+
+  // \`away\` is the way the distance grows at this pixel, \`reach\` its distance from the outline.
+  vec3 dispersed(vec2 uv, vec3 color, float reach, vec2 away) {
     vec2 screen = vUv * vec2(uAspect, 1.0);
+    float farMost = farthest();
+    // At a long Reach the pieces are shards, up to four times as long as they are wide and pointing away from the outline: the cells are
+    // cut on a screen squeezed that much along the way out.
+    float stretch = 1.0 + 3.0 * uDisperse.w;
+    vec2 squeezed = screen - away * reach * (1.0 - 1.0 / stretch);
     bool isHole = false;
     vec4 piece = vec4(0.0);
     float pitch = ${DISPERSE_LARGEST.toFixed(4)};
     // Largest first, so the small pieces lie over the large.
     for (int size = 0; size < ${DISPERSE_SIZES}; size++) {
       float salt = float(size) * 11.0;
-      vec2 here = screen / pitch;
+      vec2 here = squeezed / pitch;
       vec2 corner = floor(here);
       float nearest = 8.0;
       vec2 site = here;
@@ -140,24 +153,38 @@ export const outlineFragmentShader = /* glsl */ `
           }
         }
       }
-      site *= pitch;
+      // The cell's middle back on the screen as it is: what lies along the way outward is that much further.
+      vec2 to = (site - here) * pitch;
+      site = screen + to + away * dot(to, away) * (stretch - 1.0);
       float dist = fieldAt(site);
-      if (dist > -uDisperse.z && dist < uDisperse.x) {
+      if (dist > -uDisperse.z && dist < farMost) {
         vec2 chance = hash2(cell, salt + 3.0);
         if (dist < 0.0 && chance.x < leaves(dist)) isHole = true;
-        // The small ones fly the whole way, the large ones half, and most of each stay near.
         float span = 0.012;
         vec2 slope = vec2(fieldAt(site + vec2(span, 0.0)) - dist, fieldAt(site + vec2(0.0, span)) - dist) / span;
-        vec2 away = slope / max(length(slope), 0.5);
-        float flight = uDisperse.x * spikeAt(site - away * dist) * (0.5 + 0.25 * float(size)) * pow(hash2(cell, salt + 5.0).x, 1.5);
-        float from = dist - flight;
-        if (from > -uDisperse.z && from < 0.0 && chance.y < leaves(from)) {
-          piece = vec4(texture2D(uPicture, uv - away * flight * vec2(1.0 / uAspect, 1.0)).rgb, 1.0);
+        vec2 outward = slope / max(length(slope), 0.5);
+        vec2 thrown = hash2(cell, salt + 5.0);
+        // Each piece its own distance, anywhere from none to the whole way (further ones more often at a long Reach), the small ones
+        // furthest, and up to half a radian off to one side: thrown out, not slid out together.
+        float flight = farMost * spikeAt(site - outward * dist) * (0.5 + 0.25 * float(size)) * pow(thrown.x, mix(1.0, 0.6, uDisperse.w));
+        float turn = thrown.y - 0.5;
+        outward = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * outward;
+        float from = dist - flight * cos(turn);
+        // Fewer land the further out, so they thin from a cloud at the outline to single pieces.
+        float lands = leaves(from) * (1.0 - 0.65 * clamp(dist / farMost, 0.0, 1.0));
+        if (from > -uDisperse.z && from < 0.0 && chance.y < lands) {
+          piece = vec4(texture2D(uPicture, uv - outward * flight * vec2(1.0 / uAspect, 1.0)).rgb, 1.0);
         }
       }
       pitch *= 0.5;
     }
-    if (isHole) color = texture2D(uBehind, uv).rgb;
+    if (isHole) {
+      vec3 behind = texture2D(uBehind, uv).rgb;
+      // Nothing else is behind them (no layer has a region, as with the camera on its own): the hole shows what is just outside the
+      // outline straight out from it, so the room closes over where the piece was.
+      if (all(lessThan(abs(behind - color), vec3(0.02)))) behind = texture2D(uPicture, uv + away * (0.015 - reach) * vec2(1.0 / uAspect, 1.0)).rgb;
+      color = behind;
+    }
     // A piece shows where the person has gone or never was, not over a part of them that stayed.
     return piece.a > 0.0 && (isHole || reach > 0.0) ? piece.rgb : color;
   }
@@ -166,20 +193,23 @@ export const outlineFragmentShader = /* glsl */ `
     vec2 at = ${MASK_UV};
     float reach = distanceAt(at);
     vec2 uv = vUv;
-    if (uWave.z != 0.0) {
+    vec2 away = vec2(0.0);
+    if (uWave.z != 0.0 || uDisperse.x > 0.0) {
       vec2 texel = 1.0 / uFieldSize;
       // The way the distance grows on screen: the field's first row is the top, and its columns run the other way for the camera.
       vec2 slope = vec2(
         (distanceAt(at + vec2(texel.x, 0.0)) - reach) * (uMaskMirrored ? -1.0 : 1.0) / (texel.x / uMaskCrop.z * uAspect),
         (reach - distanceAt(at + vec2(0.0, texel.y))) / (texel.y / uMaskCrop.w)
       );
-      vec2 away = slope / max(length(slope), 1.0);
+      away = slope / max(length(slope), 1.0);
+    }
+    if (uWave.z != 0.0) {
       float ring = 0.5 + 0.5 * cos(3.14159265 * min(abs(reach - uWave.x) / uWave.y, 1.0));
       uv -= away * ring * uWave.z * vec2(1.0 / uAspect, 1.0);
     }
     vec3 color = texture2D(uPicture, uv).rgb;
-    // A piece's middle can lie up to a largest cell from the pixel it covers.
-    if (uDisperse.x > 0.0 && reach > -uDisperse.z - ${(DISPERSE_LARGEST * 1.5).toFixed(4)} && reach < uDisperse.x + ${(DISPERSE_LARGEST * 1.5).toFixed(4)}) color = dispersed(uv, color, reach);
+    // A piece's middle can lie up to a largest cell from the pixel it covers, or four of them along a shard.
+    if (uDisperse.x > 0.0 && reach > -uDisperse.z - ${(DISPERSE_LARGEST * 1.5).toFixed(4)} && reach < farthest() + ${(DISPERSE_LARGEST * 6).toFixed(4)}) color = dispersed(uv, color, reach, away);
     if (uGlow.a > 0.0) {
       color += uGlow.rgb * (reach >= 0.0 ? exp(-reach / uGlow.a) : exp(reach * 4.0 / uGlow.a));
     }

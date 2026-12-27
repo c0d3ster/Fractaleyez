@@ -327,8 +327,10 @@ describe('PersonOutlines', () => {
     expect(run(4, { settings })).toBe(false)
     expect(outlines.pass.wantsBehind).toBe(false)
     // A cell a piece has landed in shows the picture from back the way it flew, moved whole, and one a piece has left shows what is behind.
-    expect(outlineFragmentShader).toContain('texture2D(uPicture, uv - away * flight * vec2(1.0 / uAspect, 1.0))')
-    expect(outlineFragmentShader).toContain('if (isHole) color = texture2D(uBehind, uv).rgb;')
+    expect(outlineFragmentShader).toContain('texture2D(uPicture, uv - outward * flight * vec2(1.0 / uAspect, 1.0))')
+    expect(outlineFragmentShader).toContain('vec3 behind = texture2D(uBehind, uv).rgb;')
+    // With nothing else behind them, a hole shows what is just outside the outline.
+    expect(outlineFragmentShader).toContain('behind = texture2D(uPicture, uv + away * (0.015 - reach) * vec2(1.0 / uAspect, 1.0)).rgb;')
   })
 
   it('spreads in another pattern on each burst', async () => {
