@@ -115,3 +115,11 @@
   right: 10px;
   transform: translateY(-50%);
 }
+
+/* Sidebar: a section's own control in the header bar (Effects' Auto), beside the reset icon. */
+.category-title__actions {
+  position: absolute;
+  top: 50%;
+  right: 40px;
+  transform: translateY(-50%);
+}

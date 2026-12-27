@@ -9,6 +9,7 @@ import { useConfigSelector } from './context/useConfigSelector'
 import type { AppConfig } from '../../config/configDefaults'
 import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import type { OpenCategories } from './useOpenCategories'
+import { UserConfigBody } from './UserConfigBody'
 import { nextIdle } from '../../utils/afterStartup'
 
 type ConfigAccordionProps = OpenCategories & {
@@ -27,10 +28,12 @@ type GlobalSectionProps = {
 const GlobalSection = ({ section, ...rest }: GlobalSectionProps): React.ReactElement => {
   const shared = { name: section, ...rest }
   switch (section) {
+  case 'user':
+    return <ConfigCategory {...shared} bare><UserConfigBody /></ConfigCategory>
   case 'color':
     return <ConfigCategory {...shared} bare><ColorConfigBody /></ConfigCategory>
   case 'effects':
-    return <ConfigCategory {...shared}><AutoSwitch /></ConfigCategory>
+    return <ConfigCategory {...shared} actions={<AutoSwitch small />} />
   default:
     return <ConfigCategory {...shared} />
   }
