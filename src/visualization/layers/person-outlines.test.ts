@@ -307,7 +307,7 @@ describe('PersonOutlines', () => {
     expect(uniform<THREE.Vector4>('uDisperse').x).toBeGreaterThan(0)
   })
 
-  it('spreads the rim of the person out with Disperse on a beat, as far as the Reach at most, and has them whole before the next', async () => {
+  it('breaks the person into pieces with Disperse on a beat, flying as far as the Reach at most, and has them whole before the next', async () => {
     const settings = settingsOf({ disperse: true }, 'out', 30)
     await compiled(settings)
     run(FADE_FRAMES, { settings })
@@ -326,9 +326,9 @@ describe('PersonOutlines', () => {
     // 500 ms after the beat, which is the next one at 120 BPM.
     expect(run(4, { settings })).toBe(false)
     expect(outlines.pass.wantsBehind).toBe(false)
-    // A pixel shows the rim's picture from back along its ray, and where the rim has thinned out on a person, what is behind them.
-    expect(outlineFragmentShader).toContain('texture2D(uPicture, uv - back)')
-    expect(outlineFragmentShader).toMatch(/reach < 0\.0 \? texture2D\(uBehind, uv\)\.rgb : color/)
+    // A cell a piece has landed in shows the picture from back the way it flew, moved whole, and one a piece has left shows what is behind.
+    expect(outlineFragmentShader).toContain('texture2D(uPicture, uv - away * flight * vec2(1.0 / uAspect, 1.0))')
+    expect(outlineFragmentShader).toContain('if (isHole) color = texture2D(uBehind, uv).rgb;')
   })
 
   it('spreads in another pattern on each burst', async () => {
