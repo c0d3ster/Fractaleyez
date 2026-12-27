@@ -10,6 +10,7 @@ import { useConfigSelector } from './context/useConfigSelector'
 import { useInfo } from './info/info'
 import { MIN_RECOLOR_HUE_STEP, MIN_RECOLOR_INTERVAL_MS, drawEscapeCounts } from './escapeMapColors'
 import { thumbnailCounts } from './fractalThumbnail'
+import { typeSlots, type TypeSlot } from './fractalTypeSlots'
 import { mainWindow } from './Pad'
 import './FractalTypePicker.css'
 
@@ -20,12 +21,12 @@ type TypeButtonProps = {
   family: FractalFamily
   index: number
   selected: boolean
-  /** Placed in its kind's row (the two-row picker), not in order. */
-  inRow: boolean
+  /** Its slot in the two-row picker; without one it is placed in order (the mobile grid). */
+  slot?: TypeSlot
   onPick: (index: number) => void
 }
 
-const TypeButton = ({ family, index, selected, inRow, onPick }: TypeButtonProps): React.ReactElement => {
+const TypeButton = ({ family, index, selected, slot, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The picture waits until startup has settled (it is in a closed category then anyway); the button shows without it until then.
@@ -58,7 +59,7 @@ const TypeButton = ({ family, index, selected, inRow, onPick }: TypeButtonProps)
     <button
       type='button'
       className={`fractal-type${selected ? ' fractal-type--active' : ''}`}
-      style={inRow ? { gridRow: family.pickerRow } : undefined}
+      style={slot ? { gridRow: slot.row, gridColumn: slot.column } : undefined}
       aria-pressed={selected}
       {...info(`${family.label} · ${family.mathName}, ${family.formula}. ${family.description}`)}
       onClick={() => onPick(index)}
@@ -69,10 +70,13 @@ const TypeButton = ({ family, index, selected, inRow, onPick }: TypeButtonProps)
   )
 }
 
+// Fixed for the session: the Types never change while the app runs.
+const SLOTS = typeSlots(FRACTAL_FAMILIES)
+
 type FractalTypePickerProps = {
   /** The expanded config window: three per row, so the pictures are big enough to read. */
   expanded?: boolean
-  /** Every Type in order, four to a row with nothing to scroll (the mobile Type tab), instead of a scrolling row per kind. */
+  /** Every Type in order, four to a row with nothing to scroll (the mobile Type tab), instead of two rows that scroll sideways. */
   grid?: boolean
 }
 
@@ -120,7 +124,7 @@ const FractalTypePickerInner = ({ expanded = false, grid = false }: FractalTypeP
         data-fade-right={fades.right ? 'on' : 'off'}
       >
         {FRACTAL_FAMILIES.map((each, index) => (
-          <TypeButton key={each.key} family={each} index={index} selected={index === current} inRow={!grid} onPick={handlePick} />
+          <TypeButton key={each.key} family={each} index={index} selected={index === current} slot={grid ? undefined : SLOTS[index]} onPick={handlePick} />
         ))}
       </div>
     </div>

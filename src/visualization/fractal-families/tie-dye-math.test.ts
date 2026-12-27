@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { rowTourShape } from './row-tour'
 import { tieDyeFamily } from './tie-dye'
 import { TIE_DYE_PATTERNS, TIE_DYE_ZOOM, tieDyePixel, wrappedNoise } from './tie-dye-math'
 
@@ -78,9 +79,25 @@ describe('tie dye math', () => {
 describe('the tie dye type', () => {
   it('starts the Tour on the spiral, with a named shape in the middle of each pattern', () => {
     const middle = tieDyeFamily.tour[Math.floor(tieDyeFamily.tour.length / 2)]!
-    expect(middle).toEqual([1, 1])
-    expect(tieDyeFamily.famousShapes.map(({ name, re, im }) => [name, re, im])).toEqual([['Bullseye', 1, 0], ['Spiral', 1, 1], ['Crumple', 1, 2]])
-    expect(tieDyeFamily.tour).toHaveLength(61)
+    expect(middle).toEqual([1, 2])
+    expect(tieDyeFamily.famousShapes.map(({ name, re, im }) => [name, re, im])).toEqual([
+      ['Bullseye', 1, 0], ['Sunburst', 1, 1], ['Spiral', 1, 2], ['Mandala', 1, 3], ['Crumple', 1, 4],
+    ])
+    // 20 stops a pattern, so a Switcheroo hop is as small a move within one as on Bubbles.
+    expect(tieDyeFamily.tour).toHaveLength(101)
+  })
+
+  it('gives each pattern 20 of the Tour slider, fading into its neighbor over the last 4 on each end', () => {
+    const rowAt = (slider: number): number => rowTourShape(slider / 100, 4, 0.2)[1]
+    // Spiral's share is 40 to 60: only Spiral from 44 to 56, half way to each neighbor at the ends.
+    ;[44, 50, 56].forEach((slider) => expect(rowAt(slider)).toBeCloseTo(2, 9))
+    expect(rowAt(40.0001)).toBeCloseTo(1.5, 3)
+    expect(rowAt(59.9999)).toBeCloseTo(2.5, 3)
+    expect(rowAt(42)).toBeGreaterThan(1.5)
+    expect(rowAt(42)).toBeLessThan(2)
+    // The first and last patterns have no neighbor on their outer end.
+    expect(rowAt(1)).toBe(0)
+    expect(rowAt(99)).toBe(4)
   })
 
   it('lets the audio and drift move the tightness only, never the pattern', () => {

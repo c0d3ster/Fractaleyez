@@ -17,7 +17,7 @@ Eight types are in (`src/visualization/fractal-families/`; the first six in PR #
 | Bouquet | c·eᶻ | plumes, feathers and hairs (a Cantor bouquet) |
 | Ribbon | c·sin z | a band of ferns and spiral flowers repeating forever |
 | Bubbles | a reflection group (mirrors and a circle) | rings of bubbles streaming out of a black hole; triangle, square and hex cells |
-| Tie Dye | pleated bands over wrapped noise, in log-polar coordinates | a dyed cloth: spiral arms, rings or crumpled blotches with jagged pleats, pale folds and dark pools |
+| Tie Dye | pleated bands over wrapped noise, in log-polar coordinates | a dyed cloth: rings, a sunburst, spiral arms, a mandala or crumpled blotches, with jagged pleats, pale folds and dark pools |
 
 Switching types crossfades over the Crossfade Duration. Every type loops its zoom seamlessly, has named shapes that sit exactly on Tour stops, and is checked by `fractal-families.test.ts` (a repelling fixed point at every stop, the zoom coordinate matching the map, shapes on the pad). Bubbles and Tie Dye are not escape-time sets, so each has its own shader and its own tests (below).
 
@@ -45,13 +45,23 @@ Tie Dye is a dyed, pleated cloth, not a set of a formula. It is a Type with its 
 
 **The zoom.** The cloth is drawn in log-polar coordinates: the angle as a share of a turn, and log r in loop periods (a period is an 8x zoom). Every piece repeats exactly once around the circle and once per period: bands have whole numbers of arms and turns, pleats whole numbers of folds, and the noise sits on a lattice that wraps both ways. So the picture joins up around the circle, and one period later it is the same picture. The loop is seamless at every Scale (`seamSafeRadius` is infinite), with no turn. Because the picture looks the same at every size, Scale zooms it while the slider moves and settles on the same kind of picture; the dive slows to a stop at the wide end like the other Types (`diveSettlesWide`). Noise octaves, pleats and streaks each fade to their mean where they get finer than a couple of pixels, so the center does not shimmer.
 
-**The shape.** The shape's real part is how tight the ties were, 0 to 1: loose is wide soft bands, gentle edges and even color; tight is sharp jagged pleats and strong light and dark. The imaginary part is the pattern by row: 0 Bullseye (rings, two palette passes per period), 1 Spiral (one palette pass around the circle and one per period, so each color is an arm), 2 Crumple (blotches of dye with pale creases, from the noise alone). Between rows the shader draws both and mixes them. The tour is the same as Bubbles' (`row-tour.ts`): each pattern a third, tightest in the middle (the named shapes Bullseye, Spiral and Crumple) and loosest at the edges, where the patterns fade into each other. Spiral is the middle row, so the Tour starts on it. 61 stops. The audio and slow drift only nudge the tightness, never the row.
+**The shape.** The shape's real part is how tight the ties were, 0 to 1: loose is wide soft bands, gentle edges and even color; tight is sharp jagged pleats and strong light and dark. The imaginary part is the pattern by row:
+
+| Row | Pattern | Bands | Pleats |
+| --- | --- | --- | --- |
+| 0 | Bullseye | rings, two palette passes per period | around the circle |
+| 1 | Sunburst | wedges, two palette passes around the circle | outward, so the wedges' edges zigzag as they go out |
+| 2 | Spiral | one palette pass around the circle and one per period, so each color is an arm | around the circle |
+| 3 | Mandala | rings bent into eight round petals: the angle is folded back and forth into mirrored wedges, and the bands shift outward along a quarter sine from each wedge's seam to its middle | along the fold |
+| 4 | Crumple | blotches of dye with pale creases, from the noise alone | none |
+
+Between rows the shader draws both and mixes them. The tour gives each pattern a fifth of the slider (20 of its 100: Bullseye 0 to 20, Sunburst 20 to 40, Spiral 40 to 60, Mandala 60 to 80, Crumple 80 to 100), tightest in the middle of its share (the named shapes, at 10, 30, 50, 70 and 90) and loosest at the edges. Over the last 4 on each end of a share the pattern fades into its neighbor, half way at the boundary (`TOUR_FADE`; Bubbles keeps the shared tour's narrower fade, `row-tour.ts`). Spiral is the middle row, so the Tour's default of 50 is the tight spiral. The tour has 101 stops (one per slider step, ends included), 20 a pattern like Bubbles' cells, so a Switcheroo hop is as small a move within a pattern. The audio and slow drift only nudge the tightness, never the row.
 
 **Color.** The palette position rides with the cloth, so colors stream outward as it zooms. The banded patterns wrap the palette around the circle, so they take whole palette passes only: Cycles is rounded, and never less than 1. Crumple takes Cycles as it is. Glow brightens the whole cloth a little.
 
-**Tests.** `tie-dye-math.test.ts`: one period later every pixel has the same depth and a color a whole number of passes on, a point one zoom further out matches the point one period earlier, there is no seam where the angle wraps, values stay in range at the center, and tighter ties give more light and dark.
+**Tests.** `tie-dye-math.test.ts`: one period later every pixel has the same depth and a color a whole number of passes on, a point one zoom further out matches the point one period earlier, there is no seam where the angle wraps, values stay in range at the center, tighter ties give more light and dark, and each pattern has 20 of the Tour with a 4-wide fade at each end.
 
-**Open.** Crumple is the weakest of the three and could use real crease lines. The number of spiral arms, turns and pleats are fixed per pattern (they must be whole numbers, so they cannot slide on the pad); a setting for them is the next step. Scale has no lasting effect on a picture that looks the same at every size; it could set the pleat count instead.
+**Open.** Crumple is the weakest pattern and could use real crease lines. With Glow on, the pale folds can bloom to white; black folds (which would also let layers behind show through under `mask`) are being considered as the default, with pale as a switch. The number of spiral arms, turns and pleats are fixed per pattern (they must be whole numbers, so they cannot slide on the pad); a setting for them is the next step. Scale has no lasting effect on a picture that looks the same at every size; it could set the pleat count instead.
 
 ## Next types
 

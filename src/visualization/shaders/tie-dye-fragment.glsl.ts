@@ -11,6 +11,9 @@ import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
 
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value))
 
+// How fast log r in periods moves against the angle as a share of a turn.
+const OUTWARD = (2 * Math.PI) / Math.log(TIE_DYE_ZOOM)
+
 // A GLSL expression picking the banded pattern's value by row (Crumple, the last row, has its own branch).
 const BANDED = TIE_DYE_PATTERNS.slice(0, CRUMPLE_ROW)
 const perPattern = (pick: (pattern: TieDyePattern) => number): string =>
@@ -88,14 +91,28 @@ export const tieDyeFragmentShader = /* glsl */ `
   // One pattern at a point: x is the palette position (in palette passes), y the dye's depth (0 pale, 1 dark).
   vec2 tieDye(float row, float tight, vec2 at, float perPixel) {
     float t = clamp(tight, 0.0, 1.0);
-    float wander = wrappedNoise(at, 1.0, 1.0, perPixel);
-    float blotch = wrappedNoise(at, 2.0, 2.0, perPixel);
-    float grain = wrappedNoise(at, 8.0, 3.0, perPixel);
-    float cloud = wrappedNoise(at, 4.0, 4.0, perPixel);
+    float arms = ${perPattern((p) => p.arms)};
+    float turns = ${perPattern((p) => p.turns)};
+    float coarse = ${perPattern((p) => p.pleats[0])};
+    float fine = ${perPattern((p) => p.pleats[1])};
+    float outwardPleats = ${perPattern((p) => (p.pleatsRun === 'outward' ? 1 : 0))};
+    float mirror = ${perPattern((p) => p.mirror)};
+    float lift = ${perPattern((p) => p.lift)};
+    float zigzag = ${perPattern((p) => p.zigzag)};
+    bool crumpled = row > ${glslFloat(CRUMPLE_ROW - 0.5)};
+    if (crumpled) mirror = 0.0;
+
+    // A mirrored pattern folds the angle back and forth, and reads its noise along the fold, so every wedge is its neighbor's mirror.
+    float folded = mirror > 0.5 ? triangle(mirror * at.x) : at.x;
+    vec2 noiseAt = vec2(mirror > 0.5 ? folded / (2.0 * mirror) : at.x, at.y);
+    float wander = wrappedNoise(noiseAt, 1.0, 1.0, perPixel);
+    float blotch = wrappedNoise(noiseAt, 2.0, 2.0, perPixel);
+    float grain = wrappedNoise(noiseAt, 8.0, 3.0, perPixel);
+    float cloud = wrappedNoise(noiseAt, 4.0, 4.0, perPixel);
     float contrast = mix(0.45, 1.0, t);
     float tone = 0.3 * (grain - 0.5) + 0.18 * (cloud - 0.5);
 
-    if (row > ${glslFloat(CRUMPLE_ROW - 0.5)}) {
+    if (crumpled) {
       // Crumple: blotches of dye, pale along the creases of the scrunched cloth.
       float position = 2.2 * wrappedNoise(at, 1.0, 5.0, perPixel) + 0.5 * blotch;
       float folds = mix(2.0, 4.0, t);
@@ -104,19 +121,18 @@ export const tieDyeFragmentShader = /* glsl */ `
       return vec2(position, clamp(0.5 + (raw - 0.5) * contrast, 0.0, 1.0));
     }
 
-    float arms = ${perPattern((p) => p.arms)};
-    float turns = ${perPattern((p) => p.turns)};
-    float coarse = ${perPattern((p) => p.pleats[0])};
-    float fine = ${perPattern((p) => p.pleats[1])};
-
-    // The pleats: two folds, each fading out where it gets too fine to draw.
-    float zig = (0.5 + (triangle(coarse * at.x + 1.2 * (wander - 0.5)) - 0.5) * keep(perPixel * coarse)
-      + 0.45 * (0.5 + (triangle(fine * at.x + 2.0 * (blotch - 0.5)) - 0.5) * keep(perPixel * fine))) / 1.45;
-    float band = arms * at.x + turns * at.y;
-    float position = band + mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5);
+    // The pleats: two folds, each fading out where it gets too fine to draw. The rate is how fast their coordinate moves against the angle.
+    float foldRate = mirror > 0.5 ? 2.0 * mirror : 1.0;
+    float along = outwardPleats > 0.5 ? at.y : folded;
+    float rate = outwardPleats > 0.5 ? ${glslFloat(OUTWARD)} : foldRate;
+    float zig = (0.5 + (triangle(coarse * along + 1.2 * (wander - 0.5)) - 0.5) * keep(perPixel * coarse * rate)
+      + 0.45 * (0.5 + (triangle(fine * along + 2.0 * (blotch - 0.5)) - 0.5) * keep(perPixel * fine * rate))) / 1.45;
+    // The lift follows a quarter sine across a wedge, so each wedge is a round petal with a cusp between it and the next.
+    float band = arms * at.x + turns * at.y + lift * sin(0.5 * PI * folded);
+    float position = band + zigzag * mix(0.035, 0.15, t) * (zig - 0.5) + mix(0.1, 0.05, t) * (blotch - 0.5);
 
     // Streaks along the bands: pale where a fold kept the dye out, dark where it pooled in a pleat's valley.
-    float streakKeep = keep(perPixel * ${glslFloat(STREAKS)} * length(vec2(arms, turns * ${glslFloat((2 * Math.PI) / Math.log(TIE_DYE_ZOOM))})));
+    float streakKeep = keep(perPixel * ${glslFloat(STREAKS)} * length(vec2(arms + (mirror > 0.5 ? abs(lift) * foldRate * 0.5 * PI : 0.0), turns * ${glslFloat(OUTWARD)})));
     float streak = 0.5 + (triangle(${glslFloat(STREAKS)} * position + 0.5 * (cloud - 0.5)) - 0.5) * streakKeep;
     float reach = 0.1 + 0.4 * smoothstep(0.35, 0.75, blotch) * (0.35 + 0.65 * zig);
     float soft = 0.25 * (1.0 - t);

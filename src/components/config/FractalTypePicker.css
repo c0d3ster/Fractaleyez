@@ -12,8 +12,8 @@
   gap: var(--types-gap);
 }
 
-/* The Fractal picker: two rows, each its own kind of Type (the button's grid-row), three showing at a time; a row with more runs on in
-   columns that scroll sideways together. */
+/* The Fractal picker: two rows, three columns showing at a time, each button in its own slot (fractalTypeSlots.ts); more Types run on
+   in columns that scroll sideways together. */
 .fractal-types__row--rows {
   grid-template-columns: none;
   grid-template-rows: repeat(2, auto);
