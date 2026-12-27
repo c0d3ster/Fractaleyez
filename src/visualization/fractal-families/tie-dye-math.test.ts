@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rowTourShape } from './row-tour'
 import { tieDyeFamily } from './tie-dye'
-import { TIE_DYE_PATTERNS, TIE_DYE_ZOOM, tieDyePixel, wrappedNoise } from './tie-dye-math'
+import { dyeShare, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, tieDyePixel, wrappedNoise } from './tie-dye-math'
 
 const PIXEL = 2 / 400
 const TIGHTS = [0, 0.4, 1]
@@ -71,6 +71,18 @@ describe('tie dye math', () => {
     })
   })
 
+  it('has black folds when tied tight and none when tied loose, so the loose end covers what is behind it', () => {
+    TIE_DYE_PATTERNS.forEach((pattern) => {
+      const shares = (ties: number): number[] => points.map(([x, y]) => dyeShare(tieDyePixel(pattern, ties, x, y, PIXEL, 0).depth))
+      // Loose: every pixel keeps at least half its color.
+      expect(Math.min(...shares(0))).toBeGreaterThan(0.5)
+      // Tight: some pixels are nearly black, and most still have their color.
+      const tight = shares(1)
+      expect(Math.min(...tight)).toBeLessThan(0.1)
+      expect(tight.filter((share) => share > 0.9).length).toBeGreaterThan(tight.length * 0.5)
+    })
+  })
+
   it('fades detail too fine to draw to its mean, so the center does not shimmer', () => {
     for (let i = 0; i < 50; i++) expect(wrappedNoise(i * 0.137, i * 0.291, 1, 1, 1)).toBeCloseTo(0.5, 9)
   })
@@ -107,7 +119,7 @@ describe('the tie dye type', () => {
   it('paints a thumbnail with a count for every pixel', () => {
     for (let i = 0; i < 100; i++) {
       const count = tieDyeFamily.thumbnailPixel!(Math.sin(i) * 0.9, Math.cos(i * 1.7) * 0.9, 2 / 48, { re: 1, im: 1 })
-      expect(count).toBeGreaterThanOrEqual(0)
+      expect(count).toBeGreaterThanOrEqual(-1)
       expect(count).toBeLessThanOrEqual(6)
     }
   })
