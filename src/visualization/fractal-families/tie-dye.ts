@@ -23,6 +23,10 @@ const lookAcross = (local: number): number => {
 }
 const { tour: TOUR, middle: MIDDLE } = rowTour(ROWS, TOUR_FADE, lookAcross)
 
+// A pattern's four looks sit within 3 stops of its middle, so a full Switcheroo hop (2 stops at the default Speed) would flip between
+// them on every beat. A quarter of it (half a stop at the default Speed, still growing with Speed) shifts the look a little instead.
+const SWITCHEROO_HOP_SCALE = 0.25
+
 // The audio and the slow drift only nudge the look, never the row: a row change is a whole other picture.
 const LOOK_OFFSET_SCALE = 0.5
 
@@ -52,6 +56,7 @@ export const tieDyeFamily: FractalFamily = {
   // The Scale radius at 0.2x; the shader takes it to a power, like Bubbles.
   wholeSetRadius: 0.5,
   parameterScale: 1,
+  switcherooHopScale: SWITCHEROO_HOP_SCALE,
   shapeOffset: (_shape, offset) => ({ re: offset.re * LOOK_OFFSET_SCALE, im: 0 }),
   wholeSetCenter: complex(0),
   northAngle: 0,

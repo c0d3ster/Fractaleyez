@@ -78,6 +78,11 @@ export type FractalFamily = {
    */
   parameterScale: number
   /**
+   * Scales this Type's Switcheroo hop, which is still sized by Speed like every Type's (default 1). For a Type whose looks sit only a
+   * stop or two apart on its tour, where a full hop would flip to a different look on every beat.
+   */
+  switcherooHopScale?: number
+  /**
    * Adjusts the slow drift and audio offset (already scaled by parameterScale) added to the shape's c, for a family whose look changes
    * abruptly with small moves in some places. Without it the offset is used as is.
    */

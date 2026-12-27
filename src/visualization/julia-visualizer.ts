@@ -171,8 +171,8 @@ const MAX_SPEED_MULTIPLIER = 8
 // rotation spins the whole view about the fixed point, which keeps the loop seamless.
 const SPEED_DEFAULT = 2
 
-// Switcheroo hop size in tour points for the current Speed.
-const switcherooHopPoints = (speed: number): number => Math.max(
+// Switcheroo hop size in tour points for the current Speed, times the Type's own scale (FractalFamily.switcherooHopScale).
+export const switcherooHopPoints = (speed: number, scale = 1): number => scale * Math.max(
   SWITCHEROO_MIN_HOP_POINTS,
   SWITCHEROO_HOP_POINTS_AT_DEFAULT_SPEED * Math.pow(Math.max(SHAPE_MIN_SPEED, speed) / SPEED_DEFAULT, SWITCHEROO_HOP_SPEED_EXPONENT),
 )
@@ -865,7 +865,7 @@ export class JuliaVisualizer {
   }
 
   private hopManualShape(speed: number): void {
-    const hopDistance = switcherooHopPoints(speed) * MANUAL_HOP_DISTANCE_PER_TOUR_POINT * this.family.parameterScale
+    const hopDistance = switcherooHopPoints(speed, this.family.switcherooHopScale) * MANUAL_HOP_DISTANCE_PER_TOUR_POINT * this.family.parameterScale
     const maxRadius = hopDistance * SWITCHEROO_MAX_HOPS
     const targetRe = this.manualHomeRe + this.manualHopRe
     const targetIm = this.manualHomeIm + this.manualHopIm
@@ -1050,7 +1050,7 @@ export class JuliaVisualizer {
       if (!effects.switcheroo.value) {
         this.switcherooHop = 0
       } else if (freshBeat) {
-        const hopPoints = switcherooHopPoints(speed.value)
+        const hopPoints = switcherooHopPoints(speed.value, this.family.switcherooHopScale)
         const direction = Math.random() < 0.5 ? -hopPoints : hopPoints
         const next = this.switcherooHop + direction
         this.switcherooHop = Math.abs(next) > hopPoints * SWITCHEROO_MAX_HOPS ? this.switcherooHop - direction : next

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { switcherooHopPoints } from '../julia-visualizer'
 import { rowTourShape } from './row-tour'
 import { tieDyeFamily } from './tie-dye'
 import { BLACK_FULL, dyeShare, JAGGED_FROM, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, tieDyeLook, tieDyePixel, wrappedNoise, type TieDyeLook } from './tie-dye-math'
@@ -167,6 +168,14 @@ describe('the tie dye type', () => {
     tieDyeFamily.tour.forEach(([across, row]) => {
       if (row !== Math.round(row)) expect(tieDyeLook(across)).toEqual(SOFT)
     })
+  })
+
+  it('hops a quarter as far as other Types on Switcheroo, still growing with Speed', () => {
+    expect(tieDyeFamily.switcherooHopScale).toBe(0.25)
+    expect(switcherooHopPoints(2, tieDyeFamily.switcherooHopScale)).toBeCloseTo(0.5, 9)
+    expect(switcherooHopPoints(2)).toBeCloseTo(2, 9)
+    expect(switcherooHopPoints(20, tieDyeFamily.switcherooHopScale)).toBeCloseTo(switcherooHopPoints(20) / 4, 9)
+    expect(switcherooHopPoints(20, tieDyeFamily.switcherooHopScale)).toBeGreaterThan(2)
   })
 
   it('lets the audio and drift move the look only, never the pattern', () => {
