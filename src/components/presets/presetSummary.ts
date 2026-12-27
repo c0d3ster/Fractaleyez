@@ -87,8 +87,8 @@ export type FractalPicture = {
 export type PresetPictureSource = { kind: 'sprite'; sprite: string | null } | { kind: 'clip'; src: string } | FractalPicture
 
 // How far ahead of the camera the particles that Orbit's size is judged by are, in the scene's units: the near ones, which the fog has
-// barely dimmed. A first guess, not yet tuned on the preset list.
-const NEAR_PARTICLE_DEPTH = 250
+// barely dimmed. Set so that particles of Size 50 are as big as a logo of the default Size.
+const NEAR_PARTICLE_DEPTH = 83
 
 /** How tall a near particle is drawn, as a share of the view's height: three.js draws a point `size * viewHeight / 2 / depth` pixels across. */
 export const particleRenderedSize = (particleSize: number): number => particleSize / (2 * NEAR_PARTICLE_DEPTH)
