@@ -39,7 +39,7 @@ describe('OutlineDisperse', () => {
     expect(spreadAfter(240, 8)).toBeCloseTo(spreadAfter(240, 40))
   })
 
-  it('breaks up 5% of the screen height into a person on the quietest hit and 25% on the heaviest, whatever the Reach', () => {
+  it('breaks up 5% of the screen height into a person on the quietest hit and 25% on the heaviest at the default Reach, and more or less at others', () => {
     const depthAt = (loudness: number, reach: number): number => {
       const disperse = new OutlineDisperse()
       disperse.step(10, beat(loudness))
@@ -50,7 +50,9 @@ describe('OutlineDisperse', () => {
     expect(depthAt(0, REACH)).toBeCloseTo(0.05)
     expect(depthAt(0.5, REACH)).toBeCloseTo(0.15)
     expect(depthAt(1, REACH)).toBeCloseTo(0.25)
-    expect(depthAt(1, 0.05)).toBeCloseTo(0.25)
+    expect([depthAt(0, 0.05), depthAt(1, 0.05)].map((depth) => +depth.toFixed(3))).toEqual([0.02, 0.1])
+    expect([depthAt(0, 0.5), depthAt(1, 0.5)].map((depth) => +depth.toFixed(3))).toEqual([0.08, 0.4])
+    expect(depthAt(1, 0.375)).toBeCloseTo(0.325)
   })
 
   it('reaches out evenly up to the default Reach and more jaggedly the longer it is', () => {

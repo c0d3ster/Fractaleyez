@@ -5,9 +5,14 @@ export const DISPERSE_OUT_MS = 90
 export const DISPERSE_BACK_MS = 380
 // How far the quietest beat spreads them, as a share of the Reach. The loudest spreads them the whole Reach.
 const DISPERSE_QUIET_SHARE = 0.45
-// How deep into a person the part that breaks up goes, in screen heights: on the quietest beat and on the loudest. The Reach does not change it.
+// How deep into a person the part that breaks up goes at the default Reach, in screen heights: on the quietest beat and on the loudest.
 export const BREAK_QUIET = 0.05
 export const BREAK_LOUD = 0.25
+// The Reach scales that, so it sets the size of the whole effect: by this much at the shortest Reach and at the longest, and not at all
+// at the default. The longest stops short of twice, so the heaviest hit still leaves the middle of a person.
+const REACH_SHORTEST = 0.05
+const BREAK_AT_SHORTEST = 0.4
+const BREAK_AT_LONGEST = 1.6
 // The Reach, in screen heights, up to which the pieces reach out evenly all round, and the one where they are at their most jagged. The
 // first is the default Reach and the second the longest.
 export const JAGGED_FROM = 0.25
@@ -27,13 +32,19 @@ export type DrawnDisperse = {
   jagged: number
 }
 
+/** How much more or less of a person breaks up at a Reach than at the default one. */
+export const breakScale = (reach: number): number =>
+  reach < JAGGED_FROM
+    ? BREAK_AT_SHORTEST + (1 - BREAK_AT_SHORTEST) * clamp01((reach - REACH_SHORTEST) / (JAGGED_FROM - REACH_SHORTEST))
+    : 1 + (BREAK_AT_LONGEST - 1) * clamp01((reach - JAGGED_FROM) / (JAGGED_FULL - JAGGED_FROM))
+
 const easeOut = (share: number): number => 1 - (1 - share) ** 3
 const easeInOut = (share: number): number => share * share * (3 - 2 * share)
 
 /**
  * The Disperse: on a beat the outer part of each person breaks into pieces of several sizes that fly out past their outline, so what is
  * behind them shows through, and come back before the next beat. A heavier hit (heardLoudness) breaks up more of them, from
- * BREAK_QUIET to BREAK_LOUD deep, and throws the pieces further, up to the Reach. How far they are out depends only on how long ago the
+ * BREAK_QUIET to BREAK_LOUD deep at the default Reach and more or less at a longer or shorter one (breakScale), and throws the pieces further, up to the Reach. How far they are out depends only on how long ago the
  * beat was, so it is the same at any frame rate. A beat while they are still out throws the same pieces again from where they are, so
  * nothing jumps.
  */
@@ -61,7 +72,8 @@ export class OutlineDisperse {
     if (this.ageMs === null) return null
     const loud = DISPERSE_QUIET_SHARE + (1 - DISPERSE_QUIET_SHARE) * this.loudness
     const out = this.share()
-    return { spread: reach * loud * out, seed: this.seed, depth: (BREAK_QUIET + (BREAK_LOUD - BREAK_QUIET) * this.loudness) * out, jagged: clamp01((reach - JAGGED_FROM) / (JAGGED_FULL - JAGGED_FROM)) }
+    const deep = (BREAK_QUIET + (BREAK_LOUD - BREAK_QUIET) * this.loudness) * breakScale(reach)
+    return { spread: reach * loud * out, seed: this.seed, depth: deep * out, jagged: clamp01((reach - JAGGED_FROM) / (JAGGED_FULL - JAGGED_FROM)) }
   }
 
   clear = (): void => {
