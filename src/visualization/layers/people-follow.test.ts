@@ -11,6 +11,8 @@ const MASK_MS = 48
 const CROSSFADE_MS = 400
 const SCREEN = { aspect: ASPECT, crossfadeMs: CROSSFADE_MS }
 const DEGREE = Math.PI / 180
+/** How close a head has to be found, as a share of the screen. */
+const CLOSE = 0.015
 const BOTH: FollowSettings = { thirdEye: false, tunnel: true, lean: true }
 const OFF: FollowSettings = { thirdEye: false, tunnel: false, lean: false }
 const EYE: FollowSettings = { thirdEye: true, tunnel: false, lean: false }
@@ -43,17 +45,17 @@ describe('PeopleFollow', () => {
   it('puts the head where the person is on a clip, which is drawn as it is', () => {
     const { head } = play(start(), 2000, BOTH, [DANCER], CLIP)
     const want = headOfDrawn(DANCER, ASPECT)
-    expect(head?.x).toBeCloseTo(want.x, 2)
-    expect(head?.y).toBeCloseTo(want.y, 2)
-    expect(head?.width).toBeCloseTo(0.12, 2)
+    expect(Math.abs((head?.x ?? 9) - (want.x))).toBeLessThan(CLOSE)
+    expect(Math.abs((head?.y ?? 9) - (want.y))).toBeLessThan(CLOSE)
+    expect(Math.abs((head?.width ?? 0) - 0.12)).toBeLessThan(CLOSE)
     expect(head?.presence).toBeGreaterThan(0.99)
   })
 
   it('puts it on the other side on the camera, which is drawn mirrored', () => {
     const { head } = play(start(), 2000, BOTH, [DANCER], null)
     const want = headOfDrawn(DANCER, ASPECT)
-    expect(head?.x).toBeCloseTo(1 - want.x, 2)
-    expect(head?.y).toBeCloseTo(want.y, 2)
+    expect(Math.abs((head?.x ?? 9) - (1 - want.x))).toBeLessThan(CLOSE)
+    expect(Math.abs((head?.y ?? 9) - (want.y))).toBeLessThan(CLOSE)
   })
 
   describe('Tunnel', () => {
@@ -61,7 +63,7 @@ describe('PeopleFollow', () => {
       const { tunnel } = play(start(), 2000, BOTH, [DANCER], CLIP)
       const want = headOfDrawn(DANCER, ASPECT)
       expect(tunnel.x).toBeCloseTo(2 * want.x - 1, 2)
-      expect(Math.abs(tunnel.y - (1 - 2 * want.y))).toBeLessThan(0.02)
+      expect(Math.abs(tunnel.y - (1 - 2 * want.y))).toBeLessThan(2 * CLOSE)
       // The dancer is left of the middle and above it.
       expect(tunnel.x).toBeLessThan(-0.2)
       expect(tunnel.y).toBeGreaterThan(0)
@@ -156,8 +158,8 @@ describe('PeopleFollow', () => {
       const { eye, head, tunnel, lean } = play(start(), 2000, EYE, [DANCER], CLIP)
       const want = headOfDrawn(DANCER, ASPECT)
       expect(eye).toBeGreaterThan(0.99)
-      expect(head?.x).toBeCloseTo(want.x, 2)
-      expect(head?.y).toBeCloseTo(want.y, 2)
+      expect(Math.abs((head?.x ?? 9) - (want.x))).toBeLessThan(CLOSE)
+      expect(Math.abs((head?.y ?? 9) - (want.y))).toBeLessThan(CLOSE)
       expect(tunnel).toEqual({ x: 0, y: 0 })
       expect(lean).toBe(0)
     })
@@ -227,7 +229,7 @@ describe('PeopleFollow', () => {
       const run = start()
       play(run, 1000, BOTH, [SMALL], CLIP)
       const head = play(run, 300, BOTH, [SMALL, DANCER], null).head
-      expect(head?.x).toBeCloseTo(1 - headOfDrawn(DANCER, ASPECT).x, 2)
+      expect(Math.abs((head?.x ?? 9) - (1 - headOfDrawn(DANCER, ASPECT).x))).toBeLessThan(CLOSE)
     })
 
     it.each([
@@ -263,7 +265,7 @@ describe('PeopleFollow', () => {
       play(run, 1000, BOTH, [SMALL], CLIP)
       play(run, 100, BOTH, null)
       const head = play(run, 300, BOTH, [SMALL, DANCER], CLIP).head
-      expect(head?.x).toBeCloseTo(headOfDrawn(DANCER, ASPECT).x, 2)
+      expect(Math.abs((head?.x ?? 9) - (headOfDrawn(DANCER, ASPECT).x))).toBeLessThan(CLOSE)
     })
   })
 

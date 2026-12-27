@@ -70,6 +70,17 @@ export class PeopleFinder {
 
   preload = (): void => this.model.preload()
 
+  /** Goes to a lighter model, where there is one. */
+  lighten = (): void => this.model.lighten?.()
+
+  canLighten = (): boolean => this.model.canLighten?.() ?? false
+
+  preferLight = (isPreferred: boolean): void => this.model.preferLight?.(isPreferred)
+
+  isSwitching = (): boolean => this.model.isSwitching?.() ?? false
+
+  isLight = (): boolean => this.model.isLight?.() ?? false
+
   prepareOffline = (): Promise<boolean> => this.model.prepareOffline()
 
   /** Nothing is coming to take the last outline's place. */

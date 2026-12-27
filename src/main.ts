@@ -458,7 +458,7 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
 }
 
 if (new URLSearchParams(window.location.search).get('masks') === '1') {
-  void import(/* webpackChunkName: "mask-readout" */ './visualization/perf/mask-readout').then(({ startMaskReadout }) => startMaskReadout(peopleRegions.getState))
+  void import(/* webpackChunkName: "mask-readout" */ './visualization/perf/mask-readout').then(({ startMaskReadout }) => startMaskReadout(() => ({ ...peopleRegions.getState(), model: peopleRegions.isLight() ? 'light' : 'full' })))
 }
 
 window.setTimeout(() => {

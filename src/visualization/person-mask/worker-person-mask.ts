@@ -15,6 +15,8 @@ import { WorkerCode } from './worker-code'
 // webpack.config.js keeps the chunk of this name in one file.
 const workerCode = new WorkerCode(/* webpackChunkName: "person-mask-worker" */ new URL('./person-mask.worker.ts', import.meta.url))
 
+const lightWorkerCode = new WorkerCode(/* webpackChunkName: "light-mask-worker" */ new URL('./light-mask.worker.ts', import.meta.url))
+
 // How long the worker may go without a sign of life. Loading includes starting the model, which reports nothing while it compiles, and
 // lasts until the first mask.
 const LOADING_TIMEOUT_MS = 60_000
@@ -40,7 +42,14 @@ export const captureFrame = (frame: CameraFrame): VideoFrame | null => {
 }
 
 /** What PeopleRegions asks of the model. The real one is WorkerPersonMask, and FakeMaskModel stands in for it. */
-export type PeopleMaskModel = Pick<WorkerPersonMask, 'start' | 'stop' | 'getState' | 'update' | 'idle' | 'getLatest' | 'preload' | 'prepareOffline'>
+export type PeopleMaskModel = Pick<WorkerPersonMask, 'start' | 'stop' | 'getState' | 'update' | 'idle' | 'getLatest' | 'preload' | 'prepareOffline'> & {
+  /** Only a model with a lighter one to go to has these (ModelPicker). */
+  lighten?: () => void
+  canLighten?: () => boolean
+  preferLight?: (isPreferred: boolean) => void
+  isSwitching?: () => boolean
+  isLight?: () => boolean
+}
 
 /**
  * Finds people with the real model, in a worker. Nothing is downloaded and no worker exists until `start`. It works on one frame at a time
@@ -64,8 +73,14 @@ export class WorkerPersonMask implements PersonMaskSource {
   private sentArrival: number | null = null
   private sentFrame: CameraFrame | null = null
 
+  isLight = (): boolean => this.usesLight
+
   /** `filesUrl` is where the hosted model files are: the R2 bucket's public URL. */
-  constructor(private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '', private readonly code: WorkerCode = workerCode) {
+  constructor(
+    private readonly filesUrl: string = process.env.R2_PUBLIC_URL ?? '',
+    private readonly code: WorkerCode = workerCode,
+    private readonly usesLight = false,
+  ) {
     this.preloading = new ModelPreload(code)
   }
 
@@ -85,13 +100,13 @@ export class WorkerPersonMask implements PersonMaskSource {
 
   /** Downloads the model for later, without starting it (see ModelPreload). */
   preload = (): void => {
-    if (!this.worker) this.preloading.start(this.filesUrl)
+    if (!this.worker && !this.usesLight) this.preloading.start(this.filesUrl)
   }
 
   /** Downloads and starts the model, unless that is already done or under way. After a failure it tries again. */
   start = (): void => {
     if (this.worker) return
-    if (!this.filesUrl) return this.fail('no-address', 'This build does not say where the model is (R2_PUBLIC_URL)')
+    if (!this.filesUrl && !this.usesLight) return this.fail('no-address', 'This build does not say where the model is (R2_PUBLIC_URL)')
     if (typeof Worker === 'undefined' || typeof VideoFrame === 'undefined') return this.fail('worker', 'This browser cannot send camera frames to a worker')
     this.silentMs = 0
     try {
@@ -244,7 +259,7 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.release()
     // It may have been waiting for a preload that stalled. The next start then downloads by itself.
     this.preloading.cancel()
-    console.warn(`People regions are off: ${message}`)
+    console.warn(`The people model stopped: ${message}`)
     this.setState({ status: 'failed', reason, message })
   }
 
@@ -253,3 +268,6 @@ export class WorkerPersonMask implements PersonMaskSource {
     this.listeners.forEach((listener) => listener())
   }
 }
+
+/** Finds people with the light model, for phones: about as fast as the camera there, where the large one manages 3 pictures a second. */
+export const createLightPersonMask = (): WorkerPersonMask => new WorkerPersonMask('', lightWorkerCode, true)

@@ -1,18 +1,23 @@
 import * as THREE from 'three'
 
 import { clipOutlinesUrl } from '../../config/video.config'
+import { isPhone } from '../../utils/isPhone'
+import { AUTO_MASK_SLOW_PER_S, AUTO_SLOW_FOR_MS } from '../../config/quality.config'
 import { cameraSource, CameraSource } from '../camera-source'
 import { stepOpacity } from '../layers/fade'
+import { loadTracker } from '../load-tracker'
 import { perfProbe } from '../perf'
+import { qualityController } from '../quality-controller'
 import { CameraCapture, CameraPicture } from './camera-capture'
 import type { MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
 import type { Mask, PersonShape } from './masks'
+import { ModelPicker } from './model-picker'
 import { MaskReading, ModelRate } from './model-rate'
 import { FakeMaskModel } from './fake-mask-model'
 import { PeopleFinder, PeopleTarget } from './people-finder'
 import { SavedOutlines } from './saved-outlines'
-import { PeopleMaskModel, WorkerPersonMask } from './worker-person-mask'
+import { createLightPersonMask, PeopleMaskModel, WorkerPersonMask } from './worker-person-mask'
 
 const FADE_MS = 400
 const FRESH_MS = 100
@@ -109,6 +114,8 @@ type PeopleRegionsOptions = {
   saved?: SavedOutlines
   camera?: Pick<CameraSource, 'acquire' | 'getState' | 'retry'>
   now?: () => number
+  /** Whether the viewer wants the light model where the large one would run, too. */
+  prefersLight?: () => boolean
 }
 
 /**
@@ -144,14 +151,19 @@ export class PeopleRegions {
   private hasRetried = false
   private readonly holds = new Set<{ targets: readonly PeopleTarget[]; settle: () => void }>()
   private cameraWaitMs = 0
+  private readonly prefersLight: () => boolean
+  // How long the large model has been too slow, without a break.
+  private slowMs = 0
+  private wasLight = false
   // Kept while the camera is only being retried, so the failure does not blink away every couple of seconds.
   private cameraError: string | null = null
 
-  constructor({ mask = new WorkerPersonMask(), saved, camera = cameraSource, now = () => performance.now() }: PeopleRegionsOptions = {}) {
+  constructor({ mask = new WorkerPersonMask(), saved, camera = cameraSource, now = () => performance.now(), prefersLight = () => false }: PeopleRegionsOptions = {}) {
     this.mask = new PeopleFinder(mask, saved)
     this.camera = camera
     this.capture = new CameraCapture(camera)
     this.now = now
+    this.prefersLight = prefersLight
     this.picture.generateMipmaps = false
   }
 
@@ -213,10 +225,18 @@ export class PeopleRegions {
   /** Masks a second lately, or null while there is nothing to count. */
   getMaskRate = (): number | null => (this.view ? this.rate.get() : null)
 
-  /** Masks a second the model can make, for Auto quality. Regions that failed are not in use, and saved outlines cost no model. */
+  /** Whether the light model finds the people now. */
+  isLight = (): boolean => this.mask.isLight()
+
+  /**
+   * Masks a second the model can make, for Auto quality. Regions that failed are not in use, and saved outlines cost no model. A slow model
+   * with a lighter one to go to is not Auto's to solve: it holds the tier until the lighter one runs.
+   */
   getModelRate = (): MaskReading => {
     if (!this.isInUse || !this.isRunning || this.state.phase === 'failed' || this.mask.isSaved()) return null
-    return (this.view ? this.modelRate.get() : null) ?? 'unknown'
+    const rate = this.view ? this.modelRate.get() : null
+    if (rate === null || this.mask.isSwitching() || (rate < AUTO_MASK_SLOW_PER_S && this.mask.canLighten())) return 'unknown'
+    return rate
   }
 
   /**
@@ -293,6 +313,7 @@ export class PeopleRegions {
   private run = (source: PeopleSource | null, holdsCamera: boolean, deltaTime: number, upload: (texture: THREE.Texture) => void): void => {
     this.clearKeepTimers()
     this.isRunning = true
+    this.mask.preferLight(this.prefersLight())
     const isCameraNext = source?.kind === 'clip' && source.isCameraNext === true
     const held = [...this.holds].flatMap(({ targets }) => targets)
     const shown = source ? [source.kind === 'clip' ? source.name : null] : []
@@ -347,11 +368,27 @@ export class PeopleRegions {
     }
     this.rate.step(deltaTime, isNew)
     this.modelRate.step(deltaTime, isNewPicture, isNew)
+    this.judgeModel(deltaTime)
     if (deltaTime < GAP_MAX_MS) perfProbe.share('people.maskUnder100ms', age < FRESH_MS, deltaTime)
     const clip = this.clips.get(takenFrom) ?? null
     // The people of another clip or the camera are not these: they do not fade into each other (VideoLayer.stepOutline fades both with their pictures).
     const before = this.view?.clip === clip ? this.view.strength : target
     this.view = { picture: this.picture, arrivedAt, clip, mask, cells, people, isSaved: this.mask.isSaved(), strength: stepOpacity(before, target, deltaTime, FADE_MS) }
+  }
+
+  /** Goes to the light model once the large one has been too slow for a while. What is loading slows it too, but only for a moment. */
+  private judgeModel = (deltaTime: number): void => {
+    if (this.mask.isLight() !== this.wasLight) {
+      this.wasLight = this.mask.isLight()
+      // The other model's masks say nothing about this one.
+      this.modelRate.reset()
+    }
+    const rate = this.modelRate.get()
+    const isSlow = rate !== null && rate < AUTO_MASK_SLOW_PER_S && !this.mask.isSaved() && this.mask.canLighten() && !loadTracker.isBusy()
+    this.slowMs = isSlow ? this.slowMs + Math.min(deltaTime, GAP_MAX_MS) : 0
+    if (this.slowMs < AUTO_SLOW_FOR_MS) return
+    this.slowMs = 0
+    this.mask.lighten()
   }
 
   private clearView = (): void => {
@@ -391,31 +428,53 @@ export class PeopleRegions {
 }
 
 const FAKE_MASK_PARAM = 'fakeMask'
+const PEOPLE_MODEL_PARAM = 'people'
 const FAKE_LOAD_MS = 6000
 
 /**
  * `?fakeMask=1` in the address puts a made-up outline in the model's place (FakeMaskModel), for the bench scripts and for a machine that
  * cannot run the model. `?fakeMask=slow` also pretends to download it first. Null without it.
  */
-const fakeMaskSetting = (): string | null => {
+const addressSetting = (name: string): string | null => {
   try {
-    return typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(FAKE_MASK_PARAM)
+    return typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(name)
   } catch {
     return null
   }
 }
 
-const fakeMask = fakeMaskSetting()
+const fakeMask = addressSetting(FAKE_MASK_PARAM)
 
-/** Whether the people model can run here at all: it needs WebGPU. The fake one runs anywhere. */
-export const canRunPeopleModel = (): boolean => fakeMask !== null || (typeof navigator !== 'undefined' && 'gpu' in navigator)
+const wantedModel = addressSetting(PEOPLE_MODEL_PARAM)
+
+/**
+ * Phones get the light model, which keeps up with their camera. Anything else starts with the large one and goes to the light one where that
+ * cannot run or is too slow, or on Saver. `?people=light` and `?people=full` in the address keep to one, to compare them or for a show.
+ */
+const createModel = (): PeopleMaskModel => {
+  if (fakeMask !== null) return new FakeMaskModel(fakeMask === 'slow' ? FAKE_LOAD_MS : 0)
+  if (wantedModel === 'full') return new WorkerPersonMask()
+  if (wantedModel === 'light' || isPhone()) return createLightPersonMask()
+  return new ModelPicker(new WorkerPersonMask(), createLightPersonMask())
+}
+
+/** Whether a people model can run here at all. The light one only needs to pass camera frames to a worker, and the large one WebGPU. */
+export const canRunPeopleModel = (): boolean => {
+  if (fakeMask !== null) return true
+  if (typeof navigator === 'undefined') return false
+  return wantedModel === 'full' ? 'gpu' in navigator : typeof VideoFrame !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+}
 
 /** `canRunPeopleModel`, or these are clips with their people already found, which any machine can play. */
 export const canShowPeople = (clips: readonly string[]): boolean =>
   canRunPeopleModel() || (clips.length > 0 && clips.every((clip) => clipOutlinesUrl(clip) !== null))
 
 /** The page's one set of regions, shared by the pipeline and the UI (the pop-out window included). */
-export const peopleRegions = new PeopleRegions(fakeMask === null ? { saved: new SavedOutlines(clipOutlinesUrl) } : { mask: new FakeMaskModel(fakeMask === 'slow' ? FAKE_LOAD_MS : 0) })
+export const peopleRegions = new PeopleRegions({
+  mask: createModel(),
+  ...(fakeMask === null && { saved: new SavedOutlines(clipOutlinesUrl) }),
+  prefersLight: () => qualityController.getSetting() === 'saver',
+})
 
 /** Whether people can be found in these clips or the camera: neither the model, where it is needed, nor the camera has failed. */
 export const canFindPeople = (clips: readonly string[]): boolean => canShowPeople(clips) && peopleRegions.getState().phase !== 'failed'

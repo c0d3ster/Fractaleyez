@@ -22,6 +22,8 @@ export type DrawnPerson = {
   raised?: readonly ('left' | 'right')[]
   /** The hands meet over the head, so the head is no longer a top of the outline. */
   joined?: boolean
+  /** The shoulders are up beside the head, so no neck shows. */
+  shrugged?: boolean
 }
 
 /** How far above the hips the middle of a drawn person's head is, in head radii. The head is 1.3 times as tall as it is wide. */
@@ -34,7 +36,7 @@ const distanceTo = ({ x, y }: Point, { from, to }: Limb): number => {
 }
 
 /** The parts of a person as capsules: a torso with round shoulders, a head on a short neck, and any raised arms. `u` is to their right as seen, `v` up, in head radii. */
-const limbsOf = ({ x, y, head, lean = 0, raised = [], joined = false }: DrawnPerson): Limb[] => {
+const limbsOf = ({ x, y, head, lean = 0, raised = [], joined = false, shrugged = false }: DrawnPerson): Limb[] => {
   const at = (u: number, v: number): Point => ({
     x: x + head * (u * Math.cos(lean) + v * Math.sin(lean)),
     y: y + head * (u * Math.sin(lean) - v * Math.cos(lean)),
@@ -44,6 +46,7 @@ const limbsOf = ({ x, y, head, lean = 0, raised = [], joined = false }: DrawnPer
     limb([0, 0], [0, 4.2], 2),
     limb([0, HEAD_HEIGHT - 0.3], [0, HEAD_HEIGHT + 0.3], 1),
     limb([0, 6], [0, 7], 0.45),
+    ...(shrugged ? [limb([-1.5, 5.6], [1.5, 5.6], 1.1)] : []),
     ...raised.map((side) => {
       const sign = side === 'left' ? -1 : 1
       return limb([sign * 1.9, 4.6], joined ? [0, 11] : [sign * 2.6, 10.2], 0.45)

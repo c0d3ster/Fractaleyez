@@ -3,6 +3,7 @@ public/*.js*
 public/app.js
 # public/*.png TODO: copy-webpack-plugin or other means of referencing sprite image
 public/*.svg
+public/people-model/
 
 # Dependency directory
 node_modules/
