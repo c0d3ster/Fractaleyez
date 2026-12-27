@@ -123,6 +123,13 @@ describe('the nebula type', () => {
     expect(counts.filter((count) => count >= 0).length).toBeGreaterThan(counts.length * 0.6)
   })
 
+  it('circles slowly and steadily: two minutes a circle at the default Speed (a zoom loop takes 25 s), whatever the music does', () => {
+    expect(nebulaFamily.loopPace).toBeCloseTo(25 / 120, 9)
+    expect(nebulaFamily.musicPace).toBe(0)
+    // The fractal layer leaves the pace alone otherwise: the multiplier equals the reference.
+    expect(nebulaFamily.fixedPoint({ re: 0.42, im: 0.27 }, null).lambdaMag).toBeCloseTo(nebulaFamily.referenceMultiplier!, 9)
+  })
+
   it('scales the audio and drift well down, since a small change of angle is a big change of shape', () => {
     const offset = nebulaFamily.shapeOffset?.({ re: 0.42, im: 0.27 }, { re: 0.2, im: -0.1 })
     expect(offset?.re).toBeCloseTo(0.03, 9)

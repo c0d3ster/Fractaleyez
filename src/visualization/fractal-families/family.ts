@@ -104,6 +104,17 @@ export type FractalFamily = {
    * ln|lambda| per period, and the families' multipliers range much wider than z^2 + c's. Unset keeps the loop speed as it is.
    */
   referenceMultiplier?: number
+  /**
+   * Multiplies the loop's speed, for a family whose motion is not a zoom and wants a pace of its own (Nebula's camera circles far
+   * slower than a zoom dives). Speed, the music and Wob Wob still scale it. Unset is 1.
+   */
+  loopPace?: number
+  /**
+   * How much the music's energy speeds the loop: 1 (unset) is the full multiplier every Type's zoom gets, 0 none, so the loop runs at
+   * a steady pace set by Speed alone. The multiplier follows each frame's energy, which gives a zoom its punch but makes a slow camera
+   * lurch.
+   */
+  musicPace?: number
   /** Where the zoom dives and how it loops, for parameter c. `previous` is the last frame's fixed point, to stay on the same one. */
   fixedPoint: (c: Complex, previous: Complex | null) => FixedPointResult
   step: StepInPlace

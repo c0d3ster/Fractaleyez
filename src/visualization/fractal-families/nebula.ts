@@ -20,10 +20,14 @@ const TOUR = Array.from({ length: TOUR_STOPS }, (_, k) => {
 // A small change of angle is a big change of shape, so the audio and the slow drift are scaled well down.
 const ANGLE_OFFSET_SCALE = 0.15
 
-// The camera circles half a turn per loop period. This multiplier per period, against the reference below, halves the loop's pace, so
-// a full circle takes about 50 s at the default Speed.
-const PERIOD_MULTIPLIER = 16
-const REFERENCE_MULTIPLIER = 4
+// The camera circles half a turn per loop period, and a loop is two periods, so one loop is one full circle. A zoom's loop takes 25 s
+// at the default Speed with no music (the fractal layer's base loop speed), which is far too fast for a camera drifting round a cloud:
+// this is how long the circle takes instead, at a steady pace. The Speed slider scales it; the music does not (musicPace 0), since its
+// multiplier follows each frame's energy and made the camera lurch. The music shows in the Glow and in the shape instead.
+const ZOOM_LOOP_SECONDS = 25
+const CIRCLE_SECONDS = 120
+// The multiplier only has to be a zoom the fractal layer leaves at its own pace (it equals the reference).
+const PERIOD_MULTIPLIER = 4
 
 // The thumbnail's counts: a few steps through the palette for the hue, and black (-1) where the cloud is too thin to see.
 const THUMB_STEPS = nebulaSteps(QUALITY_PROFILES.balanced.fractalIterations)
@@ -43,7 +47,7 @@ export const nebulaFamily: FractalFamily = {
   pickerRow: 2,
   mathName: 'Ray-marched kaleidoscopic IFS, close to a Mandelbox',
   formula: 'fold, turn, sphere fold, nine times',
-  description: 'Soft colored cloud around a folded 3D shape, lit along each ray. The camera circles it and swings in and out.',
+  description: 'Soft colored cloud around a folded 3D shape, lit along each ray. The camera drifts slowly round it and swings in and out.',
   tour: TOUR,
   // The right end of the tour, where the cloud gathers into rings around dark centers.
   famousShapes: [{ name: 'Cells', re: TOUR[TOUR_STOPS - 1]![0], im: TOUR[TOUR_STOPS - 1]![1], tourStop: TOUR_STOPS - 1 }],
@@ -60,10 +64,12 @@ export const nebulaFamily: FractalFamily = {
   northAngle: 0,
   // Every view loops exactly (half a turn of the camera is the same picture), so no view needs the breathing zoom.
   seamSafeRadius: Number.POSITIVE_INFINITY,
-  referenceMultiplier: REFERENCE_MULTIPLIER,
+  referenceMultiplier: PERIOD_MULTIPLIER,
+  loopPace: ZOOM_LOOP_SECONDS / CIRCLE_SECONDS,
+  musicPace: 0,
   diveSettlesWide: true,
   lockLayoutUnused: true,
-  // There is no fixed point to dive into: the motion is the shader's own camera. The multiplier only sets the loop's pace.
+  // There is no fixed point to dive into: the motion is the shader's own camera, at the pace loopPace sets.
   fixedPoint: () => fixedPointResult(complex(0), complex(PERIOD_MULTIPLIER), complex(0), complex(0)),
   // Not an escape-time set: nothing iterates on the CPU, and every point "escapes" at once, so the layout lock finds nothing to follow.
   step: () => undefined,

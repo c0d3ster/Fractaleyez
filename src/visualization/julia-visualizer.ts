@@ -994,7 +994,8 @@ export class JuliaVisualizer {
 
     // Wob Wob: like Hopalong's backward jerk on a beat, the zoom recoils (briefly reverses) while the peak decays.
     const wobWobFactor = effects.wobWob.value ? 1 - WOBWOB_RECOIL * peakValue : 1
-    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (LOOP_PERIODS / this.loopPeriods) * this.wideDiveFactor() * dt
+    const musicPace = Math.pow(musicSpeedMultiplier, this.family.musicPace ?? 1)
+    const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicPace * wobWobFactor * this.zoomRateFactor() * (this.family.loopPace ?? 1) * (LOOP_PERIODS / this.loopPeriods) * this.wideDiveFactor() * dt
     this.loopProgress += progressDelta
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
     const { isLeaving } = this.sections
