@@ -8,8 +8,8 @@ import { Mask, maskFromGrids, PersonShape, shapesFromGrids } from './masks'
 import { loadModelFiles } from './model-cache'
 import { CUTOFF, INPUT_SIZE } from './model-settings'
 import { preprocess } from './preprocess'
+import { throttled } from './throttled'
 
-const PROGRESS_MS = 100
 const SESSION_OPTIONS: ort.InferenceSession.SessionOptions = {
   // Only one provider is named, so the runtime fails instead of quietly moving the whole model to the CPU.
   executionProviders: ['webgpu'],
@@ -30,17 +30,6 @@ type OpenOptions = {
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-/** Reports at most every PROGRESS_MS, and always the end. */
-export const throttled = (onProgress: OpenOptions['onProgress']): OpenOptions['onProgress'] => {
-  let reportedAt = -PROGRESS_MS
-  return (loaded, total) => {
-    const now = performance.now()
-    if (loaded < total && now - reportedAt < PROGRESS_MS) return
-    reportedAt = now
-    onProgress(loaded, total)
-  }
-}
 
 const outputOf = (outputs: ort.InferenceSession.ReturnType, name: string): { data: Float32Array; dims: readonly number[] } => {
   const output = outputs[name]

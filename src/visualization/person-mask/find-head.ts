@@ -26,7 +26,9 @@ const MAX_AWAY = 3
 /** Where the chest is read for the tilt, in head heights below the middle of the head, and how far to its sides, in head widths. */
 const CHEST = [1, 3] as const
 const CHEST_REACH = 1.5
-/** How often the best place is looked for again between the cells, half as far each time. */
+/** About how many places are tried: someone close up fills far more cells, so only every second or third row and column is, which their large head can't hide between. */
+const PLACES = 150
+/** How often the best place is looked for again in between, half as far each time. */
 const REFINEMENTS = 3
 const GROW = 1.13
 
@@ -121,14 +123,17 @@ export const findHead = (cells: Mask, aspect: number, near: Pick<HeadReading, 'x
     if (score !== null && score > least) best = { x, y, half, score }
   }
   // From the top down, where the head most likely is: the sooner a good place is found, the more of the rest is skipped.
-  for (const place of body.filter((candidate) => upOf(candidate) >= 0).sort((a, b) => upOf(b) - upOf(a))) {
+  const upper = body.filter((place) => upOf(place) >= 0)
+  const stride = Math.max(1, Math.floor(Math.sqrt(upper.length / PLACES)))
+  const isTried = ({ x, y }: { x: number; y: number }): boolean => Math.floor((x / aspect) * cells.width) % stride === 0 && Math.floor(y * cells.height) % stride === 0
+  for (const place of upper.filter(isTried).sort((a, b) => upOf(b) - upOf(a))) {
     halves.forEach((half) => consider(place.x, place.y, half))
   }
   const found = (): Place | null => best
   for (let pass = 1; pass <= REFINEMENTS; pass++) {
     const from = found()
     if (!from) return null
-    const [stepX, stepY] = [aspect / cells.width / 2 ** pass, 1 / cells.height / 2 ** pass]
+    const [stepX, stepY] = [(stride * aspect) / cells.width / 2 ** pass, stride / cells.height / 2 ** pass]
     for (const across of [-1, 0, 1]) for (const down of [-1, 0, 1]) consider(from.x + across * stepX, from.y + down * stepY, from.half)
     // The sizes tried are about a quarter apart.
     if (!last) for (const grow of [1 / GROW, GROW]) consider(from.x, from.y, from.half * grow ** (1 / 2 ** (pass - 1)))

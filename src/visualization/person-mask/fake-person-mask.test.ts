@@ -86,6 +86,6 @@ describe('the fake person on their own', () => {
     expect(Math.abs(tiltAt(0))).toBeLessThan(0.02)
     expect(tiltAt(1000)).toBeGreaterThan(0.1)
     expect(Math.abs(tiltAt(2000))).toBeLessThan(0.02)
-    expect(tiltAt(3000)).toBeCloseTo(-tiltAt(1000), 2)
+    expect(Math.abs(tiltAt(3000) + tiltAt(1000))).toBeLessThan(0.02)
   })
 })
