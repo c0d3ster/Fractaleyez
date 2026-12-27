@@ -116,30 +116,76 @@ describe('orbit types', () => {
 })
 
 describe('Hopalong', () => {
-  it('draws a layer of a few sprites exactly as before the types', () => {
+  // No point to turn about (see `turnCentre`), so nothing is mirrored and the orbit is the plain attractor.
+  const NO_CENTRE: OrbitParams = { a: 1, b: 0, c: 10, d: 1, e: 0 }
+
+  it('draws the plain orbit, to the last bit, when four layers are traced side by side', () => {
+    // Under FIGURE_POINTS nothing is reseeded either. 9 layers: two groups of four and one on its own.
     vi.spyOn(Math, 'random').mockImplementation(seededRandom())
-    const before = originalHopalong(DEFAULTS, 3, 400)
+    const before = originalHopalong(NO_CENTRE, 9, 400)
     vi.spyOn(Math, 'random').mockImplementation(seededRandom())
-    const after = collect(hopalongType, DEFAULTS, 3, 400).flatMap(({ x, y }) => [x, y])
+    const after = collect(hopalongType, NO_CENTRE, 9, 400).flatMap(({ x, y }) => [x, y])
     expect(after).toEqual(before)
   })
 
-  it('places every particle on the original orbit or on its half-turn image', () => {
+  it('places every particle on the original orbit or on the half-turn image of one of its layer', () => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom())
     const before = originalHopalong(DEFAULTS, 3, 2000)
     vi.spyOn(Math, 'random').mockImplementation(seededRandom())
     const after = collect(hopalongType, DEFAULTS, 3, 2000)
     const [centreX, centreY] = turnCentre(DEFAULTS)!
+    const key = (x: number, y: number): string => `${x.toFixed(9)},${y.toFixed(9)}`
     let moved = 0
-    after.forEach(({ x, y }, index) => {
-      const wasX = before[index * 2]!
-      const wasY = before[index * 2 + 1]!
-      if (x === wasX && y === wasY) return
-      moved++
-      expect(x).toBeCloseTo(2 * centreX - wasX, 9)
-      expect(y).toBeCloseTo(2 * centreY - wasY, 9)
-    })
+    for (let layer = 0; layer < 3; layer++) {
+      const images = new Set<string>()
+      for (let i = 0; i < 2000; i++) images.add(key(2 * centreX - before[(layer * 2000 + i) * 2]!, 2 * centreY - before[(layer * 2000 + i) * 2 + 1]!))
+      for (let i = 0; i < 2000; i++) {
+        const index = layer * 2000 + i
+        const { x, y } = after[index]!
+        if (x === before[index * 2]! && y === before[index * 2 + 1]!) continue
+        moved++
+        expect(images.has(key(x, y))).toBe(true)
+      }
+    }
+    expect(moved).toBeGreaterThan(0)
     expect(moved).toBeLessThan(after.length / 2)
+  })
+
+  it('draws a layer of a few sprites as pairs facing each other across the centre', () => {
+    // Sprites are written from the point they turn about, so that point is the origin here.
+    const sprites: OrbitParams = { a: 2, b: 0.69, c: 5.6, d: 0.6, e: 0.8 }
+    expect(turnCentre(sprites)).toBeDefined()
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
+    const points = collect(hopalongType, sprites, 10, 20)
+    for (let layer = 0; layer < 10; layer++) {
+      const own = points.filter(({ s }) => s === layer)
+      // A sprite counts as paired when another sits on its image, give or take the grid's reach (3% of the layer's size).
+      const size = Math.max(...own.map(({ x, y }) => Math.max(Math.abs(x), Math.abs(y))))
+      const paired = own.filter(({ x, y }) => own.some((other) => Math.abs(other.x + x) < 0.06 * size && Math.abs(other.y + y) < 0.06 * size))
+      // At most one is left over when the unpaired ones were an odd number.
+      expect(paired.length).toBeGreaterThanOrEqual(19)
+    }
+  })
+
+  it('draws four sprites in a square around the origin', () => {
+    // The first three hops from the origin are quarter turns around the turning point and the fourth jumps away: it takes the empty
+    // corner instead.
+    const corners = collect(hopalongType, { a: 2.5, b: 0.06, c: 5.9, d: 1, e: 0.5 }, 1, 4)
+    const [first, second, third, fourth] = corners
+    expect(third!.x).toBeCloseTo(-first!.x, 2)
+    expect(third!.y).toBeCloseTo(-first!.y, 2)
+    expect(fourth!.x).toBeCloseTo(-second!.x, 9)
+    expect(fourth!.y).toBeCloseTo(-second!.y, 9)
+    // A quarter turn from one corner to the next.
+    expect(second!.x).toBeCloseTo(first!.y, 2)
+    expect(second!.y).toBeCloseTo(-first!.x, 2)
+    // The fit's box (everything written, plus the origin) is a square centred on the origin.
+    const reach = (pick: (point: { x: number; y: number }) => number): number[] => [Math.min(0, ...corners.map(pick)), Math.max(0, ...corners.map(pick))]
+    const [left, right] = reach(({ x }) => x)
+    const [bottom, top] = reach(({ y }) => y)
+    expect(left! + right!).toBeCloseTo(0, 2)
+    expect(bottom! + top!).toBeCloseTo(0, 2)
+    expect(right! - left!).toBeCloseTo(top! - bottom!, 2)
   })
 
   // The squareMandala preset: a chain of three circles, where a seed a hair off lands on the ring of circles around it instead.
@@ -210,7 +256,9 @@ describe('Hopalong', () => {
     expect(left).toBeGreaterThan(350)
     expect(left).toBeLessThan(550)
 
-    expect(fillGrid(4)).toBe(8)
+    // A few sprites are read on the finest grid, a drawn figure coarser the fewer particles it has.
+    expect(fillGrid(4)).toBe(128)
+    expect(fillGrid(500)).toBe(46)
     expect(fillGrid(4832)).toBe(128)
     // No turning point on the right of the flip line.
     expect(turnCentre({ a: 1, b: 0, c: 10, d: 1, e: 0 })).toBeUndefined()
@@ -306,10 +354,6 @@ describe('Hopalong', () => {
     })
     layerSeeds(sprites, 10, 20)
     expect(draws).toBe(20)
-    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
-    const before = originalHopalong(sprites, 10, 20)
-    vi.spyOn(Math, 'random').mockImplementation(seededRandom())
-    expect(collect(hopalongType, sprites, 10, 20).flatMap(({ x, y }) => [x, y])).toEqual(before)
   })
 
   it('keeps the default knob names and defaults', () => {

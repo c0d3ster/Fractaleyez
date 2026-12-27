@@ -34,22 +34,32 @@ Moving the flip line through the turning point does make every figure whole, but
 
 ## Fix
 
-Both parts are in `orbit-types/hopalong.ts` and apply to layers of 500 particles or more. A layer of fewer is a handful of sprites and is placed exactly as before.
+Both parts are in `orbit-types/hopalong.ts`.
 
-1. **Every layer on the same figure** (`placeLayers`). The seeds are drawn as before, then each layer's box is measured. When at least three in four of the layers after the first cover the same box (within 2% of its larger side; two of them when there are only three, as with the default 4 layers), a layer outside it gets up to eight new seeds until it draws the shared figure. They are drawn from the ranges of the layers that already draw it, widest first, since a stray layer's own range can lie wholly on a neighbouring orbit. Layer 0 (always on the origin) and settings whose layers share no box (the chaotic ones, where the spread is the look) are left alone.
-2. **The missing part drawn back in** (`completeLayer`). About half of a layer's particles, spread evenly along the orbit, are looked at, and each one whose half-turn image around the turning point lands where the layer has drawn nothing is placed at its image. Parts that already have their partner stay exactly as they were, so a figure that is whole does not change. A setting with no turning point on the right of the flip line is left as traced, since turning it about anything else draws a ghost of the figure.
+1. **Every layer on the same figure** (`placeLayers`), for layers of 500 particles or more. The seeds are drawn as before, then each layer's box is measured. When at least three in four of the layers after the first cover the same box (within 2% of its larger side; two of them when there are only three, as with the default 4 layers), a layer outside it is traced again from where a layer that draws the figure stopped, the widest first. That is the next stretch of the same orbit, so it lands on the figure without guessing a seed. Layer 0 (always on the origin) and settings whose layers share no box (the chaotic ones, where the spread is the look) are left alone.
+2. **The missing part drawn back in** (`completeLayer`), for every layer. A particle has a partner when the layer has drawn something where its half-turn image around the turning point lands. The particles without one are split in two, evenly along the orbit: one half stays, and each particle of the other half is placed on the image of one that stayed. Parts that already have their partner stay exactly as they were, so a figure that is whole does not change. A setting with no turning point on the right of the flip line is left as traced, since turning it about anything else draws a ghost of the figure.
 
-Results on the built-in presets (`docs/screenshots/hopalong-symmetry-square-mandala.png`, `docs/screenshots/hopalong-symmetry-presets.png`, flat plots of the real generator):
+A layer of under 500 particles is a handful of sprites. Its seed is left as it falls, and it gets the second part on the finest grid, so its sprites come out as pairs facing each other across the turning point. Two hops and their images are four sprites in a square: one layer of 4 at the squareMandala knobs is exactly that. Sprite layers are written from the turning point, because the fit to the screen takes the box of everything written plus the origin, and a few sprites sit off to one side of it.
 
-- squareMandala drew four circles in every layer in 2,000 sampled loads.
+Results on the built-in presets (`docs/screenshots/hopalong-symmetry-square-mandala.png`, `docs/screenshots/hopalong-symmetry-presets.png`, `docs/screenshots/hopalong-symmetry-sprites.png`, flat plots of the real generator):
+
+- squareMandala drew four circles in every layer in 500 sampled loads, and no layer was left astray in 300.
 - edgeChaseSpin gains its eighth oval. circles loses the larger rings a stray layer drew on some loads.
 - default, sideSwirl, crossheirSpin, pointerz, colorPortal and eyePortal look the same.
-- The sprite presets (under 500 particles per layer) are unchanged point for point.
+- The sprite presets (garbageMonsters, garbageMan, slimeHands, notes, honeycomb, shlumpSkull and the others under 500 particles per layer) change: about half of each layer's sprites move to face the other half.
 
-Cost: generating takes about three times as long (squareMandala's 96,640 points: 1.7 ms before, 4.7 ms now; the default's 30,000: 0.6 ms before, 1.8 ms now, on a cloud CPU). It runs on a shape change and on each Switcheroo beat.
+Cost, for a whole regenerate (the generator, the visualizer's bounds and its scaling pass) on a cloud CPU:
+
+| Preset | Points | Plain attractor | First version of the fix | Now |
+| --- | --- | --- | --- | --- |
+| default | 30,000 | 0.6 ms | 1.8 ms | 0.95 ms |
+| squareMandala | 96,640 | 2.1 ms | 4.7 ms | 2.4 ms |
+| dispersionTunnelSpin | 121,668 | 2.4 ms | 6.3 ms | 3.3 ms |
+
+What made it cheaper: four layers are traced side by side (`traceFour`; one orbit is a chain of square roots where each hop waits for the last, and four chains don't wait for each other), the grid is read as bits so a cell and its eight neighbours are one lookup, and a stray layer continues a good layer's orbit in one trace where it used to try up to eight seeds. It runs on a shape change and on each Switcheroo beat.
 
 ## Open
 
-- Not checked in the running app: depth copies, Rotation and Cyclone, and how the fuller figures read with the default particle counts.
+- Not checked in the running app: depth copies, Rotation and Cyclone, how the fuller figures read with the default particle counts, and how the sprite presets read now that their sprites are paired.
 - The filled part holds half the particles of the part it mirrors, and that part keeps the other half, so those two are thinner than the rest.
-- Four sprites in a square is still not reachable: a layer of a few sprites is left alone, and layer 0 starts on the origin, which at these settings hops a 3 by 3 grid. It needs its own look (where a sprite layer starts), not this fix.
+- The default preset is the furthest from the plain attractor's cost (about 1.5 times), since reading the grid costs the same per particle whatever the figure. Getting closer would mean keeping the grid between Switcheroo beats.
