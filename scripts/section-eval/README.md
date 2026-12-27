@@ -30,7 +30,7 @@ python levels.py song.mp3 levels/laptop/<id>.f32 --mic laptop --seed <n>
 ../../node_modules/.bin/tsx dump-playlists.mts levels/laptop folds.json playlists/laptop --per-fold 40
 # 3. Train with 5-fold cross-validation (fold = track id mod 5), tune the decoder on out-of-fold output, add the song change detector.
 python snap-drops.py levels/clean gt.json gt-snap.json   # the drops moved onto the moment the music lands (the labels are to the second)
-python train.py features/clean,features/room,features/laptop gt-snap.json out --no-grid --drop-pos 0,1 --drop-ignore=-1,2.5 --export-folds --export ../../packages/beatsense/src/sections/section-model.json
+python train.py features/clean,features/room,features/laptop gt-snap.json out --no-grid --drop-pos 0,1 --drop-ignore=-0.25,2.5 --export-folds --export ../../packages/beatsense/src/sections/section-model.json
 python decode.py out/oof.npz gt.json --grid
 python train_boundary.py playlists/clean,playlists/laptop features/clean --export-folds out --export ../../packages/beatsense/src/sections/section-model.json
 # 4. Score the real tracker (TypeScript), each song through the fold model that never saw it.

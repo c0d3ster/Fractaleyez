@@ -320,6 +320,9 @@ describe('AudioFeed equivalence', () => {
 
   it('gives exactly the recorded analysis for the synthetic song', async () => {
     const result = await run()
+    // Checked before the golden is rewritten, so a model that misses the song's one drop cannot be recorded as the expected output.
+    expect(result.coverage.maxDropCount, 'the drop at 67 s of the synthetic song was not called').toBeGreaterThanOrEqual(1)
+    expect(result.coverage.sections).toContain('drop')
     if (process.env.UPDATE_GOLDEN) {
       writeFileSync(GOLDEN, `${JSON.stringify(result, null, 2)}\n`)
       return

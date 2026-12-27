@@ -1,7 +1,7 @@
 """Trains the section model on expert labels, with track-level cross-validation, and exports it for section-model.ts.
 
     python train.py <features dir>[,<features dir>...] <gt.json>[,<gt.json>...] <out dir> [--export model.json] [--export-folds]
-        [--folds folds.json] [--no-grid] [--dir-weights 1,1,1,0.5[/1,1,1,0.5]] [--seed 0] [--drop-pos 0,1] [--drop-ignore=-1,2.5] [--stage1 cache.pkl]
+        [--folds folds.json] [--no-grid] [--dir-weights 1,1,1,0.5[/1,1,1,0.5]] [--seed 0] [--drop-pos 0,1] [--drop-ignore=-0.25,2.5] [--stage1 cache.pkl]
 
 Stage 1, per 250 ms slot: other / build / break, from the features alone.
 Stage 2, per slot: "a drop just happened" (within the last second or so), from the features plus a short memory of stage 1
@@ -40,9 +40,12 @@ def pair(name: str, default: tuple[float, float]) -> tuple[float, float]:
 
 
 # Slots from DROP_POS around a labelled drop are the positives; the rest of DROP_IGNORE is left out of training (neither a drop nor not one).
-# The defaults suit labels to the second; with the drops moved onto the hit (snap-drops.py) pass --drop-pos 0,1 --drop-ignore=-1,2.5.
-DROP_POS = pair('--drop-pos', (-0.5, 1.25))
-DROP_IGNORE = pair('--drop-ignore', (-2.0, 3.0))
+# The defaults suit labels to the second; with the drops moved onto the hit (snap-drops.py) pass --drop-pos 0,1 --drop-ignore=-0.25,2.5:
+# the slots before a hit then count as not a drop, so the model does not fire in the gap before one.
+LOOSE_POS = (-0.5, 1.25)
+LOOSE_IGNORE = (-2.0, 3.0)
+DROP_POS = pair('--drop-pos', LOOSE_POS)
+DROP_IGNORE = pair('--drop-ignore', LOOSE_IGNORE)
 STAGE1 = dict(max_iter=120, learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=200, l2_regularization=1.0)
 STAGE2 = dict(max_iter=120, learning_rate=0.08, max_leaf_nodes=15, min_samples_leaf=100, l2_regularization=1.0)
 if '--stage2' in sys.argv:
@@ -62,9 +65,12 @@ def labels_for(truth: dict, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]
         y[(t > s) & (t <= e)] = 1
     drop = np.zeros(n, dtype=np.int64)
     ignore = np.zeros(n, dtype=bool)
-    for d in truth['drop']:
-        ignore |= (t >= d + DROP_IGNORE[0]) & (t <= d + DROP_IGNORE[1])
-        drop[(t >= d + DROP_POS[0]) & (t <= d + DROP_POS[1])] = 1
+    # A drop that snap-drops.py could not move is still only to the second, so it keeps the loose windows.
+    moved = truth.get('drop_snapped', [True] * len(truth['drop']))
+    for d, on_the_hit in zip(truth['drop'], moved):
+        pos, around = (DROP_POS, DROP_IGNORE) if on_the_hit else (LOOSE_POS, LOOSE_IGNORE)
+        ignore |= (t >= d + around[0]) & (t <= d + around[1])
+        drop[(t >= d + pos[0]) & (t <= d + pos[1])] = 1
     ignore &= drop == 0
     return y, drop, ignore
 
