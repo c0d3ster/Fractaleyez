@@ -86,12 +86,13 @@ export class PeopleFollow {
     this.tracker ??= new HeadTracker()
     if (!frame || !isWanted) this.forget()
     else this.look(frame, aspect)
-    const { head, presence, lean } = this.tracker.ease(deltaMs)
-    if (!head || presence < GONE) return NOTHING
+    const { head, presence, calm, lean } = this.tracker.ease(deltaMs)
+    if (!head || !calm || presence < GONE) return NOTHING
     const side = this.isMirrored ? -1 : 1
     const { x, y } = toScreen(head, this.crop, this.isMirrored)
+    const far = toScreen(calm, this.crop, this.isMirrored)
     return {
-      tunnel: { x: scaled(2 * x - 1, presence * this.tunnel), y: scaled(1 - 2 * y, presence * this.tunnel) },
+      tunnel: { x: scaled(2 * far.x - 1, presence * this.tunnel), y: scaled(1 - 2 * far.y, presence * this.tunnel) },
       lean: scaled(side * lean, presence * this.lean),
       eye: scaled(presence, this.eye),
       head: { x, y, width: head.width / this.crop.height, tilt: side * head.tilt, presence },
