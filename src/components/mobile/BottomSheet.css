@@ -146,6 +146,24 @@
   gap: 8px;
 }
 
+/* A layer's page: the back button and the layer's header on one line, the sub-tabs on the next. */
+.sheet-page-head--layer {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.sheet-page-head__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sheet-page-head__row .menu-layer-row--page {
+  flex: 1;
+  min-width: 0;
+}
+
 .sheet-back {
   flex: none;
   display: flex;
