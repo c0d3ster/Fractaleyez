@@ -1,4 +1,5 @@
 export { AppHudProvider } from './AppHudProvider'
+export { AudioAnalysis } from './AudioAnalysis'
 export { ConnectedFrequencyHud } from './ConnectedFrequencyHud'
 export { PerfHud } from './PerfHud'
 export { ParticleSpriteHud } from './ParticleSpriteHud'

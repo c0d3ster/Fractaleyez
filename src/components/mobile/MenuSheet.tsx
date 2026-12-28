@@ -4,6 +4,7 @@ import type { LayerType } from '../../config/configDefaults'
 import { layerType } from '../../config/layers'
 import { useConfigContext } from '../config/context/ConfigProvider'
 import { ConfigSectionItems } from '../config/ConfigSectionItems'
+import { AudioAnalysis } from '../huds/AudioAnalysis'
 import { LayerUndoBar } from '../config/LayerUndoBar'
 import { useLayerStack } from '../config/useLayerStack'
 import { PreviewLockFrame } from '../presets/PreviewLockFrame'
@@ -100,12 +101,13 @@ const PresetsTab = (): React.ReactElement => {
   )
 }
 
-/** The sidebar's Audio section. No design yet. */
+/** The sidebar's Audio section, with the analysis behind its switch under it. No design yet. */
 const AudioTab = (): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   return (
     <div className='menu-config-items'>
       <ConfigSectionItems name='audio' onChange={updateConfigItem} />
+      <AudioAnalysis surface='mobile' />
     </div>
   )
 }

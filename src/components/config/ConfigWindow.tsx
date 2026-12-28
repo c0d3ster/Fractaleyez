@@ -18,8 +18,7 @@ import { LayerColumns } from './LayerColumns'
 import { CopyConfigButton } from './CopyConfigButton'
 import { watchCopyShortcut } from './copyConfig'
 import { ColorConfigBody } from './ColorConfigBody'
-import { BeatHud, SectionHud } from 'beatsense-ui'
-import { AppHudProvider, ConnectedFrequencyHud, PerfHud } from '../huds'
+import { AppHudProvider, AudioAnalysis, PerfHud } from '../huds'
 import { SectionBar } from './SectionBar'
 import { AutoSwitch } from './AutoSwitch'
 import { UpgradeBridge, UpgradeContextValue, useUpgrade } from '../upgrade/UpgradeProvider'
@@ -45,9 +44,7 @@ const GlobalColumn = ({ section, onChange }: GlobalColumnProps): React.ReactElem
   case 'audio':
     return (
       <ConfigCategory {...shared}>
-        <ConnectedFrequencyHud barHeight={AUDIO_HUD_HEIGHTS.frequencyBars} />
-        <BeatHud drumRow waveformHeight={AUDIO_HUD_HEIGHTS.beatWaveform} drumRowHeight={AUDIO_HUD_HEIGHTS.beatDrumRow} />
-        <SectionHud stripHeight={AUDIO_HUD_HEIGHTS.sectionStrip} />
+        <AudioAnalysis surface='expanded' heights={AUDIO_HUD_HEIGHTS} provided />
       </ConfigCategory>
     )
   }
