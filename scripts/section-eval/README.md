@@ -76,6 +76,7 @@ python score-streams.py out/streams.json streams/streams.json [--solo out/single
 - `tune_tempo_change.py`: a quick grid over the tempo-change cue's settings, replayed over the shown BPM a `--no-tempo` run recorded; the chosen setting is then checked with the real tracker.
 - `merge-ahead.py`, `train.py --ahead --save-model`, `label-ahead.py`: the look-ahead labeler, for whole songs (see "Look-ahead labeler" in the plan). From a folder of band levels:
   `tsx dump-features.mts levels features/fwd`, `tsx dump-features.mts levels features/rev --reverse`, `python merge-ahead.py features/fwd features/rev features/ahead`, `python label-ahead.py levels features/ahead models/lookahead-sections.pkl labels.json`.
+- `teacher-features.py`: adds an outside whole-song model's output to the look-ahead labeler's features (Demucs stem levels, All-In-One's JSON, note frames), one teacher at a time; results in the plan under "Outside whole-song models as inputs".
 - `snap-drops.py`: moves each labelled drop to where the low end steps up the most within 3 s of it (the whole signal when the low end does not move; a drop with no 6 dB step keeps its label). On SSME 323 of 435 drops move, by 2 s either way at the 10th and 90th percentile.
 - `train.py`: stage 1 (other / build / break per slot) and stage 2 (a drop just landed), gradient-boosted trees, out-of-fold probabilities to `oof.npz`, exports for the app.
 - `decode.py`: the state machine that turns probabilities into labels (mirrors `sections.ts`), with a coordinate search over its thresholds on out-of-fold output.
