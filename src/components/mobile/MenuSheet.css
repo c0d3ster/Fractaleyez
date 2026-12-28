@@ -200,12 +200,13 @@
 
 .menu-presets .pack-tab {
   flex: none;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 18px;
+  /* Smaller than the menu's tabs above them (30px, 13px), so the tabs lead. */
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
   border-color: #333;
   color: #C4C4C4;
-  font: 500 14px Inter, sans-serif;
+  font: 500 12px Inter, sans-serif;
   white-space: nowrap;
 }
 

@@ -163,13 +163,13 @@ export const MenuSheet = (): React.ReactElement | null => {
   }
 
   const renderHead = (): React.ReactElement => {
-    if (layerPage) return <LayerPageHead layer={layerPage} subTab={subTab} onSubTab={selectSubTab} onBack={back} />
+    if (layerPage) return <LayerPageHead layer={layerPage} subTab={subTab} onSubTab={selectSubTab} onBack={back} onRemove={() => removeFromPage(layerPage)} />
     if (adding) return <AddLayerHead count={ids.length} onBack={back} />
     return <TabPills tab={tab} onTab={selectTab} />
   }
 
   const renderBody = (): React.ReactElement => {
-    if (layerPage) return <LayerPage layer={layerPage} subTab={subTab} onRemove={() => removeFromPage(layerPage)} />
+    if (layerPage) return <LayerPage layer={layerPage} subTab={subTab} />
     if (adding) return <AddLayerGrid inStack={inStack} onAdd={add} />
     return <TabBody tab={tab} onOpenLayer={openLayer} onAdd={openAdd} />
   }

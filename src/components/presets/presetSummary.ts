@@ -1,6 +1,7 @@
-import { type ColorConfigSection, configDefaults, type LayerRegion, type LayerType } from '../../config/configDefaults'
+import { type ColorConfigSection, type LayerRegion, type LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
-import { buildRangeLut } from '../../config/colorState'
+import { logoConfig } from '../../config/logo.config'
+import { buildColorState } from '../../config/colorState'
 import { lutToCssGradient } from '../../config/paletteLut'
 import { CUSTOM_PALETTE, PALETTE_BY_ID } from '../../config/palettes'
 import { normalizeLoadedPreset } from '../../config/loadedPreset'
@@ -28,9 +29,9 @@ export const toOutline = (stored: Outline): Outline => {
   const sections: Record<string, Record<string, unknown> | undefined> = {
     layers: isRecord(stored.layers) ? stored.layers : undefined,
     fractal: pick(stored.fractal, ['family', 'tour']),
-    particle: pick(stored.particle, ['particles', 'saturation']),
+    particle: pick(stored.particle, ['particles', 'particleSize', 'saturation']),
     orbit: pick(stored.orbit, ['kind']),
-    logo: pick(stored.logo, ['type', 'zoom', 'sprite']),
+    logo: pick(stored.logo, ['type', 'zoom', 'sprite', 'size']),
     video: pick(stored.video, ['clips']),
     user: pick(stored.user, ['speed', 'rotationSpeed']),
     color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge', 'customStops', 'rangeStart', 'rangeEnd', 'paletteReverse', 'paletteCycles', 'palettePhase']),
@@ -82,38 +83,68 @@ export type FractalPicture = {
   people: string | null
 }
 
-/** What stands for a preset in the list. A `sprite` of null is the one stored with it. */
-export type PresetPictureSource = { kind: 'sprite'; sprite: string | null } | { kind: 'clip'; src: string } | FractalPicture
+/** What stands for a preset in the list. A `sprite` of null is the one stored with it, and `blank` is a black square. */
+export type PresetPictureSource = { kind: 'sprite'; sprite: string | null } | { kind: 'clip'; src: string } | { kind: 'blank' } | FractalPicture
 
-const DEFAULT_LOGO = configDefaults.logo.sprite.defaultValue[0]
+// How far ahead of the camera the particles that Orbit's size is judged by are, in the scene's units: the near ones, which the fog has
+// barely dimmed. Set so that particles of Size 50 are as big as a logo of the default Size.
+const NEAR_PARTICLE_DEPTH = 83
+
+/** How tall a near particle is drawn, as a share of the view's height: three.js draws a point `size * viewHeight / 2 / depth` pixels across. */
+export const particleRenderedSize = (particleSize: number): number => particleSize / (2 * NEAR_PARTICLE_DEPTH)
+
+/** How tall the logo is drawn, as a share of the view's height. Zoom and the Bloom shapes are built around a logo of this size too. */
+export const logoRenderedSize = (logoSize: number): number => logoConfig.baseHeightFraction * logoSize
+
+// How big a logo or the particles in front of the fractal must be drawn to take the picture from it: the logo at its default Size.
+const LEAD_SIZE = logoRenderedSize(logoConfig.size_DEFAULT)
 
 /**
- * Picks what a preset's small picture shows, from what is most its own: its particles, then a logo that is not the stock eye, then its
- * clip (the people cut out in front of the fractal when that is what the preset does), then its fractal.
+ * Picks what a preset's small picture shows, from what fills most of the frame. A clip leads only when Video is the front layer: further
+ * back it is seen through whatever is in front of it. Then the fractal (with the clip's people cut out in front when it is only behind
+ * them), unless a logo or particles in front of it are drawn at least LEAD_SIZE. Then the logo or the particles, whichever is drawn bigger
+ * (how many particles there are does not count), then a clip further back. A preset with no layer on shows nothing, so its picture is black.
  */
 export const presetPicture = (outline: Outline, layers: readonly LayerSummary[]): PresetPictureSource => {
   const has = (type: LayerType): boolean => layers.some(({ layer }) => layer === type)
   const stored: PresetPictureSource = { kind: 'sprite', sprite: null }
-  if (has('orbit')) return stored
-  const { color, fractal, layers: { meta }, logo, video } = normalizeLoadedPreset(outline)
-  const [logoSprite] = logo.sprite.value
-  if (has('logo') && logoSprite && logoSprite !== DEFAULT_LOGO) return { kind: 'sprite', sprite: logoSprite }
+  if (layers.length === 0) return { kind: 'blank' }
+  const { color, fractal, layers: { meta }, logo, particle, video } = normalizeLoadedPreset(outline)
   const clip = has('video') ? video.clips.map((name) => (typeof name === 'string' ? clipThumbOf(name) : undefined)).find((thumb) => thumb !== undefined) : undefined
+  const clipPicture: PresetPictureSource | undefined = clip && { kind: 'clip', src: `/${clip.thumb}` }
+  // A clip with nobody in it has no people to draw on or around: a fractal behind them fills the frame, and one on them is not seen.
+  const nobody = clip !== undefined && !clip.people
+  const { region } = meta.fractal
   // With no Video layer there is nobody to find, so a region draws as Everywhere.
-  const shows = has('video') ? meta.fractal.region : 'everywhere'
+  const shows = !has('video') || (nobody && region === 'background') ? 'everywhere' : region
   const people = has('fractal') && shows === 'background' && clip?.people ? `/${clip.people}` : null
-  if (clip && !people) return { kind: 'clip', src: `/${clip.thumb}` }
-  if (!has('fractal')) return stored
-  return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
+  if (clipPicture && layers[0]?.layer === 'video' && !people) return clipPicture
+  const fractalAt = has('fractal') && !(nobody && shows === 'people') ? layers.findIndex(({ layer }) => layer === 'fractal') : -1
+  const [logoSprite] = logo.sprite.value
+  // How big each is drawn, or 0 when it is off or the fractal keeps the picture from it: behind the fractal, or too small in front of it.
+  const sizeOf = (type: LayerType, size: number): number => {
+    const at = layers.findIndex(({ layer }) => layer === type)
+    if (at === -1) return 0
+    return fractalAt === -1 || (at < fractalAt && size >= LEAD_SIZE) ? size : 0
+  }
+  const logoSize = logoSprite ? sizeOf('logo', logoRenderedSize(logo.size.value)) : 0
+  const particleSize = sizeOf('orbit', particleRenderedSize(particle.particleSize.value))
+  // The stored sprite is the preset's first particle.
+  if (particleSize > 0 && particleSize >= logoSize) return stored
+  if (logoSize > 0 && logoSprite) return { kind: 'sprite', sprite: logoSprite }
+  if (fractalAt !== -1) return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
+  return clipPicture ?? stored
 }
 
 /**
- * The colors a preset uses as a CSS gradient, for the strip along its image: the range it takes from its palette, as strong as its Saturation
- * makes it. Null at Saturation 0, where no palette color is left and particles show in their image's own colors.
+ * The colors a preset plays as a CSS gradient, for the strip along its image, read the way the fractal reads them: the range it takes from
+ * its palette, out and back unless Hard Edge leaves the seam, starting at its Phase and run through once per Cycle, as strong as its
+ * Saturation makes it. Under one Cycle it still shows the whole pass, since the visuals drift through all of it. Null at Saturation 0,
+ * where no palette color is left and particles show in their image's own colors.
  */
 export const presetPaletteStrip = (outline: Outline): string | null => {
-  const { color } = normalizeLoadedPreset(outline)
-  return color.saturation.value > 0 ? lutToCssGradient(buildRangeLut(color), 0, 1, color.saturation.value) : null
+  const { lut, phase, cycles, saturation } = buildColorState(normalizeLoadedPreset(outline).color)
+  return saturation > 0 ? lutToCssGradient(lut, phase, Math.max(cycles, 1), saturation) : null
 }
 
 /** How fast it moves: Speed sets the pace (0 to 20, default 2), and a strong Rotation either way spins it. */
