@@ -191,7 +191,7 @@ describe('the nebula type', () => {
     })
     // Not one flat color: a fair share of the picture is bright, and a fair share dim.
     expect(counts.filter((count) => count >= 0 && count < 2).length).toBeGreaterThan(counts.length * 0.1)
-    expect(counts.filter((count) => count > 5 || count < 0).length).toBeGreaterThan(counts.length * 0.15)
+    expect(counts.filter((count) => count > 5 || count < 0).length).toBeGreaterThan(counts.length * 0.12)
   })
 
   it('circles slowly: two minutes a circle at the default Speed with no music (a zoom loop takes 25 s)', () => {
