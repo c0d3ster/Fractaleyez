@@ -1,6 +1,6 @@
 import { BUBBLE_START_RADIUS } from '../fractal-families/bubbles-math'
 import {
-  ANGLE_XY, ANGLE_YZ, CAMERA_DISTANCE, CAMERA_LENS, CAMERA_PITCH, CAMERA_SWING, COLOR_PER_DISTANCE, COLOR_PER_FOLD, DISTANCE_FAR, DISTANCE_NEAR, DISTANCE_POWER, EXPOSURE_BEAT, FOLD_GROW, FOLD_MAX, FOLD_NUDGE, FOLD_SHIFT, FOLD_SPHERE, GLOW_FAR, GLOW_NEAR,
+  ANGLE_XY, ANGLE_YZ, CAMERA_DISTANCE, CAMERA_LENS, CAMERA_SWING, COLOR_PER_DISTANCE, COLOR_PER_FOLD, DISTANCE_FAR, DISTANCE_NEAR, DISTANCE_POWER, EXPOSURE_BEAT, FOLD_GROW, FOLD_MAX, FOLD_NUDGE, FOLD_SHIFT, FOLD_SPHERE, GLOW_FAR, GLOW_NEAR,
   NEBULA_MAX_FOLDS, NEBULA_MIN_FOLDS, SHAPE_RADIUS, STEP_MAX, STEP_MIN, STEP_SHARE, SURFACE_FALLOFF,
 } from '../fractal-families/nebula-math'
 import { NEBULA_MAX_STEPS, NEBULA_MIN_STEPS, STEPS_PER_ITERATION } from '../fractal-families/nebula-steps'
@@ -9,7 +9,8 @@ import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
 // The Nebula shader: the same steps as nebulaPixel in fractal-families/nebula-math.ts, per pixel (see there for the math), colored from
 // the palette at every step. It reads the fractal layer's uniforms like the escape-time shader: uC is the shape (nebulaShape: across the two fold
 // angles' wave, and the fold count),
-// uIterOffset the loop's progress in periods (half a turn of the camera each, which is the same picture), uWStart the Scale's radius
+// uIterOffset the loop's progress in periods (the camera swings in and out once each), uCamera where the camera has got to on its way
+// round the shape (the fractal layer steps it every frame, steered by the Camera Position pad), uWStart the Scale's radius
 // (the camera's distance), uMaxIter the tier's iteration count (the ray steps), uExposure the frame's exposure (FractalFamily.frameMeasure).
 
 const glslFloat = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value))
@@ -39,6 +40,7 @@ export const nebulaFragmentShader = /* glsl */ `
   uniform float uOpacity;
   uniform float uMaxIter;
   uniform float uExposure;
+  uniform mat3 uCamera;
 
   varying vec2 vUv;
 
@@ -81,18 +83,11 @@ ${FRAME_POINT}
     // The camera's distance follows the Scale within a narrow range (nebulaDistance) and swings in and out once a period.
     float reach = ${glslFloat(CAMERA_DISTANCE)} * clamp(pow(uWStart / ${glslFloat(BUBBLE_START_RADIUS)}, ${glslFloat(DISTANCE_POWER)}), ${glslFloat(DISTANCE_NEAR)}, ${glslFloat(DISTANCE_FAR)})
       * (1.0 - ${glslFloat(CAMERA_SWING)} * cos(2.0 * PI * uIterOffset));
-    // Half a turn per period: the shape is mirrored in x and z, so that is the same picture and the loop wraps with no seam.
-    mat2 yaw = turn(PI * uIterOffset);
-    vec3 origin = vec3(0.0, 0.0, -reach);
-    // The frame's coordinates have the half height as 1; the lens is set for a half height of 0.5. The camera is rolled a quarter turn
-    // (screen x is the camera's -y, screen y its x), which puts the level camera's mirror line down the middle of the screen.
-    vec3 ray = normalize(vec3(0.5 * rotated.y, -0.5 * rotated.x, ${glslFloat(CAMERA_LENS)}));
-    // The camera is lifted by the pitch, still looking at the center, before it circles.
-    mat2 pitch = turn(${glslFloat(CAMERA_PITCH)});
-    ray.yz *= pitch;
-    origin.yz *= pitch;
-    ray.xz *= yaw;
-    origin.xz *= yaw;
+    // The camera (uCamera, NebulaCamera in nebula-math.ts) sits back along its own z axis looking at the center. Its x axis is up the
+    // screen and its y axis to the left: it is rolled a quarter turn, which puts the level camera's mirror line down the middle of the
+    // screen. The frame's coordinates have the half height as 1; the lens is set for a half height of 0.5.
+    vec3 origin = uCamera * vec3(0.0, 0.0, -reach);
+    vec3 ray = uCamera * normalize(vec3(0.5 * rotated.y, -0.5 * rotated.x, ${glslFloat(CAMERA_LENS)}));
     mat2 turnXY = turn(${glslFloat(ANGLE_XY.middle)} + ${glslFloat(ANGLE_XY.reach)} * (2.0 * uC.x - 1.0));
     mat2 turnYZ = turn(${glslFloat(ANGLE_YZ.middle)} + ${glslFloat(ANGLE_YZ.reach)} * sin(2.0 * PI * uC.x));
     float folds = clamp(uC.y, ${glslFloat(NEBULA_MIN_FOLDS)}, ${glslFloat(NEBULA_MAX_FOLDS)});

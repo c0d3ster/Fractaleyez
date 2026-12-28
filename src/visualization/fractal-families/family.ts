@@ -151,7 +151,17 @@ export type FractalFamily = {
    * For a family whose own shader needs values measured on the view being drawn: called several times a second with the shape, the
    * loop's progress in periods and the Scale's radius. `exposure` is handed to the shader as `uExposure` (1 without the hook), and
    * `pace` multiplies the loop's speed on top of `loopPace` (so a camera path can travel its shape evenly). Both are eased. Must be
-   * cheap: it runs on the main thread.
+   * cheap: it runs on the main thread. A family with a `camera` is also given where that has got to and where it is being steered.
    */
-  frameMeasure?: (c: Complex, phase: number, scaleRadius: number) => { exposure: number; pace: number }
+  frameMeasure?: (c: Complex, phase: number, scaleRadius: number, camera?: readonly number[], steer?: { x: number; y: number }) => { exposure: number; pace: number }
+  /**
+   * For a family whose shader looks at a 3D shape through a camera (Nebula). The fractal layer keeps the camera (a 3x3 turn matrix,
+   * column by column), steps it every frame by how far the loop moved (in periods) and where the Camera Position pad is steering
+   * (-1 to 1 each way, y up), and hands it to the shader as `uCamera`. The pad then steers the camera's travel and no longer shifts
+   * the picture's center.
+   */
+  camera?: {
+    start: () => readonly number[]
+    step: (camera: readonly number[], periods: number, steerX: number, steerY: number) => readonly number[]
+  }
 }

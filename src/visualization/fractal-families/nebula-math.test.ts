@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { QUALITY_PROFILES } from '../../config/quality.config'
 import { nebulaFamily } from './nebula'
-import { CAMERA_DISTANCE, DISTANCE_FAR, DISTANCE_NEAR, EXPOSURE_MAX, EXPOSURE_MAX_MARBLES, EXPOSURE_TARGET, frameExposure, nebulaDistance, nebulaPixel, nebulaScene, nebulaShape, nebulaSteps, type NebulaShape } from './nebula-math'
+import { CAMERA_DISTANCE, cameraAt, DISTANCE_FAR, DISTANCE_NEAR, EXPOSURE_MAX, EXPOSURE_MAX_MARBLES, EXPOSURE_TARGET, frameExposure, nebulaDistance, nebulaPixel, nebulaScene, nebulaShape, nebulaSteps, steeredHeading, stepCamera, type NebulaCamera, type NebulaShape } from './nebula-math'
 import { NEBULA_MAX_STEPS, NEBULA_MIN_STEPS, NEBULA_STEPS } from './nebula-steps'
 
 const STEPS = NEBULA_STEPS
@@ -171,6 +171,95 @@ describe('nebula math', () => {
     expect(nebulaSteps(QUALITY_PROFILES.ultra.fractalIterations)).toBe(44)
     expect(nebulaSteps(1)).toBe(NEBULA_MIN_STEPS)
     expect(nebulaSteps(10000)).toBe(NEBULA_MAX_STEPS)
+  })
+})
+
+describe('the nebula camera', () => {
+  const close = (a: NebulaCamera, b: NebulaCamera, digits = 9): void => a.forEach((value, k) => expect(value).toBeCloseTo(b[k]!, digits))
+  // Where the camera sits, for a distance of 1: back along its own z axis.
+  const place = (camera: NebulaCamera): number[] => [-camera[6]!, -camera[7]!, -camera[8]!]
+  const walk = (from: NebulaCamera, periods: number, steerX: number, steerY: number, steps = 400): NebulaCamera => {
+    let camera = from
+    for (let k = 0; k < steps; k++) camera = stepCamera(camera, periods / steps, steerX, steerY)
+    return camera
+  }
+
+  it('follows its own path when nothing steers it, however small the steps', () => {
+    close(walk(cameraAt(0), 0.73, 0, 0), cameraAt(0.73))
+    close(walk(cameraAt(0.2), 3.1, 0, 0, 5000), cameraAt(3.3), 7)
+  })
+
+  it('draws the same pixel from the stepped camera as from its own path', () => {
+    const camera = walk(cameraAt(0), 0.37, 0, 0)
+    const stepped = nebulaPixel(nebulaShape(0.5, 5), 0.3, -0.2, 0.37, CAMERA_DISTANCE, STEPS, 1, camera)
+    const own = nebulaPixel(nebulaShape(0.5, 5), 0.3, -0.2, 0.37, CAMERA_DISTANCE, STEPS)
+    expect(stepped.light).toBeCloseTo(own.light, 9)
+  })
+
+  it('heads up the screen on its own, and where the steering points once that is pushed out', () => {
+    expect(steeredHeading(0, 0)).toEqual({ x: 0, y: 1, speed: 1 })
+    expect(steeredHeading(0, 1)).toEqual({ x: 0, y: 1, speed: 1 })
+    const left = steeredHeading(-1, 0)
+    expect(left.x).toBeCloseTo(-1, 9)
+    expect(left.y).toBeCloseTo(0, 9)
+    expect(left.speed).toBeCloseTo(1, 9)
+    const corner = steeredHeading(-0.7, -0.7)
+    expect(corner.x).toBeCloseTo(-Math.SQRT1_2, 9)
+    expect(corner.y).toBeCloseTo(-Math.SQRT1_2, 9)
+  })
+
+  it('slows to a stop and comes back the other way when steered against its heading, with no snap', () => {
+    const speeds = Array.from({ length: 41 }, (_, k) => steeredHeading(0, -k / 40))
+    expect(speeds[0]!.speed).toBe(1)
+    expect(Math.min(...speeds.map(({ speed }) => speed))).toBeLessThan(0.05)
+    expect(speeds[40]!).toEqual({ x: expect.closeTo(0, 9), y: -1, speed: 1 })
+    // The heading times the speed (the camera's travel) never jumps.
+    speeds.slice(1).forEach(({ y, speed }, k) => expect(Math.abs(y * speed - speeds[k]!.y * speeds[k]!.speed)).toBeLessThan(0.25))
+  })
+
+  it('travels the way it is steered: up and down along its own circle, sideways off it', () => {
+    const start = cameraAt(0)
+    // Up the screen is the camera's x axis, right its -y axis.
+    const moved = (steerX: number, steerY: number): { right: number; up: number } => {
+      const [x, y, z] = place(stepCamera(start, 0.02, steerX, steerY)).map((value, k) => value - place(start)[k]!)
+      return { right: -(x! * start[3]! + y! * start[4]! + z! * start[5]!), up: x! * start[0]! + y! * start[1]! + z! * start[2]! }
+    }
+    expect(moved(0, 0).up).toBeGreaterThan(0.05)
+    expect(moved(0, 0).right).toBeCloseTo(0, 9)
+    expect(moved(0, -1).up).toBeLessThan(-0.05)
+    expect(moved(1, 0).right).toBeGreaterThan(0.05)
+    expect(moved(1, 0).up).toBeCloseTo(0, 9)
+    expect(moved(-1, 0).right).toBeLessThan(-0.05)
+    const corner = moved(-0.7, -0.7)
+    expect(corner.right).toBeLessThan(-0.03)
+    expect(corner.up).toBeLessThan(-0.03)
+    // Steered down it retraces its own circle backwards.
+    close(walk(cameraAt(0.5), 0.3, 0, -1), cameraAt(0.2))
+  })
+
+  it('keeps its distance and stays square through a long steered walk', () => {
+    let camera = cameraAt(0)
+    for (let k = 0; k < 20000; k++) camera = stepCamera(camera, 0.003, Math.sin(k / 700), Math.cos(k / 450))
+    const dot = (a: number, b: number): number => camera[a * 3]! * camera[b * 3]! + camera[a * 3 + 1]! * camera[b * 3 + 1]! + camera[a * 3 + 2]! * camera[b * 3 + 2]!
+    ;[0, 1, 2].forEach((axis) => expect(dot(axis, axis)).toBeCloseTo(1, 9))
+    expect(dot(0, 1)).toBeCloseTo(0, 9)
+    expect(dot(0, 2)).toBeCloseTo(0, 9)
+    expect(dot(1, 2)).toBeCloseTo(0, 9)
+  })
+
+  it('measures a steered frame from where the camera is, and looks ahead at its full turn even when steering has slowed it', () => {
+    const camera = walk(cameraAt(0), 0.4, 1, 0)
+    const sideways = nebulaFamily.frameMeasure!({ re: 0.5, im: 5 }, 0.4, 0.006, camera, { x: 1, y: 0 })
+    const own = nebulaFamily.frameMeasure!({ re: 0.5, im: 5 }, 0.4, 0.006)
+    expect(sideways.exposure).not.toBeCloseTo(own.exposure, 3)
+    // Steered to a stop, the pace is still a measure of the picture, not at its limit for want of any change.
+    const stopped = nebulaFamily.frameMeasure!({ re: 0.5, im: 5 }, 0.4, 0.006, cameraAt(0.4), { x: 0, y: -0.175 })
+    expect(stopped.pace).toBeCloseTo(own.pace, 1)
+  })
+
+  it('starts the camera the fractal layer keeps on its own path', () => {
+    close(nebulaFamily.camera!.start(), cameraAt(0))
+    close(nebulaFamily.camera!.step(cameraAt(0), 0.25, 0, 0), cameraAt(0.25))
   })
 })
 

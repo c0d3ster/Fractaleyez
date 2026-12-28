@@ -3,7 +3,7 @@ import { nebulaFragmentShader } from '../shaders/nebula-fragment.glsl'
 import { complex } from './complex'
 import type { FractalFamily } from './family'
 import { fixedPointResult } from './koenigs'
-import { CAMERA_DISTANCE, DISTANCE_FAR, DISTANCE_NEAR, frameExposure, frameMeasure, NEBULA_MAX_FOLDS, NEBULA_MIN_FOLDS, NEBULA_WIDE_RADIUS, nebulaDistance, nebulaPixel, nebulaShape, nebulaSteps } from './nebula-math'
+import { CAMERA_DISTANCE, cameraAt, DISTANCE_FAR, DISTANCE_NEAR, frameExposure, frameMeasure, NEBULA_MAX_FOLDS, NEBULA_MIN_FOLDS, NEBULA_WIDE_RADIUS, nebulaDistance, nebulaPixel, nebulaShape, nebulaSteps, stepCamera } from './nebula-math'
 
 // The shape is (across, folds) (nebulaShape): the real part, 0 to 1, runs the two angles every fold turns by along one wave, and the
 // imaginary part is the fold count, 1 to 8. Few folds are a handful of marbles on black, the middle counts bubbles and cells, and the
@@ -107,8 +107,10 @@ export const nebulaFamily: FractalFamily = {
   fragmentShader: nebulaFragmentShader,
   // Every frame is exposed to the same average brightness, whatever the shape, the camera's place on its circle and the Scale, and
   // the loop is paced so the picture changes at an even rate.
-  frameMeasure: (c, phase, scaleRadius) => {
-    const { exposure, change, coverage } = frameMeasure(nebulaShape(c.re, c.im), phase, nebulaDistance(scaleRadius))
+  // The camera starts on its own path and the fractal layer steps it from there, steered by the Camera Position pad.
+  camera: { start: () => cameraAt(0), step: stepCamera },
+  frameMeasure: (c, phase, scaleRadius, camera, steer) => {
+    const { exposure, change, coverage } = frameMeasure(nebulaShape(c.re, c.im), phase, nebulaDistance(scaleRadius), camera, steer)
     const pace = Math.max(PACE_MIN, Math.min(PACE_MAX, TYPICAL_CHANGE / Math.max(change, 1e-6)))
     // Three folds and fewer (marbles on a mostly black frame) are paced plainly: the camera turns at one steady rate. Smooth marbles
     // change the picture so little that an even rate of change would send the camera round at its fastest, and at 3 folds the

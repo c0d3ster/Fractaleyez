@@ -131,7 +131,7 @@ const FAMILY_FADE_MAX_STEP_SECONDS = 0.05
 // What the picture fading out after a Type change takes from the new one each frame: everything but its own shape.
 const SHARED_UNIFORMS = [
   'uSpin', 'uLogZoom', 'uWStart', 'uAspect', 'uHuePhase', 'uPaletteCycles', 'uPalettePhase', 'uCenterOffset', 'uIterOffset',
-  'uRotation', 'uLean', 'uCyclone', 'uSaturation', 'uGlow', 'uShockRadius', 'uShockStrength', 'uMaxIter',
+  'uRotation', 'uLean', 'uCyclone', 'uSaturation', 'uGlow', 'uShockRadius', 'uShockStrength', 'uMaxIter', 'uCamera',
 ] as const
 const WIDE_BLEND_HALF_LIFE_SECONDS = 0.4
 // A family's measured exposure (FractalFamily.frameMeasure) reaches the shader this fast, so a sudden change in what the frame
@@ -184,6 +184,8 @@ export const switcherooHopPoints = (speed: number, scale = 1): number => scale *
   SWITCHEROO_HOP_POINTS_AT_DEFAULT_SPEED * Math.pow(Math.max(SHAPE_MIN_SPEED, speed) / SPEED_DEFAULT, SWITCHEROO_HOP_SPEED_EXPONENT),
 )
 
+// The pad position (in its own units) that steers a family's camera all the way (FractalFamily.camera): the Sway slider's default reach.
+const CAMERA_STEER_FULL_PAD = 200
 // Steering reads the same shared camera position the Camera Position pad writes (and Hopalong's
 // camera reads), in pad units clamped to +/- user.sway (0-500); the shift per pad unit is shared
 // with the Hopalong shockwave so both waves start from the same spot.
@@ -313,6 +315,12 @@ export class JuliaVisualizer {
   private loopT = 0
   // The family whose measured exposure the shader has (see EXPOSURE_HALF_LIFE_SECONDS).
   private exposureFamily: FractalFamily | null = null
+  // The camera of a family that has one (FractalFamily.camera), where it has got to, and the family it belongs to.
+  private orbitCamera: readonly number[] | null = null
+  private orbitCameraFamily: FractalFamily | null = null
+  // How far the loop moved this frame, in periods, and where the pad is steering (-1 to 1 each way, y up): what the camera steps by.
+  private periodsThisFrame = 0
+  private cameraSteer = { x: 0, y: 0 }
   private exposureTarget = 1
   private exposureAge = 0
   // The loop pace the family measured (FractalFamily.frameMeasure), eased; it scales next frame's loop progress.
@@ -460,6 +468,7 @@ export class JuliaVisualizer {
         uMaxIter: { value: this.iterationCurrent ?? QUALITY_PROFILES.quality.fractalIterations },
         uOpacity: { value: 1 },
         uExposure: { value: 1 },
+        uCamera: { value: new THREE.Matrix3() },
         uChainLen: { value: 0 },
         uChainPoints: { value: Array.from({ length: CHAIN_MAX + 1 }, () => new THREE.Vector2()) },
         uChainOffset: { value: new THREE.Vector2() },
@@ -784,6 +793,7 @@ export class JuliaVisualizer {
     SHARED_UNIFORMS.forEach((name) => {
       const value = uniforms[name]!.value as unknown
       if (value instanceof THREE.Vector2) (outgoing[name]!.value as THREE.Vector2).copy(value)
+      else if (value instanceof THREE.Matrix3) (outgoing[name]!.value as THREE.Matrix3).copy(value)
       else outgoing[name]!.value = value
     })
     const t = this.familyFade
@@ -1001,6 +1011,7 @@ export class JuliaVisualizer {
     const wobWobFactor = effects.wobWob.value ? 1 - WOBWOB_RECOIL * peakValue : 1
     const progressDelta = BASE_LOOP_SPEED * (speed.value / SPEED_DEFAULT) * musicSpeedMultiplier * wobWobFactor * this.zoomRateFactor() * (this.family.loopPace ?? 1) * this.measuredPace * (LOOP_PERIODS / this.loopPeriods) * this.wideDiveFactor() * dt
     this.loopProgress += progressDelta
+    this.periodsThisFrame = progressDelta * this.loopPeriods
     // A drag on the Rotation dial turns the view by the difference at once; the speed carries on from there.
     const { isLeaving } = this.sections
     const turn = isLeaving ? 0 : this.headingFollower.takeTurn(this.rotation)
@@ -1181,7 +1192,17 @@ export class JuliaVisualizer {
     this.steerY += (-padY * steerScale - this.steerY) * kSteer
 
     const uniforms = this.material.uniforms
-    uniforms.uCenterOffset!.value.set(this.steerX + this.tunnel.x, this.steerY + this.tunnel.y)
+    // A family with a camera is steered by turning the camera's travel, not by shifting the center (the Tunnel still shifts it).
+    const { camera } = this.family
+    if (camera) {
+      if (this.orbitCameraFamily !== this.family || !this.orbitCamera) this.orbitCamera = camera.start()
+      const full = steerScale * CAMERA_STEER_FULL_PAD
+      this.cameraSteer = { x: Math.max(-1, Math.min(1, this.steerX / full)), y: Math.max(-1, Math.min(1, this.steerY / full)) }
+      this.orbitCamera = camera.step(this.orbitCamera, this.periodsThisFrame, this.cameraSteer.x, this.cameraSteer.y)
+      ;(uniforms.uCamera!.value as THREE.Matrix3).fromArray(this.orbitCamera)
+    }
+    this.orbitCameraFamily = this.family
+    uniforms.uCenterOffset!.value.set((camera ? 0 : this.steerX) + this.tunnel.x, (camera ? 0 : this.steerY) + this.tunnel.y)
     // Breathing zoom for wide views: dive in and back out over one loop (seamless without self-similarity),
     // never past the radius where the shader's series blend begins. The iteration offset tracks the zoom depth.
     const lnLambda = Math.log(lambdaMag)
@@ -1303,7 +1324,7 @@ export class JuliaVisualizer {
     this.exposureAge += dt
     if (newFamily || this.exposureAge >= EXPOSURE_MEASURE_SECONDS) {
       const shown = uniforms.uC!.value as THREE.Vector2
-      const measured = frameMeasure?.({ re: shown.x, im: shown.y }, uniforms.uIterOffset!.value as number, uniforms.uWStart!.value as number)
+      const measured = frameMeasure?.({ re: shown.x, im: shown.y }, uniforms.uIterOffset!.value as number, uniforms.uWStart!.value as number, this.orbitCamera ?? undefined, this.cameraSteer)
       this.exposureTarget = measured?.exposure ?? 1
       this.paceTarget = measured?.pace ?? 1
       this.exposureAge = 0
