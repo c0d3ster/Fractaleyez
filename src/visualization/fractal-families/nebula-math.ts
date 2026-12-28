@@ -175,36 +175,109 @@ export type NebulaPixel = {
 /**
  * One pixel. `x`, `y` are screen coordinates with the half height as 0.5 (the center is 0), `phase` the loop's progress in periods
  * (half a turn of the camera each), `distance` the camera's distance for the Scale, `steps` the ray steps, `exposure` the frame's
- * (frameExposure).
+ * (frameExposure), `camera` where the camera has got to (its own path's place at `phase` unless given).
  */
-export const nebulaPixel = (shape: NebulaShape, x: number, y: number, phase: number, distance: number, steps: number, exposure = 1): NebulaPixel => {
-  const gathered = marchRay(turnsFor(shape), x, y, phase, distance, steps)
+export const nebulaPixel = (shape: NebulaShape, x: number, y: number, phase: number, distance: number, steps: number, exposure = 1, camera: NebulaCamera = cameraAt(phase)): NebulaPixel => {
+  const gathered = marchRay(turnsFor(shape), x, y, camera, cameraReach(distance, phase), steps)
   return { light: Math.pow(1 - Math.exp(-gathered * exposure), 1.5), hue: lastHue, gathered }
 }
 
 // The light a ray gathers per step, before the exposure. Leaves the ray's average palette position in lastHue.
 let lastHue = 0
-const marchRay = (turns: Turns, screenX: number, screenY: number, phase: number, distance: number, steps: number): number => {
-  // The camera is rolled a quarter turn, which puts the level camera's mirror line down the middle of the screen.
-  const x = screenY
-  const y = -screenX
+/**
+ * The camera: a turn matrix, column by column (9 numbers), from the camera's own axes to the shape's. The camera sits `reach` back
+ * along its own z axis and looks down it at the center. Its x axis is up the screen and its y axis is to the left: it is rolled a
+ * quarter turn, which puts the level camera's mirror line down the middle of the screen.
+ */
+export type NebulaCamera = readonly number[]
+
+/** The camera on its own path at a point of the loop: lifted by the pitch, then half a turn about the y axis per period, which carries
+ * it up the screen. This is where it starts, and the path it follows while nothing steers it. */
+export const cameraAt = (phase: number): NebulaCamera => {
   const yaw = Math.PI * phase
   const cosYaw = Math.cos(yaw)
   const sinYaw = Math.sin(yaw)
-  const reach = distance * (1 - CAMERA_SWING * Math.cos(2 * Math.PI * phase))
-  const length = Math.hypot(x, y, CAMERA_LENS)
-  // The camera sits at (0, 0, -reach) looking at the center. It is lifted by the pitch (still looking at the center), then both it and
-  // the ray turn about the y axis.
   const cosPitch = Math.cos(CAMERA_PITCH)
   const sinPitch = Math.sin(CAMERA_PITCH)
-  const tiltedY = cosPitch * y - sinPitch * CAMERA_LENS
-  const tiltedZ = sinPitch * y + cosPitch * CAMERA_LENS
-  const rayX = (cosYaw * x - sinYaw * tiltedZ) / length
-  const rayY = tiltedY / length
-  const rayZ = (sinYaw * x + cosYaw * tiltedZ) / length
-  const fromX = sinYaw * reach * cosPitch
-  const fromY = reach * sinPitch
-  const fromZ = -cosYaw * reach * cosPitch
+  return [cosYaw, 0, sinYaw, sinYaw * sinPitch, cosPitch, -cosYaw * sinPitch, -sinYaw * cosPitch, sinPitch, cosYaw * cosPitch]
+}
+
+/** The camera's heading across the screen when nothing steers it (right, up): up, since its own path turns it about the y axis. */
+export const HEADING_HOME: readonly [number, number] = [0, 1]
+/** How far the steering has to be pushed (as a share of its full reach) before the heading is all its own. Nearer the middle the
+ * heading leans from the camera's own (up) toward where the steering points. */
+export const STEER_FULL = 0.35
+
+/**
+ * Where the camera heads across the screen for a steering position (`steerX` right, `steerY` up, each -1 to 1), and how fast, 0 to 1
+ * of its usual turn. In the middle it keeps its own heading, up. Pushed out it heads where the steering points. Pushed against its
+ * heading it slows to a stop and comes back the other way, so the heading never snaps round.
+ */
+export const steeredHeading = (steerX: number, steerY: number): { x: number; y: number; speed: number } => {
+  const push = Math.hypot(steerX, steerY)
+  if (push < 1e-9) return { x: HEADING_HOME[0], y: HEADING_HOME[1], speed: 1 }
+  const t = Math.min(1, push / STEER_FULL)
+  const own = t * t * (3 - 2 * t)
+  const x = HEADING_HOME[0] * (1 - own) + (steerX / push) * own
+  const y = HEADING_HOME[1] * (1 - own) + (steerY / push) * own
+  const length = Math.hypot(x, y)
+  return length < 1e-9 ? { x: HEADING_HOME[0], y: HEADING_HOME[1], speed: 0 } : { x: x / length, y: y / length, speed: Math.min(1, length) }
+}
+
+/**
+ * The camera after the loop moves on by `periods`, steered. It keeps its distance and keeps looking at the center, and turns about the
+ * shape so that it travels the way it is heading: from wherever it is, so a change of steering bends its path and never jumps it.
+ * Unsteered this is the same path as cameraAt.
+ */
+export const stepCamera = (camera: NebulaCamera, periods: number, steerX = 0, steerY = 0): NebulaCamera => {
+  const heading = steeredHeading(steerX, steerY)
+  return turnCamera(camera, Math.PI * periods * heading.speed, heading)
+}
+
+// The camera turned about the shape by `angle`, travelling the way `heading` points across the screen.
+const turnCamera = (camera: NebulaCamera, angle: number, heading: { x: number; y: number }): NebulaCamera => {
+  // To move up the screen (its x axis) the camera turns about its -y axis; to move right (its -y axis), about its -x axis.
+  const ax = -heading.x
+  const ay = -heading.y
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const k = 1 - cos
+  // The turn about the unit axis (ax, ay, 0), column by column.
+  const turn = [cos + ax * ax * k, ax * ay * k, -ay * sin, ax * ay * k, cos + ay * ay * k, ax * sin, ay * sin, -ax * sin, cos]
+  const next = new Array<number>(9)
+  for (let column = 0; column < 3; column++) {
+    for (let row = 0; row < 3; row++) {
+      next[column * 3 + row] = camera[row]! * turn[column * 3]! + camera[3 + row]! * turn[column * 3 + 1]! + camera[6 + row]! * turn[column * 3 + 2]!
+    }
+  }
+  // Keep it a clean turn through any number of small steps: square the axes up against each other.
+  const lengthX = Math.hypot(next[0]!, next[1]!, next[2]!)
+  for (let i = 0; i < 3; i++) next[i] = next[i]! / lengthX
+  const along = next[0]! * next[3]! + next[1]! * next[4]! + next[2]! * next[5]!
+  for (let i = 0; i < 3; i++) next[3 + i] = next[3 + i]! - along * next[i]!
+  const lengthY = Math.hypot(next[3]!, next[4]!, next[5]!)
+  for (let i = 0; i < 3; i++) next[3 + i] = next[3 + i]! / lengthY
+  next[6] = next[1]! * next[5]! - next[2]! * next[4]!
+  next[7] = next[2]! * next[3]! - next[0]! * next[5]!
+  next[8] = next[0]! * next[4]! - next[1]! * next[3]!
+  return next
+}
+
+/** The camera's distance at a point of the loop: it swings in and out once a period. */
+export const cameraReach = (distance: number, phase: number): number => distance * (1 - CAMERA_SWING * Math.cos(2 * Math.PI * phase))
+
+const marchRay = (turns: Turns, screenX: number, screenY: number, camera: NebulaCamera, reach: number, steps: number): number => {
+  // In the camera's own axes the ray is (up the screen, to the left, the lens).
+  const length = Math.hypot(screenX, screenY, CAMERA_LENS)
+  const cx = screenY / length
+  const cy = -screenX / length
+  const cz = CAMERA_LENS / length
+  const rayX = camera[0]! * cx + camera[3]! * cy + camera[6]! * cz
+  const rayY = camera[1]! * cx + camera[4]! * cy + camera[7]! * cz
+  const rayZ = camera[2]! * cx + camera[5]! * cy + camera[8]! * cz
+  const fromX = -reach * camera[6]!
+  const fromY = -reach * camera[7]!
+  const fromZ = -reach * camera[8]!
   let travelled = 0
   let surface = 0
   let total = 0
@@ -229,11 +302,11 @@ const marchRay = (turns: Turns, screenX: number, screenY: number, phase: number,
 export const TRAVEL_STEP = 0.002
 
 // The light each ray of the measuring grid gathers at a point of the loop.
-const gatherGrid = (turns: Turns, phase: number, distance: number): number[] => {
+const gatherGrid = (turns: Turns, camera: NebulaCamera, reach: number): number[] => {
   const [columns, rows] = EXPOSURE_GRID
   const gathered: number[] = []
   for (let j = 0; j < rows; j++) {
-    for (let i = 0; i < columns; i++) gathered.push(marchRay(turns, ((i + 0.5) / columns - 0.5) * EXPOSURE_ASPECT, 0.5 - (j + 0.5) / rows, phase, distance, EXPOSURE_STEPS))
+    for (let i = 0; i < columns; i++) gathered.push(marchRay(turns, ((i + 0.5) / columns - 0.5) * EXPOSURE_ASPECT, 0.5 - (j + 0.5) / rows, camera, reach, EXPOSURE_STEPS))
   }
   return gathered
 }
@@ -257,19 +330,23 @@ const exposureFor = (gathered: readonly number[], limit: number): number => {
  * The exposure for a frame: the one that makes the average brightness of a grid of rays across the screen EXPOSURE_TARGET. It moves
  * smoothly with the shape, the loop's phase and the Scale, since the rays do.
  */
-export const frameExposure = (shape: NebulaShape, phase: number, distance: number): number =>
-  exposureFor(gatherGrid(turnsFor(shape), phase, distance), exposureLimit(shape.folds))
+export const frameExposure = (shape: NebulaShape, phase: number, distance: number, camera: NebulaCamera = cameraAt(phase)): number =>
+  exposureFor(gatherGrid(turnsFor(shape), camera, cameraReach(distance, phase)), exposureLimit(shape.folds))
 
 /**
  * What the fractal layer asks of a frame: its exposure, and how fast the picture is changing there, as the average change of
  * brightness per pixel per loop period (the grid marched again a little further along the loop). The same turn of the camera moves the
  * picture several times more at some points of its circle than at others (where it passes close to the shape, most of all), so the
- * layer paces the loop by this to travel the shape evenly.
+ * layer paces the loop by this to travel the shape evenly. `camera` is where the camera has got to and `steer` where it is being
+ * steered (its own path unless given); the look ahead is at its full turn along that heading, so slowing the camera by steering
+ * against it is not paced away.
  */
-export const frameMeasure = (shape: NebulaShape, phase: number, distance: number): { exposure: number; change: number; coverage: number } => {
+export const frameMeasure = (
+  shape: NebulaShape, phase: number, distance: number, camera: NebulaCamera = cameraAt(phase), steer: { x: number; y: number } = { x: 0, y: 0 },
+): { exposure: number; change: number; coverage: number } => {
   const turns = turnsFor(shape)
-  const here = gatherGrid(turns, phase, distance)
-  const ahead = gatherGrid(turns, phase + TRAVEL_STEP, distance)
+  const here = gatherGrid(turns, camera, cameraReach(distance, phase))
+  const ahead = gatherGrid(turns, turnCamera(camera, Math.PI * TRAVEL_STEP, steeredHeading(steer.x, steer.y)), cameraReach(distance, phase + TRAVEL_STEP))
   const exposure = exposureFor(here, exposureLimit(shape.folds))
   const change = here.reduce((sum, light, k) => sum + Math.abs(exposed(ahead[k]!, exposure) - exposed(light, exposure)), 0) / here.length / TRAVEL_STEP
   // How much of the target brightness the frame reaches, 0 to 1: under 1 only where the shape leaves most of the screen black (the
