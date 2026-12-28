@@ -1,13 +1,14 @@
 import { BUBBLE_START_RADIUS } from '../fractal-families/bubbles-math'
 import {
-  CAMERA_DISTANCE, CAMERA_LENS, CAMERA_PITCH, CAMERA_SWING, COLOR_PER_DISTANCE, COLOR_PER_FOLD, DISTANCE_FAR, DISTANCE_NEAR, DISTANCE_POWER, EXPOSURE_BEAT, FOLD_GROW, FOLD_MAX, FOLD_NUDGE, FOLD_SHIFT, FOLD_SPHERE, GLOW_FAR, GLOW_NEAR,
-  NEBULA_FOLDS, SHAPE_RADIUS, STEP_MAX, STEP_MIN, STEP_SHARE, SURFACE_FALLOFF,
+  ANGLE_XY, ANGLE_YZ, CAMERA_DISTANCE, CAMERA_LENS, CAMERA_PITCH, CAMERA_SWING, COLOR_PER_DISTANCE, COLOR_PER_FOLD, DISTANCE_FAR, DISTANCE_NEAR, DISTANCE_POWER, EXPOSURE_BEAT, FOLD_GROW, FOLD_MAX, FOLD_NUDGE, FOLD_SHIFT, FOLD_SPHERE, GLOW_FAR, GLOW_NEAR,
+  NEBULA_MAX_FOLDS, NEBULA_MIN_FOLDS, SHAPE_RADIUS, STEP_MAX, STEP_MIN, STEP_SHARE, SURFACE_FALLOFF,
 } from '../fractal-families/nebula-math'
 import { NEBULA_MAX_STEPS, NEBULA_MIN_STEPS, STEPS_PER_ITERATION } from '../fractal-families/nebula-steps'
 import { FRAME_FINISH, FRAME_POINT } from './julia-fragment.glsl'
 
 // The Nebula shader: the same steps as nebulaPixel in fractal-families/nebula-math.ts, per pixel (see there for the math), colored from
-// the palette at every step. It reads the fractal layer's uniforms like the escape-time shader: uC is the shape (the two fold angles),
+// the palette at every step. It reads the fractal layer's uniforms like the escape-time shader: uC is the shape (nebulaShape: across the two fold
+// angles' wave, and the fold count),
 // uIterOffset the loop's progress in periods (half a turn of the camera each, which is the same picture), uWStart the Scale's radius
 // (the camera's distance), uMaxIter the tier's iteration count (the ray steps), uExposure the frame's exposure (FractalFamily.frameMeasure).
 
@@ -49,10 +50,16 @@ export const nebulaFragmentShader = /* glsl */ `
   }
 
   // x: the distance to the shape (negative inside). y: how near the folds brought the point to the y axis.
-  vec2 scene(vec3 point, mat2 turnXY, mat2 turnYZ) {
+  vec2 scene(vec3 point, mat2 turnXY, mat2 turnYZ, float whole, float part) {
     float scale = 1.0;
     float nearAxis = 1e3;
-    for (int i = 0; i < ${NEBULA_FOLDS}; i++) {
+    // Between two fold counts the next fold is applied partway (see marchScene in nebula-math.ts).
+    float passes = part > 0.0 ? whole + 1.0 : whole;
+    for (int i = 0; i < ${NEBULA_MAX_FOLDS}; i++) {
+      if (float(i) >= passes) break;
+      vec3 before = point;
+      float beforeScale = scale;
+      float beforeNear = nearAxis;
       point = abs(point) - ${glslVec3(FOLD_SHIFT)};
       point.xy *= turnXY;
       point.yz *= turnYZ;
@@ -60,6 +67,11 @@ export const nebulaFragmentShader = /* glsl */ `
       point = point * fold + ${glslVec3(FOLD_NUDGE)};
       scale *= fold;
       nearAxis = min(nearAxis, length(point.xz));
+      if (float(i) == whole) {
+        point = mix(before, point, part);
+        scale = mix(beforeScale, scale, part);
+        nearAxis = mix(beforeNear, nearAxis, part);
+      }
     }
     return vec2((length(point) - ${glslFloat(SHAPE_RADIUS)}) / scale, nearAxis);
   }
@@ -81,8 +93,11 @@ ${FRAME_POINT}
     origin.yz *= pitch;
     ray.xz *= yaw;
     origin.xz *= yaw;
-    mat2 turnXY = turn(uC.x);
-    mat2 turnYZ = turn(uC.y);
+    mat2 turnXY = turn(${glslFloat(ANGLE_XY.middle)} + ${glslFloat(ANGLE_XY.reach)} * (2.0 * uC.x - 1.0));
+    mat2 turnYZ = turn(${glslFloat(ANGLE_YZ.middle)} + ${glslFloat(ANGLE_YZ.reach)} * sin(2.0 * PI * uC.x));
+    float folds = clamp(uC.y, ${glslFloat(NEBULA_MIN_FOLDS)}, ${glslFloat(NEBULA_MAX_FOLDS)});
+    float whole = floor(folds);
+    float part = folds - whole;
 
     // The tier's iteration count sets the ray steps. Few steps is the point: the light never resolves into a surface and stays cloud.
     float steps = clamp(floor(uMaxIter * ${glslFloat(STEPS_PER_ITERATION)}), ${glslFloat(NEBULA_MIN_STEPS)}, ${glslFloat(NEBULA_MAX_STEPS)});
@@ -91,7 +106,7 @@ ${FRAME_POINT}
     vec3 glow = vec3(0.0);
     for (int i = 0; i < ${NEBULA_MAX_STEPS}; i++) {
       if (float(i) >= steps) break;
-      vec2 hit = scene(origin + ray * travelled, turnXY, turnYZ);
+      vec2 hit = scene(origin + ray * travelled, turnXY, turnYZ, whole, part);
       float near = abs(hit.x);
       travelled += clamp(near * ${glslFloat(STEP_SHARE)}, ${glslFloat(STEP_MIN)}, ${glslFloat(STEP_MAX)});
       // A smooth falloff, not a count of the steps inside a hard distance: that count jumps as the camera moves and the picture boils.
