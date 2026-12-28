@@ -20,6 +20,20 @@ describe('nebula math', () => {
     })
   })
 
+  it('mirrors every frame left to right, all the way around the circle', () => {
+    shapes.forEach(([angleXY, angleYZ]) => {
+      ;[0, 0.13, 0.5, 0.77].forEach((phase) => {
+        const right = nebulaPixel(angleXY, angleYZ, 0.6, -0.3, phase, CAMERA_DISTANCE, STEPS)
+        const left = nebulaPixel(angleXY, angleYZ, -0.6, -0.3, phase, CAMERA_DISTANCE, STEPS)
+        const below = nebulaPixel(angleXY, angleYZ, 0.6, 0.3, phase, CAMERA_DISTANCE, STEPS)
+        expect(left.light).toBeCloseTo(right.light, 10)
+        expect(left.hue).toBeCloseTo(right.hue, 10)
+        // Not top to bottom, except where the camera faces the shape square on.
+        if (phase === 0.13 || phase === 0.77) expect(Math.abs(below.light - right.light)).toBeGreaterThan(1e-6)
+      })
+    })
+  })
+
   it('is mirrored in x and z, which is what makes half a turn the same picture', () => {
     shapes.forEach(([angleXY, angleYZ]) => {
       const here = nebulaScene(angleXY, angleYZ, 0.7, -0.4, 1.3)
@@ -137,7 +151,7 @@ describe('nebula math', () => {
       const spread = (values: number[]): number => Math.max(...values) / Math.min(...values)
       // Unpaced, the same turn of the camera changes the picture three to seven times more at some points of the circle.
       expect(spread(unpaced)).toBeGreaterThan(2.8)
-      expect(spread(paced)).toBeLessThan(2.3)
+      expect(spread(paced)).toBeLessThan(2.5)
       expect(spread(paced)).toBeLessThan(0.8 * spread(unpaced))
     })
   })

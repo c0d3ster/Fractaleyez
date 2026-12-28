@@ -45,7 +45,8 @@ export const GLOW_NEAR = 30
 export const GLOW_FAR = 0.25
 export const COLOR_PER_FOLD = 5
 export const COLOR_PER_DISTANCE = 1.7
-/** The camera's height above the shape's middle, as an angle (radians): 0 looks at it level, which mirrors every frame top to bottom. */
+/** The camera's height above the shape's middle, as an angle (radians): 0 looks at it level, which mirrors every frame left to right (the camera is rolled a
+ * quarter turn; unrolled, the mirror would be top to bottom). */
 export const CAMERA_PITCH = 0
 /**
  * The average brightness every frame is exposed to. The light a frame gathers changes a lot with the shape (thin shapes, at small turns,
@@ -140,7 +141,10 @@ export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: numb
 
 // The light a ray gathers per step, before the exposure. Leaves the ray's average palette position in lastHue.
 let lastHue = 0
-const marchRay = (turns: Turns, x: number, y: number, phase: number, distance: number, steps: number): number => {
+const marchRay = (turns: Turns, screenX: number, screenY: number, phase: number, distance: number, steps: number): number => {
+  // The camera is rolled a quarter turn, which puts the level camera's mirror line down the middle of the screen.
+  const x = screenY
+  const y = -screenX
   const yaw = Math.PI * phase
   const cosYaw = Math.cos(yaw)
   const sinYaw = Math.sin(yaw)
