@@ -42,38 +42,7 @@ type LayerPageHeadProps = {
   subTab: LayerSubTab | null
   onSubTab: (subTab: LayerSubTab) => void
   onBack: () => void
-}
-
-/** The page's top row: the back button, then the sub-tabs as a segmented control, or the layer's name when it has none. */
-export const LayerPageHead = ({ layer, subTab, onSubTab, onBack }: LayerPageHeadProps): React.ReactElement => {
-  const { tabs, current } = useLayerSubTabs(layer, subTab)
-  const { label } = LAYER_REGISTRY[layer]
-  return (
-    <div className='sheet-page-head'>
-      <button type='button' className='sheet-back' aria-label='Back to Layers' onClick={onBack}>
-        <BackIcon />
-      </button>
-      {showsSubTabs(tabs)
-        ? (
-          <div className='sheet-segments' role='tablist' aria-label={`${label} sections`}>
-            {tabs.map((tab) => (
-              <button
-                key={tab}
-                type='button'
-                role='tab'
-                className='sheet-segment'
-                aria-selected={tab === current}
-                data-layer-subtab={tab}
-                onClick={() => onSubTab(tab)}
-              >
-                {SUB_TAB_LABELS[tab]}
-              </button>
-            ))}
-          </div>
-        )
-        : <span className='sheet-page-title'>{label}</span>}
-    </div>
-  )
+  onRemove: () => void
 }
 
 /** The layer's header: icon, blend, region, reset and the × that takes the layer out of the stack. */
@@ -83,6 +52,42 @@ const LayerPageRow = ({ layer, onRemove }: { layer: LayerType; onRemove: () => v
   return (
     <div className={`menu-layer-row menu-layer-row--page${enabled ? '' : ' menu-layer-row--off'}`} data-menu-layer-page-row={layer}>
       <LayerHeader layerId={layer} title={LAYER_REGISTRY[layer].label} onReset={reset} onRemove={onRemove} />
+    </div>
+  )
+}
+
+/**
+ * The page's top: the back button beside the layer's header, which says which layer this is, and under it the sub-tabs as a segmented
+ * control, when the layer has any. Both stay put while the page scrolls.
+ */
+export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: LayerPageHeadProps): React.ReactElement => {
+  const { tabs, current } = useLayerSubTabs(layer, subTab)
+  const { label } = LAYER_REGISTRY[layer]
+  return (
+    <div className='sheet-page-head sheet-page-head--layer'>
+      <div className='sheet-page-head__row'>
+        <button type='button' className='sheet-back' aria-label='Back to Layers' onClick={onBack}>
+          <BackIcon />
+        </button>
+        <LayerPageRow layer={layer} onRemove={onRemove} />
+      </div>
+      {showsSubTabs(tabs) && (
+        <div className='sheet-segments' role='tablist' aria-label={`${label} sections`}>
+          {tabs.map((tab) => (
+            <button
+              key={tab}
+              type='button'
+              role='tab'
+              className='sheet-segment'
+              aria-selected={tab === current}
+              data-layer-subtab={tab}
+              onClick={() => onSubTab(tab)}
+            >
+              {SUB_TAB_LABELS[tab]}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -208,13 +213,13 @@ const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | n
   }
 }
 
-type LayerPageProps = { layer: LayerType; subTab: LayerSubTab | null; onRemove: () => void }
+type LayerPageProps = { layer: LayerType; subTab: LayerSubTab | null }
 
-export const LayerPage = ({ layer, subTab, onRemove }: LayerPageProps): React.ReactElement => {
+/** The layer's controls. Its header and sub-tabs are the sheet's head (LayerPageHead). */
+export const LayerPage = ({ layer, subTab }: LayerPageProps): React.ReactElement => {
   const { current } = useLayerSubTabs(layer, subTab)
   return (
     <div className='menu-layer-page' data-layer-page={layer} data-layer-subtab-page={current ?? layer}>
-      <LayerPageRow layer={layer} onRemove={onRemove} />
       {/* Keyed by sub-tab, so each one-slider section opens on its first setting. */}
       <PageBody key={current ?? layer} layer={layer} subTab={current} />
     </div>
