@@ -45,6 +45,7 @@ The Fractaleyez eye guides the tour as a small character: an awakened being that
 - **Blink:** a quick blink (open, half, closed, half, open, about 120ms a frame) every few seconds and when a step completes. Only the almond outline closes: its top and bottom curves meet in a flat line, and the iris and spiral keep their size and place, clipped to the opening (an SVG clipPath from the same almond path). There is no eyelid shape. The tour starts with a slower awakening open, closed to wide over about 600ms. With reduced motion, both become a fade.
 - **Speech bubble:** dark translucent with light text and a short tail toward the eye, carrying the step name and counter ("Fractal · 2 of 10"), Next and Skip tour. A step with several beats shows a sub-counter ("1 of 3"). One or two short lines per beat, calm and a little mystical, never jokey.
 - **Placement on phones:** the eye and its bubble sit just above the dock on the left, clear of the dock, the badge (top-right) and the readout (top-left). When a step opens a layer page, the bubble sits above the partly raised menu sheet.
+- **Where it appears:** only in the tour and the nudge after Explore (below). Tips for first-time sections or new features can come later.
 - **Bow out:** at the end the eye closes slowly to a flat line, the same way it blinks, and the line shrinks back into the logo, with "Your third eye stays open. Come back anytime."
 
 Sample lines (the canvas outline has a line for every step; the ones marked draft there need final copy):
@@ -200,6 +201,5 @@ Open decision: (deferred) whether the Vercel plan includes custom events (Pro an
 ## Open questions
 
 1. (deferred, measured in launch week) Is 10 steps too long? Cut where people drop off.
-2. (deferred, Dakota) Does the eye guide appear outside the tour (tips, empty states), or only during it and the nudge?
-3. (deferred, Dakota) Final copy for every line. The draft lines on the canvas outline ship until replaced.
-4. (deferred, Dakota) Whether the Vercel plan includes custom events (M5).
+2. (deferred, Dakota) Final copy for every line. The draft lines on the canvas outline ship until replaced.
+3. (deferred, Dakota) Whether the Vercel plan includes custom events (M5).
