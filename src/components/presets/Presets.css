@@ -169,6 +169,29 @@
   font-size: 1.1rem;
 }
 
+/* A preset that was just saved: lit in the hover green and fading back, so it is found on the page the list went to. */
+.preset-item--saved {
+  animation: preset-saved 1.8s ease-out;
+}
+
+@keyframes preset-saved {
+  0%, 35% {
+    background: #004400;
+    border-color: #6C6;
+    color: #EEE;
+  }
+}
+
+/* Without motion it is lit for the same time and goes out at once. */
+@media (prefers-reduced-motion: reduce) {
+  .preset-item--saved {
+    animation: none;
+    background: #004400;
+    border-color: #6C6;
+    color: #EEE;
+  }
+}
+
 /* Press feedback for a touch, where hover is switched off. A mouse already shows this green on hover, so it looks the same. */
 .preset-item:active {
   background: #004400;

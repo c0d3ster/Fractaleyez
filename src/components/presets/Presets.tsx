@@ -7,6 +7,7 @@ import { ConfigSnapshot, PresetRetrieveEvent, PresetMeta, PackMeta } from '../co
 import { resolveUserName } from '../../utils/userReference'
 import { presetsForViewer } from './guestPresets'
 import { PresetPicture } from './PresetPicture'
+import { pageOf, savedPreset } from './savedPreset'
 import { usePremiumTrial } from './usePremiumTrial'
 import { PremiumTrialModal } from './PremiumTrialModal'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
@@ -21,6 +22,9 @@ const premiumPackReason = (packName: string): string =>
   `${packName} is a premium pack. Lucid and Third Eye include every built-in premium pack.`
 
 /** Every pack a preset is listed under; a preset can be in several. */
+/** How long a preset that was just saved stays lit in the list. */
+const SAVED_FLASH_MS = 1800
+
 const packsOf = ({ pack, packs }: PresetMeta): string[] => (packs?.length ? packs : pack ? [pack] : [])
 
 type PresetsProps = {
@@ -96,6 +100,34 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   const filtered = activePack === 'All' ? presets : presets.filter(p => packsOf(p).includes(activePack))
   const totalPages = Math.ceil(filtered.length / itemsPerPage)
   const visible = list ? filtered : filtered.slice(page * itemsPerPage, (page + 1) * itemsPerPage)
+
+  // After a save the list goes to the page of the saved preset (in the pack on show when it is in it, else in All) and flashes it, so a
+  // preset that lands on a later page is not taken for lost.
+  const listedBefore = useRef<typeof presets | null>(null)
+  const [justSaved, setJustSaved] = useState<string | null>(null)
+  useEffect(() => {
+    const saved = savedPreset(listedBefore.current, presets)
+    listedBefore.current = presets
+    if (!saved) return
+    const pack = activePack === 'All' || packsOf(saved).includes(activePack) ? activePack : 'All'
+    const shown = pack === 'All' ? presets : presets.filter((preset) => packsOf(preset).includes(pack))
+    if (pack !== activePack) {
+      setActivePack(pack)
+      setPreviewMode(false)
+      onPackSelect?.('')
+    }
+    setPage(pageOf(shown.indexOf(saved), itemsPerPage))
+    setJustSaved(saved.id ?? saved.name)
+    // Only the preset list changing is a save: the pack or the page changing later must not send the list back here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presets])
+  useEffect(() => {
+    if (justSaved === null) return
+    // In the one long list (the mobile sheet) it is scrolled to instead of paged to.
+    if (list) gridRef.current?.querySelector('.preset-item--saved')?.scrollIntoView({ block: 'nearest' })
+    const timer = setTimeout(() => setJustSaved(null), SAVED_FLASH_MS)
+    return () => clearTimeout(timer)
+  }, [justSaved, list])
 
   const changePage = useCallback((next: number) => {
     setPaging(true)
@@ -209,7 +241,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                 return (
                   <button
                     key={id ?? name}
-                    className={`preset-item${isPremium ? ' preset-item--premium' : ''}`}
+                    className={`preset-item${isPremium ? ' preset-item--premium' : ''}${justSaved === (id ?? name) ? ' preset-item--saved' : ''}`}
                     data-name={name}
                     data-id={id ?? ''}
                     onClick={() => handlePresetClick(preset, event)}
