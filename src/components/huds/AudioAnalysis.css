@@ -1,4 +1,4 @@
-/* The Analysis chip over the HUDs it shows: the chip keeps its own width, the HUDs take the column's. */
+/* The Analysis row and the HUDs it drops down: a section inside the Audio section, in the palette picker's style. */
 .audio-analysis {
   display: flex;
   flex-direction: column;
@@ -7,6 +7,46 @@
   margin-top: .5rem;
 }
 
-.audio-analysis__switch {
-  align-self: flex-start;
+/* The row itself: its name at the start, the arrow at the end, the whole width to press. */
+.audio-analysis__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.08);
+  color: #333;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  :where(html:not([data-input='touch'])) .audio-analysis__toggle:hover {
+    background: rgba(0, 0, 0, 0.16);
+  }
+}
+
+.audio-analysis__name {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.audio-analysis__chevron {
+  font-size: 12px;
+}
+
+/* On the phone's dark sheet: light on dark, and tall enough for a finger. */
+.menu-sheet .audio-analysis__toggle {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #EDEDED;
+}
+
+.menu-sheet .audio-analysis__name {
+  font: 500 14px Inter, sans-serif;
+  letter-spacing: 0;
 }

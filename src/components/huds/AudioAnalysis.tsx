@@ -1,6 +1,4 @@
 import React, { Suspense, useState } from 'react'
-import classNames from 'classnames'
-import '../config/EffectChips.css'
 import './AudioAnalysis.css'
 
 import { type AnalysisSurface, readAnalysisShown, writeAnalysisShown } from '../../utils/storedAnalysisShown'
@@ -20,7 +18,8 @@ type AudioAnalysisProps = {
 const DESCRIPTION = 'Analysis: what BeatSense hears in the music. The frequency bands, the beats and tempo, and the sections of the song.'
 
 /**
- * The BeatSense analysis behind a switch: the Frequency, Beat and Section HUDs under an Analysis chip that shows or hides them. Each place
+ * The BeatSense analysis as a section that drops down: a full-width Analysis row with an arrow, like the palette picker's, that opens
+ * onto the Frequency, Beat and Section HUDs. Each place
  * it is in remembers its own pick in this browser (storedAnalysisShown.ts). Hidden, the HUDs are not mounted and not even loaded, so
  * they cost nothing.
  */
@@ -33,14 +32,9 @@ export const AudioAnalysis = ({ surface, heights = {}, provided = false }: Audio
   }
   return (
     <div className='audio-analysis' data-audio-analysis={surface} data-shown={shown ? 'yes' : 'no'}>
-      <button
-        type='button'
-        className={classNames('effect-chip audio-analysis__switch', { 'effect-chip--on': shown })}
-        aria-pressed={shown}
-        {...info(DESCRIPTION)}
-        onClick={toggle}
-      >
-        <span className='effect-chip__label'>Analysis</span>
+      <button type='button' className='audio-analysis__toggle' aria-expanded={shown} {...info(DESCRIPTION)} onClick={toggle}>
+        <span className='audio-analysis__name'>Analysis</span>
+        <span className='audio-analysis__chevron' aria-hidden>{shown ? '▾' : '▸'}</span>
       </button>
       {shown && (
         <Suspense fallback={null}>
