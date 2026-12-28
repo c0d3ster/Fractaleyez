@@ -119,7 +119,6 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
     setPage(pageOf(shown.indexOf(saved), itemsPerPage))
     setJustSaved(saved.id ?? saved.name)
     // Only the preset list changing is a save: the pack or the page changing later must not send the list back here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presets])
   useEffect(() => {
     if (justSaved === null) return
