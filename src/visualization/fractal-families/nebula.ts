@@ -95,10 +95,9 @@ export const nebulaFamily: FractalFamily = {
     const { exposure, change } = frameMeasure(c.re, c.im, phase, nebulaDistance(scaleRadius))
     return { exposure, pace: Math.max(PACE_MIN, Math.min(PACE_MAX, TYPICAL_CHANGE / Math.max(change, 1e-6))) }
   },
-  // The thumbnail's x, y run about -1 to 1 over its height; the camera's screen has the half height as 0.5. It is drawn with the
-  // camera's roll undone (the picture it had before the roll), turned a quarter turn from what the Type shows.
+  // The thumbnail's x, y run about -1 to 1 over its height; the camera's screen has the half height as 0.5.
   thumbnailPixel: (x, y, _pixel, c) => {
-    const { light } = nebulaPixel(c.re, c.im, -0.5 * y, 0.5 * x, THUMB_PHASE, THUMB_DISTANCE, THUMB_STEPS, exposureForThumb(c.re, c.im))
+    const { light } = nebulaPixel(c.re, c.im, 0.5 * x, 0.5 * y, THUMB_PHASE, THUMB_DISTANCE, THUMB_STEPS, exposureForThumb(c.re, c.im))
     return light < THUMB_DARK ? -1 : Math.min(THUMB_MAX_COUNT, -Math.log(light) * THUMB_COUNTS_PER_FALL)
   },
 }
