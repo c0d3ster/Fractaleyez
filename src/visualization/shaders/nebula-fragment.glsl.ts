@@ -72,8 +72,9 @@ ${FRAME_POINT}
     // Half a turn per period: the shape is mirrored in x and z, so that is the same picture and the loop wraps with no seam.
     mat2 yaw = turn(PI * uIterOffset);
     vec3 origin = vec3(0.0, 0.0, -reach);
-    // The frame's coordinates have the half height as 1; the lens is set for a half height of 0.5.
-    vec3 ray = normalize(vec3(0.5 * rotated, ${glslFloat(CAMERA_LENS)}));
+    // The frame's coordinates have the half height as 1; the lens is set for a half height of 0.5. The camera is rolled a quarter turn
+    // (screen x is the camera's -y, screen y its x), which puts the level camera's mirror line down the middle of the screen.
+    vec3 ray = normalize(vec3(0.5 * rotated.y, -0.5 * rotated.x, ${glslFloat(CAMERA_LENS)}));
     // The camera is lifted by the pitch, still looking at the center, before it circles.
     mat2 pitch = turn(${glslFloat(CAMERA_PITCH)});
     ray.yz *= pitch;
