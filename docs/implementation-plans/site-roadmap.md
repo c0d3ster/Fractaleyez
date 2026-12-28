@@ -10,7 +10,7 @@ The guiding rule stays the same as in the app: the visualizer is the product and
 
 | Page | What it is | Plan |
 | --- | --- | --- |
-| The visualizer (`/`) | The app, with the intro overlay on a first visit | Onboarding below, `preset-visibility.md` (intro overlay) |
+| The visualizer (`/`) | The app, with the intro overlay on a first visit | Onboarding below, `docs/prd/onboarding.md` |
 | Learn | How everything works, at two depths | `learn-page.md` |
 | Reference | Controls, shortcuts, FAQ, what's new | Reference below |
 | Library | Your presets and packs: rename, organize, publish | `preset-visibility.md` (UI direction) |
@@ -26,7 +26,7 @@ Today a first visit drops straight into the visual. A guided start makes the fir
 
 - **Before the mic prompt:** the overlay is the natural place to ask, since it is a user gesture with context. say why the mic is needed (it listens to the music in the room; nothing is recorded or sent anywhere) so the browser prompt is not a surprise. If they decline or have no music playing, offer a built-in demo track so the visual still reacts.
 - **Pick a vibe:** three or four presets shown as moving thumbnails, so the first look is one they chose.
-- **The tour:** the overlay's **Show me the way** walkthrough. Its step-by-step design is in progress separately (the onboarding design doc): it fades the visual down to just the logo and builds the layers back one at a time with their hotkeys, then effects, palette, steering, the second-screen pop-out and saving. Skippable, and replayable from the menu.
+- **The tour:** the overlay's **Show me the way** walkthrough. Its design is the PRD `docs/prd/onboarding.md`: the eye logo guides ten steps that build the layers one at a time, then the layer stack, effects, steering, the second-screen pop-out and saving. Skippable, and replayable from the menu.
 - **Let it run:** Auto on, so the show keeps changing with nobody touching it, with a hint that everything can be tuned.
 - **Progressive hints:** small one-time tips when someone first opens a section (for example, what the Shape pad is), linking to Learn for more.
 - **Measure it:** how many first visits grant the mic, finish or skip the tour, and come back.
