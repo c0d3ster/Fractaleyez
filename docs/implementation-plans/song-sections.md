@@ -112,7 +112,27 @@ Tried and not kept: picking the drops as the peaks of the model's output over th
 
 Also tried and not kept: a bar grid from Beat This! as inputs (`grid-ahead.py`; its beats and downbeats for SSME were already made by `teacher-beats.py`). Drops do land on its downbeats: of the 319 with a clear step, 58% are within 0.1 s of one and 66% within 0.2 s, against about 21% by chance. But eleven columns about the nearest downbeat (how far, the place in the bar, the tempo, the step across it over one bar and four, how its change ranks among the downbeats around it) made drops on the hit worse, one seed: clean 0.538 to 0.503, room 0.535 to 0.488, laptop 0.432 to 0.434, with buildups and breaks the same (clean 0.539 and 0.620). Picking the 8-bar phrase from where the band levels change most did not find it either (drops on that line: 13%). The downbeats are better used after the model, to put a mark on the bar line, than as more columns for these trees.
 
-Not done: no other outside model is in it yet. All-In-One (beats, downbeats, segment boundaries) and Beat This! need the audio, which is not in this dataset's band levels, so their downbeats and boundaries as inputs, and a pass over the whole song's phrase structure, are the next things to add where the audio is. Nothing here was checked by ear.
+### Outside whole-song models as inputs
+
+Three teachers run over the SSME audio (402 tracks, clean audio only), each added to the labeler's inputs on its own with `teacher-features.py`: Demucs drum and bass stems as band levels (42 columns: each stem part's level now and around, its step, hits a second in the drum stem's top and kick end, how the roll speeds up), All-In-One's segments, labels, downbeats and tempo (20), and the key reader's note frames (19: where the spectrum's centre is and how it has moved, the share at the top, how much the notes change), placed by the measured frame times (they are 0.511 s apart on average, not 0.5). Out of fold, same folds, scored against the expert labels on the clean feed (339 songs, 435 drops), Python decoder at the shipped settings. The teachers exist for the clean audio only, so these runs train on the clean feed alone; the second seed of that baseline moves drops by 0.005, buildups by 0.005 and breaks by 0.002.
+
+| trained on the clean feed | Drops on the hit P / R / F1 | Drop F1, expert labels | Buildup F1 | Break F1 |
+|---|---|---|---|---|
+| labeler as it was | 0.509 / 0.522 / 0.515 | 0.477 | 0.539 | 0.616 |
+| + Demucs stems | 0.536 / 0.531 / 0.533 | 0.503 | 0.547 | 0.654 |
+| + All-In-One | 0.474 / 0.501 / 0.487 | 0.456 | 0.533 | 0.614 |
+| + note frames | 0.532 / 0.522 / 0.527 | 0.490 | 0.541 | 0.623 |
+| + Demucs stems and note frames | 0.540 / 0.540 / 0.540 | 0.506 | 0.546 | 0.662 |
+
+- **Demucs helps breaks**, by 0.04, in every run it was in. Drops gain 0.02 here and buildups nothing outside the noise.
+- **All-In-One does not help**: drops are worse by 0.03 and the rest unchanged. Its segments are pop sections (chorus, inst, intro, verse), with no buildup or drop among them.
+- **The note frames barely help**: drops +0.01, breaks +0.007.
+
+Against the saved labeler (`models/lookahead-sections.pkl`, trained on the clean, room and laptop copies: drops 0.538, buildups 0.539, breaks 0.618 on the clean feed), stems and note frames give breaks 0.662 and the same drops and buildups. Training on the mic copies was itself worth 0.02 on drops, and it does not stack: with the teachers' columns beside the clean and room copies drops come out at 0.505 (buildups 0.545, breaks 0.663); all three copies with the columns did not fit in this session's memory. So the drop figures move by about 0.03 with how a run is set up, more than any teacher moves them, and the break gain is the one result that holds. The saved model is unchanged: taking the stems in would mean running Demucs over every song to be labelled, for better breaks only.
+
+Buildups are where the labeler is weakest and no teacher moved them, the separated drum stem's roll included. That points at the buildup labels more than at the inputs.
+
+Not done: the teachers as training targets for the live model, and the 63 tracks with no expert labels.
 
 ## Song changes when the tempo changes
 
