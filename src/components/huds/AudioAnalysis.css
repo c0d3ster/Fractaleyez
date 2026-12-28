@@ -1,0 +1,12 @@
+/* The Analysis chip over the HUDs it shows: the chip keeps its own width, the HUDs take the column's. */
+.audio-analysis {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .4rem;
+  margin-top: .5rem;
+}
+
+.audio-analysis__switch {
+  align-self: flex-start;
+}

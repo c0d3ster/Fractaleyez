@@ -10,6 +10,7 @@ import type { AppConfig } from '../../config/configDefaults'
 import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import type { OpenCategories } from './useOpenCategories'
 import { UserConfigBody } from './UserConfigBody'
+import { AudioAnalysis } from '../huds/AudioAnalysis'
 import { nextIdle } from '../../utils/afterStartup'
 
 type ConfigAccordionProps = OpenCategories & {
@@ -34,6 +35,8 @@ const GlobalSection = ({ section, ...rest }: GlobalSectionProps): React.ReactEle
     return <ConfigCategory {...shared} bare><ColorConfigBody /></ConfigCategory>
   case 'effects':
     return <ConfigCategory {...shared} actions={<AutoSwitch small />} />
+  case 'audio':
+    return <ConfigCategory {...shared}><AudioAnalysis surface='sidebar' /></ConfigCategory>
   default:
     return <ConfigCategory {...shared} />
   }
