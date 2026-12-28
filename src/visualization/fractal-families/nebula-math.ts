@@ -3,7 +3,7 @@
  * and the tests use this copy).
  *
  * The picture is a 3D shape seen from a camera that circles it: a kaleidoscopic iterated function system, close to a Mandelbox. A point
- * is folded nine times (mirrored into the positive corner, shifted, turned by the shape's two angles, and pushed out of a sphere), and
+ * is folded up to eight times (mirrored into the positive corner, shifted, turned by the shape's two angles, and pushed out of a sphere), and
  * the distance to the shape is read off what is left. A ray is marched from the camera through each pixel in a fixed number of steps,
  * and every step adds a little light: brightest where the ray grazes the shape, colored by how near the folds came to an axis and by
  * how far the ray has gone. With few steps the light never resolves into a surface, and what is left is soft colored cloud.
@@ -14,7 +14,13 @@
 import { BUBBLE_START_RADIUS } from './bubbles-math'
 import { clampedSteps, NEBULA_STEPS } from './nebula-steps'
 
-export const NEBULA_FOLDS = 9
+/** The fold count runs from 1 (a few plain spheres) to 8 (soft cloud). The Tour's middle is NEBULA_DEFAULT_FOLDS. */
+export const NEBULA_MIN_FOLDS = 1
+export const NEBULA_MAX_FOLDS = 8
+export const NEBULA_DEFAULT_FOLDS = 5
+/** The two angles' ranges (radians): where the folds keep the shape together. */
+export const ANGLE_XY = { middle: 0.42, reach: 0.18 }
+export const ANGLE_YZ = { middle: 0.27, reach: 0.14 }
 /** The corner each fold mirrors into, and the nudge after the sphere fold that keeps the shape from being symmetric in every axis. */
 export const FOLD_SHIFT: readonly [number, number, number] = [0.62, 0.48, 0.71]
 export const FOLD_NUDGE: readonly [number, number, number] = [0.1, -0.06, 0.04]
@@ -57,12 +63,16 @@ export const CAMERA_PITCH = 0
 export const EXPOSURE_TARGET = 0.62
 /** The exposure is never outside these, so an empty view is not blown up into noise and a solid one keeps some shading. */
 export const EXPOSURE_MIN = 1.2
-export const EXPOSURE_MAX = 14
+export const EXPOSURE_MAX = 32
+/** The limit for 3 folds and fewer, whose marbles leave most of the screen black: more exposure than this to make up for the black
+ * only flattens their shading. It rises to EXPOSURE_MAX by 4 folds. */
+export const EXPOSURE_MAX_MARBLES = 14
+export const exposureLimit = (folds: number): number => EXPOSURE_MAX_MARBLES + (EXPOSURE_MAX - EXPOSURE_MAX_MARBLES) * Math.max(0, Math.min(1, folds - 3))
 /** How much a beat adds to the exposure at full Glow, as a share of it. */
 export const EXPOSURE_BEAT = 0.5
 /** The rays a frame is measured on (its exposure, and how fast it is changing): a grid across the screen, marched on the CPU with the
- * Balanced tier's steps. Fewer rays made the measure of change too rough to pace the loop evenly. */
-export const EXPOSURE_GRID: readonly [number, number] = [9, 5]
+ * Balanced tier's steps. Fewer rays (45) paced the cloud evenly but not the bubbles of 3 to 5 folds, whose big shapes fall between them. */
+export const EXPOSURE_GRID: readonly [number, number] = [16, 9]
 export const EXPOSURE_STEPS = NEBULA_STEPS
 /** The screen the measure assumes (wider screens see a little more of the sides). */
 const EXPOSURE_ASPECT = 16 / 9
@@ -80,22 +90,48 @@ export const nebulaDistance = (scaleRadius: number): number =>
 
 export { clampedSteps as nebulaSteps }
 
-// The two fold turns as their cosines and sines, worked out once for a whole ray (or a whole frame's rays).
-type Turns = { cosXY: number; sinXY: number; cosYZ: number; sinYZ: number }
-const turnsFor = (angleXY: number, angleYZ: number): Turns => ({ cosXY: Math.cos(angleXY), sinXY: Math.sin(angleXY), cosYZ: Math.cos(angleYZ), sinYZ: Math.sin(angleYZ) })
+/** A shape: the two angles each fold turns by (radians), and how many folds, 1 to NEBULA_MAX_FOLDS, whole or between two counts. */
+export type NebulaShape = { angleXY: number; angleYZ: number; folds: number }
+
+/**
+ * The shape for a point of the Shape pad. `across` (0 to 1) runs the two angles along one wave through the range where the folds keep
+ * the shape together: the first angle steadily, the second up and down once. `folds` is the fold count.
+ */
+export const nebulaShape = (across: number, folds: number): NebulaShape => ({
+  angleXY: ANGLE_XY.middle + ANGLE_XY.reach * (2 * across - 1),
+  angleYZ: ANGLE_YZ.middle + ANGLE_YZ.reach * Math.sin(2 * Math.PI * across),
+  folds: Math.max(NEBULA_MIN_FOLDS, Math.min(NEBULA_MAX_FOLDS, folds)),
+})
+
+// The two fold turns as their cosines and sines and the fold count split into its whole folds and the share of the next one, worked
+// out once for a whole ray (or a whole frame's rays).
+type Turns = { cosXY: number; sinXY: number; cosYZ: number; sinYZ: number; whole: number; part: number }
+const turnsFor = ({ angleXY, angleYZ, folds }: NebulaShape): Turns => {
+  const count = Math.max(NEBULA_MIN_FOLDS, Math.min(NEBULA_MAX_FOLDS, folds))
+  return { cosXY: Math.cos(angleXY), sinXY: Math.sin(angleXY), cosYZ: Math.cos(angleYZ), sinYZ: Math.sin(angleYZ), whole: Math.floor(count), part: count - Math.floor(count) }
+}
 
 // The scene's two results for the last point asked, kept here so that marching a ray makes no objects (the exposure measure runs on
 // the main thread every few frames).
 let lastDistance = 0
 let lastNearAxis = 0
 const marchScene = (turns: Turns, x: number, y: number, z: number): void => {
-  const { cosXY, sinXY, cosYZ, sinYZ } = turns
+  const { cosXY, sinXY, cosYZ, sinYZ, whole, part } = turns
   let px = x
   let py = y
   let pz = z
   let scale = 1
   let nearAxis = 1e3
-  for (let i = 0; i < NEBULA_FOLDS; i++) {
+  // Between two fold counts the next fold is applied partway: the point, the scale and the color's distance each go that share of the
+  // way from before the fold to after it. So the shape moves from one count to the next without a jump, and a whole count costs
+  // nothing extra.
+  const passes = part > 0 ? whole + 1 : whole
+  for (let i = 0; i < passes; i++) {
+    const beforeX = px
+    const beforeY = py
+    const beforeZ = pz
+    const beforeScale = scale
+    const beforeNear = nearAxis
     px = Math.abs(px) - FOLD_SHIFT[0]
     py = Math.abs(py) - FOLD_SHIFT[1]
     pz = Math.abs(pz) - FOLD_SHIFT[2]
@@ -109,14 +145,21 @@ const marchScene = (turns: Turns, x: number, y: number, z: number): void => {
     pz = uz * fold + FOLD_NUDGE[2]
     scale *= fold
     nearAxis = Math.min(nearAxis, Math.sqrt(px * px + pz * pz))
+    if (i === whole) {
+      px = beforeX + (px - beforeX) * part
+      py = beforeY + (py - beforeY) * part
+      pz = beforeZ + (pz - beforeZ) * part
+      scale = beforeScale + (scale - beforeScale) * part
+      nearAxis = beforeNear + (nearAxis - beforeNear) * part
+    }
   }
   lastDistance = (Math.sqrt(px * px + py * py + pz * pz) - SHAPE_RADIUS) / scale
   lastNearAxis = nearAxis
 }
 
 /** The distance to the shape from a point (negative inside), and how near the folds brought the point to the y axis. */
-export const nebulaScene = (angleXY: number, angleYZ: number, x: number, y: number, z: number): { distance: number; nearAxis: number } => {
-  marchScene(turnsFor(angleXY, angleYZ), x, y, z)
+export const nebulaScene = (shape: NebulaShape, x: number, y: number, z: number): { distance: number; nearAxis: number } => {
+  marchScene(turnsFor(shape), x, y, z)
   return { distance: lastDistance, nearAxis: lastNearAxis }
 }
 
@@ -134,8 +177,8 @@ export type NebulaPixel = {
  * (half a turn of the camera each), `distance` the camera's distance for the Scale, `steps` the ray steps, `exposure` the frame's
  * (frameExposure).
  */
-export const nebulaPixel = (angleXY: number, angleYZ: number, x: number, y: number, phase: number, distance: number, steps: number, exposure = 1): NebulaPixel => {
-  const gathered = marchRay(turnsFor(angleXY, angleYZ), x, y, phase, distance, steps)
+export const nebulaPixel = (shape: NebulaShape, x: number, y: number, phase: number, distance: number, steps: number, exposure = 1): NebulaPixel => {
+  const gathered = marchRay(turnsFor(shape), x, y, phase, distance, steps)
   return { light: Math.pow(1 - Math.exp(-gathered * exposure), 1.5), hue: lastHue, gathered }
 }
 
@@ -198,10 +241,10 @@ const exposed = (light: number, exposure: number): number => Math.pow(1 - Math.e
 
 // The exposure that makes the average brightness of the grid EXPOSURE_TARGET. Brightness only rises with exposure, so halving the
 // range finds it.
-const exposureFor = (gathered: readonly number[]): number => {
+const exposureFor = (gathered: readonly number[], limit: number): number => {
   const brightness = (exposure: number): number => gathered.reduce((sum, light) => sum + exposed(light, exposure), 0) / gathered.length
   let low = EXPOSURE_MIN
-  let high = EXPOSURE_MAX
+  let high = limit
   for (let k = 0; k < 14; k++) {
     const middle = 0.5 * (low + high)
     if (brightness(middle) < EXPOSURE_TARGET) low = middle
@@ -214,8 +257,8 @@ const exposureFor = (gathered: readonly number[]): number => {
  * The exposure for a frame: the one that makes the average brightness of a grid of rays across the screen EXPOSURE_TARGET. It moves
  * smoothly with the shape, the loop's phase and the Scale, since the rays do.
  */
-export const frameExposure = (angleXY: number, angleYZ: number, phase: number, distance: number): number =>
-  exposureFor(gatherGrid(turnsFor(angleXY, angleYZ), phase, distance))
+export const frameExposure = (shape: NebulaShape, phase: number, distance: number): number =>
+  exposureFor(gatherGrid(turnsFor(shape), phase, distance), exposureLimit(shape.folds))
 
 /**
  * What the fractal layer asks of a frame: its exposure, and how fast the picture is changing there, as the average change of
@@ -223,11 +266,14 @@ export const frameExposure = (angleXY: number, angleYZ: number, phase: number, d
  * picture several times more at some points of its circle than at others (where it passes close to the shape, most of all), so the
  * layer paces the loop by this to travel the shape evenly.
  */
-export const frameMeasure = (angleXY: number, angleYZ: number, phase: number, distance: number): { exposure: number; change: number } => {
-  const turns = turnsFor(angleXY, angleYZ)
+export const frameMeasure = (shape: NebulaShape, phase: number, distance: number): { exposure: number; change: number; coverage: number } => {
+  const turns = turnsFor(shape)
   const here = gatherGrid(turns, phase, distance)
   const ahead = gatherGrid(turns, phase + TRAVEL_STEP, distance)
-  const exposure = exposureFor(here)
+  const exposure = exposureFor(here, exposureLimit(shape.folds))
   const change = here.reduce((sum, light, k) => sum + Math.abs(exposed(ahead[k]!, exposure) - exposed(light, exposure)), 0) / here.length / TRAVEL_STEP
-  return { exposure, change }
+  // How much of the target brightness the frame reaches, 0 to 1: under 1 only where the shape leaves most of the screen black (the
+  // few-fold marbles), where the exposure is at its limit and the measure of change says little.
+  const coverage = Math.min(1, here.reduce((sum, light) => sum + exposed(light, exposure), 0) / here.length / EXPOSURE_TARGET)
+  return { exposure, change, coverage }
 }
