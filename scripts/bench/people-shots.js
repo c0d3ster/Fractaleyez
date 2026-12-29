@@ -7,6 +7,7 @@
 const path = require('path')
 const fs = require('fs')
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const EXTRA_ARGS = (process.env.BENCH_CHROME_ARGS || '').split(' ').filter(Boolean)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -172,6 +173,7 @@ const run = async () => {
   for (const name of names) {
     const shot = SHOTS[name]
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['camera', 'microphone'] })
+    await seedOnboarding(context)
     const page = await context.newPage()
     page.on('pageerror', (e) => console.log(name, 'pageerror', e.message.slice(0, 200)))
     await page.goto(`${url}/?fakeMask=${shot.mask || 1}&flags=peopleEffects`, { waitUntil: 'load' })

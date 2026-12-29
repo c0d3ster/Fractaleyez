@@ -17,6 +17,7 @@
 const path = require('path')
 const fs = require('fs')
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const BASE_URL = process.env.BENCH_URL || 'http://localhost:3000'
 const EXTRA_ARGS = (process.env.BENCH_CHROME_ARGS || '').split(' ').filter(Boolean)
 
@@ -112,6 +113,7 @@ const capture = async (dir) => {
     const page = await (await browser.newContext({ viewport: { width, height } })).newPage()
     page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 160)))
     await page.addInitScript(VIRTUAL_TIME)
+    await seedOnboarding(page)
     await page.goto(`${BASE_URL}/`, { waitUntil: 'load' })
     // The app starts its frame loop once the (failed) microphone request settles; getPerfData exists from then on. Real time for assets to load
     // meanwhile: no frame is drawn until __step asks for one, so the frame count is the same every run.

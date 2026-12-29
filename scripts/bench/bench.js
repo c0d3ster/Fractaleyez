@@ -6,6 +6,7 @@ const fs = require('fs')
 const OUT = process.env.BENCH_DIR || path.join(__dirname, 'out')
 fs.mkdirSync(OUT, { recursive: true })
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const CHROME = process.env.CHROME_PATH
 const BASE_URL = process.env.BENCH_URL || 'http://localhost:3000'
 // Extra Chromium flags, space separated (e.g. software GL on a machine without a GPU: "--use-angle=swiftshader --enable-unsafe-swiftshader").
@@ -107,6 +108,7 @@ const run = async () => {
     ],
   })
   await ctx.addInitScript(() => { Object.defineProperty(Screen.prototype, 'isExtended', { get: () => false }) })
+  await seedOnboarding(ctx)
   if (slowRaf) await ctx.addInitScript(() => { if (window.opener) window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 50) })
   const page = ctx.pages()[0] || await ctx.newPage()
   page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)))

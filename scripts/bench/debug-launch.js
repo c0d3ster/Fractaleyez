@@ -2,6 +2,7 @@
 // permissions BEFORE the app loads (a grant after load cannot answer a prompt already shown), places and maximizes the window, loads the app,
 // clicks once to start it, opens the config popout and puts video in front of fractal. PLACE=left,top,width,height picks the monitor (default: left one).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const APP = 'http://localhost:3000'
 const [left, top, width, height] = (process.env.PLACE || '-1900,300,1800,940').split(',').map(Number)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -18,6 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'maximized' } })
   // Brave restores last session's tabs; any other copy of the app would compete for the GPU, so only this page keeps the app.
   await Promise.all(context.pages().filter((p) => p !== page).map((p) => p.close().catch(() => undefined)))
+  await seedOnboarding(page)
   await page.goto(APP, { waitUntil: 'load' })
   await page.bringToFront()
   await page.mouse.click(400, 300)
