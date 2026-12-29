@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DRUM_HIT_MODEL, DRUM_KINDS, DrumHits, defaultDrumThresholds, drumProbabilities, type DrumCandidate, type DrumKind } from '../../src/drums/drum-hits'
 import fixture from './drum-hits.fixture.json'
 
-// The first 3.2 s of band levels (60 fps, levels.py's filters, clean feed) of three generated test clips (scripts/section-eval/drum-gen.py),
+// The first 3.2 s of band levels (60 fps, levels.py's filters, clean feed) of three generated test clips (training/drum-gen.py),
 // with the times each drum was placed at: a four-on-the-floor kick with off-beat hats and a clap on 2 and 4, a snare alone, and bass, pads
 // and chord stabs with no drums.
 type Clip = { bpm: number; hits: Record<DrumKind, number[]>; frames: number[][] }
@@ -58,7 +58,7 @@ describe('DrumHits', () => {
   // clap as well here).
   it('calls the kick, the hats and the clap of a kit, the clap and the kick together, at 240 fps', () => expectKit(240))
 
-  // Known gap, failing on purpose until the model is retrained (scripts/section-eval/DRUM-HITS.md): when it passes, make it a plain `it` again.
+  // Known gap, failing on purpose until the model is retrained (training/DRUM-HITS.md): when it passes, make it a plain `it` again.
   // A snare with a strong body and nothing around it reads as half a kick (snare 0.47 and 0.59 against its 0.8, kick 0.69).
   it.fails('calls a snare alone a snare and nothing else', () => {
     const { drums } = run(CLIPS.snare)

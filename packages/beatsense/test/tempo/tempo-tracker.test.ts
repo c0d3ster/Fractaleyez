@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TempoTracker } from '../../src/tempo/tempo-tracker'
 
-// How accurate the tracker is on real music is measured offline against labelled tempos (scripts/section-eval/bpm-eval.mts). These pin
+// How accurate the tracker is on real music is measured offline against labelled tempos (training/bpm-eval.mts). These pin
 // what must hold on clean synthetic beats: the right tempo at any frame rate, dotted hats not taken for the beat, a clean switch when the
 // tempo really changes, a held tempo through a breakdown, nothing in silence, and the same answer at any level.
 

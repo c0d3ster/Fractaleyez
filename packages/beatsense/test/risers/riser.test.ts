@@ -72,7 +72,7 @@ describe('riserProbability', () => {
 })
 
 // Band levels at 20 fps (each frame the mean power of three at 60 fps; the detector only reads 100 ms means) of two generated test clips
-// (scripts/section-eval/drum-gen.py): a riser over drums, and the same kind of clip with none.
+// (training/drum-gen.py): a riser over drums, and the same kind of clip with none.
 type Clip = { riserFrom: number; riserTo: number; frames: number[][] }
 const run = (clip: Clip): RiserSlot[] => {
   const slots: RiserSlot[] = []
@@ -82,7 +82,7 @@ const run = (clip: Clip): RiserSlot[] => {
 }
 
 describe('RiserDetector', () => {
-  // Known gap, failing on purpose until the model is retrained (scripts/section-eval/DRUM-HITS.md): when it passes, make it a plain `it` again.
+  // Known gap, failing on purpose until the model is retrained (training/DRUM-HITS.md): when it passes, make it a plain `it` again.
   // The pure riser model (highs-only inputs, synthetic breakdowns and real drops and breakdowns as negatives) rises through this riser
   // (0.995 at its end), but single slots of the plain clip still read over 0.5 (0.95 at most) before smoothing.
   it.fails('rises through a riser and stays low without one', () => {

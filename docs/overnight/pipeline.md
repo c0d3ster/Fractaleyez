@@ -24,7 +24,7 @@ A skipped optional stage is written in status.md and report.md with the reason; 
 - Work on branch `feat/bar-grid` (PR #269, a draft). `git pull origin feat/bar-grid` first. Commit and push at every checkpoint named
   below, with a clear message ending in the Co-Authored-By and Claude-Session lines from your system prompt. Never force-push, never
   rewrite history.
-- Read first: `CLAUDE.md`, `docs/implementation-plans/bar-grid.md`, `song-sections.md`, `tempo.md`, `scripts/section-eval/README.md`.
+- Read first: `CLAUDE.md`, `docs/implementation-plans/bar-grid.md`, `song-sections.md`, `tempo.md`, `packages/beatsense/training/README.md`.
 - Accuracy is the priority. Every number you report is out of sample (a track is never scored by a model or setting tuned on it). Measure
   before changing anything; change only what the data supports; record what did not help as well as what did.
 - Another session is building a waveform HUD at the same time. Do not change the `GridState` type or the HUD files
@@ -53,7 +53,7 @@ Setup each session needs: `pnpm install --frozen-lockfile`, `pip install numpy s
 
 ## Data
 
-- **Raveform band levels** (made on the user's machine by `scripts/section-eval/raveform-fetch.py`): the zip's download URL is the one line in
+- **Raveform band levels** (made on the user's machine by `scripts/raveform-fetch.py`): the zip's download URL is the one line in
   `docs/overnight/data-source.txt` on origin/feat/bar-grid (`git pull` and re-read it on every retry; the user shares it on Google Drive,
   which downloads with `curl -L "https://drive.usercontent.google.com/download?id=<FILE_ID>&export=download&confirm=t" -o raveform-levels.zip`;
   check the result is a zip, not an HTML page). If that file does not exist yet, the data is not ready. The zip (296 MB, checked) was made on
@@ -65,7 +65,7 @@ Setup each session needs: `pnpm install --frozen-lockfile`, `pip install numpy s
 - **Raveform labels**: https://huggingface.co/datasets/taejunkim/raveform/resolve/main/raveform.zip (479 MB; only `raveform/structures/*`
   is needed: `segments.json` with each track's `key`, `genre`, `fold` (0 to 7), tempo and sections, and `beats/<key>.beat.csv` with every
   marked beat: time, place in bar 1 to 4, section). Use Raveform's own folds for every split.
-- **SSME** (the 339 labelled tracks the section model is scored on now): OSF project `eydxk`, see `scripts/section-eval/README.md`.
+- **SSME** (the 339 labelled tracks the section model is scored on now): OSF project `eydxk`, see `packages/beatsense/training/README.md`.
 - **GiantSteps tempo** and **Ballroom**: see the README.
 
 ## Stage 1: the beat grid on real EDM
@@ -74,7 +74,7 @@ Stage 1 starts by downloading the Raveform levels (see Data). If `docs/overnight
 user is uploading it), use `send_later` to try again in 30 minutes, up to 10 times, noting each wait in status.md; then stop with
 "blocked: no Raveform levels".
 
-1. Score `BeatGrid` (`src/audioanalysis/beat-grid.ts`, via `scripts/section-eval/grid-eval.mts`) against Raveform's marked beats: beat F
+1. Score `BeatGrid` (`src/audioanalysis/beat-grid.ts`, via `packages/beatsense/training/grid-eval.mts`) against Raveform's marked beats: beat F
    (70 ms), downbeat F, and 8-bar line accuracy (counted from the first marked downbeat; Raveform's section starts sit on 8-bar lines 73% of
    the time, so also report how often its section starts land on the grid's 8-bar line). Also the median beat offset. Report by genre.
    Write a scorer for Raveform's format next to `grid-score.py`. Checkpoint 1: the baseline numbers.
@@ -87,7 +87,7 @@ user is uploading it), use `send_later` to try again in 30 minutes, up to 10 tim
 1. Rebuild the current baseline first (SSME levels clean, room and laptop with `levels.py --mic`; features; `train.py` and `decode.py`), and
    confirm it reproduces the out-of-fold numbers in `song-sections.md` within noise before changing anything.
 2. Grid features into the model the way the app will compute them: `SectionFeatures` (or `SectionTracker`) gets the grid state from a
-   `BeatGrid` fed alongside it (bar in phrase, beats to and since the 8-bar line, confidences; `scripts/section-eval/exp_grid.py` is the
+   `BeatGrid` fed alongside it (bar in phrase, beats to and since the 8-bar line, confidences; `packages/beatsense/training/exp_grid.py` is the
    offline version of this, which gave +0.025 drop F1). Add Raveform tracks to training with its labels mapped to ours: buildup to build,
    breakdown and cooldown to break, a drop section's start to a drop event (intro, outro, bridge to other). Also try a decoder prior that a
    drop lands on or near an 8-bar line.

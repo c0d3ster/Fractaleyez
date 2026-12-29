@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TempoTracker } from '../../src/tempo/tempo-tracker'
 import { BeatGrid, GridState } from '../../src/grid/beat-grid'
 
-// How well the grid finds beats and bar lines on real music is measured offline (scripts/section-eval/grid-eval.mts). These pin what must
+// How well the grid finds beats and bar lines on real music is measured offline (training/grid-eval.mts). These pin what must
 // hold on synthetic dance music where the answer is known: a kick on every beat, a clap on beats 2 and 4, a new bass note each bar, and a
 // crash and a bigger change every 8 bars.
 

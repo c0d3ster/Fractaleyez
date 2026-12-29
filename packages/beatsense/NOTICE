@@ -10,7 +10,7 @@ in this package: training used band levels and features computed from the audio,
 - SSME: song section annotations on Creative Commons tracks (full citation to be added with the model cards).
 - Free Music Archive (the FMA dataset, Defferrard et al., ISMIR 2017, https://github.com/mdeff/fma): 307 electronic tracks under
   Creative Commons Attribution and Attribution-ShareAlike licenses, joined into streams to train the song change model. The tracks,
-  their artists and licenses are listed in scripts/section-eval/data/fma-song-change-tracks.json in the Fractaleyez repository.
+  their artists and licenses are listed in training/data/fma-song-change-tracks.json.
 - GiantSteps MTG key dataset (Faraldo et al., https://github.com/GiantSteps/giantsteps-mtg-key-dataset): key labels for 1,159
   two-minute track excerpts, used to train the key model; the GiantSteps key dataset (Knees et al., ISMIR 2015) was the test set.
 - Beat This! (CPJKU): beat and downbeat marks from its released model, used as a teacher for the beat net,

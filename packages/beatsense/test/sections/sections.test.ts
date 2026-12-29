@@ -8,7 +8,7 @@ import { DEFAULT_TEMPO_CHANGE } from '../../src/tempo/tempo-change'
 
 const shipped = await loadSectionModel()
 
-// How well the tracker labels real songs is measured offline against expert labels (scripts/section-eval, see the plan doc).
+// How well the tracker labels real songs is measured offline against expert labels (training, see the plan doc).
 // These tests pin what has to hold whatever the model learned: no labels without a song, the song clock, song changes on long
 // silences, the same answer for a quiet mic, a replayable recording, and bounded memory.
 
@@ -199,7 +199,7 @@ describe('SectionTracker', () => {
     expect(tracker.getHistory().length).toBeLessThanOrEqual(481)
     expect(tracker.getRecording().length).toBeLessThanOrEqual(48000)
     // Well under a millisecond of work for every second of audio would be fine; this leaves room for a slow CI machine or a busy laptop
-    // (5.1 to 5.5 ms measured on one). scripts/section-eval/bench-cpu.mts is the real budget.
+    // (5.1 to 5.5 ms measured on one). training/bench-cpu.mts is the real budget.
     expect(msPerSecondOfAudio).toBeLessThan(10)
   })
 })

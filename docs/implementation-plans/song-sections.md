@@ -4,7 +4,7 @@
 
 The Beat HUD names the rhythm pattern from the last 12 seconds of beats, far too short to say anything about song structure. This plan adds a long-memory layer that labels the current part of a song (intro, groove, buildup, turnaround, break, drop, outro, quiet) and notices when one song ends and the next begins. It is the signal Auto reads (`docs/prd/auto-director.md`). Nothing here changes how the visuals look.
 
-Code: `src/audioanalysis/section-features.ts` (features), `section-model.ts` and `section-model.json` (the trained model), `sections.ts` (`SectionTracker`: decoding and the song-level rules), fed by `AudioFeed` every frame, exposed as `window.getSongSection` / `getSectionHistory`, drawn by `SectionHud`. Training and evaluation: `scripts/section-eval/` (see its README).
+Code: `src/audioanalysis/section-features.ts` (features), `section-model.ts` and `section-model.json` (the trained model), `sections.ts` (`SectionTracker`: decoding and the song-level rules), fed by `AudioFeed` every frame, exposed as `window.getSongSection` / `getSectionHistory`, drawn by `SectionHud`. Training and evaluation: `packages/beatsense/training/` (see its README).
 
 ## How it works
 
@@ -260,7 +260,7 @@ The two sets label differently. Raveform calls most of the rise before a drop a 
 
 - **More model capacity** (deeper trees, more of them) and class balancing: no gain out of fold. Stage 1 is limited by information, not fit.
 - **Riser and sweep scores** as features (`riser-section-features.py`, branch `feat/drum-hits-riser`): the band-level riser detectors
-  (pure riser B, buildup detector A, from `scripts/section-eval/DRUM-HITS.md`) and the spectrum sweep detector, each as its smoothed score,
+  (pure riser B, buildup detector A, from `packages/beatsense/training/DRUM-HITS.md`) and the spectrum sweep detector, each as its smoothed score,
   its 4 s mean and its 10 s max, rebuilt from scratch on SSME (clean, room, laptop), out of fold. Measured with a paired bootstrap over
   songs (`paired-bootstrap.py`, shipped decoder settings) and a second training seed (`train.py --seed`):
 
@@ -292,7 +292,7 @@ The two sets label differently. Raveform calls most of the rise before a drop a 
 
 ## Cost
 
-Measured on 95 minutes of songs at 60 fps (`scripts/section-eval/bench-cpu.mts`, on the tempo branch; Node 22, the same V8 as Chrome):
+Measured on 95 minutes of songs at 60 fps (`packages/beatsense/training/bench-cpu.mts`, on the tempo branch; Node 22, the same V8 as Chrome):
 
 - 1.8 ms of CPU per second of audio, 0.18% of each frame's 16.7 ms. The rule-based tracker it replaces cost 1.5 ms; neither was microseconds.
 - The work lands on the frame that closes a 250 ms slot: about 1.1 ms there (p99). Of that, the features take about 320 µs (mostly sorting each band's last 90 s for its 90th percentile) and all 630 trees of the model about 50 µs. Frames over 2 ms: about 11 an hour (the old tracker 8), over 8 ms about one; the onset detector, which does almost nothing, shows the same rare spikes, so those are garbage collection and JIT pauses rather than the tracker's own work.
@@ -335,4 +335,4 @@ Still rising, about 0.03 of mean F1 per doubling: twice the songs would be worth
 ## Verification
 
 - `pnpm test`: `sections.test.ts` pins what must hold for any model (quiet and no clock without a regular beat, the clock, a new song after a long silence but not on a short stop, a new song on a held change of tempo but not on an octave, 3:2 or 4:3 reading, a blip or a drift, the same labels at a tenth of the level, a replayed recording giving the same states, bounded memory and speed) and the tree inference.
-- The out-of-fold evaluation above, reproducible with `scripts/section-eval/`.
+- The out-of-fold evaluation above, reproducible with `packages/beatsense/training/`.

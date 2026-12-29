@@ -6,7 +6,7 @@ import { BandTracker, thresholdDbFor, type BandReading, type ReferenceWindow } f
 // a band is not an instrument: a rise in lo or mid fired 150 times a minute on a kick alone, 230 on hats and 200 on bass plucks on test clips,
 // and about 250 times a minute on real EDM. So each rise is a candidate, and a small model (drum-hit-model.json: one hidden layer of tanh units
 // and one sigmoid output per drum, trained on one-shot kicks, hats, snares and claps over synthetic beds, through clean, room and laptop mics:
-// scripts/section-eval/drum-gen.py, drum-eval.mts, drum-train.py) says which drums it is from the shape it has across all five bands a moment
+// training/drum-gen.py, drum-eval.mts, drum-train.py) says which drums it is from the shape it has across all five bands a moment
 // after it starts. It can be more than one: a clap on 2 and 4 lands with the kick.
 //
 // The trackers have the roll's short window: the beat detector compares a hit with the loudest level 40 to 150 ms before it, and a sixteenth

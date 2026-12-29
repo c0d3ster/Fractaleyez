@@ -1,4 +1,4 @@
-// The section model: gradient-boosted trees trained on expert labels (scripts/section-eval/train.py), run on the features from
+// The section model: gradient-boosted trees trained on expert labels (training/train.py), run on the features from
 // section-features.ts every 250 ms. Each booster is a list of small trees; a tree is a flat list of nodes, either
 // [feature, threshold, left, right] (a sample goes left when its feature is at or under the threshold) or a leaf, [value].
 //

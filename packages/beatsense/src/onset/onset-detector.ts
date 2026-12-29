@@ -60,7 +60,7 @@ export const DEFAULT_ONSET_OPTIONS: OnsetDetectorOptions = { floorMarginDb: 6, f
 const COINCIDENCE_MS = 40
 
 /**
- * The analysis beat: the onsets the section model was trained on (scripts/section-eval/dump-features.mts), read from the same band trackers
+ * The analysis beat: the onsets the section model was trained on (training/dump-features.mts), read from the same band trackers
  * as the user's beat but on fixed settings (the default bands, Threshold 2, Ignore Time 250 ms, no noise gates), so the Frequency HUD toggles
  * and the Threshold and Ignore Time sliders change the beat the user sees without changing what the model counts. Retraining on other bands
  * scored no better, and feeding the model the user's selection instead cost up to 0.019 build F1 (see docs/implementation-plans/song-sections.md).

@@ -4,7 +4,7 @@
 
 The section tracker reacts to the sound alone, so it cannot tell a drop from the music coming back to full at the end of a fill: two seconds later they look the same (see `song-sections.md`, "waiting before calling a drop"). What separates them is where they fall in the song's phrasing. EDM is built on a strict grid, so knowing the beat, beat 1 of the bar and the 8-bar line says when a section can change.
 
-Code: `src/audioanalysis/beat-grid.ts` (`BeatGrid`), on top of `TempoTracker`, with its cue weights in `beat-grid-model.json` (fitted by `scripts/section-eval/grid-train.py`). Not wired into the app yet. Evaluation: `scripts/section-eval/grid-eval.mts`, then `grid-score-raveform.py` (Raveform) or `grid-score.py` (Ballroom).
+Code: `src/audioanalysis/beat-grid.ts` (`BeatGrid`), on top of `TempoTracker`, with its cue weights in `beat-grid-model.json` (fitted by `packages/beatsense/training/grid-train.py`). Not wired into the app yet. Evaluation: `packages/beatsense/training/grid-eval.mts`, then `grid-score-raveform.py` (Raveform) or `grid-score.py` (Ballroom).
 
 ## What the grid is worth (Raveform)
 

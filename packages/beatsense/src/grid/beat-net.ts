@@ -1,6 +1,6 @@
 /* eslint-disable max-classes-per-file */
 // The beat network: a small causal GRU over the five onset-band levels that says, every 10 ms, how likely a beat (and a downbeat) is right
-// now. Trained by scripts/section-eval/beat-net.py on Raveform's marked beats. It learns what a beat sounds like in each song from what it
+// now. Trained by training/beat-net.py on Raveform's marked beats. It learns what a beat sounds like in each song from what it
 // has heard so far (the kick in one, a clap in another), which a rise in energy alone cannot tell.
 //
 // The input has to match beat-net.py exactly (see its header): each frame's band levels in dB, interpolated onto a 10 ms hop grid starting

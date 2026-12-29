@@ -4,7 +4,7 @@ import type { BeatSample } from 'beatsense'
 export const HIT_FLASH_MS = 250
 // A beat another band set off also flashes bass when bass has its own onset this close to it, before or after. The kick's click often
 // reaches hi first (median 33 ms) and the beat goes there, and an off-beat hat can hold the beat for the ignore time, so on its own the bass
-// bar flashed on about half of real drop kicks; with this, about 69% (scripts/section-eval/DRUM-HITS.md, Low kicks).
+// bar flashed on about half of real drop kicks; with this, about 69% (packages/beatsense/training/DRUM-HITS.md, Low kicks).
 export const BASS_CREDIT_MS = 60
 const BASS = 0
 

@@ -3,7 +3,7 @@
 // level of the highest score so far, and the meter goes off at once when the riser is over: the score under OFF_SCORE, or well under
 // its peak (a riser cut dead, or the drop landing), for OFF_AFTER_MS.
 
-// The numbers are measured (scripts/section-eval/DRUM-HITS.md): synthetic risers alone and 1 to 4 s after a louder sample, held-out Raveform
+// The numbers are measured (packages/beatsense/training/DRUM-HITS.md): synthetic risers alone and 1 to 4 s after a louder sample, held-out Raveform
 // tracks and SSME by section. With them 99.8% of risers alone show, 99.5% within a bar (median 0.69 s), and 1.9% of Raveform time outside
 // buildups is on the meter (7.4% on SSME, mostly the sweep). False shows are short (median 1.2 s) and peak near 0.67, so most stay at one or
 // two bars; real risers peak near 0.98. ON 0.50 with bar 2 at 0.62 trades 0.05 s of delay for about a tenth less false time.

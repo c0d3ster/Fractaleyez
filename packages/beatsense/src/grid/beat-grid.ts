@@ -13,7 +13,7 @@
 //  2. Downbeat. Once a beat is two beats past: how far each band rose on it (kick, clap, crash) and how much each band's level changed
 //     across it, over one beat and over two (bar lines change most: a new bass note, a new loop). Kept per position in the bar with a slow
 //     decay. Each hypothesis "this position is beat 1" weighs every position's cues by where it sits relative to that beat (claps count for
-//     beats 2 and 4, changes for beat 1), with weights fitted on Raveform's marked beats (scripts/section-eval/grid-train.py); the downbeat
+//     beats 2 and 4, changes for beat 1), with weights fitted on Raveform's marked beats (training/grid-train.py); the downbeat
 //     is the hypothesis that wins, and it moves only after winning for a while.
 //  3. Phrase. The same at bar level, four bars after each bar line: the rise on its first beat and how much the level changed across it
 //     over one, two and four bars, kept per position in an 8-bar cycle and weighed per hypothesis with fitted weights.
