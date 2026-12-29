@@ -90,6 +90,11 @@ export class LocalPlayer {
   /** Plays from `fromMs`, or from where it is. Returns the analysis time the sound starts at, or null with no file. */
   play = (fromMs: number = this.positionMs()): number | null => this.start(fromMs)
 
+  /** Plays from a click or key on a page whose context the browser started suspended (one made before any gesture). */
+  resumeAndPlay = (): void => {
+    this.context.resume().then(() => this.play()).catch(() => undefined)
+  }
+
   pause = (): void => {
     if (!this.source) return
     this.pausedAtMs = this.positionMs()

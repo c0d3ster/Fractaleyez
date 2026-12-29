@@ -8,14 +8,16 @@ import type { Connect, Plugin } from 'vite'
 //   LAB_SONGS     a JSON list of track ids, in the order to label them
 //   LAB_AUDIO     the folder with <id>.mp3
 //   LAB_SESSIONS  where <id>.json is written
+//   LAB_RESULTS   optional: a JSON object by track id, each with a `lookahead` (label-ahead.py's) and an `expert` in gt.json's shape (drop,
+//                 build_start, build_end, break_start, break_end, seconds), for the review page
 
 export const SONG_QUEUE_PATH = '/song-queue'
 
-export type SongQueueFolders = { songs: string; audio: string; sessions: string }
+export type SongQueueFolders = { songs: string; audio: string; sessions: string; results?: string }
 
 const foldersFromEnv = (): SongQueueFolders | null => {
-  const { LAB_SONGS: songs, LAB_AUDIO: audio, LAB_SESSIONS: sessions } = process.env
-  return songs && audio && sessions ? { songs, audio, sessions } : null
+  const { LAB_SONGS: songs, LAB_AUDIO: audio, LAB_SESSIONS: sessions, LAB_RESULTS: results } = process.env
+  return songs && audio && sessions ? { songs, audio, sessions, results } : null
 }
 
 const readIds = (path: string): string[] => {
@@ -25,6 +27,13 @@ const readIds = (path: string): string[] => {
     throw new Error(`${path} is not a list of track ids`)
   }
   return ids
+}
+
+/** The results for one song, by source. */
+export const readResults = (path: string | undefined, id: string): { lookahead: unknown; expert: unknown } => {
+  const all: Record<string, { lookahead?: unknown; expert?: unknown } | undefined> = path ? JSON.parse(readFileSync(path, 'utf8')) : {}
+  const { lookahead = null, expert = null } = all[id] ?? {}
+  return { lookahead, expert }
 }
 
 const readBody = async (req: IncomingMessage): Promise<Buffer> => {
@@ -80,6 +89,10 @@ export const createSongQueueHandler = (folders: SongQueueFolders | null) => asyn
   if (req.method === 'GET' && kind === 'sessions' && existsSync(sessionPath)) {
     res.setHeader('Content-Type', 'application/json')
     createReadStream(sessionPath).on('error', () => res.destroy()).pipe(res)
+    return
+  }
+  if (req.method === 'GET' && kind === 'results') {
+    sendJson(res, 200, readResults(folders.results, id))
     return
   }
   if (req.method === 'PUT' && kind === 'sessions') {

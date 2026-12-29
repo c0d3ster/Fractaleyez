@@ -40,6 +40,8 @@ export type LabSessionFile = {
   drumHits: DrumDetection[]
   /** The labels, sorted by time. */
   labels: Label[]
+  /** The labels as they stood before the models' results were shown on the review page (made by ear alone), absent until then. */
+  earLabels?: Label[]
   /**
    * The section tracker's ticks up to the end of the recording, from as far back as it keeps them (beatsense's section log, version 2):
    * the ticks before `startMs` are a pre-roll, so a fresh tracker replaying the log reaches the state the live one had at Record.
@@ -158,6 +160,7 @@ export const checkSession = (data: unknown): LabSessionFile => {
   const drumHits = checkList(data, 'drumHits', isDrumDetection)
   const labels = checkList(data, 'labels', isLabel)
   if (new Set(labels.map(({ id }) => id)).size !== labels.length) throw new Error('Two of the session\'s labels share an id.')
+  const earLabels = data.earLabels === undefined ? undefined : checkList(data, 'earLabels', isLabel)
   if (!isSectionLog(sectionLog)) throw new Error('The session\'s section log is not valid.')
   const playback = checkPlayback(data.playback)
   const drumThresholds = data.drumThresholds === undefined ? undefined : checkList(data, 'drumThresholds', isThresholdChange)
@@ -172,6 +175,7 @@ export const checkSession = (data: unknown): LabSessionFile => {
     frames,
     drumHits,
     labels: sortLabels(labels),
+    ...(earLabels ? { earLabels: sortLabels(earLabels) } : {}),
     sectionLog,
     ...(playback ? { playback } : {}),
     ...(drumThresholds ? { drumThresholds } : {}),

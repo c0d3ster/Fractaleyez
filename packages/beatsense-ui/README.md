@@ -185,7 +185,12 @@ LAB_SONGS=ids.json LAB_AUDIO=mp3s LAB_SESSIONS=out pnpm lab
 `ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`. Blind is then on from the start, the player is set to Direct, and Play &
 record starts each song from its beginning on analysers that have heard nothing before it. Stop saves the session as `out/<id>.json` (a new
 pass moves the old file to `out/replaced`), **Next song** stops, saves and loads the next one without a session, and Review opens the saved
-session to move or delete its labels, blind too, and saves it back. A seek while recording is heard by the section tracker as well, so a
+session to finish its labels: play the song (Space; click the timeline to seek), add a label at the playhead with its key, move or delete
+them, and Save. It opens blind; **Show live, lookahead & expert** first keeps the labels made by ear in the file
+(`earLabels`), then shows every source in a lane of its own, with a checkbox each: yours, the live tracker's, and with `LAB_RESULTS` set to a
+JSON file by track id (`lookahead` and `expert`, in `label-ahead.py`'s shape) the look-ahead model's and the experts'. A table counts how
+many of your drops (within 1 s), buildups and breakdowns (sharing half the time they cover) each lines up with, on your labels as they
+stand. `labels` may follow what you see from there; `earLabels` never does, so score against those. A seek while recording is heard by the section tracker as well, so a
 section log is the live result for a song only when it played straight through.
 
 ### The file player

@@ -132,3 +132,22 @@
   display: inline-flex;
   gap: 4px;
 }
+
+/* The sources of a queue song: which show, and how they line up with your labels. */
+.review-sources {
+  align-self: flex-start;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-sources th,
+.review-sources td {
+  padding: 3px 18px 3px 0;
+  text-align: left;
+  font-weight: 400;
+}
+
+.review-sources thead th {
+  color: #888;
+}
