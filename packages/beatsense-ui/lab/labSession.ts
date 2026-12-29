@@ -130,6 +130,8 @@ export class LabSession {
   private readonly history = new RecentHistory()
   /** The lab's file player, once the analysis runs (it plays into the same audio context). */
   private player: LocalPlayer | null = null
+  /** Swaps in new analysers (recordTrackFresh), once the analysis runs. */
+  private reopenAnalysis: (() => void) | null = null
   /**
    * The audio context's time minus the analysis clock, ms: the lowest seen as frames arrive (the delivery delay can only add to it), so the
    * player can log its changes on the frames' clock. A constant error left in it is what a pass's correction absorbs.
@@ -157,8 +159,11 @@ export class LabSession {
     return this.pageFrames.stop
   }
 
-  /** Opens the audio and starts the analysis. Never rejects: a failure shows in `status().error`, and calling it again retries. */
-  start = async (): Promise<void> => {
+  /**
+   * Opens the audio and starts the analysis; without the microphone, only what the player feeds it directly is heard. Never rejects: a failure shows in `status().error`, and calling it
+   * again retries.
+   */
+  start = async ({ microphone: useMicrophone = true }: { microphone?: boolean } = {}): Promise<void> => {
     if (this.phase === 'starting' || this.phase === 'running') return
     this.phase = 'starting'
     this.error = null
@@ -172,6 +177,15 @@ export class LabSession {
       this.capture = capture
       stage = 'worklet'
       await capture.start()
+      if (!useMicrophone) {
+        // Silence that never stops, so the worklet keeps measuring frames while nothing plays.
+        const silence = context.createConstantSource()
+        silence.offset.value = 0
+        silence.start()
+        this.run(context, capture, silence)
+        this.phase = 'running'
+        return
+      }
       stage = 'microphone'
       this.mic = 'asking'
       const microphone = await capture.connectMicrophone()
@@ -270,6 +284,22 @@ export class LabSession {
     this.player.play()
   }
 
+  /**
+   * Records the loaded track from its start through analysers that have heard nothing before it, so what they call in one song never
+   * hangs on the song before (the ear check). Record and playAndRecord keep the running ones. Waits for the section model first (rejects
+   * if it can't load), or the song would start on a tracker without one.
+   */
+  recordTrackFresh = async (): Promise<void> => {
+    if (!this.player?.state().file || this.recorder.isRecording()) return
+    this.reopenAnalysis?.()
+    await this.host?.analysers.sectionModelReady
+    this.startRecording()
+    this.player.play(0)
+  }
+
+  /** The labels so far (live, not a copy). */
+  getLabels = (): readonly Label[] => this.recorder.getLabels()
+
   getPlayer = (): LocalPlayer | null => this.player
 
   /**
@@ -286,11 +316,12 @@ export class LabSession {
 
   /**
    * Adds a label at the audio clock's now: the newest audio delivered, so the label lands where the person heard the hit, plus their
-   * reaction time (moved on the review page). Null when not recording.
+   * reaction time (moved on the review page). Null when not recording. Read off the audio context, as the playback log is: the HUDs' clock
+   * eases onto the audio over many seconds after a slow start, and a label stamped by it could land most of a second early.
    */
   addLabel = (action: LabelAction): Label | null => {
-    if (!this.clock) return null
-    const label = this.recorder.addLabel(labelKindFor(action, this.recorder.getLabels()), this.clock.now())
+    if (!this.context) return null
+    const label = this.recorder.addLabel(labelKindFor(action, this.recorder.getLabels()), this.analysisMs(this.context.currentTime))
     if (label) this.lastLabel = label
     return label
   }
@@ -332,18 +363,20 @@ export class LabSession {
   tally = (): SessionTally | null =>
     this.recorder.getPhase() === 'idle' ? null : tallySession(this.recorder.getLabels(), this.recorder.getDrumHits())
 
-  private run = (context: AudioContext, capture: AudioSource, microphone: MediaStreamAudioSourceNode): void => {
-    const host = new AnalysisHost()
-    host.setSettings(this.settings)
+  private run = (context: AudioContext, capture: AudioSource, microphone: AudioNode): void => {
     const clock = new AudioClock()
-    const snareRoll = new RollReader()
-    const { drumHits, tempoTracker } = host.analysers
-    drumHits.setThresholds(this.drumThresholds)
+    this.clock = clock
+    let analysis = this.openAnalysis(clock)
+    this.reopenAnalysis = (): void => {
+      analysis = this.openAnalysis(clock)
+    }
     // In effect from the first frame (the audio clock starts at the first frame's time, at or after 0).
-    this.thresholdLog.push(0, drumHits.getThresholds())
+    this.thresholdLog.push(0, analysis.host.analysers.drumHits.getThresholds())
     // Every frame the worklet measures goes to the analysis, whatever the display is doing; the riser and sweep are always shown here, so
     // the frames always carry the spectrum (the AudioSource and AnalysisHost default).
     capture.onFrame((frame) => {
+      const { host, snareRoll } = analysis
+      const { drumHits, tempoTracker } = host.analysers
       const started = performance.now()
       const reading = host.push(frame)
       const { t } = reading
@@ -365,11 +398,21 @@ export class LabSession {
     const muteMicFor = (mode: PlayerMode): void => {
       gain.gain.setValueAtTime(mode === 'direct' ? 0 : 1, context.currentTime)
     }
-    const analysisMs = (seconds: number): number => seconds * 1000 - (Number.isFinite(this.contextLagMs) ? this.contextLagMs : 0)
-    this.player = new LocalPlayer(context, { speakers: context.destination, analysis: capture.input, onMode: muteMicFor }, analysisMs)
+    this.player = new LocalPlayer(context, { speakers: context.destination, analysis: capture.input, onMode: muteMicFor }, this.analysisMs)
+  }
+
+  /** An audio context time (seconds) on the analysis clock (ms). */
+  private analysisMs = (seconds: number): number => seconds * 1000 - (Number.isFinite(this.contextLagMs) ? this.contextLagMs : 0)
+
+  /** New analysers that have heard nothing, read by the HUDs from here on. */
+  private openAnalysis = (clock: AudioClock): { host: AnalysisHost; snareRoll: RollReader } => {
+    const host = new AnalysisHost()
+    const snareRoll = new RollReader()
+    host.setSettings(this.settings)
+    host.analysers.drumHits.setThresholds(this.drumThresholds)
     this.host = host
-    this.clock = clock
     this.source = createSource(host, clock, snareRoll, () => this.settings)
+    return { host, snareRoll }
   }
 
   private handleMicEnded = (): void => {

@@ -155,7 +155,7 @@ still a buildup), and the exported section log carries its ticks from before Rec
   A label is stamped at the audio clock's now (the newest audio delivered, so it lands where the hit was heard plus the reaction time,
   fixed on the review page). The keys: the drums as a block on `Q` kick, `W` snare, `A` clap, `S` hat; `R` riser, which
   starts a riser and ends it on the next press (the file keeps a riser start and a riser end label; the button says which is next); and
-  the song labels on `1` intro, `2` buildup, `3` drop, `4` breakdown, `5` outro, in song order. Intro and outro are the tracker's own
+  the song labels on `1` intro, `2` buildup, `3` drop, `4` breakdown, `5` outro, in song order, with `E` for a buildup's end. Intro and outro are the tracker's own
   calls too, so labelling them shows where it calls an outro mid-song. Held keys, keys with Ctrl, Cmd or Alt, and typing in a field (a
   text box, a select) add nothing; a focused seek bar, file picker or button leaves them on. Backspace (or Undo) removes the newest label,
   under the same rules (Ctrl, Cmd or Alt with Backspace does not).
@@ -171,6 +171,21 @@ still a buildup), and the exported section log carries its ticks from before Rec
 
   Before Record and after Stop the strips show the model alone, a lane each with no top and bottom halves: the variant for a build
   without labels. The lab keeps the model's output of the last two minutes for them (`RecentHistory`) whether or not it records.
+
+### The blind ear check
+
+`earcheck.html` labels a list of songs by ear, one after another, showing nothing the analysis hears (no HUDs, strips, BPM or review link).
+It takes its files from local folders, set before starting the lab:
+
+```sh
+EAR_CHECK_SONGS=ids.json EAR_CHECK_AUDIO=mp3s EAR_CHECK_SESSIONS=out pnpm lab   # then http://localhost:4000/earcheck.html
+```
+
+`ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`, and each song's session is saved as `out/<id>.json` (a new pass moves
+the old file to `out/replaced`). The keys are `2` buildup start, `E` buildup end and `3` drop. A song plays once from start to end, straight
+into analysers that start fresh for it, with no pause or seek, so its section log is what the tracker makes of that song live. After the
+pass its session is saved, and the labels can be added to, moved and deleted while listening again, which records nothing. Opening the page
+again goes on at the first song without a session.
 
 ### The file player
 
