@@ -2,7 +2,7 @@ import type { Request, Response } from 'express'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AuthUnauthorizedError, verifyAuth } from '../auth.js'
 import { presetService } from '../services/PresetService.js'
-import { PremiumPreviewError, QuotaExceededError } from '../services/EntitlementService.js'
+import { PremiumOptionError, PremiumPreviewError, QuotaExceededError } from '../services/EntitlementService.js'
 import { NameConflictError } from '../services/NameConflictError.js'
 import { IPreset } from '../models/Preset.js'
 import { savePresetHandler } from './savePresetHandler.js'
@@ -90,6 +90,13 @@ describe('savePresetHandler', () => {
     const res = await post({ name: 'mine', sourcePresetId: 'src_1' })
     expect(res.statusCode).toBe(403)
     expect(res.body).toMatchObject({ code: 'premium_preview', error: expect.any(String) })
+  })
+
+  it('answers a save that uses a locked option with 403 and code premium_option', async () => {
+    vi.mocked(presetService.savePreset).mockRejectedValueOnce(new PremiumOptionError(['orbitType', 'logoType']))
+    const res = await post({ name: 'mine' })
+    expect(res.statusCode).toBe(403)
+    expect(res.body).toMatchObject({ code: 'premium_option', error: expect.stringContaining('an orbit type and a logo type') })
   })
 
   it('still answers a quota refusal with its details', async () => {

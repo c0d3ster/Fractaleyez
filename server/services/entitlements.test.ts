@@ -15,6 +15,13 @@ describe('getEntitlements', () => {
     expect(Object.values(admin.quotas)).toEqual([null, null, null, null])
     expect(admin.features.allPacks).toBe(true)
   })
+
+  it('opens every option to Lucid, Third Eye and admins, not to Dream', () => {
+    expect(getEntitlements('free').features.allOptions).toBe(false)
+    expect(getEntitlements('tier1').features.allOptions).toBe(true)
+    expect(getEntitlements('tier2').features.allOptions).toBe(true)
+    expect(getEntitlements('free', { isAdmin: true }).features.allOptions).toBe(true)
+  })
 })
 
 describe('hasRoomFor', () => {

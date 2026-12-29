@@ -3,6 +3,7 @@ import { presetRepository } from '../repositories/PresetRepository.js'
 import { packRepository } from '../repositories/PackRepository.js'
 import { uploadRepository } from '../repositories/UploadRepository.js'
 import { Entitlements, QUOTA_KEYS, QuotaKey, Usage, getEntitlements, hasRoomFor } from './entitlements.js'
+import { lockedGroupsIn, OptionGroup } from '../../src/config/freeOptions.config.js'
 
 export type Viewer = {
   isAdmin: boolean
@@ -56,6 +57,29 @@ export class PremiumPreviewError extends Error {
   }
 }
 
+const OPTION_NOUNS: Record<OptionGroup, string> = {
+  fractalType: 'a fractal type',
+  orbitType: 'an orbit type',
+  logoType: 'a logo type',
+}
+
+/** A save that uses an option (a type, for now) the plan doesn't include. Handlers answer 403 with `toJSON()`. */
+export class PremiumOptionError extends Error {
+  readonly status = 403
+  readonly code = 'premium_option'
+
+  constructor(groups: readonly OptionGroup[]) {
+    super(`This look uses ${groups.map((group) => OPTION_NOUNS[group]).join(' and ')} your plan doesn't include. Switch to a free one, or upgrade to save it.`)
+    this.name = 'PremiumOptionError'
+  }
+
+  toJSON(): { error: string; code: 'premium_option' } {
+    return { error: this.message, code: this.code }
+  }
+}
+
+export const isPremiumOptionError = (err: unknown): err is PremiumOptionError => err instanceof PremiumOptionError
+
 export const isPremiumPreviewError = (err: unknown): err is PremiumPreviewError => err instanceof PremiumPreviewError
 
 export const isQuotaExceededError = (err: unknown): err is QuotaExceededError => err instanceof QuotaExceededError
@@ -75,6 +99,13 @@ export class EntitlementService {
   /** Signed out has no entitlements: free packs only, and no writes. */
   async forViewer(viewerId: string | null): Promise<Viewer | null> {
     return viewerId ? this.forUser(viewerId) : null
+  }
+
+  /** Throws PremiumOptionError when a preset config uses an option the plan doesn't include. */
+  assertOptionsAllowed(config: Record<string, unknown>, { entitlements }: Viewer): void {
+    if (entitlements.features.allOptions) return
+    const groups = lockedGroupsIn(config)
+    if (groups.length > 0) throw new PremiumOptionError(groups)
   }
 
   async getUsage(clerkId: string): Promise<Usage> {

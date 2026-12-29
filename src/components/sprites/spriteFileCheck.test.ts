@@ -5,7 +5,7 @@ import { MAX_DATA_URL_BYTES, SIGN_IN_MESSAGE, UPLOAD_FAILED_MESSAGE, refuseSprit
 const entitlements: Entitlements = {
   plan: 'free',
   quotas: { savedPresets: 3, particleUploads: 3, privatePacks: 1, publicPacks: 0 },
-  features: { builtInPremiumPacks: false, allPacks: false, customFractalPath: false },
+  features: { builtInPremiumPacks: false, allPacks: false, customFractalPath: false, allOptions: false },
 }
 const usageOf = (particleUploads: number): Usage => ({ savedPresets: 0, particleUploads, privatePacks: 0, publicPacks: 0 })
 const image = { type: 'image/png', size: 1024 }
