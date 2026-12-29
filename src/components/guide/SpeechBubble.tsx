@@ -15,11 +15,15 @@ export type SpeechBubbleProps = {
   line: string
   /** The main button, for as long as the step offers one. */
   primary?: { label: string; onClick: () => void; /** Takes the focus when the bubble shows. */ takesFocus?: boolean }
+  /** A checkbox over the buttons. */
+  option?: { label: string; checked: boolean; onChange: (checked: boolean) => void }
+  /** What the way out says, when it isn't "Skip tour". */
+  skipLabel?: string
   onSkip: () => void
 }
 
 /** What the eye says, with its step and buttons. EyeGuide places it and gives it its tail. */
-export const SpeechBubble = ({ name, step, beat, line, primary, onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
+export const SpeechBubble = ({ name, step, beat, line, primary, option, skipLabel = 'Skip tour', onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
   const lineId = useId()
   const primaryRef = useRef<HTMLButtonElement>(null)
   const takesFocus = !hushed && primary?.takesFocus === true
@@ -46,8 +50,14 @@ export const SpeechBubble = ({ name, step, beat, line, primary, onSkip, tail, hu
         </div>
       )}
       <p id={lineId} className='speech-bubble__line' aria-live='polite'>{line}</p>
+      {option && (
+        <label className='speech-bubble__option'>
+          <input type='checkbox' checked={option.checked} onChange={(event) => option.onChange(event.target.checked)} />
+          {option.label}
+        </label>
+      )}
       <div className='speech-bubble__buttons'>
-        <button type='button' className='speech-bubble__skip' onClick={onSkip}>Skip tour</button>
+        <button type='button' className='speech-bubble__skip' onClick={onSkip}>{skipLabel}</button>
         {primary && <button ref={primaryRef} type='button' className='speech-bubble__primary' aria-describedby={takesFocus ? lineId : undefined} onClick={primary.onClick}>{primary.label}</button>}
       </div>
     </div>

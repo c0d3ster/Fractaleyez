@@ -1,0 +1,19 @@
+/* As long as CLOSING_MS in TourNudge.tsx. The fade makes this a layer of its own, so it takes the guide's place in the stack (960). */
+.tour-nudge {
+  position: relative;
+  z-index: 960;
+  transition: opacity 0.4s ease;
+  animation: tour-nudge-in 0.4s ease;
+}
+
+.tour-nudge--closing {
+  opacity: 0;
+}
+
+.tour-nudge--closing .eye-guide .eye-guide__bubble {
+  pointer-events: none;
+}
+
+@keyframes tour-nudge-in {
+  from { opacity: 0; }
+}
