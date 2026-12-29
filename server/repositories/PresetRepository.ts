@@ -42,6 +42,11 @@ export type PresetConfigRow = {
 const isDuplicateKeyError = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && 'code' in err && (err as { code: unknown }).code === 11000
 
+/** The account already has its tour save: the one duplicate that is not about the name. */
+export const isTourSaveTakenError = (err: unknown): boolean =>
+  isDuplicateKeyError(err) && typeof err === 'object' && err !== null && 'keyPattern' in err
+  && typeof err.keyPattern === 'object' && err.keyPattern !== null && !('name' in err.keyPattern)
+
 /** Presets that outlive any account: the seeded global ones (no owner), and those kept after their owner deleted their account. */
 const kept = { $or: [{ userId: { $exists: false } }, { userId: null }, { userId: DELETED_USER_ID }] }
 
@@ -54,10 +59,12 @@ export type UpsertData = {
   sprite: string
   config: Record<string, unknown>
   userId: string
+  /** Left out, an overwritten preset keeps the flag it has. */
+  tourSave?: true
 }
 
 /** A built-in preset has no owner. */
-export type BuiltInPresetData = Omit<UpsertData, 'userId'>
+export type BuiltInPresetData = Omit<UpsertData, 'userId' | 'tourSave'>
 
 export class PresetRepository {
   /**
@@ -87,6 +94,12 @@ export class PresetRepository {
     return Preset.findById(id)
   }
 
+  /** The preset the account's tour allowance went to, or null while it is unused. */
+  async findTourSave(userId: string): Promise<IPreset | null> {
+    await connectDB()
+    return Preset.findOne({ userId, tourSave: true })
+  }
+
   async countByUserId(userId: string): Promise<number> {
     await connectDB()
     return Preset.countDocuments({ userId })
@@ -111,16 +124,17 @@ export class PresetRepository {
 
   /**
    * Hands a preset that outlives its owner's account to the deleted-user marker. Names are unique per owner, so when another
-   * deleted account already left a preset with this name, it is renamed with the end of its id.
+   * deleted account already left a preset with this name, it is renamed with the end of its id. The tour flag goes: it is one per
+   * owner too, and the marker stands for many.
    */
   async markOwnerDeleted(preset: Pick<PresetMeta, '_id' | 'name'>): Promise<void> {
     await connectDB()
     try {
-      await Preset.updateOne({ _id: preset._id }, { $set: { userId: DELETED_USER_ID } })
+      await Preset.updateOne({ _id: preset._id }, { $set: { userId: DELETED_USER_ID }, $unset: { tourSave: 1 } })
     } catch (err) {
       if (!isDuplicateKeyError(err)) throw err
       const name = `${preset.name} (${String(preset._id).slice(-6)})`
-      await Preset.updateOne({ _id: preset._id }, { $set: { userId: DELETED_USER_ID, name } })
+      await Preset.updateOne({ _id: preset._id }, { $set: { userId: DELETED_USER_ID, name }, $unset: { tourSave: 1 } })
     }
   }
 

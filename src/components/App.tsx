@@ -8,7 +8,7 @@ import { subscribeOpenConfigWindow } from './config/configWindowBus'
 import { Sidebar } from './sidebar/Sidebar'
 import { PeopleStatus } from './PeopleStatus'
 import { SoundHint } from './SoundHint'
-import { TourGuide, TourNudge, TourWelcome } from './guide'
+import { PendingPresetOffer, TourGuide, TourNudge, TourWelcome } from './guide'
 import { TopBar } from './topbar/TopBar'
 import { OptionPreviewProvider } from './upgrade/OptionPreviewProvider'
 import { UpgradeProvider } from './upgrade/UpgradeProvider'
@@ -54,6 +54,7 @@ const AppInner = (): React.ReactElement => {
           <TourWelcome />
           <TourNudge />
           <TourGuide />
+          <PendingPresetOffer />
           {/* The expanded config window shows its own, so the visual stays clear once that is on screen. Until then this one stays. */}
           {(mobileShell || !configWindowRendered) && <PeopleStatus />}
         </div>

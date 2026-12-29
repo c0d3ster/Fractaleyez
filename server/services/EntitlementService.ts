@@ -3,7 +3,7 @@ import { presetRepository } from '../repositories/PresetRepository.js'
 import { packRepository } from '../repositories/PackRepository.js'
 import { uploadRepository } from '../repositories/UploadRepository.js'
 import { Entitlements, QUOTA_KEYS, QuotaKey, Usage, getEntitlements, hasRoomFor } from './entitlements.js'
-import { lockedGroupsIn, lockedOptionsMessage, OptionGroup } from '../../src/config/freeOptions.config.js'
+import { LockedOption, lockedOptionsIn, lockedOptionsMessage, OptionGroup } from '../../src/config/freeOptions.config.js'
 
 export type Viewer = {
   isAdmin: boolean
@@ -95,10 +95,16 @@ export class EntitlementService {
     return viewerId ? this.forUser(viewerId) : null
   }
 
-  /** Throws PremiumOptionError when a preset config uses an option the plan doesn't include. */
-  assertOptionsAllowed(config: Record<string, unknown>, { entitlements }: Viewer): void {
-    if (entitlements.features.allOptions) return
-    const groups = lockedGroupsIn(config)
+  /** The options a preset config uses that the plan doesn't include. */
+  lockedOptions(config: Record<string, unknown>, { entitlements }: Viewer): LockedOption[] {
+    return entitlements.features.allOptions ? [] : lockedOptionsIn(config)
+  }
+
+  /** Throws PremiumOptionError when a preset config uses an option the plan doesn't include, apart from the ones in `kept`. */
+  assertOptionsAllowed(config: Record<string, unknown>, viewer: Viewer, kept: readonly LockedOption[] = []): void {
+    const groups = this.lockedOptions(config, viewer)
+      .filter(({ group, option }) => !kept.some((each) => each.group === group && each.option === option))
+      .map(({ group }) => group)
     if (groups.length > 0) throw new PremiumOptionError(groups)
   }
 

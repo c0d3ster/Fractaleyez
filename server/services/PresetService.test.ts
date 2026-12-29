@@ -11,10 +11,12 @@ import { IUser, PlanId } from '../models/User.js'
 import { FREE_OPTIONS } from '../../src/config/freeOptions.config.js'
 
 // The real EntitlementService runs against these, so the tests cover the quota rules end to end down to the counts.
-vi.mock('../repositories/PresetRepository.js', () => ({
+vi.mock('../repositories/PresetRepository.js', async (importOriginal) => ({
+  isTourSaveTakenError: (await importOriginal<typeof import('../repositories/PresetRepository.js')>()).isTourSaveTakenError,
   presetRepository: {
     create: vi.fn(), upsert: vi.fn(), findById: vi.fn(), countByUserId: vi.fn(), existsForUser: vi.fn(),
     existsBuiltIn: vi.fn(), createBuiltIn: vi.fn(), upsertBuiltIn: vi.fn(), findVisibleTo: vi.fn(), findAllNames: vi.fn(),
+    findTourSave: vi.fn(),
   },
 }))
 vi.mock('../repositories/PackRepository.js', () => ({
@@ -30,6 +32,7 @@ vi.mock('../repositories/UserRepository.js', () => ({
 beforeEach(() => {
   vi.mocked(presetRepository.findVisibleTo).mockReset().mockResolvedValue([])
   vi.mocked(presetRepository.findAllNames).mockReset().mockResolvedValue([])
+  vi.mocked(presetRepository.findTourSave).mockReset().mockResolvedValue(null)
   vi.mocked(packRepository.findVisibleTo).mockReset().mockResolvedValue([])
 })
 
@@ -382,6 +385,91 @@ describe('PresetService#savePreset Lucid options', () => {
     vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([row('x', 'user_1')])
     await expect(save(GOLDEN, true)).rejects.toMatchObject(refused)
     expect(presetRepository.upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('PresetService#savePreset tour save', () => {
+  const service = new PresetService()
+  const saved = { _id: 'p1', name: 'x' } as unknown as IPreset
+  const GOLDEN = { orbit: { kind: 1 } }
+  const SPIRAL = { logo: { type: 'spiral' } }
+  type Options = { name?: string; force?: boolean; tourSave?: boolean; sourcePresetId?: string }
+  const save = (config: Record<string, unknown>, { name = 'x', force = false, tourSave = true, sourcePresetId }: Options = {}): Promise<IPreset> =>
+    service.savePreset({ name, pack: '', config, userId: 'user_1', force, tourSave, sourcePresetId })
+  const refused = { status: 403, code: 'premium_option' }
+  /** The account's tour preset, under the name `x`. */
+  const hasTourPreset = (config: Record<string, unknown>): IPreset => {
+    const own = row('x', 'user_1')
+    const preset = { ...own, config, tourSave: true } as unknown as IPreset
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([own, row('other', 'user_1')])
+    vi.mocked(presetRepository.findTourSave).mockResolvedValue(preset)
+    vi.mocked(presetRepository.findById).mockResolvedValue(preset)
+    return preset
+  }
+
+  beforeEach(() => {
+    vi.mocked(presetRepository.create).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.upsert).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.countByUserId).mockReset().mockResolvedValue(0)
+    vi.mocked(presetRepository.findById).mockReset().mockResolvedValue(null)
+    asUser('free')
+  })
+
+  it('takes a Lucid option from Dream and flags the preset', async () => {
+    await expect(save({ ...GOLDEN, ...SPIRAL })).resolves.toBe(saved)
+    expect(presetRepository.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user_1', tourSave: true }))
+  })
+
+  it('flags no other save', async () => {
+    await save({}, { tourSave: false })
+    expect(vi.mocked(presetRepository.create).mock.lastCall?.[0]).not.toHaveProperty('tourSave')
+    expect(presetRepository.findTourSave).not.toHaveBeenCalled()
+  })
+
+  it('refuses a second one with a Lucid option, and saves one without as any other preset', async () => {
+    hasTourPreset(GOLDEN)
+    await expect(save(GOLDEN, { name: 'y' })).rejects.toMatchObject(refused)
+    expect(presetRepository.create).not.toHaveBeenCalled()
+    await expect(save({ orbit: { kind: 0 } }, { name: 'y' })).resolves.toBe(saved)
+    expect(vi.mocked(presetRepository.create).mock.lastCall?.[0]).not.toHaveProperty('tourSave')
+  })
+
+  it('goes by the plan when another tour save lands at the same moment', async () => {
+    const taken = Object.assign(new Error('E11000'), { code: 11000, keyPattern: { userId: 1 } })
+    vi.mocked(presetRepository.create).mockRejectedValueOnce(taken)
+    vi.mocked(presetRepository.findTourSave).mockResolvedValueOnce(null).mockResolvedValue({ _id: 'p0', config: GOLDEN } as unknown as IPreset)
+    await expect(save(GOLDEN)).rejects.toMatchObject(refused)
+    expect(presetRepository.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers the same save sent twice with the preset it made', async () => {
+    const preset = hasTourPreset(GOLDEN)
+    await expect(save({ orbit: { kind: 1 } })).resolves.toBe(preset)
+    expect(presetRepository.create).not.toHaveBeenCalled()
+    await expect(save({ orbit: { kind: 1, a: 2 } })).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('lets the tour preset be overwritten while it adds no Lucid option', async () => {
+    hasTourPreset(GOLDEN)
+    const overwrite = { force: true, tourSave: false }
+    await expect(save({ orbit: { kind: 1, a: 2 } }, overwrite)).resolves.toBe(saved)
+    await expect(save({ orbit: { kind: 0 } }, overwrite)).resolves.toBe(saved)
+    await expect(save({ ...GOLDEN, ...SPIRAL }, overwrite)).rejects.toMatchObject(refused)
+    await expect(save({ orbit: { kind: 99 } }, overwrite)).rejects.toMatchObject(refused)
+    await expect(save(GOLDEN, { ...overwrite, name: 'other' })).rejects.toMatchObject(refused)
+  })
+
+  it('still refuses a copy of a premium pack preset', async () => {
+    const sourceId = new Types.ObjectId()
+    vi.mocked(presetRepository.findById).mockResolvedValue({ _id: sourceId, name: 'aurora', pack: '' } as unknown as IPreset)
+    vi.mocked(packRepository.findByPresetId).mockResolvedValue([{ _id: new Types.ObjectId(), name: 'Cosmic', slug: 'cosmic', userId: 'owner', isPremium: true, presetIds: [sourceId] }])
+    await expect(save(GOLDEN, { sourcePresetId: String(sourceId) })).rejects.toMatchObject({ status: 403, code: 'premium_preview' })
+    expect(presetRepository.create).not.toHaveBeenCalled()
+  })
+
+  it('counts toward the quota', async () => {
+    vi.mocked(presetRepository.countByUserId).mockResolvedValue(3)
+    await expect(save(GOLDEN)).rejects.toMatchObject({ status: 403, quota: 'savedPresets', limit: 3 })
   })
 })
 

@@ -12,7 +12,7 @@ const openAccountListeners = new Set<() => void>()
 const closeMenuListeners = new Set<() => void>()
 const menuOpenListeners = new Set<() => void>()
 
-export type SheetId = 'menu' | 'account'
+export type SheetId = 'menu' | 'account' | 'save'
 const openSheets = new Set<SheetId>()
 
 const subscribe = <T>(set: Set<T>, listener: T): (() => void) => {

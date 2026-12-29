@@ -14,6 +14,7 @@ import { closeMenu } from '../mobile/menuBus'
 import { closeSidebar } from '../sidebar/sidebarBus'
 import { useMobileShell } from '../../utils/useMobileShell'
 import { useEffectNote } from './useEffectNote'
+import { useSaveStep } from './useSaveStep'
 import { useSetupStep } from './useSetupStep'
 import { useSoundStep } from './useSoundStep'
 import { READ_EFFECT_MS, useStepPlace } from './useStepPlace'
@@ -70,6 +71,7 @@ export const TourGuide = (): React.ReactElement | null => {
   const effectNote = useEffectNote(snapshot)
   const setup = useSetupStep(snapshot)
   const sound = useSoundStep(snapshot)
+  const save = useSaveStep(snapshot)
   const cameraProblem = useTourCamera(isActive && step.id === 'video')
   // A description gives way to the next place's line once it was read.
   const line = effectNote && (effectNote.isFresh || placeLine === undefined) ? effectNote.text : placeLine
@@ -79,6 +81,7 @@ export const TourGuide = (): React.ReactElement | null => {
     hint: isActive && cameraProblem !== null && picks.has('camera') ? `${cameraProblem}. Pick a clip, or try the camera again.` : hint,
     ...sound,
     ...setup,
+    ...save?.bubble,
   }
 
   useEffect(() => {
@@ -114,11 +117,14 @@ export const TourGuide = (): React.ReactElement | null => {
 
   if (!isShown || !isLoaded || welcome !== 'off') return null
   return (
-    <div className='tour-guide'>
-      {spot && <Spotlight key={spot.target} {...spot.rect} />}
-      <Suspense fallback={null}>
-        <EyeGuide ref={guideRef} target={spot?.target} bubble={bubble} />
-      </Suspense>
-    </div>
+    <>
+      <div className='tour-guide'>
+        {spot && <Spotlight key={spot.target} {...spot.rect} />}
+        <Suspense fallback={null}>
+          <EyeGuide ref={guideRef} target={spot?.target} bubble={bubble} />
+        </Suspense>
+      </div>
+      {save?.sheet}
+    </>
   )
 }

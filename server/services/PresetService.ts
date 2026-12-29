@@ -1,8 +1,10 @@
+import { isDeepStrictEqual } from 'util'
 import { packRepository, PackMeta } from '../repositories/PackRepository.js'
-import { presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
+import { isTourSaveTakenError, presetRepository, PresetMeta, UpsertData, BuiltInPresetData } from '../repositories/PresetRepository.js'
 import { IPreset } from '../models/Preset.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
+import { lockedOptionsIn } from '../../src/config/freeOptions.config.js'
 import { NameConflictError } from './NameConflictError.js'
 import { packService, toSlug } from './PackService.js'
 import { isBuiltInPack } from './visibility.js'
@@ -19,6 +21,8 @@ type SavePresetParams = {
   force: boolean
   /** The preset the saved config was loaded from, if any: a premium one the user can only preview refuses the save. */
   sourcePresetId?: string
+  /** The save at the end of the tour, which may use a Lucid option on any plan, once per account. After that it is a save like any other. */
+  tourSave?: boolean
 }
 
 type ServiceError = Error & { status?: number; presetName?: string }
@@ -159,20 +163,39 @@ export class PresetService {
     return packs.length > 0 && packs.every((p) => !canUsePack(p, userId, viewer.entitlements))
   }
 
-  async savePreset({ name: rawName, pack, config, userId, force, sourcePresetId }: SavePresetParams): Promise<IPreset> {
+  async savePreset(params: SavePresetParams): Promise<IPreset> {
+    try {
+      return await this.save(params)
+    } catch (err) {
+      // Another tour save of the account landed since the check: this one goes by the plan.
+      if (params.tourSave && isTourSaveTakenError(err)) return this.save(params)
+      throw err
+    }
+  }
+
+  private async save({ name: rawName, pack, config, userId, force, sourcePresetId, tourSave = false }: SavePresetParams): Promise<IPreset> {
     const name = normalizePresetName(rawName)
     const viewer = await entitlementService.forUser(userId)
     if (usesUserReference(config) && !viewer.isAdmin) {
       throw serviceError('Only admins can create presets that use @user', 403)
     }
     if (sourcePresetId && await this.isPreviewOnly(sourcePresetId, userId, viewer)) throw new PremiumPreviewError()
-    // Overwriting an own preset is checked too: after a downgrade it still loads, but can't be saved again with the option.
-    entitlementService.assertOptionsAllowed(config, viewer)
     // The user's own row of this name, matched by normalized name since older rows can hold inner whitespace runs. Overwriting it is
     // always allowed, even over the limit after a downgrade; only a new preset counts.
     // An exact stored-name row wins over a legacy spelling that merely normalizes to the same name.
     const ownRows = (await presetRepository.findVisibleTo(userId)).filter((row) => row.userId === userId)
     const own = ownRows.find((row) => row.name === name) ?? ownRows.find((row) => normalizePresetName(row.name) === name)
+    // The preset that has the account's tour allowance, looked up only when the save depends on it.
+    const needsTourPreset = tourSave || entitlementService.lockedOptions(config, viewer).length > 0
+    const tourPreset = needsTourPreset ? await presetRepository.findTourSave(userId) : null
+    const isTourPreset = own !== undefined && tourPreset !== null && String(own._id) === String(tourPreset._id)
+    // Sent again because the first answer never arrived: it is saved already.
+    const sent = tourSave && !force && own ? await presetRepository.findById(String(own._id)) : null
+    if (sent && isDeepStrictEqual(sent.config, config)) return sent
+    const usesAllowance = tourSave && tourPreset === null
+    // Overwriting an own preset is checked too: after a downgrade it still loads, but can't be saved again with the option. The tour's
+    // preset keeps the ones it has.
+    if (!usesAllowance) entitlementService.assertOptionsAllowed(config, viewer, isTourPreset ? lockedOptionsIn(tourPreset.config) : [])
     if (!own) {
       await entitlementService.assertRoomFor(userId, 'savedPresets', viewer)
     }
@@ -193,7 +216,7 @@ export class PresetService {
     if (!overwrites) await this.assertNameFree(name, userId, builtIn)
     const saved = builtIn
       ? await this.writeBuiltIn(fields, force, builtInStored)
-      : await this.writePreset({ ...fields, userId }, force, own?.name)
+      : await this.writePreset({ ...fields, userId, ...(usesAllowance && { tourSave: true as const }) }, force, own?.name)
 
     if (!slug) return saved
     const target: Pick<PackMeta, '_id' | 'userId'> = existingPack ?? await packService.createPack({ name: pack, userId })
@@ -249,7 +272,7 @@ export class PresetService {
     try {
       return await presetRepository.create(payload)
     } catch (e: unknown) {
-      if (isDuplicateKeyError(e)) throw serviceError('Preset already exists', 409, payload.name)
+      if (isDuplicateKeyError(e) && !isTourSaveTakenError(e)) throw serviceError('Preset already exists', 409, payload.name)
       throw e
     }
   }

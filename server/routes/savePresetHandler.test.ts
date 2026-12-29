@@ -58,7 +58,14 @@ describe('savePresetHandler', () => {
   it('passes the source preset id through to the service', async () => {
     const res = await post({ name: ' mine ', pack: 'Mine', config: { a: 1 }, sourcePresetId: 'src_1' })
     expect(res.statusCode).toBe(200)
-    expect(presetService.savePreset).toHaveBeenCalledWith({ name: 'mine', pack: 'Mine', config: { a: 1 }, userId: 'user_1', force: false, sourcePresetId: 'src_1' })
+    expect(presetService.savePreset).toHaveBeenCalledWith({ name: 'mine', pack: 'Mine', config: { a: 1 }, userId: 'user_1', force: false, sourcePresetId: 'src_1', tourSave: false })
+  })
+
+  it('marks a tour save only for a real true', async () => {
+    for (const [sent, passed] of [[true, true], ['true', false], [1, false], [undefined, false]]) {
+      await post({ name: 'mine', tourSave: sent })
+      expect(vi.mocked(presetService.savePreset).mock.lastCall?.[0].tourSave).toBe(passed)
+    }
   })
 
   it('normalizes the name and refuses one that is blank or not a string', async () => {

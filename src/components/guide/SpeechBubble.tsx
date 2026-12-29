@@ -21,6 +21,8 @@ export type SpeechBubbleProps = {
   secondary?: { label: string; onClick: () => void }
   /** A checkbox over the buttons. */
   option?: { label: string; checked: boolean; onChange: (checked: boolean) => void }
+  /** Fields and buttons of its own, under what it says. */
+  form?: React.ReactNode
   /** What the way out says, when it isn't "Skip tour". */
   skipLabel?: string
   /** The way out, for as long as there is one. */
@@ -28,7 +30,7 @@ export type SpeechBubbleProps = {
 }
 
 /** What the eye says, with its step and buttons. EyeGuide places it and gives it its tail. */
-export const SpeechBubble = ({ name, step, beat, line, hint, primary, secondary, option, skipLabel = 'Skip tour', onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
+export const SpeechBubble = ({ name, step, beat, line, hint, primary, secondary, option, form, skipLabel = 'Skip tour', onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
   const lineId = useId()
   const primaryRef = useRef<HTMLButtonElement>(null)
   const takesFocus = !hushed && primary?.takesFocus === true
@@ -63,10 +65,13 @@ export const SpeechBubble = ({ name, step, beat, line, hint, primary, secondary,
           {option.label}
         </label>
       )}
-      <div className='speech-bubble__buttons'>
-        {onSkip && <button type='button' className='speech-bubble__skip' onClick={onSkip}>{skipLabel}</button>}
-        {primary && <button ref={primaryRef} type='button' className='speech-bubble__primary' aria-describedby={takesFocus ? lineId : undefined} onClick={primary.onClick}>{primary.label}</button>}
-      </div>
+      {form}
+      {(onSkip || primary) && (
+        <div className='speech-bubble__buttons'>
+          {onSkip && <button type='button' className='speech-bubble__skip' onClick={onSkip}>{skipLabel}</button>}
+          {primary && <button ref={primaryRef} type='button' className='speech-bubble__primary' aria-describedby={takesFocus ? lineId : undefined} onClick={primary.onClick}>{primary.label}</button>}
+        </div>
+      )}
     </div>
   )
 }

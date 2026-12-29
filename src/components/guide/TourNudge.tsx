@@ -4,43 +4,17 @@ import { useUser } from '@clerk/clerk-react'
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { hasPresetLink } from '../../config/bootPreset'
 import { startTour, tour } from '../../tour'
-import { nextIdle } from '../../utils/afterStartup'
 import { answerAtLoad, markOnboardingSeen } from '../../utils/firstVisit'
-import { startupTimeline } from '../../visualization/perf/startup'
 import { usePreviewLocked } from '../presets/previewLock'
 import type { EyeGuideHandle } from './EyeGuide'
 import { EyeGuide, loadEyeGuide } from './lazyEyeGuide'
 import { canNudge, isNudgeVisit } from './nudge'
 import { useDialogOpen } from './useDialogOpen'
+import { useVisualUp } from './useVisualUp'
 import './TourNudge.css'
 
 /** As long as the fade in TourNudge.css. */
 const CLOSING_MS = 400
-/** With the visuals running, how long to wait for a layer that is slow to load (a clip that can't play never does). */
-const LAYERS_WAIT_MS = 8000
-
-const visualUp = async (): Promise<void> => {
-  await startupTimeline.reached('settled')
-  await Promise.race([
-    startupTimeline.reached('meaningful'),
-    new Promise<void>((resolve) => { window.setTimeout(resolve, LAYERS_WAIT_MS) }),
-  ])
-  await nextIdle()
-}
-
-const useVisualUp = (): boolean => {
-  const [isUp, setIsUp] = useState(false)
-  useEffect(() => {
-    let isCancelled = false
-    void visualUp().then(() => {
-      if (!isCancelled) setIsUp(true)
-    })
-    return () => {
-      isCancelled = true
-    }
-  }, [])
-  return isUp
-}
 
 const isTouring = (): boolean => tour.getSnapshot().status !== 'idle'
 
