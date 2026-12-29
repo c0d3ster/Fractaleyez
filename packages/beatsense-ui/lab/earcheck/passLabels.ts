@@ -1,5 +1,5 @@
 import { songTimeAt, type PlaybackSegment } from '../player/playbackLog'
-import { sortLabels, type Label, type LabelKind } from '../recording/labels'
+import { labelKindFor, openSection, sortLabels, type Label, type SongLabelKind } from '../recording/labels'
 import type { TimeBounds } from '../recording/labelEdits'
 
 // The labels of an ear check pass: the song played once from start to end, so one offset maps song time onto the session's clock and
@@ -14,9 +14,15 @@ export const passBounds = (segments: readonly PlaybackSegment[], endMs: number):
 
 export const labelSongMs = (segments: readonly PlaybackSegment[], { t }: Label): number | null => songTimeAt(segments, t)
 
-/** The labels with one more at a song position, kept inside the pass. */
-export const addAtSongMs = (labels: readonly Label[], kind: LabelKind, songMs: number, { startMs, endMs }: TimeBounds): Label[] =>
-  sortLabels([...labels, { id: Math.max(0, ...labels.map(({ id }) => id)) + 1, kind, t: Math.min(endMs, startMs + songMs) }])
+/** The section running at session time `t`. */
+export const sectionAt = (labels: readonly Label[], t: number): SongLabelKind | null => openSection(labels.filter((label) => label.t <= t))
+
+/** The labels after a section's key is pressed at a song position: one more label, as it would be in the pass, and kept inside it. */
+export const addAtSongMs = (labels: readonly Label[], section: SongLabelKind, songMs: number, { startMs, endMs }: TimeBounds): Label[] => {
+  const t = Math.min(endMs, startMs + songMs)
+  const kind = labelKindFor(section, labels.filter((label) => label.t <= t))
+  return sortLabels([...labels, { id: Math.max(0, ...labels.map(({ id }) => id)) + 1, kind, t }])
+}
 
 /** When a section ends: at the next label, or with the pass for the last one. `labels` is time-sorted, as the page keeps them. */
 export const sectionEndMs = (labels: readonly Label[], index: number, { endMs }: TimeBounds): number => labels[index + 1]?.t ?? endMs
