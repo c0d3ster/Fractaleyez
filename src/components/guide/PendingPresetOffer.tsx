@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { tour } from '../../tour'
 import { pendingPreset } from '../../utils/pendingPreset'
@@ -15,8 +15,8 @@ import { THIRD_EYE_REASON } from './useSaveStep'
 import { useVisualUp } from './useVisualUp'
 import './TourNudge.css'
 
-/** On, or on its parting line, which has the eye. */
-const hasTourUp = (): boolean => ['active', 'skipped'].includes(tour.getSnapshot().status)
+/** On, or on its parting line or bow out, which have the eye. */
+const hasTourUp = (): boolean => ['active', 'skipped', 'bowOut'].includes(tour.getSnapshot().status)
 
 const wakeUp = (guide: EyeGuideHandle | null): void => guide?.awaken()
 
@@ -72,10 +72,14 @@ export const PendingPresetOffer = (): React.ReactElement | null => {
   const pending = useSyncExternalStore(pendingPreset.subscribe, pendingPreset.read)
   const hasTour = useSyncExternalStore(tour.subscribe, hasTourUp)
 
+  const answered = useRef(result)
   useEffect(() => {
+    // The plans wait for the bow out, which a save sets off. Each result is answered once, also when a later tour ends.
+    if (result === answered.current || (result?.status === 'saved' && hasTour)) return
+    answered.current = result
     if (result?.status === 'upgrade') requestUpgrade(result.message)
     else if (result?.status === 'saved' && result.pending.wantsPlans) requestUpgrade(THIRD_EYE_REASON)
-  }, [result, requestUpgrade])
+  }, [result, hasTour, requestUpgrade])
 
   if (!isSignedIn || !pending || hasTour || isSaving || isPutOff) return null
   return <Offer key={pending.keptAt} name={pending.name} />

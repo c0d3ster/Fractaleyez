@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { type AppConfig, configDefaults, type LayerType } from '../config/configDefaults'
 import { ALL_EFFECT_KEYS } from '../config/effects'
 import { isTypeOn, setEnabledInStack } from '../config/layerStack'
+import { readPreset } from '../config/loadedPreset'
 import { toStoredConfig } from '../config/storedConfig'
 import { DIMMED, TourDimming } from './tourDimming'
 import { TourController } from './tourController'
@@ -168,8 +169,35 @@ describe('the tour\'s layers', () => {
     const { tour, on } = setup({ isSignedIn: true })
     tour.restart()
     while (tour.getSnapshot().status === 'active') tour.next()
-    expect(tour.getSnapshot().status).toBe('done')
+    expect(tour.getSnapshot().status).toBe('bowOut')
+    tour.finishBowOut()
     expect(on()).toEqual(['logo'])
+  })
+
+  it('leaves the stack as it was through the bow out, and the saved preset loads the same one', () => {
+    const { tour, goTo, set, getConfig, load, dims } = setup()
+    tour.restart()
+    goTo('layers')
+    TYPES.forEach((type) => set(type, true))
+    const { layers } = getConfig()
+    const { orbit, fractal } = layers.meta
+    load({
+      ...getConfig(),
+      layers: {
+        order: ['logo', 'video', 'orbit', 'fractal'],
+        meta: { ...layers.meta, orbit: { ...orbit, opacity: { ...orbit.opacity, value: 0.4 }, blendMode: 'difference' }, fractal: { ...fractal, opacity: { ...fractal.opacity, value: 0.7 }, blendMode: 'screen' } },
+      },
+    })
+    set('orbit', false)
+    goTo('save')
+    const before = getConfig()
+    const stored = toStoredConfig(before)
+    tour.next()
+    tour.finishBowOut()
+    expect(getConfig()).toBe(before)
+    expect(Object.values(dims()).every((dim) => dim === 1)).toBe(true)
+    const sent: Record<string, unknown> = JSON.parse(JSON.stringify(stored))
+    expect(readPreset(sent).config.layers).toEqual(before.layers)
   })
 })
 

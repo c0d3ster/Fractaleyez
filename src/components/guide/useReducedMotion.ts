@@ -8,7 +8,8 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => query.removeEventListener('change', listener)
 }
 
-const isReduced = (): boolean => window.matchMedia(QUERY).matches
+/** Whether the viewer asks for less motion right now. */
+export const isReduced = (): boolean => window.matchMedia(QUERY).matches
 
 /** Whether the viewer asks for less motion, re-rendering when that changes. */
 export const useReducedMotion = (): boolean => useSyncExternalStore(subscribe, isReduced, () => false)

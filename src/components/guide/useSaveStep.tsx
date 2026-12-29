@@ -45,7 +45,7 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
     // Left without an account, the look stays kept and the eye offers it at the next sign-in, instead of saving it unasked.
     return () => {
       const pending = pendingPreset.read()
-      if (pending?.signUpAt !== undefined) pendingPreset.update(pending.keptAt, { signUpAt: undefined, wantsPlans: undefined })
+      if (pending?.signUpAt !== undefined) pendingPreset.update(pending.keptAt, { signUpAt: undefined, wantsPlans: undefined, bowsOut: undefined })
     }
   }, [isHere, run])
 

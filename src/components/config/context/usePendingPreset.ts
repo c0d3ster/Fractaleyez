@@ -53,12 +53,6 @@ type PendingPresetInput = {
   onSaved: (saved: SavedAnswer, config: Record<string, unknown>) => Promise<void>
 }
 
-/** Ends the tour, if it is still on its save step. That ends the Types' unlock too. */
-const finishTour = (): void => {
-  const { status, step } = tour.getSnapshot()
-  if (status === 'active' && step.id === 'save') tour.next()
-}
-
 /** The look from the tour on its way to an account (utils/pendingPreset.ts). A sign-in that ends the sign-up it waits for saves it, also after a redirect. */
 export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: PendingPresetInput): TourSave => {
   const [isSaving, setIsSaving] = useState(false)
@@ -91,7 +85,7 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
       tourSave: true,
       hasLogo,
       ...(sourcePresetId !== undefined && { sourcePresetId }),
-      ...(isLeaving && { signUpAt: now }),
+      ...(isLeaving && { signUpAt: now, bowsOut: true }),
       ...(wantsPlans && { wantsPlans }),
     }
     keptLogo.current = hasLogo ? { keptAt: now, image } : null
@@ -139,7 +133,7 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
       }, awaited)
       if (latest.current.viewerId !== viewer) return
       if (next.status === 'saved') {
-        finishTour()
+        tour.finishSave(next.pending.bowsOut === true)
         await latest.current.onSaved(next.saved, next.pending.config)
       }
       setResult(next)
@@ -158,7 +152,10 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
     setResult(null)
     setIsPutOff(false)
     const pending = viewerId === null ? null : pendingPreset.read()
-    if (pending && isSigningUp(pending)) void save()
+    if (!pending) return
+    if (isSigningUp(pending)) void save()
+    // That sign-up was given up. Saved from the eye's offer, it is no longer the end of a tour.
+    else if (pending.bowsOut) pendingPreset.update(pending.keptAt, { bowsOut: undefined })
   }, [viewerId, save])
 
   const putOff = useCallback((): void => setIsPutOff(true), [])

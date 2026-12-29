@@ -81,13 +81,22 @@ export type Blinker = {
   blink: () => void
   /** Opens from closed, cutting off a blink. The eye is closed at once, before the first frame. */
   awaken: () => void
+  /** Closes slowly over `ms`, from however open it is, and stays closed until `awaken`. */
+  shut: (ms: number) => void
 }
 
-/** Calls `onOpen` with how far open the eye is, on every frame it moves. */
-export const createBlinker = (onOpen: (open: number) => void, clock: BlinkClock = browserClock, random: () => number = Math.random): Blinker => {
+/** Calls `draw` with how far open the eye is, on every frame it moves. */
+export const createBlinker = (draw: (open: number) => void, clock: BlinkClock = browserClock, random: () => number = Math.random): Blinker => {
   let running = false
+  let isShut = false
+  let lastOpen = 1
   let cancelWait: (() => void) | null = null
   let cancelFrame: (() => void) | null = null
+
+  const onOpen = (open: number): void => {
+    lastOpen = open
+    draw(open)
+  }
 
   const clear = (): void => {
     cancelWait?.()
@@ -98,7 +107,7 @@ export const createBlinker = (onOpen: (open: number) => void, clock: BlinkClock 
 
   // Counted from the end of the last blink, asked for or not, so two never come right after each other.
   const wait = (): void => {
-    if (!running) return
+    if (!running || isShut) return
     cancelWait = clock.schedule(() => play(BLINK), BLINK_MIN_WAIT_MS + random() * (BLINK_MAX_WAIT_MS - BLINK_MIN_WAIT_MS))
   }
 
@@ -130,8 +139,15 @@ export const createBlinker = (onOpen: (open: number) => void, clock: BlinkClock 
       onOpen(1)
     },
     blink: () => {
-      if (!cancelFrame) play(BLINK)
+      if (!cancelFrame && !isShut) play(BLINK)
     },
-    awaken: () => play(AWAKENING),
+    awaken: () => {
+      isShut = false
+      play(AWAKENING)
+    },
+    shut: (ms) => {
+      isShut = true
+      play([{ at: 0, open: lastOpen }, { at: ms, open: 0 }])
+    },
   }
 }
