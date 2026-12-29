@@ -519,6 +519,15 @@ describe('AudioLifecycle.request (a first visit)', () => {
     expect(lastHint()).toBe('blocked')
   })
 
+  it('looks again for a microphone that was not there, when asked', async () => {
+    const { lifecycle, deps } = setup({ micResults: ['NotFoundError', 'ok'] })
+    await flush()
+    expect(lifecycle.retry()).toBe(false)
+    expect(lifecycle.request()).toBe(true)
+    await flush()
+    expect(deps.onMicOutcome.mock.calls).toEqual([['unavailable'], ['granted']])
+  })
+
   it('is a retry once started: asks again after a refusal, and not while the microphone is open', async () => {
     const { lifecycle, deps } = setup({ micResults: ['NotAllowedError', 'ok'] })
     await flush()

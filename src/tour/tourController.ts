@@ -1,5 +1,5 @@
 import type { LayerType } from '../config/configDefaults'
-import type { MicOutcome, TourEvent } from './tourEvents'
+import type { MicOutcome, TourEvent, TourPick } from './tourEvents'
 import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
 
 /** Set once this browser has started a tour. */
@@ -15,6 +15,8 @@ export type TourSnapshot = {
   /** Which of the step's lines it is on. */
   beat: number
   isStepDone: boolean
+  /** What was picked since the step started. */
+  picks: ReadonlySet<TourPick>
   /** The last answer to a microphone request on this page. */
   mic: MicOutcome | null
   /** Counts the starts, so a restart shows even when the step stays the first. */
@@ -29,6 +31,8 @@ export type TourControllerDeps = {
   /** Null where the browser blocks it: then only this page's own tours are known. */
   storage: StorageLike | null
   isLayerOn: (layer: LayerType) => boolean
+  /** How the last request for the microphone ended, also one from before this was made. */
+  readMic?: () => MicOutcome | null
   steps?: readonly TourStep[]
 }
 
@@ -41,7 +45,7 @@ export class TourController {
 
   constructor(private readonly deps: TourControllerDeps) {
     this.steps = deps.steps ?? TOUR_STEPS
-    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, mic: null, run: 0, isFirstTour: false }
+    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks, mic: null, run: 0, isFirstTour: false }
   }
 
   get stepCount(): number {
@@ -61,7 +65,7 @@ export class TourController {
   /** Starts at the first step, whatever was going on. */
   restart = (): void => {
     const isFirstTour = this.recordStart()
-    this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour })
+    this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour, mic: this.deps.readMic?.() ?? this.snapshot.mic })
   }
 
   /** The next beat, the next step after the last beat, or the end after the last step. */
@@ -87,7 +91,9 @@ export class TourController {
     const { status, step, isStepDone, mic } = this.snapshot
     if (status !== 'active' || isStepDone) return
     this.progress = withEvent(this.progress, event)
-    if (step.isDone?.({ ...this.progress, mic, isLayerOn: this.deps.isLayerOn })) this.update({ isStepDone: true })
+    const { picks } = this.progress
+    const isDone = step.isDone?.({ ...this.progress, mic, isLayerOn: this.deps.isLayerOn }) ?? false
+    if (isDone || picks !== this.snapshot.picks) this.update({ picks, isStepDone: isDone })
   }
 
   private nextStep = (stepIndex: number): void => {
@@ -97,7 +103,7 @@ export class TourController {
 
   private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}): void => {
     this.progress = NO_PROGRESS
-    this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false })
+    this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks })
   }
 
   private stepAt = (index: number): TourStep => {

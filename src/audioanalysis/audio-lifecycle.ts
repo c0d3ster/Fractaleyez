@@ -95,9 +95,13 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   }
 
   /** The first request, from a click that asks for the sound: starts the lifecycle, resuming the context and opening the microphone in this
-   * same call stack. Once started it is a `retry`. Returns true when it asked for the microphone. */
+   * same call stack. Once started it is a `retry`, one that also asks again when none was found (it may be
+   * plugged in by now). Returns true when it asked for the microphone. */
   request = (): boolean => {
-    if (this.started) return this.retry()
+    if (this.started) {
+      if (this.mic === 'unavailable') this.mic = 'none'
+      return this.retry()
+    }
     this.started = true
     // Connecting first, so the context's state change does not show a hint for a microphone already denied.
     this.connect(true)

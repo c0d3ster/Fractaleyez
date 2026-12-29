@@ -231,6 +231,7 @@ const LayerHeaderInner = ({
           aria-label={label}
           {...info(`Turn ${label} on or off (${hotkey.toUpperCase()})`)}
           aria-pressed={enabled}
+          {...tourTarget(`switch-${layerType(layerId)}`)}
           onPointerDown={stop}
           onPointerUp={stop}
           onClick={(event) => {

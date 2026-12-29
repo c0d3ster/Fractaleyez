@@ -25,6 +25,13 @@ describe('refuseSpriteFile', () => {
     expect(refuseSpriteFile({ file: image, isSignedIn: false, entitlements: null, usage: null })).toEqual({ message: SIGN_IN_MESSAGE, promptUpgrade: true })
   })
 
+  it('takes one image without an account where the picker allows it, within the same limits', () => {
+    const guest = { file: image, isSignedIn: false, isGuestAllowed: true, entitlements: null, usage: null }
+    expect(refuseSpriteFile(guest)).toBeNull()
+    expect(refuseSpriteFile({ ...guest, file: { ...image, size: MAX_DATA_URL_BYTES + 1 } })?.message).toContain('too large')
+    expect(refuseSpriteFile({ ...guest, file: { type: 'text/plain', size: 10 } })?.message).toBe(UPLOAD_FAILED_MESSAGE)
+  })
+
   it('prompts an upgrade at the upload quota', () => {
     const refusal = refuseSpriteFile({ ...signedIn, usage: usageOf(3) })
     expect(refusal?.promptUpgrade).toBe(true)

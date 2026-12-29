@@ -4,6 +4,7 @@ import './LayerTabs.css'
 import type { AppConfig, LayerType } from '../../config/configDefaults'
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { LAYER_REGISTRY } from '../../config/layers'
+import { tourTarget } from '../../tour/tourTargets'
 import { presetBaselineStore, useConfigSelector } from './context/useConfigSelector'
 import { showsPeopleTab } from './peopleEffects'
 import { type LayerSubTab, layerSubTabs, resolveSubTab, showsSubTabs, SUB_TAB_LABELS } from './subTabs'
@@ -39,6 +40,7 @@ export const LayerTabs = ({ layer, tabs, current, onPick }: LayerTabsProps): Rea
           role='tab'
           aria-selected={tab === current}
           className={`layer-tabs__tab${tab === current ? ' layer-tabs__tab--active' : ''}`}
+          {...tourTarget(`tab-${layer}-${tab}`)}
           onClick={() => onPick(tab)}
         >
           {SUB_TAB_LABELS[tab]}
