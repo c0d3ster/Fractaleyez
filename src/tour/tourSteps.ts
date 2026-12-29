@@ -13,9 +13,11 @@ export type StepProgress = {
   picks: ReadonlySet<TourPick>
   /** Every effect switched on, also when it is off again. */
   effectsTried: ReadonlySet<EffectSwitchKey>
+  /** The effect switched last, on or off, until a palette is picked. A new object each time. */
+  lastEffect: { effect: EffectSwitchKey } | null
 }
 
-export const NO_PROGRESS: StepProgress = { heardBeat: false, hasSteered: false, isCameraLive: false, picks: new Set(), effectsTried: new Set() }
+export const NO_PROGRESS: StepProgress = { heardBeat: false, hasSteered: false, isCameraLive: false, picks: new Set(), effectsTried: new Set(), lastEffect: null }
 
 /** The clips and the camera take each other's place, so only the last one picked counts. */
 const REPLACES: Partial<Record<TourPick, TourPick>> = { clip: 'camera', camera: 'clip' }
@@ -32,9 +34,17 @@ export const withEvent = (progress: StepProgress, event: TourEvent): StepProgres
   case 'camera':
     return progress.isCameraLive === event.isLive ? progress : { ...progress, isCameraLive: event.isLive }
   case 'pick':
-    return progress.picks.has(event.pick) ? progress : { ...progress, picks: withPick(progress.picks, event.pick) }
+    return {
+      ...progress,
+      picks: progress.picks.has(event.pick) ? progress.picks : withPick(progress.picks, event.pick),
+      lastEffect: event.pick === 'palette' ? null : progress.lastEffect,
+    }
   case 'effect':
-    return !event.on || progress.effectsTried.has(event.effect) ? progress : { ...progress, effectsTried: new Set([...progress.effectsTried, event.effect]) }
+    return {
+      ...progress,
+      effectsTried: event.on ? new Set([...progress.effectsTried, event.effect]) : progress.effectsTried,
+      lastEffect: { effect: event.effect },
+    }
   case 'layer':
   case 'mic':
     return progress
@@ -62,6 +72,31 @@ export type StepPlace = {
   flag?: FeatureFlag
 }
 
+/** What the tour opens: a section of the sidebar, or a page of the menu sheet. */
+export type MenuPage = 'layers' | 'color' | 'effects' | LayerType
+
+/** Where a step that isn't about one layer is in the menu. */
+export type StepMenu = {
+  /** Opened when the step gets here. Without one the menu is left as it is. */
+  page?: MenuPage
+  target: TourTarget
+  /** The way back to the target, best first, for a visitor who closed the menu or went somewhere else in it. */
+  wayBack: readonly TourTarget[]
+  /** What the menu calls the page. */
+  label?: string
+  /** What the eye says here, in place of the step's line. */
+  line?: string
+}
+
+export type MenuInput = {
+  shell: TourShell
+  beat: number
+  /** Whether enough effects were tried. */
+  hasTriedEffects: boolean
+  /** The layer in front of the others that are on, or null without layers. */
+  frontLayer: LayerType | null
+}
+
 export type TourStep = {
   id: TourStepId
   name: string
@@ -73,15 +108,52 @@ export type TourStep = {
   places?: readonly StepPlace[]
   /** A smaller line under what the eye says. */
   hint?: string
+  /** What differs on a phone. As many lines as `lines`. */
+  onPhone?: Partial<Pick<TourStep, 'lines' | 'hint'>>
+  /** Where in the menu it is, for a step without a `layer`. */
+  menu?: (input: MenuInput) => StepMenu
+  /** Closes the phone's menu sheet as it starts: an open one pauses the gestures. */
+  closesSheet?: boolean
+  /** Switches every effect off as it starts, so each one turned on shows what it does alone. */
+  clearsEffects?: boolean
+  /** The main button on the last beat, when it isn't "Next". */
+  lastLabel?: string
   /** Whether the task is done. A step without one only ends with Next. */
   isDone?: (state: StepState) => boolean
-  /** Done, it still waits for Next instead of moving on by itself. */
+  /** Next only shows once it is done, and it waits for it instead of moving on by itself. */
   waitsForNext?: boolean
   /** The same, only once one of these was picked. */
   waitsAfter?: readonly TourPick[]
 }
 
 const EFFECTS_TO_TRY = 2
+
+export const hasTriedEffects = ({ effectsTried }: Pick<StepProgress, 'effectsTried'>): boolean => effectsTried.size >= EFFECTS_TO_TRY
+
+/** The list of layers, and on a phone's second beat the page of the front one, which has its blend picker. */
+const layersMenu = ({ shell, beat, frontLayer }: MenuInput): StepMenu => {
+  if (shell === 'sidebar') return { page: 'layers', target: 'layers', wayBack: ['sidebar-tab'], label: 'Layers' }
+  const wayBack = ['menu-layers', 'dock-menu'] as const
+  return beat === 1 && frontLayer
+    ? { page: frontLayer, target: `blend-${frontLayer}`, wayBack: [`layer-${frontLayer}`, ...wayBack], label: 'Layers' }
+    : { page: 'layers', target: 'layers', wayBack, label: 'Layers' }
+}
+
+/** The effects, then the palettes. */
+const effectsMenu = ({ shell, hasTriedEffects: isNext }: MenuInput): StepMenu => {
+  const isSidebar = shell === 'sidebar'
+  if (isNext) {
+    return {
+      page: 'color',
+      target: 'palettes',
+      wayBack: ['section-color', ...(isSidebar ? ['sidebar-tab'] as const : ['menu-color', 'menu-layers', 'dock-menu'] as const)],
+      label: 'Color',
+      line: 'Now pick the colors they wear.',
+    }
+  }
+  // With the sheet closed the dock's own effect buttons do as well, so nothing leads back to it.
+  return { page: 'effects', target: 'effects', wayBack: ['section-effects', ...(isSidebar ? ['sidebar-tab'] as const : ['menu-effects', 'menu-layers'] as const)], label: 'Effects' }
+}
 
 const isPicked = ({ picks }: StepState, wanted: readonly TourPick[]): boolean => wanted.some((pick) => picks.has(pick))
 
@@ -132,19 +204,39 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: 'layers',
     name: 'Layers',
     lines: [
-      'All of it together. What is in front covers what is behind, and you choose the order.',
-      'Each layer has its own strength, and its own way to blend with the rest.',
-      'Fractal and Orbit can crowd each other. Turn one down, or off, until it feels right.',
+      'Your layers stack front to back. Drag to change the order.',
+      'Each has its own strength and blend. Turn one down to let the ones behind show through.',
+      'Fractal and orbit can crowd each other and the video. Keep what feels right, then we\'ll make it move.',
     ],
+    menu: layersMenu,
+    lastLabel: 'Looks right',
   },
   {
     id: 'effects',
     name: 'Effects',
-    lines: ['Now make it feel. Try two effects, then pick your colors.'],
-    isDone: ({ effectsTried, picks }) => effectsTried.size >= EFFECTS_TO_TRY && picks.has('palette'),
+    lines: ['Turn them on one at a time and watch what each does. Hover one to hear what it is.'],
+    onPhone: { lines: ['Tap one to wake it and I\'ll tell you what it does.'] },
+    menu: effectsMenu,
+    clearsEffects: true,
+    isDone: (state) => hasTriedEffects(state) && state.picks.has('palette'),
   },
   // Moving on at the first touch would leave them wondering what happened.
-  { id: 'steering', name: 'Steering', lines: ['Move through it. The visual follows your hand.'], isDone: ({ hasSteered }) => hasSteered, waitsForNext: true },
-  { id: 'setup', name: 'Setup', lines: ['It is at its best with the menu on a second screen, and the visual whole on the big one.'] },
+  {
+    id: 'steering',
+    name: 'Steering',
+    lines: ['Now you steer. Go where your eye wants to go.'],
+    hint: 'Click or drag on the visual, or use the arrow keys. Scroll to zoom.',
+    onPhone: { hint: 'Tap or drag to steer. Drag two fingers for speed, pinch to zoom.' },
+    closesSheet: true,
+    isDone: ({ hasSteered }) => hasSteered,
+    waitsForNext: true,
+  },
+  // Its line and buttons depend on the device (setupStep.ts).
+  {
+    id: 'setup',
+    name: 'Setup',
+    lines: ['The best way to run me: menu on a second screen, the visual whole on the big one.'],
+    menu: () => ({ target: 'popout', wayBack: [] }),
+  },
   { id: 'save', name: 'Save', lines: ['Save the visual your third eye made.'] },
 ]

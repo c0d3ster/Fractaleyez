@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { hintOf, placeOf, trailOf } from './tourPlaces'
-import { TOUR_STEPS, type TourShell, type TourStep, type TourStepId } from './tourSteps'
+import { configDefaults, type LayerType } from '../config/configDefaults'
+import { setEnabledInStack } from '../config/layerStack'
+import { frontLayerOf, hintOf, menuHintOf, placeOf, trailOf } from './tourPlaces'
+import { TOUR_STEPS, type MenuInput, type StepMenu, type TourShell, type TourStep, type TourStepId } from './tourSteps'
 import type { TourPick } from './tourEvents'
 
 const stepOf = (id: TourStepId): TourStep => {
@@ -78,5 +80,50 @@ describe('hintOf', () => {
   it('leaves it at the step\'s own at the control', () => {
     expect(hintOf({ step, shell: 'sheet', isLayerOn: true, found: 'types-fractal' })).toBeUndefined()
     expect(hintOf({ step: stepOf('logo'), shell: 'sidebar', isLayerOn: true, found: 'logo-images' })).toBe('Upload your own under Yours.')
+  })
+})
+
+describe('the steps elsewhere in the menu', () => {
+  const menuOf = (id: TourStepId, input: Partial<MenuInput>): StepMenu => {
+    const menu = stepOf(id).menu?.({ shell: 'sidebar', beat: 0, hasTriedEffects: false, frontLayer: 'orbit', ...input })
+    if (!menu) throw new Error(id)
+    return menu
+  }
+
+  it('layers: the list on desktop; on a phone the Layers tab, with the front layer\'s page for its blend on the second beat', () => {
+    const pages = (shell: TourShell, frontLayer: LayerType | null = 'orbit'): (string | undefined)[] => [0, 1, 2].map((beat) => menuOf('layers', { shell, beat, frontLayer }).page)
+    expect(pages('sidebar')).toEqual(['layers', 'layers', 'layers'])
+    expect(pages('sheet')).toEqual(['layers', 'orbit', 'layers'])
+    expect(pages('sheet', null)).toEqual(['layers', 'layers', 'layers'])
+    expect(menuOf('layers', { shell: 'sheet', beat: 1 }).target).toBe('blend-orbit')
+  })
+
+  it.each(['sidebar', 'sheet'] as const)('effects: the effects, then the palettes (%s)', (shell) => {
+    expect(menuOf('effects', { shell })).toMatchObject({ page: 'effects', target: 'effects' })
+    expect(menuOf('effects', { shell, hasTriedEffects: true })).toMatchObject({ page: 'color', target: 'palettes' })
+  })
+
+  it('says the way back', () => {
+    const menu = menuOf('layers', { shell: 'sheet' })
+    expect(menuHintOf(menu, undefined, 'dock-menu')).toBe('Open the Menu to go on. This step is under Layers.')
+    expect(menuHintOf(menu, undefined, 'menu-layers')).toBe('This step is under Layers.')
+    expect(menuHintOf(menu, 'own', 'layers')).toBe('own')
+    expect(menuHintOf(menu, undefined, null)).toBeUndefined()
+  })
+
+  it('has as many lines on a phone', () => {
+    TOUR_STEPS.forEach(({ lines, onPhone }) => expect(onPhone?.lines?.length ?? lines.length).toBe(lines.length))
+  })
+})
+
+describe('frontLayerOf', () => {
+  const only = (...shown: LayerType[]): typeof configDefaults.layers =>
+    configDefaults.layers.order.reduce((layers, id) => setEnabledInStack(layers, id, shown.some((layer) => layer === id)), configDefaults.layers)
+
+  it('is the front one that is on, else the front one, else none', () => {
+    const { order } = configDefaults.layers
+    expect(frontLayerOf(only('video'))).toBe('video')
+    expect(frontLayerOf(only())).toBe(order[order.length - 1])
+    expect(frontLayerOf({ ...configDefaults.layers, order: [] })).toBeNull()
   })
 })

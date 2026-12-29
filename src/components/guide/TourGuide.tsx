@@ -11,8 +11,11 @@ import type { SpeechBubbleProps } from './SpeechBubble'
 import { Spotlight } from './Spotlight'
 import { closeMenu } from '../mobile/menuBus'
 import { closeSidebar } from '../sidebar/sidebarBus'
+import { useMobileShell } from '../../utils/useMobileShell'
+import { useEffectNote } from './useEffectNote'
+import { useSetupStep } from './useSetupStep'
 import { useSoundStep } from './useSoundStep'
-import { useStepPlace } from './useStepPlace'
+import { READ_EFFECT_MS, useStepPlace } from './useStepPlace'
 import { useTourCamera } from './useTourCamera'
 import { useTourLayers } from './useTourLayers'
 import './TourGuide.css'
@@ -32,14 +35,16 @@ const skip = (): void => {
   closeSidebar()
 }
 
-const bubbleOf = ({ status, stepIndex, step, beat }: TourSnapshot): SpeechBubbleProps => {
+const bubbleOf = ({ status, stepIndex, step, beat, isStepDone }: TourSnapshot, isPhone: boolean): SpeechBubbleProps => {
   if (status === 'skipped') return { line: FAREWELL, primary: { label: 'Got it', onClick: tour.dismiss } }
+  const lines = (isPhone ? step.onPhone?.lines : undefined) ?? step.lines
+  const isLastBeat = beat === step.lines.length - 1
   return {
     name: step.name,
     step: { number: stepIndex + 1, total: tour.stepCount },
     beat: step.lines.length > 1 ? { number: beat + 1, total: step.lines.length } : undefined,
-    line: step.lines[beat] ?? step.lines[0],
-    primary: { label: 'Next', onClick: tour.next },
+    line: lines[beat] ?? lines[0],
+    primary: step.waitsForNext && !isStepDone ? undefined : { label: (isLastBeat ? step.lastLabel : undefined) ?? 'Next', onClick: tour.next },
     onSkip: skip,
   }
 }
@@ -53,17 +58,24 @@ export const TourGuide = (): React.ReactElement | null => {
   const guideRef = useRef<EyeGuideHandle>(null)
   useTourLayers()
 
-  const { status, step, isStepDone, run, picks } = snapshot
+  const { status, step, isStepDone, run, picks, lastEffect } = snapshot
   const isActive = status === 'active'
   const isShown = isActive || status === 'skipped'
 
-  const { spot, hint } = useStepPlace(snapshot)
+  const isPhone = useMobileShell()
+  const { spot, hint, line: placeLine } = useStepPlace(snapshot)
+  const effectNote = useEffectNote(snapshot)
+  const setup = useSetupStep(snapshot)
   const sound = useSoundStep(snapshot)
   const cameraProblem = useTourCamera(isActive && step.id === 'video')
+  // A description gives way to the next place's line once it was read.
+  const line = effectNote && (effectNote.isFresh || placeLine === undefined) ? effectNote.text : placeLine
   const bubble: SpeechBubbleProps = {
-    ...bubbleOf(snapshot),
+    ...bubbleOf(snapshot, isPhone),
+    ...(line !== undefined && { line }),
     hint: isActive && cameraProblem !== null && picks.has('camera') ? `${cameraProblem}. Pick a clip, or try the camera again.` : hint,
     ...sound,
+    ...setup,
   }
 
   useEffect(() => {
@@ -82,15 +94,16 @@ export const TourGuide = (): React.ReactElement | null => {
     return audioAnalysis.beatMonitor.subscribe(() => tourEvents.emit({ type: 'beat' }))
   }, [listensForBeat])
 
+  const hasNote = effectNote !== null
   const waits = step.waitsForNext === true || step.waitsAfter?.some((pick) => picks.has(pick)) === true
   useEffect(() => {
     if (isActive && isStepDone) guideRef.current?.blink()
   }, [isActive, isStepDone, step, run])
   useEffect(() => {
     if (!isActive || !isStepDone || waits) return undefined
-    const timer = window.setTimeout(tour.next, DONE_MS)
+    const timer = window.setTimeout(tour.next, hasNote ? READ_EFFECT_MS : DONE_MS)
     return () => window.clearTimeout(timer)
-  }, [isActive, isStepDone, waits, step, run])
+  }, [isActive, isStepDone, waits, step, run, hasNote, lastEffect])
 
   if (!isShown || !isLoaded || welcome !== 'off') return null
   return (

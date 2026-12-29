@@ -1,6 +1,6 @@
 import type { LayerType } from '../config/configDefaults'
 import type { MicOutcome, TourEvent, TourPick } from './tourEvents'
-import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
+import { hasTriedEffects, NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
 
 /** Set once this browser has started a tour. */
 export const TOUR_TAKEN_KEY = 'tourTaken'
@@ -17,6 +17,9 @@ export type TourSnapshot = {
   isStepDone: boolean
   /** What was picked since the step started. */
   picks: ReadonlySet<TourPick>
+  /** Whether enough effects were tried during the step. */
+  hasTriedEffects: boolean
+  lastEffect: StepProgress['lastEffect']
   /** The last answer to a microphone request on this page. */
   mic: MicOutcome | null
   /** Counts the starts, so a restart shows even when the step stays the first. */
@@ -45,7 +48,7 @@ export class TourController {
 
   constructor(private readonly deps: TourControllerDeps) {
     this.steps = deps.steps ?? TOUR_STEPS
-    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks, mic: null, run: 0, isFirstTour: false }
+    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks, hasTriedEffects: false, lastEffect: null, mic: null, run: 0, isFirstTour: false }
   }
 
   get stepCount(): number {
@@ -89,11 +92,14 @@ export class TourController {
   handle = (event: TourEvent): void => {
     if (event.type === 'mic' && event.outcome !== this.snapshot.mic) this.update({ mic: event.outcome })
     const { status, step, isStepDone, mic } = this.snapshot
-    if (status !== 'active' || isStepDone) return
+    // A step that is done stays done; another effect is still told about while it is up.
+    if (status !== 'active' || (isStepDone && event.type !== 'effect')) return
     this.progress = withEvent(this.progress, event)
-    const { picks } = this.progress
-    const isDone = step.isDone?.({ ...this.progress, mic, isLayerOn: this.deps.isLayerOn }) ?? false
-    if (isDone || picks !== this.snapshot.picks) this.update({ picks, isStepDone: isDone })
+    const { picks, lastEffect } = this.progress
+    const isDone = isStepDone || (step.isDone?.({ ...this.progress, mic, isLayerOn: this.deps.isLayerOn }) ?? false)
+    const { snapshot } = this
+    if (isDone === snapshot.isStepDone && picks === snapshot.picks && lastEffect === snapshot.lastEffect) return
+    this.update({ picks, lastEffect, hasTriedEffects: hasTriedEffects(this.progress), isStepDone: isDone })
   }
 
   private nextStep = (stepIndex: number): void => {
@@ -103,7 +109,7 @@ export class TourController {
 
   private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}): void => {
     this.progress = NO_PROGRESS
-    this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks })
+    this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks, hasTriedEffects: false, lastEffect: null })
   }
 
   private stepAt = (index: number): TourStep => {

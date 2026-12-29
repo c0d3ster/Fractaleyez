@@ -15,6 +15,8 @@ export type TourLayersHost<Look> = {
   restoreLook: (look: Look) => void
   /** Whether the tour switches a step's layer on itself: on a phone, where the press that would is a long one that opens its page. */
   turnsLayersOn: () => boolean
+  /** Switches every effect off, in the live config like the layers. */
+  clearEffects: () => void
 }
 
 /** What the tour does to the layers, following its snapshot: switches in the live config, so every control stays truthful, and the dimming in the picture only. */
@@ -46,6 +48,7 @@ export class TourLayers<Look> {
       this.look ??= this.host.saveLook()
       this.showOnly(FIRST_LAYER)
     }
+    if (step.clearsEffects) this.events.mute(this.host.clearEffects)
     const { layer } = step
     if (layer && this.host.turnsLayersOn()) this.switchTo(layer, true)
   }

@@ -224,10 +224,37 @@ describe('when a step is done', () => {
     expect(isDoneAfter({ type: 'effect', effect: 'cyclone', on: true })).toBe(true)
   })
 
-  it('steering: on the first input, and it then waits for Next', () => {
+  it('effects: a palette picked first counts too', () => {
+    const { goTo, isDoneAfter } = setup()
+    goTo('effects')
+    expect(isDoneAfter({ type: 'pick', pick: 'palette' }, { type: 'effect', effect: 'glow', on: true })).toBe(false)
+    expect(isDoneAfter({ type: 'effect', effect: 'kaleidoscope', on: true })).toBe(true)
+  })
+
+  it('effects: says which was switched last, on or off, until a palette is picked, also once it is done', () => {
+    const { tour, goTo } = setup()
+    goTo('effects')
+    tour.handle({ type: 'effect', effect: 'glow', on: true })
+    const first = tour.getSnapshot().lastEffect
+    expect(first).toEqual({ effect: 'glow' })
+    tour.handle({ type: 'effect', effect: 'glow', on: false })
+    expect(tour.getSnapshot().lastEffect).not.toBe(first)
+    expect(tour.getSnapshot().hasTriedEffects).toBe(false)
+    tour.handle({ type: 'pick', pick: 'palette' })
+    expect(tour.getSnapshot().lastEffect).toBeNull()
+    tour.handle({ type: 'effect', effect: 'cyclone', on: true })
+    expect(tour.getSnapshot()).toMatchObject({ hasTriedEffects: true, isStepDone: true })
+    tour.handle({ type: 'effect', effect: 'shockwave', on: true })
+    expect(tour.getSnapshot()).toMatchObject({ lastEffect: { effect: 'shockwave' }, isStepDone: true })
+    tour.next()
+    expect(tour.getSnapshot()).toMatchObject({ lastEffect: null, hasTriedEffects: false, isStepDone: false })
+  })
+
+  it.each(['mouse', 'keys', 'touch', 'wheel', 'pad'] as const)('steering: on the first input (%s), and it then waits for Next', (input) => {
     const { tour, goTo, isDoneAfter } = setup()
     goTo('steering')
-    expect(isDoneAfter({ type: 'steer', input: 'keys' })).toBe(true)
+    expect(tour.getSnapshot().isStepDone).toBe(false)
+    expect(isDoneAfter({ type: 'steer', input })).toBe(true)
     expect(tour.getSnapshot().step).toMatchObject({ id: 'steering', waitsForNext: true })
   })
 

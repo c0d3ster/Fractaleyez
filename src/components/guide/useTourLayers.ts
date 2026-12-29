@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
+import { ALL_EFFECT_KEYS } from '../../config/effects'
 import { tour, TourLayers } from '../../tour'
 import { tourDimming } from '../../tour/tourDimming'
 import { tourEvents } from '../../tour/tourEvents'
@@ -19,7 +20,7 @@ const afterPreview = (then: () => void): void => {
   })
 }
 
-/** Has the live config's layers and the dimming follow the tour. */
+/** Has the live config's layers and effects, and the dimming, follow the tour. */
 export const useTourLayers = (): void => {
   const context = useConfigContext()
   // The tour outlasts a change of the context (a list that loads), so it reads the latest.
@@ -36,6 +37,13 @@ export const useTourLayers = (): void => {
       saveLook: () => (latest.current.isSignedIn ? latest.current.snapshotConfig() : null),
       restoreLook: (look) => afterPreview(() => latest.current.revertConfig(look)),
       turnsLayersOn: isMobileShell,
+      clearEffects: () => {
+        const { effects, auto } = window.config
+        ALL_EFFECT_KEYS
+          // Auto can hold the kaleidoscope on over its switch; setting it takes the effects back from Auto.
+          .filter((key) => effects[key].value || (key === 'kaleidoscope' && auto.effects.value))
+          .forEach((key) => latest.current.updateConfigItem('effects', key, false))
+      },
     }, tourDimming, tourEvents)
     const follow = (): void => layers.follow(tour.getSnapshot())
     follow()
