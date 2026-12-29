@@ -48,8 +48,8 @@ export const LabPage = (): React.ReactElement => {
   // With a queue of songs the lab labels those, anywhere in the song, and records nothing (the live result is worked out on its own).
   const [listOn, setListOn] = useState(true)
   const queue = useSongQueue(session, phase, listOn)
-  const queued = queue.songs.length > 0 && listOn
-  const labelling = useQueueLabels(phase, queued ? queue.id : undefined, queue.markSaved)
+  const queued = queue.lists.length > 0 && listOn
+  const labelling = useQueueLabels(phase, queue.list, queued ? queue.id : undefined, queue.markSaved)
   // Hides the models' output, for labelling by ear. On from the start with a song queue.
   const [blindChoice, setBlind] = useState<boolean | null>(null)
   const blind = blindChoice ?? queued
@@ -106,7 +106,7 @@ export const LabPage = (): React.ReactElement => {
           <button type='button' className={`lab-label-button${blind ? ' lab-label-active' : ''}`} aria-pressed={blind} onClick={(): void => setBlind(!blind)} title='Hide what the models hear: the sections, riser, drums and grid'>
             Blind
           </button>
-          {queue.songs.length > 0 && (
+          {queue.lists.length > 0 && (
             <button type='button' className={`lab-label-button${queued ? ' lab-label-active' : ''}`} aria-pressed={queued} disabled={recording.recording} onClick={handleList} title='On: label the loaded list of songs, nothing is recorded. Off: the lab as usual, to open a track and record.'>
               Song list
             </button>

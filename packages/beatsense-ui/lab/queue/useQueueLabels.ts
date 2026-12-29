@@ -6,8 +6,8 @@ import { labelKindFor, sortLabels, type Label, type LabelAction } from '../recor
 import { parseSessionFile, withLabels, type LabSessionFile } from '../recording/sessionFile'
 import { UndoHistory } from '../recording/undoHistory'
 import { openQueueSong } from './openQueueSong'
-import { fetchSession, putSession } from './songQueueApi'
-import { messageOf } from './useSongQueue'
+import { fetchSession, putSession, settled, statusOf } from './songQueueApi'
+import { messageOf, type SongQueue } from './useSongQueue'
 
 export type QueueLabels = {
   /** On song time, sorted. */
@@ -27,14 +27,14 @@ export type QueueLabels = {
   /** Takes back the last change, whatever it was. */
   undo: () => void
   canUndo: boolean
-  /** Saves the song once beatsense is through it; `reveal` first keeps the labels as made by ear. */
-  save: (reveal: boolean) => Promise<void>
+  /** Saves the song once beatsense is through it; `reveal` first keeps the labels as made by ear, `noDrops` notes that it has none. */
+  save: (how?: { reveal?: boolean; noDrops?: boolean }) => Promise<void>
 }
 
 const NO_BOUNDS: TimeBounds = { startMs: 0, endMs: 1 }
 
 /** The labels of the queue song shown, made and changed anywhere in the song: nothing is recorded, so they are on song time. */
-export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSaved: (id: string) => void): QueueLabels => {
+export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: string | undefined, markSaved: SongQueue['markSaved']): QueueLabels => {
   const [labels, setLabels] = useState<readonly Label[]>([])
   const [bounds, setBounds] = useState<TimeBounds>(NO_BOUNDS)
   const [selectedId, select] = useState<number | null>(null)
@@ -58,7 +58,7 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
   }, [history])
 
   useEffect(() => {
-    if (phase !== 'running' || id === undefined) return undefined
+    if (phase !== 'running' || list === undefined || id === undefined) return undefined
     let current = true
     baseRef.current = null
     history.clear()
@@ -69,7 +69,7 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
     setEdited(false)
     setAnalysing(false)
     setError(null)
-    openQueueSong(id).then(async ({ session, analysis }) => {
+    openQueueSong({ list, id }).then(async ({ session, analysis }) => {
       if (!current) return
       show(session)
       baseRef.current = analysis ?? Promise.resolve(session)
@@ -85,17 +85,17 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
     return (): void => {
       current = false
     }
-  }, [phase, id, show, history])
+  }, [phase, list, id, show, history])
 
   // Back from the review page: its changes to a saved song show here too.
   useEffect(() => {
-    if (id === undefined || edited || saving) return undefined
+    if (list === undefined || id === undefined || edited || saving) return undefined
     const handleFocus = (): void => {
       const before = baseRef.current
       if (!before) return
       before.then(async (base) => {
         if (base.earLabels === undefined) return
-        const session = parseSessionFile(await (await fetchSession(id)).text())
+        const session = parseSessionFile(await (await fetchSession({ list, id })).text())
         if (baseRef.current !== before) return
         baseRef.current = Promise.resolve(session)
         show(session)
@@ -103,7 +103,7 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
     }
     window.addEventListener('focus', handleFocus)
     return (): void => window.removeEventListener('focus', handleFocus)
-  }, [id, edited, saving, show])
+  }, [list, id, edited, saving, show])
 
   useEffect(() => {
     if (!edited) return undefined
@@ -144,26 +144,30 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
   const move = useCallback((labelId: number, t: number): void => change(moveLabel(labelsRef.current, labelId, t, bounds), `move ${labelId}`), [change, bounds])
   const nudge = useCallback((labelId: number, deltaMs: number): void => change(nudgeLabel(labelsRef.current, labelId, deltaMs, bounds), `move ${labelId}`), [change, bounds])
 
-  const save = useCallback(async (reveal: boolean): Promise<void> => {
-    if (id === undefined || !baseRef.current) return
+  const save = useCallback(async ({ reveal = false, noDrops = false }: { reveal?: boolean; noDrops?: boolean } = {}): Promise<void> => {
+    if (list === undefined || id === undefined || !baseRef.current) return
     setSaving(true)
     setError(null)
     try {
       const own = await baseRef.current
       const made = labelsRef.current
-      const session = { ...withLabels(own, made), ...(reveal && own.earLabels === undefined ? { earLabels: [...made] } : {}) }
-      await putSession(id, session, false)
+      const session = settled({
+        ...withLabels(own, made),
+        ...(reveal && own.earLabels === undefined ? { earLabels: [...made] } : {}),
+        ...(noDrops ? { noDrops: true } : {}),
+      })
+      await putSession({ list, id }, session)
       baseRef.current = Promise.resolve(session)
       // A label added while it was being written still has to be saved.
       if (labelsRef.current === made) setEdited(false)
-      markSaved(id)
+      markSaved(id, statusOf(session))
     } catch (err) {
       setError(`Not saved: ${messageOf(err)}`)
       throw err
     } finally {
       setSaving(false)
     }
-  }, [id, markSaved])
+  }, [list, id, markSaved])
 
   return { labels, bounds, selectedId, edited, analysing, saving, error, select, add, move, nudge, remove, undo, canUndo: history.size() > 0, save }
 }

@@ -42,6 +42,8 @@ export type LabSessionFile = {
   labels: Label[]
   /** The labels as they stood before the models' results were shown on the review page (made by ear alone), absent until then. */
   earLabels?: Label[]
+  /** Set when the person said the song has no drops, which an empty list of labels alone does not say (the song may have been skipped). */
+  noDrops?: true
   /**
    * The section tracker's ticks up to the end of the recording, from as far back as it keeps them (beatsense's section log, version 2):
    * the ticks before `startMs` are a pre-roll, so a fresh tracker replaying the log reaches the state the live one had at Record.
@@ -176,6 +178,7 @@ export const checkSession = (data: unknown): LabSessionFile => {
     drumHits,
     labels: sortLabels(labels),
     ...(earLabels ? { earLabels: sortLabels(earLabels) } : {}),
+    ...(data.noDrops === true ? { noDrops: true } : {}),
     sectionLog,
     ...(playback ? { playback } : {}),
     ...(drumThresholds ? { drumThresholds } : {}),

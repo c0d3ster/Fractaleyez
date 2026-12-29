@@ -4,7 +4,7 @@ import { ONSET_BANDS } from 'beatsense'
 import { downloadJson } from '../download'
 import { openQueueSong } from '../queue/openQueueSong'
 import type { LocalPlayer } from '../player/localPlayer'
-import { fetchResults, putSession, type SongResults } from '../queue/songQueueApi'
+import { fetchResults, putSession, type SongRef, type SongResults } from '../queue/songQueueApi'
 import { isTyping, isUndoShortcut } from '../recording/hotkeys'
 import { deleteLabel, moveLabel, nudgeLabel, nudgeStepMs, type TimeBounds } from '../recording/labelEdits'
 import { LABEL_INFO, LABEL_KINDS, labelKindFor, sortLabels, type Label, type LabelAction } from '../recording/labels'
@@ -26,7 +26,13 @@ import { SessionTimeline } from './SessionTimeline'
 // One frame at the capture hop (60 a second): the arrow keys' nudge. With Shift, 100 ms.
 
 // A song of the lab's queue, opened by its id and saved back to its place, without the model's lanes (it is labelled by ear).
-const QUEUE_SONG = new URLSearchParams(window.location.search).get('song')
+const readQueueSong = (): SongRef | null => {
+  const params = new URLSearchParams(window.location.search)
+  const [list, id] = [params.get('list'), params.get('song')]
+  return list !== null && id !== null ? { list, id } : null
+}
+
+const QUEUE_SONG = readQueueSong()
 
 const DISCARD_EDITS_TEXT = 'The labels have edits that are not exported. Opening another file drops them. Open it anyway?'
 
@@ -161,7 +167,7 @@ export const ReviewPage = (): React.ReactElement => {
     if (QUEUE_SONG === null || openedRef.current) return
     openedRef.current = true
     openQueueSong(QUEUE_SONG).then(async ({ session: opened, analysis }) => {
-      await open(new File([serializeSessionFile(opened)], `${QUEUE_SONG}.json`))
+      await open(new File([serializeSessionFile(opened)], `${QUEUE_SONG.id}.json`))
       if (!analysis) return
       setAnalysing(true)
       // The labels made meanwhile stay; everything else is the analysis's.
@@ -307,7 +313,7 @@ export const ReviewPage = (): React.ReactElement => {
 
   const handleSaveAndClose = (): void => {
     if (QUEUE_SONG === null) return
-    finishedSession().then((session) => putSession(QUEUE_SONG, session, false)).then(() => {
+    finishedSession().then((session) => putSession(QUEUE_SONG, session)).then(() => {
       setEdited(false)
       leavingRef.current = true
       // Only a tab the lab opened may close itself.
@@ -321,7 +327,7 @@ export const ReviewPage = (): React.ReactElement => {
     if (QUEUE_SONG === null) return
     finishedSession().then(async (finished) => {
       const session: LabSessionFile = { ...finished, earLabels: finished.labels }
-      await putSession(QUEUE_SONG, session, false)
+      await putSession(QUEUE_SONG, session)
       const current = songRef.current
       const pass = current?.passes[0]
       if (!current || !pass) return
@@ -404,8 +410,8 @@ export const ReviewPage = (): React.ReactElement => {
 
   const handleExport = (): void => {
     if (!song || !source) return
-    if (QUEUE_SONG !== null && !multiPass && source.name === `${QUEUE_SONG}.json`) {
-      finishedSession().then((session) => putSession(QUEUE_SONG, session, false))
+    if (QUEUE_SONG !== null && !multiPass && source.name === `${QUEUE_SONG.id}.json`) {
+      finishedSession().then((session) => putSession(QUEUE_SONG, session))
         .then(() => setEdited(false))
         .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       return
@@ -503,7 +509,7 @@ export const ReviewPage = (): React.ReactElement => {
             })}
           </div>
           {QUEUE_SONG !== null && !multiPass && (
-            <QueueReviewBar id={QUEUE_SONG} revealed={revealed} onReveal={handleReveal} onAdd={handleAdd} positionMs={playheadMs} onPosition={handlePosition} onPlayer={setPlayer} arrowsSeek={selectedId === null} onSaveAndClose={handleSaveAndClose} />
+            <QueueReviewBar song={QUEUE_SONG} revealed={revealed} onReveal={handleReveal} onAdd={handleAdd} positionMs={playheadMs} onPosition={handlePosition} onPlayer={setPlayer} arrowsSeek={selectedId === null} onSaveAndClose={handleSaveAndClose} />
           )}
           {revealed && <SourceTable sources={sources} hidden={hidden} onToggle={handleToggleSource} />}
           <SessionTimeline
