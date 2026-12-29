@@ -6,6 +6,7 @@
 const path = require('path')
 const fs = require('fs')
 const { chromium, devices } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const EXTRA_ARGS = (process.env.BENCH_CHROME_ARGS || '').split(' ').filter(Boolean)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -2363,6 +2364,7 @@ const main = async () => {
     if (!scenario) { console.log('unknown scenario', name); continue }
     // A fresh page per scenario, so one scenario's leftovers (a pending double-tap, a moved camera) never leak into the next.
     const ctx = await browser.newContext({ ...DEVICE, ...(scenario.viewport ? { viewport: scenario.viewport } : {}), permissions: ['microphone'] })
+    await seedOnboarding(ctx)
     const page = await ctx.newPage()
     page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 160)))
     // The dev server's error overlay (a Clerk key that cannot load, say) would cover the canvas and take the touches.

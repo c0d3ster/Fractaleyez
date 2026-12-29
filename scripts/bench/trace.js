@@ -6,6 +6,7 @@ const fs = require('fs')
 const OUT = process.env.BENCH_DIR || path.join(__dirname, 'out')
 fs.mkdirSync(OUT, { recursive: true })
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const CHROME = process.env.CHROME_PATH
 const BASE_URL = process.env.BENCH_URL || 'http://localhost:3000'
 const JOB = OUT
@@ -25,6 +26,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
   })
   const ctx = await browser.newContext({ viewport: null })
   await ctx.addInitScript(() => { Object.defineProperty(Screen.prototype, 'isExtended', { get: () => false }) })
+  await seedOnboarding(ctx)
   const page = await ctx.newPage()
   await page.goto(BASE_URL); await sleep(4000)
   await page.mouse.click(600, 400)

@@ -5,6 +5,7 @@
 // and aliases itself). Prints RMSE and mean error, and the share of pixels more than 16 levels off. Needs the app on localhost:3000.
 // Scales that are whole numbers give the GPU's bilinear lookup an even 2x2 average, which is why 2 beats 1.75.
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const fs = require('fs')
 const { VIRTUAL_TIME } = require('./parity.js')
 const W = 800, H = 500
@@ -17,6 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const render = async (browser, scale, timed, factor = 1) => {
   const page = await (await browser.newContext({ viewport: { width: W * factor, height: H * factor } })).newPage()
   await page.addInitScript(VIRTUAL_TIME)
+  await seedOnboarding(page)
   await page.goto(`${process.env.BENCH_URL || 'http://localhost:3000'}/?perf=1`, { waitUntil: 'load' })
   await page.waitForFunction(() => typeof window.getPerfData === 'function', null, { timeout: 60000 })
   await sleep(4000)

@@ -6,6 +6,7 @@
 // Reads: dragPer250Moves.taskMs / 255 is the main-thread cost of one slider move, scriptMs is the React part; layouts is how often the page laid out (it should
 // not, for a hidden sidebar). nodes.sidebar is how many DOM nodes the sidebar holds while the pop-out is open.
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const url = process.argv[2] || process.env.BENCH_URL || 'http://localhost:3000'
 const hide = process.argv[3] || ''
@@ -19,6 +20,7 @@ const r = (v, d = 0) => Math.round(v * 10 ** d) / 10 ** d
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: [...(process.env.BENCH_CHROME_ARGS || '').split(' ').filter(Boolean), '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required'] })
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
   await ctx.addInitScript(() => { Object.defineProperty(Screen.prototype, 'isExtended', { get: () => false }) })
+  await seedOnboarding(ctx)
   const page = await ctx.newPage()
   page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 120)))
   await page.goto(url, { waitUntil: 'load' })

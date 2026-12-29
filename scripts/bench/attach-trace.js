@@ -1,8 +1,9 @@
 // node attach-trace.js <label> <quality|ultra|...> [secs=30]   attaches to a Chromium started with --remote-debugging-port=9222, finds the app page,
-// puts video in front of fractal, sets the quality tier, marks every video stall in the trace and records a lean trace (no reload, no new windows).
+// puts video in front of fractal, sets the quality tier, marks every video stall in the trace and records a lean trace (no new windows, and no reload except once on a new profile).
 const fs = require('fs')
 const path = require('path')
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { ONBOARDING_SEEN_KEY } = require('./seed-onboarding')
 const OUT = process.env.BENCH_DIR || path.join(__dirname, 'out')
 const [label, quality, secsArg] = process.argv.slice(2)
 const secs = Number(secsArg || 30)
@@ -24,6 +25,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
     // MAXIMIZE=1 then maximizes on the monitor the window now sits on.
     if (process.env.MAXIMIZE === '1') await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'maximized' } })
     await sleep(1000)
+  }
+  // A profile that was never seeded is a first visit, with no microphone: seed it and load the page again, this once.
+  const seeded = await page.evaluate((key) => {
+    if (localStorage.getItem(key) !== null) return true
+    localStorage.setItem(key, '1')
+    return false
+  }, ONBOARDING_SEEN_KEY)
+  if (!seeded) {
+    console.log('new profile: seeded the onboarding flag and reloaded')
+    await page.reload({ waitUntil: 'load' })
   }
   // A fresh profile waits for a click before the app starts (the benchmark harness clicks once too).
   for (let i = 0; i < 20 && !(await page.evaluate(() => typeof window.getPerfData === 'function')); i++) {

@@ -15,6 +15,7 @@ const fs = require('fs')
 const OUT = process.env.BENCH_DIR || path.join(__dirname, 'out')
 fs.mkdirSync(OUT, { recursive: true })
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 
 const args = process.argv.slice(2)
 const label = args[0]
@@ -237,6 +238,7 @@ const runOnce = async (i) => {
     const dir = path.join(OUT, `profile-startup-warm-${label}-${i}`)
     fs.rmSync(dir, { recursive: true, force: true })
     const primer = await chromium.launchPersistentContext(dir, { ...launchOptions, ...contextOptions })
+    await seedOnboarding(primer)
     const primePage = primer.pages()[0] ?? await primer.newPage()
     await primePage.goto(`${baseUrl}/?perf=1${fullres ? '&fullres=1' : ''}`)
     await sleep(10000)
@@ -251,6 +253,7 @@ const runOnce = async (i) => {
     page.on('pageerror', (error) => console.warn(`run ${i}: page error: ${error.message}`))
     page.on('console', (message) => { if (message.type() === 'error' && !/404|Not Found/.test(message.text())) console.warn(`run ${i}: console error: ${message.text().slice(0, 200)}`) })
     await page.addInitScript(INSTRUMENT)
+    await seedOnboarding(page)
     const session = await context.newCDPSession(page)
     await session.send('Network.enable')
     // A fresh browser per run is already a cold cache; turning the cache off on top would also refetch what the page itself reuses.

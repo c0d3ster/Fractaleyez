@@ -17,6 +17,7 @@ const fs = require('fs')
 const OUT = process.env.BENCH_DIR || path.join(__dirname, 'out')
 fs.mkdirSync(OUT, { recursive: true })
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+const { seedOnboarding } = require('./seed-onboarding')
 const BASE_URL = process.env.BENCH_URL || 'http://localhost:3000'
 const EXTRA_ARGS = (process.env.BENCH_CHROME_ARGS || '').split(' ').filter(Boolean)
 
@@ -162,6 +163,7 @@ const launch = async () => {
     ],
   })
   await ctx.addInitScript(() => { Object.defineProperty(Screen.prototype, 'isExtended', { get: () => false }) })
+  await seedOnboarding(ctx)
   return ctx
 }
 
