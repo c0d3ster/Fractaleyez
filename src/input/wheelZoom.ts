@@ -37,10 +37,11 @@ const onWheel = (event: WheelEvent): void => {
   // Not passive, so the page itself never scrolls or zooms under the visual.
   event.preventDefault()
   const current = pendingScale ?? item.value
+  // Also at the end of the range: the visitor has found the wheel.
+  if (event.deltaY !== 0) tourEvents.emit({ type: 'steer', input: 'wheel' })
   const next = nextScale(current, wheelScaleDelta(event.deltaY, event.deltaMode), item.min, item.max, item.step)
   if (next === current) return
   pendingScale = next
-  tourEvents.emit({ type: 'steer', input: 'wheel' })
   if (writeFrame === null) writeFrame = window.requestAnimationFrame(flushWrite)
 }
 

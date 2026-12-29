@@ -37,7 +37,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
   const [tabVisible, setTabVisible] = useState(true)
   const [prefill, setPrefill] = useState<PresetSelection | null>(null)
   const hideTimerRef = useRef<number | null>(null)
-  const { openCategories, toggleOpen, openCategory } = useOpenCategories(false)
+  const { openCategories, toggleOpen, openCategory, closeCategories } = useOpenCategories(false)
   // During a premium preview the controls are locked, but a section header still opens and closes its section so the config can be looked through.
   const peekSection = useCallback((header: HTMLElement): void => {
     if (header.matches(SUB_TAB)) {
@@ -72,9 +72,10 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
   useEffect(() => subscribeOpenSidebar((section?: SidebarSection) => {
     setSidebarVisible(true)
     if (!section) return
-    if (section !== 'presets') openCategory(section)
+    if (section === 'layers') closeCategories()
+    else if (section !== 'presets') openCategory(section)
     scrollToSection(section)
-  }), [openCategory, scrollToSection])
+  }), [openCategory, closeCategories, scrollToSection])
   // One that was never open stays as it is, without the slide.
   useEffect(() => subscribeCloseSidebar(() => setSidebarVisible((prev) => prev && false)), [])
 

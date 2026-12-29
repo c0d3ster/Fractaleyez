@@ -71,7 +71,7 @@ const TabPills = ({ tab, onTab }: TabPillsProps): React.ReactElement => {
             className='sheet-pill'
             aria-selected={key === tab}
             data-menu-tab={key}
-            {...(key === 'layers' && tourTarget('menu-layers'))}
+            {...((key === 'layers' || key === 'color' || key === 'effects') && tourTarget(`menu-${key}`))}
             onClick={() => onTab(key)}
           >
             {MENU_TAB_LABELS[key]}

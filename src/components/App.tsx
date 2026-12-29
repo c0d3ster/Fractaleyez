@@ -4,6 +4,7 @@ import '../styles/tailwind.css'
 import '../styles/App.css'
 
 import { afterStartup } from '../utils/afterStartup'
+import { subscribeOpenConfigWindow } from './config/configWindowBus'
 import { Sidebar } from './sidebar/Sidebar'
 import { PeopleStatus } from './PeopleStatus'
 import { SoundHint } from './SoundHint'
@@ -31,6 +32,8 @@ const AppInner = (): React.ReactElement => {
   const toggleConfigWindow = useCallback(() => {
     setConfigWindowVisible((prev) => !prev)
   }, [])
+  const closeConfigWindow = useCallback(() => setConfigWindowVisible(false), [])
+  useEffect(() => subscribeOpenConfigWindow(() => setConfigWindowVisible(true)), [])
 
   return (
     <UpgradeProvider>
@@ -38,7 +41,7 @@ const AppInner = (): React.ReactElement => {
         {/* On a phone the shell's bar and badge replace the sidebar and the top bar, and the pop-out window is not offered. */}
         {mobileShell ? <MobileShell /> : (
           <>
-            {configWindowVisible && <Suspense fallback={null}><ConfigWindow onClose={toggleConfigWindow} onRenderedChange={setConfigWindowRendered} /></Suspense>}
+            {configWindowVisible && <Suspense fallback={null}><ConfigWindow onClose={closeConfigWindow} onRenderedChange={setConfigWindowRendered} /></Suspense>}
             <Sidebar
               setConfigWindow={toggleConfigWindow}
               configWindowVisible={configWindowVisible} />
