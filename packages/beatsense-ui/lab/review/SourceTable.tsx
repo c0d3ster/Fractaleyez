@@ -2,7 +2,7 @@ import React from 'react'
 
 import { compareMarks, DROP_MATCH_MS, SPAN_MATCH_SHARE, type MarkMatch, type SongMarks } from '../recording/songMarks'
 
-export const SOURCE_NAMES = { yours: 'Yours', live: 'Live', lookahead: 'Lookahead', expert: 'Expert' } as const
+export const SOURCE_NAMES = { yours: 'Yours', live: 'Live', realtime: 'Realtime', lookahead: 'Lookahead', expert: 'Expert' } as const
 
 export type SourceKey = keyof typeof SOURCE_NAMES
 

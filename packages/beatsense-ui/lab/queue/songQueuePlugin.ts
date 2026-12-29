@@ -8,8 +8,8 @@ import type { Connect, Plugin } from 'vite'
 //   LAB_SONGS     a JSON list of track ids, in the order to label them
 //   LAB_AUDIO     the folder with <id>.mp3
 //   LAB_SESSIONS  where <id>.json is written
-//   LAB_RESULTS   optional: a JSON object by track id, each with a `lookahead` (label-ahead.py's) and an `expert` in gt.json's shape (drop,
-//                 build_start, build_end, break_start, break_end, seconds), for the review page
+//   LAB_RESULTS   optional: a JSON object by track id, each with a `lookahead` (label-ahead.py's), a `realtime` (the live tracker run
+//                 over the file offline) and an `expert`, in gt.json's shape (drop, build_start, build_end, break_start, break_end, seconds), for the review page
 
 export const SONG_QUEUE_PATH = '/song-queue'
 
@@ -30,10 +30,10 @@ const readIds = (path: string): string[] => {
 }
 
 /** The results for one song, by source. */
-export const readResults = (path: string | undefined, id: string): { lookahead: unknown; expert: unknown } => {
-  const all: Record<string, { lookahead?: unknown; expert?: unknown } | undefined> = path ? JSON.parse(readFileSync(path, 'utf8')) : {}
-  const { lookahead = null, expert = null } = all[id] ?? {}
-  return { lookahead, expert }
+export const readResults = (path: string | undefined, id: string): { lookahead: unknown; realtime: unknown; expert: unknown } => {
+  const all: Record<string, { lookahead?: unknown; realtime?: unknown; expert?: unknown } | undefined> = path ? JSON.parse(readFileSync(path, 'utf8')) : {}
+  const { lookahead = null, realtime = null, expert = null } = all[id] ?? {}
+  return { lookahead, realtime, expert }
 }
 
 const readBody = async (req: IncomingMessage): Promise<Buffer> => {

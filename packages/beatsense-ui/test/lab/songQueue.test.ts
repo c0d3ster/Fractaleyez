@@ -29,8 +29,8 @@ it('reads the results of one song, as marks on song time', () => {
   const path = join(folder, 'labels.json')
   const lookahead = { drop: [12.5], build_start: [4], build_end: [12], break_start: [], break_end: [] }
   writeFileSync(path, JSON.stringify({ 7: { lookahead } }))
-  expect(readResults(path, '7')).toEqual({ lookahead, expert: null })
-  expect(readResults(undefined, '7')).toEqual({ lookahead: null, expert: null })
+  expect(readResults(path, '7')).toEqual({ lookahead, realtime: null, expert: null })
+  expect(readResults(undefined, '7')).toEqual({ lookahead: null, realtime: null, expert: null })
   expect(parseMarks(lookahead)).toEqual({ runs: [{ section: 'buildup', startMs: 4000, endMs: 12000 }], dropMs: [12500] })
   rmSync(folder, { recursive: true, force: true })
 })
