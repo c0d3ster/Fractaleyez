@@ -23,7 +23,7 @@ export const useSoundStep = ({ status, step, run, mic }: TourSnapshot): Partial<
   const { line, ask, goOn } = soundOffer({ mic, hasAsked, hasWaited: waitedKey === waitKey })
   // In the click itself, or the browser doesn't count it as one.
   const askForMic = (): void => {
-    micRequest.request()
+    micRequest.request('tour')
     setAskedRun(run)
   }
   const goOnButton = goOn && { label: goOn, onClick: tour.next }

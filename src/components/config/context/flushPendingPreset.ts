@@ -13,6 +13,9 @@ export type FlushDeps = {
   lock: <T>(run: () => Promise<T>) => Promise<T>
   /** Also creates the user, the first time. */
   readAccount: () => Promise<{ entitlements?: Entitlements; usage?: Usage }>
+  /** Whether the account was made by the sign-in that is on now. */
+  isNewAccount: () => boolean
+  trackAccount: () => void
   readLogo: (pending: PendingPreset) => Promise<Blob | null>
   uploadLogo: (logo: Blob) => Promise<string>
   dropLogo: () => Promise<void>
@@ -54,6 +57,20 @@ const failureOf = (error: unknown): FlushResult => {
   return { status: 'failed', message: FAILED }
 }
 
+/** An account is made and signed in to in one go. Both times are the server's, so the visitor's clock doesn't matter. */
+const SIGN_UP_MS = 60 * 1000
+
+/** Whether an account was made by the sign-in that started its session. Somebody who had one already signs in long after it was made. */
+export const isMadeBySession = (accountAt: Date | null | undefined, sessionAt: Date | null | undefined): boolean =>
+  !!accountAt && !!sessionAt && sessionAt.getTime() - accountAt.getTime() < SIGN_UP_MS
+
+/** Reports an account made to save the tour's look, once. `bowsOut` marks a sign-up from the save step that wasn't given up. */
+const trackNewAccount = (pending: PendingPreset, { store, isNewAccount, trackAccount }: FlushDeps): void => {
+  if (!pending.bowsOut || pending.isAccountTracked || !isNewAccount()) return
+  store.update(pending.keptAt, { isAccountTracked: true })
+  trackAccount()
+}
+
 const withLogo = (config: Record<string, unknown>, sprite: readonly string[]): Record<string, unknown> => ({ ...config, logo: { ...Object(config.logo), sprite } })
 
 /** Uploads the logo, once: the pending preset has its address from here on, so trying again doesn't use up another upload. */
@@ -84,6 +101,7 @@ export const flushPendingPreset = (deps: FlushDeps, awaited: number | null = dep
   }
   try {
     const { entitlements = null, usage = null } = await deps.readAccount()
+    trackNewAccount(pending, deps)
     // Before the upload, which would be used up for nothing.
     if (pending.hasLogo && entitlements && !hasRoomFor(entitlements, usage, 'savedPresets')) {
       return { status: 'upgrade', message: quotaMessage({ quota: 'savedPresets', limit: entitlements.quotas.savedPresets ?? 0, plan: entitlements.plan }) }

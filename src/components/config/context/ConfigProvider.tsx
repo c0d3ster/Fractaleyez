@@ -8,7 +8,7 @@ import { layerUndoStore } from './layerUndoStore'
 import { clipEvent, itemEvent, layerEvents } from '../../../tour/configEvents'
 import { type TourEvent, tourEvents } from '../../../tour/tourEvents'
 import axios from 'axios'
-import { useAuth, useUser } from '@clerk/clerk-react'
+import { useAuth, useSession, useUser } from '@clerk/clerk-react'
 
 import { type StoredConfig, toStoredConfig } from '../../../config/storedConfig'
 import { logoHeading, userHeading } from '../../../config/heading'
@@ -25,6 +25,7 @@ import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, rest
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { tourLogo } from '../../../tour/tour'
+import { isMadeBySession } from './flushPendingPreset'
 import { type LiveLook, type TourSave, usePendingPreset } from './usePendingPreset'
 import type { SavedAnswer } from './flushPendingPreset'
 import { lookLoad } from './lookLoad'
@@ -304,6 +305,7 @@ export const connectConfigActions = <P extends Partial<ConfigContextValue>>(Wrap
 export const ConfigProvider = ({ children }: { children: React.ReactNode }): React.ReactElement => {
   const { getToken } = useAuth()
   const { isSignedIn, isLoaded, user } = useUser()
+  const { session } = useSession()
   // Who the preset and pack lists belong to; null is signed out. Only meaningful once Clerk has loaded.
   const viewerId = isSignedIn ? (user?.id ?? null) : null
 
@@ -1280,7 +1282,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     await retrieveConfigPreset({ currentTarget: { dataset: { name, id } } })
   }, [retrieveConfigPreset, withUserReference])
 
-  const tourSave = usePendingPreset({ viewerId, getToken, readLook, onSaved: showTourSave })
+  const tourSave = usePendingPreset({ viewerId, isNewAccount: isMadeBySession(user?.createdAt, session?.createdAt), getToken, readLook, onSaved: showTourSave })
 
   const savePreset = useCallback(async (name: string, pack: string, force?: boolean) => {
     // The live config, read when saving, so this callback does not change (and re-render everything that holds it) with every config change.

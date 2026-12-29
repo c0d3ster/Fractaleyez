@@ -136,6 +136,12 @@ describe('AudioLifecycle', () => {
     expect(deps.onMicOutcome.mock.calls).toEqual([['denied'], ['granted']])
   })
 
+  it.each([['prompt', 'dismissed'], ['denied', 'denied']])('tells a closed prompt from a refusal: %s is %s', async (state, answer) => {
+    const { deps } = setup({ permission: { state, onchange: null }, micResults: ['NotAllowedError'] })
+    await flush()
+    expect(deps.onMicOutcome.mock.calls).toEqual([[answer]])
+  })
+
   it.each(['NotFoundError', 'AbortError'])('says the microphone is unavailable after %s', async (error) => {
     const { deps } = setup({ micResults: [error] })
     await flush()

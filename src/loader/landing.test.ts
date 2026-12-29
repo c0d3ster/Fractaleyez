@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { AnalyticsEvent } from '../tour/analytics'
 import { Landing, type LandingChoice } from './landing'
 
-const setup = (overrides: { requestMicrophone?: () => void; markSeen?: (choice: LandingChoice) => void } = {}): { landing: Landing; calls: string[] } => {
+const setup = (overrides: { requestMicrophone?: () => void; markSeen?: (choice: LandingChoice) => void } = {}): { landing: Landing; calls: string[]; tracked: AnalyticsEvent[] } => {
   const calls: string[] = []
+  const tracked: AnalyticsEvent[] = []
   const landing = new Landing({
     requestMicrophone: overrides.requestMicrophone ?? (() => calls.push('microphone')),
     startMicrophone: () => calls.push('microphone without a click'),
     markSeen: overrides.markSeen ?? ((choice) => calls.push(`seen ${choice}`)),
+    track: (event) => tracked.push(event),
   }, { dismiss: () => calls.push('dismiss'), handOff: () => calls.push('hand-off') })
-  return { landing, calls }
+  return { landing, calls, tracked }
 }
 
 const fail = (): never => {
@@ -76,6 +79,17 @@ describe('Landing', () => {
     landing.choose('tour')
     landing.giveUp()
     expect(calls).toEqual(['seen tour', 'hand-off', 'microphone without a click', 'seen explore'])
+  })
+
+  it('reports that it was shown and the choice, each once', () => {
+    const { landing, tracked } = setup()
+    landing.choose('tour')
+    expect(tracked).toEqual([])
+    landing.loaded()
+    landing.loaded()
+    landing.choose('explore')
+    landing.choose('tour')
+    expect(tracked).toEqual([{ name: 'Landing shown' }, { name: 'Landing choice', choice: 'explore' }])
   })
 
   it('does not come back once it was dismissed without a choice', () => {

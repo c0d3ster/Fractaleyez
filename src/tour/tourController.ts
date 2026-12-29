@@ -1,4 +1,5 @@
 import type { LayerType } from '../config/configDefaults'
+import type { TrackEvent } from './analytics'
 import type { MicOutcome, TourEvent, TourEvents, TourPick } from './tourEvents'
 import type { TourUnlock } from './tourUnlock'
 import { hasTriedEffects, NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
@@ -44,6 +45,8 @@ export type TourControllerDeps = {
   unlock?: Pick<TourUnlock, 'set'>
   /** What the visitor does, listened to only while a step is up. */
   events?: Pick<TourEvents, 'subscribe'>
+  /** Reports how far visitors get. */
+  track?: TrackEvent
   steps?: readonly TourStep[]
 }
 
@@ -80,6 +83,7 @@ export class TourController {
   /** Starts at the first step, whatever was going on. */
   restart = (): void => {
     const isFirstTour = this.recordStart()
+    this.deps.track?.({ name: 'Tour started', run: isFirstTour ? 'first' : 'replay' })
     this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour, mic: this.deps.readMic?.() ?? this.snapshot.mic })
   }
 
@@ -87,13 +91,27 @@ export class TourController {
   next = (): void => {
     const { status, stepIndex, step, beat } = this.snapshot
     if (status !== 'active') return
-    if (beat + 1 < step.lines.length) this.update({ beat: beat + 1 })
-    else this.nextStep(stepIndex)
+    if (beat + 1 < step.lines.length) {
+      this.update({ beat: beat + 1 })
+      return
+    }
+    this.trackLeaving()
+    this.nextStep(stepIndex)
   }
 
   /** Ends the tour early, or turns it down before it started (the welcome). */
   skip = (): void => {
-    if (this.snapshot.status === 'active' || this.snapshot.status === 'idle') this.update({ status: 'skipped' })
+    const { status, step } = this.snapshot
+    if (status !== 'active' && status !== 'idle') return
+    this.deps.track?.({ name: 'Tour step skipped', how: 'skip tour', ...(status === 'active' ? { step: step.id, run: this.runKind() } : { step: 'welcome' }) })
+    this.update({ status: 'skipped' })
+  }
+
+  /** There is no guide to lead it: ends it wherever it is, with no parting line. Not the visitor's choice, so it isn't reported as one. */
+  giveUp = (): void => {
+    if (this.snapshot.status === 'active') this.update({ status: 'skipped' })
+    this.dismiss()
+    this.finishBowOut()
   }
 
   /** The parting line was read. */
@@ -109,7 +127,9 @@ export class TourController {
   finishSave = (bowsOut: boolean): void => {
     const { status, step, run } = this.snapshot
     const isOnSaveStep = status === 'active' && step.id === 'save'
-    if (isOnSaveStep || (bowsOut && status === 'idle' && run === 0)) this.bowOut()
+    if (!isOnSaveStep && !(bowsOut && status === 'idle' && run === 0)) return
+    this.deps.track?.({ name: 'Tour step completed', step: 'save', ...(isOnSaveStep && { run: this.runKind() }) })
+    this.bowOut()
   }
 
   /** The eye is back in the logo. */
@@ -127,7 +147,20 @@ export class TourController {
     const isDone = isStepDone || (step.isDone?.({ ...this.progress, mic, isLayerOn: this.deps.isLayerOn }) ?? false)
     const { snapshot } = this
     if (isDone === snapshot.isStepDone && picks === snapshot.picks && lastEffect === snapshot.lastEffect) return
+    if (isDone && !isStepDone) this.deps.track?.({ name: 'Tour step completed', step: step.id, run: this.runKind() })
     this.update({ picks, lastEffect, hasTriedEffects: hasTriedEffects(this.progress), isStepDone: isDone })
+  }
+
+  private runKind = (): 'first' | 'replay' => (this.snapshot.isFirstTour ? 'first' : 'replay')
+
+  /** Next on a step's last beat. One that is done was reported as it got done. */
+  private trackLeaving = (): void => {
+    const { step, isStepDone } = this.snapshot
+    if (isStepDone) return
+    const at = { step: step.id, run: this.runKind() }
+    if (step.id === 'save') this.deps.track?.({ name: 'Tour step skipped', how: 'not now', ...at })
+    else if (step.isDone) this.deps.track?.({ name: 'Tour step skipped', how: 'next', ...at })
+    else this.deps.track?.({ name: 'Tour step completed', ...at })
   }
 
   private nextStep = (stepIndex: number): void => {
@@ -141,6 +174,8 @@ export class TourController {
   private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}): void => {
     this.progress = NO_PROGRESS
     this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks, hasTriedEffects: false, lastEffect: null })
+    const { status, step } = this.snapshot
+    if (status === 'active') this.deps.track?.({ name: 'Tour step reached', step: step.id, run: this.runKind() })
   }
 
   private stepAt = (index: number): TourStep => {

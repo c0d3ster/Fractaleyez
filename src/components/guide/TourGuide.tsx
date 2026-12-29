@@ -36,7 +36,7 @@ const SOUND_LINE_MS = 3000
 /** Ends the tour, on the visual. Skipped before the microphone was asked for, this click asks, so there is sound to wander with. */
 const skip = (): void => {
   const { step, mic } = tour.getSnapshot()
-  if (step.id === 'sound' && mic === null) micRequest.request()
+  if (step.id === 'sound' && mic === null) micRequest.request('tour')
   tour.skip()
   closeMenu()
   closeSidebar()
@@ -98,9 +98,7 @@ export const TourGuide = (): React.ReactElement | null => {
     loadEyeGuide().then(() => setIsLoaded(true), (error: unknown) => {
       // Nobody to lead it, or to offer the way out: the visitor is left with their layers at full strength.
       console.error('The eye guide could not load:', error)
-      tour.skip()
-      tour.dismiss()
-      tour.finishBowOut()
+      tour.giveUp()
     })
   }, [isShown, isLoaded])
 

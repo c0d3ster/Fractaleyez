@@ -4,7 +4,7 @@
 // browser's permission changes; a locked phone or a background tab pauses the drawing and picks the sound back up on return.
 // On a first visit nothing is asked at load: until `request` runs from a click (or `start`), no path connects, resumes the context or shows a hint.
 
-import type { MicOutcome } from '../tour/tourEvents'
+import type { MicAnswer } from '../tour/analytics'
 
 /** The sound hint: tap to start the sound, sound blocked in the browser settings, or nothing (shown as text, then a mute icon; see sound-hint.ts). */
 export type SoundHint = 'tap' | 'blocked' | null
@@ -38,7 +38,7 @@ export type AudioLifecycleDeps<Mic extends LifecycleMic> = {
   onContextResumed: () => void
   setHint: (hint: SoundHint) => void
   /** How each request for the microphone ended. */
-  onMicOutcome?: (outcome: MicOutcome) => void
+  onMicOutcome?: (answer: MicAnswer) => void
   /** A clock in ms. Where given, a request made from a tap that is refused faster than a person can answer a prompt
    * (QUICK_DENIAL_MS) reads as blocked: the browser answered for them (Safari keeps a denial for the page, Chrome's block). */
   now?: () => number
@@ -86,12 +86,14 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     this.publish()
   }
 
-  /** Asks for the microphone and resumes the context at load. The tap hint shows only if this does not get running sound. */
-  start = (): void => {
-    if (this.started) return
+  /** Asks for the microphone and resumes the context at load. The tap hint shows only if this does not get running sound. Returns true when
+   * it asked. */
+  start = (): boolean => {
+    if (this.started) return false
     this.started = true
     this.resumeContext()
     this.connect()
+    return true
   }
 
   /** The first request, from a click that asks for the sound: starts the lifecycle, resuming the context and opening the microphone in this
@@ -264,7 +266,7 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
         this.blocked = quick || permission === null || permission.state === 'denied'
         this.settle(false)
         this.publish()
-        this.deps.onMicOutcome?.('denied')
+        this.deps.onMicOutcome?.(this.blocked ? 'denied' : 'dismissed')
       }, () => {
         this.blocked = true
         this.settle(false)

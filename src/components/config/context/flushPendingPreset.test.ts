@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configDefaults } from '../../../config/configDefaults'
 import type { Entitlements, Usage } from '../../../config/plans.config'
 import { type PendingPreset, PendingPresetStore } from '../../../utils/pendingPreset'
-import { type FlushDeps, flushPendingPreset } from './flushPendingPreset'
+import { type FlushDeps, flushPendingPreset, isMadeBySession } from './flushPendingPreset'
 
 const pending: PendingPreset = { keptAt: 100, name: 'My visual', config: { orbit: { kind: 1 }, logo: { type: 'spiral', sprite: [] } }, tourSave: true, hasLogo: false }
 const withLogo: PendingPreset = { ...pending, hasLogo: true }
@@ -47,6 +47,8 @@ const setup = (kept: PendingPreset | null = pending) => {
     store,
     lock: makeLock(),
     readAccount: vi.fn<FlushDeps['readAccount']>(note('account', { entitlements, usage: usage(0) })),
+    isNewAccount: vi.fn<FlushDeps['isNewAccount']>(() => true),
+    trackAccount: vi.fn<FlushDeps['trackAccount']>(),
     readLogo: vi.fn<FlushDeps['readLogo']>(async () => image),
     uploadLogo: vi.fn<FlushDeps['uploadLogo']>(note('upload', LOGO_URL)),
     dropLogo: vi.fn<FlushDeps['dropLogo']>(async () => undefined),
@@ -156,6 +158,27 @@ describe('flushPendingPreset', () => {
     expect(deps.dropLogo).not.toHaveBeenCalled()
   })
 
+  it('reports an account made for it once, also when the save needs another try on another page', async () => {
+    const { deps, elsewhere } = setup({ ...pending, signUpAt: 100, bowsOut: true })
+    deps.readAccount.mockRejectedValueOnce(new AxiosError('Network Error'))
+    await flushPendingPreset(deps)
+    expect(deps.trackAccount).not.toHaveBeenCalled()
+    deps.save.mockRejectedValueOnce(new AxiosError('Network Error'))
+    await flushPendingPreset(deps)
+    expect(await flushPendingPreset(elsewhere())).toMatchObject({ status: 'saved' })
+    expect(deps.trackAccount).toHaveBeenCalledOnce()
+  })
+
+  it('reports none for an account that was there before, or a look whose sign-up was given up', async () => {
+    const existing = setup({ ...pending, signUpAt: 100, bowsOut: true })
+    existing.deps.isNewAccount.mockReturnValue(false)
+    const givenUp = setup({ ...pending, signUpAt: 100 })
+    for (const { deps } of [existing, givenUp]) {
+      expect(await flushPendingPreset(deps)).toMatchObject({ status: 'saved' })
+      expect(deps.trackAccount).not.toHaveBeenCalled()
+    }
+  })
+
   it('saves the rest of the look with the default logo when the image is gone', async () => {
     const { deps } = setup(withLogo)
     for (const read of [async () => null, async () => { throw new Error('blocked') }]) {
@@ -165,5 +188,15 @@ describe('flushPendingPreset', () => {
       expect(deps.save.mock.lastCall?.[0].config).toMatchObject({ logo: { type: 'spiral', sprite: configDefaults.logo.sprite.value } })
     }
     expect(deps.uploadLogo).not.toHaveBeenCalled()
+  })
+})
+
+describe('isMadeBySession', () => {
+  it('tells a sign-up from the sign-in of somebody with an account', () => {
+    const madeAt = new Date('2026-12-01T10:00:00Z')
+    expect(isMadeBySession(madeAt, new Date('2026-12-01T10:00:02Z'))).toBe(true)
+    expect(isMadeBySession(madeAt, new Date('2026-12-02T10:00:00Z'))).toBe(false)
+    expect(isMadeBySession(null, madeAt)).toBe(false)
+    expect(isMadeBySession(madeAt, undefined)).toBe(false)
   })
 })
