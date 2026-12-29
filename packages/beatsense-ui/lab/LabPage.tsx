@@ -47,8 +47,10 @@ export const LabPage = (): React.ReactElement => {
   const recording = useRecording(session)
   // With a queue of songs the lab labels those, anywhere in the song, and records nothing (the live result is worked out on its own).
   const [listOn, setListOn] = useState(true)
-  const queue = useSongQueue(session, phase, listOn)
-  const queued = queue.lists.length > 0 && listOn
+  // Lists that arrive once a recording has begun wait for it to stop.
+  const listActive = listOn && !recording.recording
+  const queue = useSongQueue(session, phase, listActive)
+  const queued = queue.lists.length > 0 && listActive
   const labelling = useQueueLabels(phase, queue.list, queued ? queue.id : undefined, queue.markSaved)
   // Hides the models' output, for labelling by ear. On from the start with a song queue.
   const [blindChoice, setBlind] = useState<boolean | null>(null)

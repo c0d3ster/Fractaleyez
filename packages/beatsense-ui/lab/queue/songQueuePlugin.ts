@@ -95,16 +95,24 @@ const sendJson = (res: ServerResponse, status: number, body: unknown): void => {
   res.end(JSON.stringify(body))
 }
 
-/** Writes a song's session whole or not at all. `keepOld` (a new pass over the song) moves the one there aside instead of replacing it. */
-export const saveSession = (folder: string, id: string, body: Buffer, keepOld: boolean, now: number = Date.now()): void => {
+type SessionBody = Record<string, unknown> & { labels: unknown[] }
+
+const isSessionBody = (value: unknown): value is SessionBody =>
+  typeof value === 'object' && value !== null
+  && 'format' in value && value.format === 'beatsense-lab-session'
+  && 'labels' in value && Array.isArray(value.labels) && 'frames' in value && Array.isArray(value.frames)
+
+/**
+ * Writes a song's session whole or not at all, over the one there. Labels made by ear that were kept once stay: a session without them (from
+ * a page opened before they were kept) takes them from the one it replaces.
+ */
+export const saveSession = (folder: string, id: string, text: string): void => {
+  const session: unknown = JSON.parse(text)
+  if (!isSessionBody(session)) throw new Error('This is not a lab session.')
   const path = join(folder, `${id}.json`)
   mkdirSync(folder, { recursive: true })
-  writeFileSync(`${path}.part`, body)
-  if (keepOld && existsSync(path)) {
-    const replaced = join(folder, 'replaced')
-    mkdirSync(replaced, { recursive: true })
-    renameSync(path, join(replaced, `${id}-${now}.json`))
-  }
+  const { earLabels }: { earLabels?: unknown } = session.earLabels === undefined && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
+  writeFileSync(`${path}.part`, earLabels === undefined ? text : JSON.stringify({ ...session, earLabels }))
   renameSync(`${path}.part`, path)
 }
 
@@ -153,9 +161,7 @@ export const createSongQueueHandler = (listsPath: string | undefined) => async (
     return
   }
   if (req.method === 'PUT' && kind === 'sessions') {
-    const body = await readBody(req)
-    JSON.parse(body.toString('utf8'))
-    saveSession(list.sessions, id, body, searchParams.has('new'))
+    saveSession(list.sessions, id, (await readBody(req)).toString('utf8'))
     sendJson(res, 200, { saved: true })
     return
   }

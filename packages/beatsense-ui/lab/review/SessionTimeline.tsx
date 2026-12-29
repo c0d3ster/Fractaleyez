@@ -71,6 +71,9 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
     return (): void => observer.disconnect()
   }, [])
 
+  // A scan ends with the player it began on, or that would go on playing pieces.
+  useEffect(() => (): void => player?.endScrub(), [player])
+
   const plotWidth = Math.max(1, width - GUTTER_PX)
   useEffect(() => onPlotWidth?.(plotWidth), [plotWidth, onPlotWidth])
   const timeAt = (clientX: number): number => {

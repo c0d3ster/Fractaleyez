@@ -13,7 +13,7 @@ type QueueBarProps = { queue: SongQueue; labelling: QueueLabels; phase: LabPhase
 export const QueueBar = ({ queue, labelling, phase }: QueueBarProps): React.ReactElement => {
   const { lists, list, pickList, songs, index, id, pick } = queue
   const { labels, save, saving, analysing, edited, undo, canUndo } = labelling
-  const ready = phase === 'running' && !saving && id !== undefined
+  const ready = phase === 'running' && !saving && labelling.ready
   const saved = (songs[index]?.status ?? 'new') !== 'new'
   const error = queue.error ?? labelling.error
 
@@ -30,13 +30,18 @@ export const QueueBar = ({ queue, labelling, phase }: QueueBarProps): React.Reac
     if (next >= 0) pick(next)
   }
 
+  // Not past labels changed while the song was being written: those still have to be saved.
+  const moveIf = (everything: boolean): void => {
+    if (everything) move()
+  }
+
   const handleNext = (): void => {
     if (saved && !edited) move()
-    else save().then(move).catch(() => undefined)
+    else save().then(moveIf).catch(() => undefined)
   }
 
   const handleNoDrops = (): void => {
-    save({ noDrops: true }).then(move).catch(() => undefined)
+    save({ noDrops: true }).then(moveIf).catch(() => undefined)
   }
 
   const mayLeave = (): boolean => !edited || window.confirm('Your labels on this song are not saved. Leave it anyway?')

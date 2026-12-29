@@ -15,12 +15,21 @@ describe('saveSession', () => {
   })
   afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
-  it('replaces an edit and keeps the file of an earlier pass', () => {
-    saveSession(folder, '7', Buffer.from('1'), true, 1)
-    saveSession(folder, '7', Buffer.from('2'), false, 2)
-    saveSession(folder, '7', Buffer.from('3'), true, 3)
-    expect(readFileSync(join(folder, '7.json'), 'utf8')).toBe('3')
-    expect(readdirSync(join(folder, 'replaced'))).toEqual(['7-3.json'])
+  const text = (session: object): string => JSON.stringify({ format: 'beatsense-lab-session', frames: [], labels: [], ...session })
+  const saved = (): unknown => JSON.parse(readFileSync(join(folder, '7.json'), 'utf8'))
+
+  it('keeps the labels made by ear when a later save has none', () => {
+    saveSession(folder, '7', text({ earLabels: [1] }))
+    saveSession(folder, '7', text({ labels: [2] }))
+    expect(saved()).toMatchObject({ labels: [2], earLabels: [1] })
+  })
+
+  it('refuses what is not a session, leaving the one there', () => {
+    saveSession(folder, '7', text({ labels: [1] }))
+    ;['null', '{}', '[]'].forEach((bad) => expect(() => saveSession(folder, '7', bad)).toThrow())
+    expect(() => saveSession(folder, '7', 'not json')).toThrow()
+    expect(saved()).toMatchObject({ labels: [1] })
+    expect(readdirSync(folder)).toEqual(['7.json'])
   })
 })
 
