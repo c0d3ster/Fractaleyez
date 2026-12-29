@@ -437,3 +437,78 @@ describe('AudioLifecycle', () => {
     expect(deps.connectMicrophone).toHaveBeenCalledTimes(calls + 1)
   })
 })
+
+describe('AudioLifecycle.request (a first visit)', () => {
+  const denied = (): MicPermission & { state: string } => ({ state: 'denied', onchange: null })
+
+  it('asks for nothing and shows no hint before the request, whatever is pressed, even when already denied', async () => {
+    const permission = denied()
+    const { lifecycle, context, deps, hints } = setup({ start: false, permission })
+    await flush()
+    lifecycle.gesture()
+    expect(lifecycle.retry()).toBe(false)
+    context.setState('interrupted')
+    context.setState('suspended')
+    permission.state = 'granted'
+    permission.onchange?.({} as Event)
+    await flush()
+    expect(lifecycle.isStarted()).toBe(false)
+    expect(context.resume).not.toHaveBeenCalled()
+    expect(deps.connectMicrophone).not.toHaveBeenCalled()
+    expect(hints.every((hint) => hint === null)).toBe(true)
+  })
+
+  it('does not connect on return to the page before the request, but draws again', async () => {
+    const { lifecycle, context, deps, hints } = setup({ start: false })
+    lifecycle.setVisible(false)
+    lifecycle.setVisible(true)
+    lifecycle.restored()
+    await flush()
+    expect(deps.resumeDrawing).toHaveBeenCalledTimes(2)
+    expect(context.resume).not.toHaveBeenCalled()
+    expect(deps.connectMicrophone).not.toHaveBeenCalled()
+    expect(hints.every((hint) => hint === null)).toBe(true)
+  })
+
+  it('opens the microphone and resumes the context in the click itself, and shows no hint once the sound runs', async () => {
+    const { lifecycle, context, deps, mics, hints } = setup({ start: false })
+    await flush()
+    expect(lifecycle.request()).toBe(true)
+    expect(context.resume).toHaveBeenCalledOnce()
+    expect(deps.connectMicrophone).toHaveBeenCalledOnce()
+    await flush()
+    expect(deps.onMicrophone).toHaveBeenCalledWith(mics[0])
+    expect(context.state).toBe('running')
+    expect(hints.every((hint) => hint === null)).toBe(true)
+  })
+
+  it('reads a request refused with no prompt shown as blocked, and a slow refusal as dismissed', async () => {
+    for (const [elapsed, hint] of [[20, 'blocked'], [2000, 'tap']] as const) {
+      let clock = 0
+      const { lifecycle, lastHint } = setup({ start: false, permission: { state: 'prompt', onchange: null }, micResults: ['NotAllowedError'], now: () => clock })
+      await flush()
+      lifecycle.request()
+      clock += elapsed
+      await flush()
+      expect(lastHint()).toBe(hint)
+    }
+  })
+
+  it('shows the blocked hint only once the request is refused when the microphone was already denied', async () => {
+    const { lifecycle, lastHint } = setup({ start: false, permission: denied(), micResults: ['NotAllowedError'] })
+    await flush()
+    lifecycle.request()
+    expect(lastHint()).toBeNull()
+    await flush()
+    expect(lastHint()).toBe('blocked')
+  })
+
+  it('is a retry once started: asks again after a refusal, and not while the microphone is open', async () => {
+    const { lifecycle, deps } = setup({ micResults: ['NotAllowedError', 'ok'] })
+    await flush()
+    expect(lifecycle.request()).toBe(true)
+    await flush()
+    expect(lifecycle.request()).toBe(false)
+    expect(deps.connectMicrophone).toHaveBeenCalledTimes(2)
+  })
+})

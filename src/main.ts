@@ -2,12 +2,14 @@ import { AudioSource, DEFAULT_ENABLED_BANDS, nameRhythm, RhythmLabel, RhythmLabe
 import { audioAnalysis, createReadWatch } from './audio'
 import { AudioFeed } from './audioanalysis/audio-feed'
 import { AudioLifecycle, MicPermission } from './audioanalysis/audio-lifecycle'
+import { micRequest } from './audioanalysis/mic-request'
 import { soundHint } from './audioanalysis/sound-hint'
 import { VisualTap } from './audioanalysis/visual-tap'
 import { exportSectionLog } from './audioanalysis/section-export'
 import { DEFAULT_DETECTOR_MS, detectorCalibration, estimateLag, LagEstimate, median } from './audioanalysis/lag-estimate'
 import { LagProbe } from './audioanalysis/lag-probe'
 import { nextEffectState } from './config/effectToggle'
+import { isFeatureEnabled } from './config/featureFlags'
 import { readHotkey } from './config/hotkeys'
 import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnPreset } from './config/bootConfig'
@@ -31,6 +33,7 @@ import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
 import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
 import { startWheelZoom } from './input/wheelZoom'
+import { isFirstVisit } from './utils/firstVisit'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
@@ -42,6 +45,9 @@ const [bootClip] = configDefaults.video.clips
 if (!isPresetLink && bootClip !== undefined && configDefaults.layers.meta.video.enabled.value) prefetchClip(bootClip)
 const [bootLogo] = configDefaults.logo.sprite.value
 if (!isPresetLink && bootLogo !== undefined && configDefaults.layers.meta.logo.enabled.value) prefetchLogo(bootLogo)
+
+// On a first visit the microphone waits for a click (micRequest) instead of being asked for at load.
+const waitsForMicRequest = isFeatureEnabled('onboarding') && isFirstVisit()
 
 // How long a shared link's preset may hold back the first frame: the preset and pack lists, then the preset unless it is cached. Past
 // this the visuals start on the default look and ConfigProvider loads the preset once the UI is up, as it does for one that needs sign-in.
@@ -194,8 +200,8 @@ const queryMicPermission = async (): Promise<MicPermission | null> => {
   }
 }
 
-// The microphone is asked for at load; if that does not get running sound, the next tap or click (or a press on the sound hint) starts it
-// (see AudioLifecycle). Desktop runs the same lifecycle for its hints and retries, but keeps drawing while hidden as it always has.
+// The microphone is asked for at load, or on a first visit from a click through micRequest; if that does not get running sound, the next
+// tap or click (or a press on the sound hint) starts it (see AudioLifecycle). Desktop runs the same lifecycle for its hints and retries, but keeps drawing while hidden as it always has.
 const initWithMicrophone = (): void => {
   const captureReady = capture.start().then(() => true, (err: unknown) => {
     console.error('Audio capture setup failed:', err)
@@ -220,8 +226,9 @@ const initWithMicrophone = (): void => {
     now: () => performance.now(),
   })
   soundHint.setRetry(lifecycle.retry)
+  micRequest.setRequester(lifecycle)
   // Asked for at load; the tap hint shows only if this does not get running sound.
-  lifecycle.start()
+  if (!waitsForMicRequest) lifecycle.start()
   audioLifecycle = lifecycle
   void captureReady.then(() => connectAudio(null))
 }
@@ -390,7 +397,8 @@ const analyze = (): void => {
   perfProbe.end('audio')
 
   // If the user hasnt clicked the page, the audio context wont be allowed to start automatically. On mobile AudioLifecycle retries on the next tap instead.
-  if (!mobileShell && audioFeed.isSilent()) {
+  // Not before the microphone has been asked for (a first visit).
+  if (!mobileShell && audioLifecycle?.isStarted() && audioFeed.isSilent()) {
     idleSoundTimer++
     if (idleSoundTimer > 100) {
       console.info('retrying sound')

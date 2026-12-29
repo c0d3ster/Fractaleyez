@@ -13,6 +13,9 @@ import { logoHeading, userHeading } from '../../../config/heading'
 import { countPresetLoad } from '../../../config/presetLoads'
 import { applyPresetStart, currentStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
+import { isFeatureEnabled } from '../../../config/featureFlags'
+import { markOnboardingSeen } from '../../../utils/firstVisit'
+import { micRequest } from '../../../audioanalysis/mic-request'
 import { PresetStart, normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
 import { AppConfig, BlendMode, ConfigItem, LayerId, LayerMeta, LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
 import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
@@ -434,6 +437,13 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     setUserSettings(prev => ({ ...prev, quality }))
     applyUserSettingsSideEffects({ quality })
   }, [isLoaded, isSignedIn])
+
+  // Signed in after all, though Clerk's cookie did not say so at startup: never a first visit, so the microphone stops waiting for the landing.
+  useEffect(() => {
+    if (!isSignedIn || !isFeatureEnabled('onboarding')) return
+    markOnboardingSeen()
+    micRequest.startIfWaiting()
+  }, [isSignedIn])
 
   // PATCHes the settings of the viewer who edited them. They leave the unconfirmed edits only once the server has confirmed them, and
   // then stay laid over any /api/me read that started before the PATCH returned.
