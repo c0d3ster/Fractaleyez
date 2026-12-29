@@ -22,7 +22,7 @@ type QueueTimelineProps = {
 
 /** The whole queue song under the HUDs, in the Section HUD's place: your labels on it, to add, drag, nudge and delete while it plays. */
 export const QueueTimeline = ({ player, labelling, actions }: QueueTimelineProps): React.ReactElement => {
-  const { labels, bounds, selectedId, select, add, move, nudge, remove, undo } = labelling
+  const { labels, bounds, selectedId, select, add, move, nudge, remove, undo, canUndo } = labelling
   const [positionMs, setPositionMs] = useState(0)
   const [view, setView] = useState<View>(bounds)
   useEffect(() => setView(bounds), [bounds])
@@ -33,7 +33,7 @@ export const QueueTimeline = ({ player, labelling, actions }: QueueTimelineProps
     return (): void => window.clearInterval(timer)
   }, [player])
 
-  useSongKeys({ player, onAdd: add, arrowsSeek: selectedId === null, onUndo: selectedId === null ? undo : undefined })
+  useSongKeys({ player, onAdd: add, arrowsSeek: selectedId === null, onUndo: undo })
 
   useEffect(() => {
     if (selectedId === null) return undefined
@@ -74,10 +74,15 @@ export const QueueTimeline = ({ player, labelling, actions }: QueueTimelineProps
         player={player}
       />
       <LabelButtons controls={{ status, recording: player !== null, addLabel: handleButton }} actions={actions} name='Song and riser labels' />
+      <div className='lab-labels'>
+        <button type='button' className='lab-label-button' onClick={undo} disabled={!canUndo} title='Take back the last change: a label added, moved or deleted'>
+          Undo <kbd>Ctrl Z</kbd>
+        </button>
+      </div>
       <p className='lab-queue-hint'>
         {selected
           ? <><b>{LABEL_INFO[selected.kind].name}</b> at {formatTime(selected.t, true)}: drag it, arrows nudge it (Shift: 0.1 s), Delete removes it, Escape lets go</>
-          : 'Drag the timeline to scan, wheel zooms (Shift and drag pans). Space plays, arrows skip 5 s (Shift: 1 s), Backspace undoes the last label.'}
+          : 'Drag the timeline to scan, wheel zooms (Shift and drag pans). Space plays, arrows skip 5 s (Shift: 1 s), Ctrl+Z undoes.'}
       </p>
     </>
   )

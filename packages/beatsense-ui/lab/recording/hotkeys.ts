@@ -44,5 +44,9 @@ export const actionForKey = (press: KeyPress): LabelAction | null => {
   return ACTION_BY_KEY.get(press.key.toLowerCase()) ?? null
 }
 
+/** Whether the press is Ctrl+Z (Cmd+Z on a Mac), not while typing. */
+export const isUndoShortcut = (press: KeyPress): boolean =>
+  press.key.toLowerCase() === 'z' && (press.ctrlKey || press.metaKey) && !press.altKey && !isTyping(press)
+
 /** Whether the press undoes the newest label: Backspace, not held, with no Ctrl, Cmd or Alt, and not typing in a field. */
 export const isUndoKey = (press: KeyPress): boolean => press.key === 'Backspace' && !press.repeat && !isShortcut(press) && !isTyping(press)

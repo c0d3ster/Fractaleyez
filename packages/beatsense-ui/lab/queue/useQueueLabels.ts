@@ -4,6 +4,7 @@ import type { LabPhase } from '../labSession'
 import { deleteLabel, moveLabel, nudgeLabel, type TimeBounds } from '../recording/labelEdits'
 import { labelKindFor, sortLabels, type Label, type LabelAction } from '../recording/labels'
 import { parseSessionFile, withLabels, type LabSessionFile } from '../recording/sessionFile'
+import { UndoHistory } from '../recording/undoHistory'
 import { openQueueSong } from './openQueueSong'
 import { fetchSession, putSession } from './songQueueApi'
 import { messageOf } from './useSongQueue'
@@ -23,8 +24,9 @@ export type QueueLabels = {
   move: (id: number, t: number) => void
   nudge: (id: number, deltaMs: number) => void
   remove: (id: number) => void
-  /** Removes the label added last. */
+  /** Takes back the last change, whatever it was. */
   undo: () => void
+  canUndo: boolean
   /** Saves the song once beatsense is through it; `reveal` first keeps the labels as made by ear. */
   save: (reveal: boolean) => Promise<void>
 }
@@ -43,20 +45,23 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
   // The newest labels, for a key pressed before the last one has rendered.
   const labelsRef = useRef<readonly Label[]>([])
   const nextIdRef = useRef(1)
+  const [history] = useState(() => new UndoHistory<readonly Label[]>())
   const baseRef = useRef<Promise<LabSessionFile> | null>(null)
 
   const show = useCallback((session: LabSessionFile): void => {
+    history.clear()
     labelsRef.current = session.labels
     nextIdRef.current = Math.max(0, ...session.labels.map((label) => label.id), ...(session.earLabels ?? []).map((label) => label.id)) + 1
     setLabels(session.labels)
     setBounds({ startMs: session.startMs, endMs: session.endMs })
     setEdited(false)
-  }, [])
+  }, [history])
 
   useEffect(() => {
     if (phase !== 'running' || id === undefined) return undefined
     let current = true
     baseRef.current = null
+    history.clear()
     labelsRef.current = []
     setLabels([])
     setBounds(NO_BOUNDS)
@@ -80,7 +85,7 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
     return (): void => {
       current = false
     }
-  }, [phase, id, show])
+  }, [phase, id, show, history])
 
   // Back from the review page: its changes to a saved song show here too.
   useEffect(() => {
@@ -107,11 +112,12 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
     return (): void => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [edited])
 
-  const change = useCallback((next: readonly Label[]): void => {
+  const change = useCallback((next: readonly Label[], joinAs?: string): void => {
+    history.push(labelsRef.current, joinAs)
     labelsRef.current = next
     setLabels(next)
     setEdited(true)
-  }, [])
+  }, [history])
 
   const add = useCallback((action: LabelAction, songMs: number): void => {
     if (!baseRef.current) return
@@ -126,11 +132,17 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
   }, [change])
 
   const undo = useCallback((): void => {
-    if (labelsRef.current.length > 0) remove(Math.max(...labelsRef.current.map((label) => label.id)))
-  }, [remove])
+    const before = history.undo()
+    if (!before) return
+    labelsRef.current = before
+    setLabels(before)
+    setEdited(true)
+    // The selected label may be one that is gone again.
+    select((selected) => (before.some((label) => label.id === selected) ? selected : null))
+  }, [history])
 
-  const move = useCallback((labelId: number, t: number): void => change(moveLabel(labelsRef.current, labelId, t, bounds)), [change, bounds])
-  const nudge = useCallback((labelId: number, deltaMs: number): void => change(nudgeLabel(labelsRef.current, labelId, deltaMs, bounds)), [change, bounds])
+  const move = useCallback((labelId: number, t: number): void => change(moveLabel(labelsRef.current, labelId, t, bounds), `move ${labelId}`), [change, bounds])
+  const nudge = useCallback((labelId: number, deltaMs: number): void => change(nudgeLabel(labelsRef.current, labelId, deltaMs, bounds), `move ${labelId}`), [change, bounds])
 
   const save = useCallback(async (reveal: boolean): Promise<void> => {
     if (id === undefined || !baseRef.current) return
@@ -153,5 +165,5 @@ export const useQueueLabels = (phase: LabPhase, id: string | undefined, markSave
     }
   }, [id, markSaved])
 
-  return { labels, bounds, selectedId, edited, analysing, saving, error, select, add, move, nudge, remove, undo, save }
+  return { labels, bounds, selectedId, edited, analysing, saving, error, select, add, move, nudge, remove, undo, canUndo: history.size() > 0, save }
 }
