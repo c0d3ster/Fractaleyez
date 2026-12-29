@@ -1,6 +1,7 @@
 import type { LayerType } from '../config/configDefaults'
 import type { EffectSwitchKey } from '../config/effects'
 import type { GlobalKey } from '../config/layers'
+import type { LayerSubTab } from '../components/config/subTabs'
 
 /**
  * What the eye can point at, by the name in `data-tour`. A control has the same name in the sidebar and in the menu sheet, so a step names it
@@ -12,6 +13,10 @@ export type TourTarget =
   | 'layers'
   /** A layer's own row where the stack is listed on a phone (on desktop its section is the row). */
   | `layer-${LayerType}`
+  /** The icon on a layer's header that turns it on. */
+  | `switch-${LayerType}`
+  /** A layer's sub-tab button. */
+  | `tab-${LayerType}-${LayerSubTab}`
   /** A layer's blend picker and region. */
   | `blend-${LayerType}`
   | `types-${'fractal' | 'orbit' | 'logo'}`
@@ -27,6 +32,10 @@ export type TourTarget =
   | `dock-${LayerType | EffectSwitchKey}`
   | 'dock-menu'
   | 'menu-sheet'
+  /** The way to the menu sheet's list of layers: its tab, or a layer page's back button. */
+  | 'menu-layers'
+  /** The tab that opens the closed sidebar. */
+  | 'sidebar-tab'
 
 /** Spread on the element: `<div {...tourTarget('palettes')}>`. */
 export const tourTarget = (name: TourTarget): { 'data-tour': TourTarget } => ({ 'data-tour': name })

@@ -8,6 +8,7 @@ import { AppConfig } from '../../config/configDefaults'
 import { BUILTIN_PARTICLE_SPRITES, particleConfig } from '../../config/particle.config'
 import { presetSpriteSrc } from '../../utils/presetSpriteSrc'
 import { USER_REFERENCE } from '../../utils/userReference'
+import { tourEvents } from '../../tour/tourEvents'
 import { SpritePicker } from '../sprites'
 
 const spriteLabel = (src: string): string => {
@@ -59,7 +60,11 @@ const ParticleSpriteHudInner = ({ pickerOnly = false, updateParticleSprites, app
     (path: string) => {
       const i = sprites.indexOf(path)
       if (i >= 0) {
-        if (sprites.length <= minN) return
+        if (sprites.length <= minN) {
+          // The last one stays, which is a choice too, for the tour.
+          tourEvents.emit({ type: 'pick', pick: 'sprite' })
+          return
+        }
         setSprites(sprites.filter((_, j) => j !== i))
         return
       }

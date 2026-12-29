@@ -71,13 +71,12 @@ describe('layerEvents', () => {
 })
 
 describe('clipEvent', () => {
-  it('is a clip or the camera that came in', () => {
-    expect(clipEvent(['a.mp4'], ['a.mp4', 'b.mp4'])).toEqual({ type: 'pick', pick: 'clip' })
-    expect(clipEvent(['a.mp4'], [LIVE_CLIP])).toEqual({ type: 'pick', pick: 'camera' })
-    expect(clipEvent([LIVE_CLIP], ['a.mp4'])).toEqual({ type: 'pick', pick: 'clip' })
+  it('is the clips or the camera, whichever was left on', () => {
+    expect(clipEvent(['a.mp4', 'b.mp4'])).toEqual({ type: 'pick', pick: 'clip' })
+    expect(clipEvent([LIVE_CLIP])).toEqual({ type: 'pick', pick: 'camera' })
   })
 
-  it('is nothing when one only goes', () => {
-    expect(clipEvent(['a.mp4', 'b.mp4'], ['a.mp4'])).toBeNull()
+  it('is nothing when the last one goes', () => {
+    expect(clipEvent([])).toBeNull()
   })
 })

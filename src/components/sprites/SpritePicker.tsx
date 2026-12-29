@@ -52,6 +52,15 @@ export type SpritePickerProps = {
   noun: string
   /** What the tour's guide knows it by. */
   target: TourTarget
+  guest?: GuestUpload
+}
+
+/** An upload without an account, during the tour's Logo step (tour/tourLogo.ts). */
+export type GuestUpload = {
+  isOpen: boolean
+  /** The one already made on this page. */
+  url: string | null
+  upload: (convert: () => Promise<Blob>) => Promise<string>
 }
 
 type Notice = { text: string; tone: 'error' | 'info' }
@@ -108,6 +117,7 @@ export const SpritePicker = ({
   addBlockedReason,
   noun,
   target,
+  guest,
 }: SpritePickerProps): React.ReactElement => {
   const info = useInfo()
   const { isSignedIn, getToken, currentUserId, entitlements, usage, refreshAccount, isAdmin, userSettings } = useConfigContext()
@@ -136,10 +146,12 @@ export const SpritePicker = ({
     void uploadLibrary.load(isSignedIn ? currentUserId : null, getToken)
   }, [isSignedIn, currentUserId, getToken])
 
+  const takesGuest = !isSignedIn && guest?.isOpen === true
+  const guestUrl = guest?.url
   const logoUrl = userSettings?.logoParticle
   const tiles = useMemo(
-    () => (source === 'builtin' ? builtinTiles(builtins) : yoursTiles({ uploads: library.uploads, logoUrl, isAdmin })),
-    [source, builtins, library.uploads, logoUrl, isAdmin],
+    () => (source === 'builtin' ? builtinTiles(builtins) : yoursTiles({ uploads: library.uploads, logoUrl, isAdmin, guestUrl })),
+    [source, builtins, library.uploads, logoUrl, isAdmin, guestUrl],
   )
   const page = clampPage(pages[source], tiles.length, pageSize)
   const totalPages = pageCount(tiles.length, pageSize)
@@ -166,6 +178,7 @@ export const SpritePicker = ({
     isSignedIn,
     getToken,
     blockedReason: addBlockedReason,
+    keepForGuest: takesGuest ? guest.upload : undefined,
     onUploaded: handleUploaded,
     entitlements,
     usage,
@@ -246,7 +259,7 @@ export const SpritePicker = ({
         </button>
       )
     }
-    const disabledReason = !isSignedIn ? `Sign in to upload a custom ${noun}` : addBlockedReason
+    const disabledReason = !isSignedIn && !takesGuest ? `Sign in to upload a custom ${noun}` : addBlockedReason
     return (
       <label
         className={`sprite-picker__tile sprite-picker__tile--add${disabledReason ? ' sprite-picker__tile--disabled' : ''}`}

@@ -157,7 +157,6 @@ describe('when a step is done', () => {
     ['orbit', 'sprite'],
     ['logo', 'logo'],
     ['video', 'clip'],
-    ['video', 'camera'],
   ] as const)('%s: with its layer on and a %s picked, in either order', (id, pick) => {
     const pickFirst = setup()
     pickFirst.goTo(id)
@@ -170,6 +169,43 @@ describe('when a step is done', () => {
     layerFirst.on.add(id)
     expect(layerFirst.isDoneAfter({ type: 'layer', layer: id, on: true })).toBe(false)
     expect(layerFirst.isDoneAfter({ type: 'pick', pick })).toBe(true)
+  })
+
+  it('video: with the camera only once it is open', () => {
+    const { tour, on, goTo, isDoneAfter } = setup()
+    on.add('video')
+    goTo('video')
+    expect(isDoneAfter({ type: 'camera', isLive: false }, { type: 'pick', pick: 'camera' })).toBe(false)
+    // Blocked: the clips are back, and one of them still counts.
+    expect(isDoneAfter({ type: 'camera', isLive: false })).toBe(false)
+    expect(isDoneAfter({ type: 'camera', isLive: true })).toBe(true)
+    expect(tour.getSnapshot().step.waitsAfter).toEqual(['camera'])
+    goTo('video')
+    expect(isDoneAfter({ type: 'pick', pick: 'camera' }, { type: 'pick', pick: 'clip' })).toBe(true)
+    // Nothing left to wait for: the clip took the camera's place.
+    expect([...tour.getSnapshot().picks]).toEqual(['clip'])
+  })
+
+  it('video: an open camera nobody chose is not a pick', () => {
+    const { on, goTo, isDoneAfter } = setup()
+    on.add('video')
+    goTo('video')
+    expect(isDoneAfter({ type: 'camera', isLive: true })).toBe(false)
+  })
+
+  it('shows what was picked during the step', () => {
+    const { tour, goTo } = setup()
+    goTo('fractal')
+    tour.handle({ type: 'pick', pick: 'fractalType' })
+    expect([...tour.getSnapshot().picks]).toEqual(['fractalType'])
+    tour.next()
+    expect(tour.getSnapshot().picks.size).toBe(0)
+  })
+
+  it('knows a microphone that was answered before the tour', () => {
+    const tour = new TourController({ storage: null, isLayerOn: () => true, readMic: () => 'granted' })
+    tour.restart()
+    expect(tour.getSnapshot().mic).toBe('granted')
   })
 
   it('a Type alone is not the pick a layer step waits for', () => {

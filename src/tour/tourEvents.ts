@@ -14,6 +14,8 @@ export type TourEvent =
   | { type: 'layer'; layer: LayerType; on: boolean }
   /** `camera` is the choice of the live camera, not that it opened (`cameraSource` says that). */
   | { type: 'pick'; pick: TourPick }
+  /** Whether the camera is open, for a step that waits for it. */
+  | { type: 'camera'; isLive: boolean }
   | { type: 'effect'; effect: EffectSwitchKey; on: boolean }
   | { type: 'beat' }
   | { type: 'mic'; outcome: MicOutcome }

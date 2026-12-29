@@ -32,9 +32,8 @@ export const layerEvents = (before: LayersConfigSection, after: LayersConfigSect
     .filter((layer) => isTypeOn(before, layer) !== isTypeOn(after, layer))
     .map((layer) => ({ type: 'layer', layer, on: isTypeOn(after, layer) }))
 
-/** A clip or the camera that was not on before. Taking one out is not a pick. */
-export const clipEvent = (before: readonly string[], after: readonly string[]): TourEvent | null => {
-  const added = after.filter((clip) => !before.includes(clip))
-  if (added.length === 0) return null
-  return { type: 'pick', pick: added.some(isLiveClip) ? 'camera' : 'clip' }
+/** The clips as a visitor left them. Any change is a pick, taking one out too, unless none is left. */
+export const clipEvent = (after: readonly string[]): TourEvent | null => {
+  if (after.length === 0) return null
+  return { type: 'pick', pick: after.some(isLiveClip) ? 'camera' : 'clip' }
 }

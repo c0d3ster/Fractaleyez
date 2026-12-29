@@ -1,11 +1,11 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { ConfigSectionItems } from './ConfigSectionItems'
 import { LayerTabs, useLayerSubTabs } from './LayerTabs'
 import { LogoOutlineControls } from './LogoOutlineControls'
 import { LogoPad } from './LogoPad'
 import { LogoSpritePicker } from './LogoSpritePicker'
 import { LogoTypePicker } from './LogoTypePicker'
-import type { LayerSubTab } from './subTabs'
+import { usePickedSubTab } from './subTabBus'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
@@ -36,7 +36,7 @@ export const LogoShapeKnobs = connectConfigActions(({ updateConfigItem }: Action
 })
 
 const LogoConfigBodyInner = ({ updateConfigItem }: ActionsProps): React.ReactElement => {
-  const [picked, setPicked] = useState<LayerSubTab | null>(null)
+  const [picked, setPicked] = usePickedSubTab('logo')
   const { tabs, current: tab } = useLayerSubTabs('logo', picked)
   return (
     <>

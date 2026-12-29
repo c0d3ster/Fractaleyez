@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef } from 'react'
 
 import { configDefaults } from '../../config/configDefaults'
 import { getOrbitType, knobsAfterSwitch, ORBIT_KNOBS, ORBIT_TYPES, orbitTypesEnabled, type OrbitKnob, type OrbitParams, type OrbitType } from '../../visualization/orbit-types'
+import { tourEvents } from '../../tour/tourEvents'
 import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { useConfigContext } from './context/ConfigProvider'
@@ -106,7 +107,11 @@ const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePi
   // Switching types keeps the knobs that mean the same in both and sets the ones the new type reads differently to its defaults.
   const handlePick = useCallback((index: number): void => {
     const { orbit } = window.config
-    if (index === Math.round(orbit.kind.value)) return
+    if (index === Math.round(orbit.kind.value)) {
+      // Keeping the one it has is a choice too, for the tour.
+      tourEvents.emit({ type: 'pick', pick: 'orbitType' })
+      return
+    }
     const to = ORBIT_TYPES[index]
     if (!to) return
     const knobs = Object.fromEntries(ORBIT_KNOBS.map((knob) => [knob, orbit[knob].value])) as OrbitParams

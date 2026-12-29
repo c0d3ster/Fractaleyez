@@ -14,11 +14,24 @@ const dataUrlToBlob = async (dataUrl: string): Promise<Blob> => {
   return res.blob()
 }
 
+class SpriteTooLargeError extends Error {}
+
+/** The usual conversion of an upload: background stripped, padded square, scaled down. Throws when the result is still too big. */
+const convertSprite = async (raw: string): Promise<Blob> => {
+  const blob = await dataUrlToBlob(await prepareSprite(raw, SPRITE_MAX_SIDE_PX))
+  if (blob.size > MAX_DATA_URL_BYTES) {
+    throw new SpriteTooLargeError(`After scaling, the image is still over ${MAX_DATA_URL_BYTES / (1024 * 1024)} MB. Try a smaller or simpler image.`)
+  }
+  return blob
+}
+
 type UseSpriteUploadOptions = {
   isSignedIn: boolean
   getToken: () => Promise<string | null>
   // Why the picker cannot accept another image (e.g. multi-select at its cap), shown as the error. Undefined when it can.
   blockedReason?: string
+  /** Set while an image is taken without an account: keeps the converted image on this device and returns its address. */
+  keepForGuest?: (convert: () => Promise<Blob>) => Promise<string>
   // Called with the uploaded sprite URL. The caller decides whether to add it to an array or replace a value.
   onUploaded: (url: string) => void
   // The plan's upload quota and usage, from the config context. A user at the limit gets the upgrade prompt instead of an upload.
@@ -40,6 +53,7 @@ export const useSpriteUpload = ({
   isSignedIn,
   getToken,
   blockedReason,
+  keepForGuest,
   onUploaded,
   entitlements,
   usage,
@@ -55,7 +69,7 @@ export const useSpriteUpload = ({
 
   const uploadFile = useCallback(
     (file: File): void => {
-      const refusal = refuseSpriteFile({ file, isSignedIn, entitlements, usage, blockedReason })
+      const refusal = refuseSpriteFile({ file, isSignedIn, isGuestAllowed: keepForGuest !== undefined, entitlements, usage, blockedReason })
       if (refusal) {
         showUploadError(refusal.message)
         if (refusal.promptUpgrade) requestUpgrade(refusal.message)
@@ -68,14 +82,11 @@ export const useSpriteUpload = ({
         if (!raw) return
         void (async () => {
           try {
-            const processed = await prepareSprite(raw, SPRITE_MAX_SIDE_PX)
-            const blob = await dataUrlToBlob(processed)
-            if (blob.size > MAX_DATA_URL_BYTES) {
-              showUploadError(
-                `After scaling, the image is still over ${MAX_DATA_URL_BYTES / (1024 * 1024)} MB. Try a smaller or simpler image.`,
-              )
+            if (!isSignedIn && keepForGuest) {
+              onUploaded(await keepForGuest(() => convertSprite(raw)))
               return
             }
+            const blob = await convertSprite(raw)
             const token = await getToken()
             if (!token) {
               showUploadError(SIGN_IN_MESSAGE)
@@ -87,6 +98,10 @@ export const useSpriteUpload = ({
             onUploaded(data.url)
             refreshAccount()
           } catch (err) {
+            if (err instanceof SpriteTooLargeError) {
+              showUploadError(err.message)
+              return
+            }
             const body = axios.isAxiosError(err) ? err.response?.data : undefined
             if (isQuotaExceeded(body)) {
               showUploadError(quotaMessage(body))
@@ -100,7 +115,7 @@ export const useSpriteUpload = ({
       }
       reader.readAsDataURL(file)
     },
-    [blockedReason, isSignedIn, getToken, showUploadError, onUploaded, entitlements, usage, refreshAccount, requestUpgrade],
+    [blockedReason, isSignedIn, keepForGuest, getToken, showUploadError, onUploaded, entitlements, usage, refreshAccount, requestUpgrade],
   )
 
   const onFiles = useCallback(

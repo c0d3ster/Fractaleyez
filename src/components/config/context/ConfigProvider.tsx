@@ -24,6 +24,7 @@ import { AppConfig, BlendMode, ConfigItem, LayerId, LayerMeta, LayerRegion, Laye
 import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
+import { tourLogo } from '../../../tour/tour'
 import { getResolvedSpriteUrl, keepSprite, warmSpriteCache } from '../../../utils/spriteCache'
 import {
   mergeUserSettings,
@@ -722,7 +723,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [])
 
   const updateParticleSprites = useCallback(async (sprites: string[]) => {
-    const before = window.config.particle.sprites.value
     const { sprites_MIN: spritesMin, sprites_MAX: spritesMax } = particleConfig
     const deduped = [...new Set(sprites)].slice(0, spritesMax)
     let next = deduped
@@ -748,8 +748,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = n
       return n
     })
-    // Taking one out is not a pick.
-    if (next.some((sprite) => !before.includes(sprite))) tellTour({ type: 'pick', pick: 'sprite' })
+    tellTour({ type: 'pick', pick: 'sprite' })
   }, [])
 
   const updateColorList = useCallback((item: 'palette' | 'customStops', values: string[]) => {
@@ -910,7 +909,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = withClips(window.config)
       return withClips(queued)
     })
-    tellTour(clipEvent(prev.video.clips, clips))
+    tellTour(clipEvent(clips))
     // Only (re)create or tear down the video element when clips go on/off, and only while the video layer is
     // enabled (a disabled layer has no element). Dispatching on every checkbox change would restart playback.
     if (!isTypeOn(prev.layers, 'video')) return
@@ -952,7 +951,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     setConfig(next)
     window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: next.video.clips } }))
     layerEvents(prev.layers, next.layers).forEach(tellTour)
-    tellTour(clipEvent(prev.video.clips, next.video.clips))
+    tellTour(clipEvent(next.video.clips))
   }, [updateVideoClips])
 
   // Bridge for main.ts's C hotkey.
@@ -1250,6 +1249,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const savePreset = useCallback(async (name: string, pack: string, force?: boolean) => {
     // The live config, read when saving, so this callback does not change (and re-render everything that holds it) with every config change.
     const live = window.config
+    // A logo from the tour only has an address on this page, so a preset with it would lose it.
+    if (live.logo.sprite.value.some((logo) => logo === tourLogo.getUrl())) {
+      throw Object.assign(new Error('The tour logo is not uploaded'), { response: { status: 400, data: { error: 'The logo from the tour is only on this device. Upload it under Logo, or pick another, then save.' } } })
+    }
     // All read before the first wait, so a preset loaded meanwhile can't mix into what is saved.
     const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle)
     const sourcePresetId = activePresetIdRef.current ?? undefined

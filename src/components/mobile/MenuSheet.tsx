@@ -13,6 +13,7 @@ import { Presets, type PresetSelection } from '../presets/Presets'
 import { SavePreset } from '../presets/SavePreset'
 import { AddLayerGrid } from './AddLayerGrid'
 import { BottomSheet } from './BottomSheet'
+import { subscribeShowSubTab } from '../config/subTabBus'
 import type { LayerSubTab } from '../config/subTabs'
 import { BackIcon, LayerPage, LayerPageHead } from './LayerPage'
 import { LayersTab, LayerTotal } from './LayersTab'
@@ -31,7 +32,7 @@ import './MenuSheet.css'
 /** The add grid's top row: back to the Layers tab, and how many layers the stack holds. */
 const AddLayerHead = ({ count, onBack }: { count: number; onBack: () => void }): React.ReactElement => (
   <div className='sheet-page-head'>
-    <button type='button' className='sheet-back' aria-label='Back to Layers' onClick={onBack}>
+    <button type='button' className='sheet-back' aria-label='Back to Layers' {...tourTarget('menu-layers')} onClick={onBack}>
       <BackIcon />
     </button>
     <span className='sheet-page-title sheet-page-title--add'>Add a layer</span>
@@ -70,6 +71,7 @@ const TabPills = ({ tab, onTab }: TabPillsProps): React.ReactElement => {
             className='sheet-pill'
             aria-selected={key === tab}
             data-menu-tab={key}
+            {...(key === 'layers' && tourTarget('menu-layers'))}
             onClick={() => onTab(key)}
           >
             {MENU_TAB_LABELS[key]}
@@ -142,6 +144,7 @@ export const MenuSheet = (): React.ReactElement | null => {
   useEffect(() => rememberMenu(state), [state])
 
   useEffect(() => subscribeOpenMenu((page) => dispatch({ type: 'open', page })), [])
+  useEffect(() => subscribeShowSubTab((layer, next) => dispatch({ type: 'subTab', subTab: next, layer })), [])
   // One sheet at a time: the badge's account sheet takes over from this one.
   useEffect(() => subscribeOpenAccount(() => dispatch({ type: 'close' })), [])
   useEffect(() => subscribeCloseMenu(() => dispatch({ type: 'close' })), [])

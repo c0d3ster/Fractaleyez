@@ -224,7 +224,10 @@ const initWithMicrophone = (): void => {
     resumeDrawing: mobileShell ? resumeDrawing : () => undefined,
     onContextResumed: audioFeed.resetClock,
     setHint: soundHint.set,
-    onMicOutcome: (outcome) => tourEvents.emit({ type: 'mic', outcome }),
+    onMicOutcome: (outcome) => {
+      micRequest.setOutcome(outcome)
+      tourEvents.emit({ type: 'mic', outcome })
+    },
     now: () => performance.now(),
   })
   soundHint.setRetry(lifecycle.retry)

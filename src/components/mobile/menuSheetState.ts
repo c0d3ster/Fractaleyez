@@ -41,7 +41,8 @@ export type MenuSheetAction =
   | { type: 'layerPage'; layer: LayerType }
   | { type: 'add' }
   | { type: 'back' }
-  | { type: 'subTab'; subTab: LayerSubTab }
+  /** `layer`: only while that layer's page is the one open. */
+  | { type: 'subTab'; subTab: LayerSubTab; layer?: LayerType }
 
 /** A fresh page's menu: closed, and opening on Presets. */
 export const CLOSED_MENU: MenuSheetState = { open: false, tab: 'presets', layerPage: null, adding: false, subTab: null, subTabs: {} }
@@ -75,7 +76,7 @@ export const menuSheetReducer = (state: MenuSheetState, action: MenuSheetAction)
   case 'back':
     return state.layerPage === null && !state.adding ? state : { ...state, layerPage: null, adding: false, subTab: null }
   case 'subTab':
-    return state.layerPage === null || state.subTab === action.subTab
+    return state.layerPage === null || state.subTab === action.subTab || (action.layer !== undefined && action.layer !== state.layerPage)
       ? state
       : { ...state, subTab: action.subTab, subTabs: { ...state.subTabs, [state.layerPage]: action.subTab } }
   default:

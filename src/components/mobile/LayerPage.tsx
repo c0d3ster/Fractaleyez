@@ -19,6 +19,7 @@ import { LogoTypePicker } from '../config/LogoTypePicker'
 import { LogoMotionChips } from '../config/LogoConfigBody'
 import { LogoOutlineControls, showsLogoOutlines } from '../config/LogoOutlineControls'
 import { tourTarget } from '../../tour/tourTargets'
+import { isLiveClip } from '../../config/video.config'
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
 import { ShapePad } from '../config/ShapePad'
@@ -67,7 +68,7 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: Lay
   return (
     <div className='sheet-page-head sheet-page-head--layer'>
       <div className='sheet-page-head__row'>
-        <button type='button' className='sheet-back' aria-label='Back to Layers' onClick={onBack}>
+        <button type='button' className='sheet-back' aria-label='Back to Layers' {...tourTarget('menu-layers')} onClick={onBack}>
           <BackIcon />
         </button>
         <LayerPageRow layer={layer} onRemove={onRemove} />
@@ -82,6 +83,7 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: Lay
               className='sheet-segment'
               aria-selected={tab === current}
               data-layer-subtab={tab}
+              {...tourTarget(`tab-${layer}-${tab}`)}
               onClick={() => onSubTab(tab)}
             >
               {SUB_TAB_LABELS[tab]}
@@ -142,7 +144,8 @@ const CameraExtras = ({ active }: LiveExtrasProps): React.ReactElement | null =>
   const gaveUp = active && cameraGaveUp(camera)
 
   useEffect(() => {
-    if (gaveUp) toggleLiveVideo()
+    // The tour may have turned it off already, and a second toggle would turn it back on.
+    if (gaveUp && window.config.video.clips.some(isLiveClip)) toggleLiveVideo()
   }, [gaveUp, toggleLiveVideo])
 
   if (!active && !cameraGaveUp(camera)) return null

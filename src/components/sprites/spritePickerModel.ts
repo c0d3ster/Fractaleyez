@@ -41,15 +41,18 @@ type YoursTilesInput = {
   /** The viewer's saved logo (settings.logoParticle). Usually one of their uploads (the avatar copy), drawn once either way. */
   logoUrl: string | undefined
   isAdmin: boolean
+  /** The logo a visitor without an account uploaded on the tour. */
+  guestUrl?: string | null
 }
 
 /** The Yours grid: the upload tile first, then `@user` for admins, the logo, then the uploads newest first. */
-export const yoursTiles = ({ uploads, logoUrl, isAdmin }: YoursTilesInput): SpriteTile[] => {
+export const yoursTiles = ({ uploads, logoUrl, isAdmin, guestUrl }: YoursTilesInput): SpriteTile[] => {
   const logoUpload = logoUrl ? uploads.find((u) => u.url === logoUrl) : undefined
   const logoTile: SpriteTile[] = logoUrl && !logoUpload ? [{ type: 'image', src: logoUrl, uploadId: null, isLogo: true }] : []
   return [
     { type: 'add' },
     ...(isAdmin ? [{ type: 'reference' } as const] : []),
+    ...(guestUrl ? [{ type: 'image', src: guestUrl, uploadId: null, isLogo: false } as const] : []),
     ...logoTile,
     ...uploads.map((u): SpriteTile => ({ type: 'image', src: u.url, uploadId: u.id, isLogo: u.url === logoUrl })),
   ]

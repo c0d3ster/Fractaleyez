@@ -136,6 +136,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
       <div className={sidebarContentClasses}>
         <button
           className={tabClasses}
+          {...(!sidebarVisible && tourTarget('sidebar-tab'))}
           onClick={toggleSidebar}>
           Menu
         </button>

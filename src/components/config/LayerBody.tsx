@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 
 import type { LayerType } from '../../config/configDefaults'
 import { ParticleSpriteHud } from '../huds'
@@ -11,7 +11,7 @@ import { LogoConfigBody } from './LogoConfigBody'
 import { OrbitTypePicker } from './OrbitTypePicker'
 import { PeopleConfigBody } from './PeopleConfigBody'
 import { ShapePad } from './ShapePad'
-import type { LayerSubTab } from './subTabs'
+import { usePickedSubTab } from './subTabBus'
 
 type BodyProps = {
   onChange: ConfigContextValue['updateConfigItem']
@@ -29,7 +29,7 @@ const FractalBody = ({ onChange, expanded }: BodyProps): React.ReactElement => (
 )
 
 const OrbitBody = ({ onChange, expanded }: BodyProps): React.ReactElement => {
-  const [picked, setPicked] = useState<LayerSubTab | null>(null)
+  const [picked, setPicked] = usePickedSubTab('orbit')
   const { tabs, current } = useLayerSubTabs('orbit', picked)
   return (
     <>
@@ -44,7 +44,7 @@ const OrbitBody = ({ onChange, expanded }: BodyProps): React.ReactElement => {
 
 /** The clips, and beside them the People tab when the layer has it. */
 const VideoBody = (): React.ReactElement => {
-  const [picked, setPicked] = useState<LayerSubTab | null>(null)
+  const [picked, setPicked] = usePickedSubTab('video')
   const { tabs, current } = useLayerSubTabs('video', picked)
   return (
     <>

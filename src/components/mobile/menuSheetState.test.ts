@@ -149,3 +149,11 @@ describe('scrollLeftToShow', () => {
     expect(scrollLeftToShow({ scrollLeft: 200, viewWidth: 300, left: 0, width: 80 }, 16)).toBe(0)
   })
 })
+
+describe('a sub-tab asked for by layer', () => {
+  it('only shows on that layer\'s page', () => {
+    const onOrbit = menuSheetReducer(CLOSED_MENU, { type: 'open', page: 'orbit' })
+    expect(menuSheetReducer(onOrbit, { type: 'subTab', subTab: 'sprites', layer: 'orbit' }).subTab).toBe('sprites')
+    expect(menuSheetReducer(onOrbit, { type: 'subTab', subTab: 'image', layer: 'logo' })).toBe(onOrbit)
+  })
+})
