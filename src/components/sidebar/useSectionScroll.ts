@@ -19,7 +19,7 @@ export const useSectionScroll = (scrollRef: React.RefObject<HTMLElement>): ((sec
         scroller?.scrollTo({ top: 0, behavior: 'smooth' })
         return
       }
-      const entry = scroller?.querySelector<HTMLElement>(`[data-config-entry="${section}"]`)
+      const entry = scroller?.querySelector<HTMLElement>(section === 'layers' ? '.layer-list' : `[data-config-entry="${section}"]`)
       // One without boxes is behind the list of layers to add.
       if (!scroller || !entry || entry.getClientRects().length === 0) {
         if (performance.now() < until) frame.current = requestAnimationFrame(find)

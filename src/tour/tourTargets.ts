@@ -34,6 +34,9 @@ export type TourTarget =
   | 'menu-sheet'
   /** The way to the menu sheet's list of layers: its tab, or a layer page's back button. */
   | 'menu-layers'
+  /** The menu sheet's other tabs that a step is under. */
+  | 'menu-color'
+  | 'menu-effects'
   /** The tab that opens the closed sidebar. */
   | 'sidebar-tab'
 

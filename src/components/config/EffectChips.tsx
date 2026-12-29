@@ -6,6 +6,7 @@ import type { MotionEffects } from './useGalaxyMotion'
 import { tourTarget } from '../../tour/tourTargets'
 import { ghostKey, switchGhost } from '../../utils/ghostStore'
 import { useGhost } from './context/useGhost'
+import { DESCRIPTIONS } from './effectDescriptions'
 import { createPulse, pulsingEffects } from './effectPulse'
 import './EffectChips.css'
 
@@ -26,19 +27,6 @@ type EffectChipsProps = {
   onModeChange: (mode: number) => void
   onToggleKaleidoscope: () => void
 }
-
-// Shown on hover with the effect's name, since the chips replace checkboxes that had nothing but a name to go on.
-const DESCRIPTIONS: Readonly<Record<EffectKey, string>> = {
-  cyclone: 'Particle layers spin in alternating directions.',
-  wobWob: 'On each beat, particles are pushed back, so the scene surges toward and away from you.',
-  switcheroo: 'On each beat, every other layer reshapes itself.',
-  colorShift: 'On each beat, the colors are re-rolled.',
-  glow: 'Bloom swells with the energy of each beat.',
-  shockwave: 'A ring bursts out from the center on a loud beat.',
-  rgbShift: 'Each beat throws red, green and blue copies of the picture out from it, further the harder the hit. Between beats the picture is untouched.',
-}
-
-const KALEIDOSCOPE_DESCRIPTION = 'Mirrors the picture around the center. Drag the dial to choose how many mirrors.'
 
 // The kaleidoscope's modes, in the order of the stored value: each button's icon is a dotted line (or circle) for the mirror axis.
 export const KALEIDOSCOPE_MODES: readonly { label: string, description: string, icon: React.ReactElement }[] = [
@@ -114,7 +102,7 @@ export const EffectChips = React.memo(forwardRef<EffectChipsHandle, EffectChipsP
           type='button'
           id='kaleidoscope'
           className={`effect-chip effect-chip--lead${kaleidoscope ? ' effect-chip--on' : ''}${kaleidoscopeGhost ? ` effect-chip--ghost-${kaleidoscopeGhost}` : ''}`}
-          {...info(`${kaleidoscopeLabel} (${effectHotkey('kaleidoscope').toUpperCase()}): ${KALEIDOSCOPE_DESCRIPTION}`)}
+          {...info(`${kaleidoscopeLabel} (${effectHotkey('kaleidoscope').toUpperCase()}): ${DESCRIPTIONS.kaleidoscope}`)}
           aria-pressed={kaleidoscope}
           onClick={onToggleKaleidoscope}
         >

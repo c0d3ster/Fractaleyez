@@ -2,8 +2,8 @@ import type { DisplayKey } from '../../config/layers'
 
 // How the tour opens the desktop sidebar without a reference to it, like mobile/menuBus.ts for the sheets.
 
-/** A section of the sidebar: its presets on top, or one under Configuration. */
-export type SidebarSection = 'presets' | DisplayKey
+/** A section of the sidebar: its presets on top, the list of layers with every section folded, or one under Configuration. */
+export type SidebarSection = 'presets' | 'layers' | DisplayKey
 
 type Listener = (section: SidebarSection | undefined) => void
 
