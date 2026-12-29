@@ -2,6 +2,7 @@
 // that does not get running sound (iOS Safari can hold the context suspended until a tap, or the request fails for want of a gesture)
 // does the tap hint show, and the next tap resumes the context and opens the microphone in the same handler. A denied microphone is asked for again on the next tap, on return to the page and when the
 // browser's permission changes; a locked phone or a background tab pauses the drawing and picks the sound back up on return.
+// On a first visit nothing is asked at load: until `request` runs from a click (or `start`), no path connects, resumes the context or shows a hint.
 
 /** The sound hint: tap to start the sound, sound blocked in the browser settings, or nothing (shown as text, then a mute icon; see sound-hint.ts). */
 export type SoundHint = 'tap' | 'blocked' | null
@@ -89,6 +90,20 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     this.connect()
   }
 
+  /** The first request, from a click that asks for the sound: starts the lifecycle, resuming the context and opening the microphone in this
+   * same call stack. Once started it is a `retry`. Returns true when it asked for the microphone. */
+  request = (): boolean => {
+    if (this.started) return this.retry()
+    this.started = true
+    // Connecting first, so the context's state change does not show a hint for a microphone already denied.
+    this.connect(true)
+    this.resumeContext()
+    return true
+  }
+
+  /** Whether the microphone has been asked for, at load or from a click. */
+  isStarted = (): boolean => this.started
+
   /** A tap, a click or a key. Resumes the context and opens the microphone in this same call stack, with nothing awaited before either. */
   gesture = (): void => {
     if (!this.started) return
@@ -157,8 +172,10 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
 
   private shown = (): void => {
     this.visible = true
-    this.resumeContext()
-    if (this.started && this.wantsMicrophone()) this.connect()
+    if (this.started) {
+      this.resumeContext()
+      if (this.wantsMicrophone()) this.connect()
+    }
     this.deps.resumeDrawing()
     this.publish()
   }
@@ -258,6 +275,8 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
   }
 
   private currentHint = (): SoundHint => {
+    // Nothing has been asked for yet, so there is nothing to fix, even where the microphone is already denied.
+    if (!this.started) return null
     if (this.mic === 'unavailable') return null
     // A request in flight keeps what is shown (none at load; the hint or its icon after a press on it), so a retry does not flash it away and back.
     if (this.mic === 'connecting') return this.hint ?? null
