@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { LabPhase, LabSession } from '../labSession'
-import type { LabSessionFile } from '../recording/sessionFile'
-import { fetchAudio, fetchSongs, nextUnsaved, putSession, type QueueSong } from './songQueueApi'
+import { fetchAudio, fetchSongs, nextUnsaved, type QueueSong } from './songQueueApi'
 
 export type SongQueue = {
   songs: readonly QueueSong[]
   index: number
+  id: string | undefined
   error: string | null
   /** Loads a song into the player. */
   pick: (index: number) => void
-  /** Saves a stopped session under its song's id. */
-  save: (file: LabSessionFile) => Promise<void>
-  /** The review page: on the song shown, once it has a session. */
-  reviewHref: string
+  markSaved: (id: string) => void
 }
 
-const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 /** The lab's list of songs to label (see songQueuePlugin): empty when the lab was started without one. */
 export const useSongQueue = (session: LabSession, phase: LabPhase): SongQueue => {
@@ -46,20 +43,9 @@ export const useSongQueue = (session: LabSession, phase: LabPhase): SongQueue =>
     }
   }, [session, phase, id])
 
-  const save = useCallback(async (file: LabSessionFile): Promise<void> => {
-    // By the track that played, not the one picked now.
-    const played = songs.find((song) => `${song.id}.mp3` === file.playback?.file.name)
-    if (!played) return
-    try {
-      await putSession(played.id, file, true)
-      session.markExported()
-      setError(null)
-      setSongs((list) => list.map((song) => (song.id === played.id ? { ...song, saved: true } : song)))
-    } catch (err) {
-      setError(`${played.id} was not saved (Export keeps a copy): ${messageOf(err)}`)
-      throw err
-    }
-  }, [songs, session])
+  const markSaved = useCallback((savedId: string): void => {
+    setSongs((list) => list.map((song) => (song.id === savedId ? { ...song, saved: true } : song)))
+  }, [])
 
-  return { songs, index, error, pick: setIndex, save, reviewHref: songs[index]?.saved ? `./review.html?song=${songs[index].id}` : './review.html' }
+  return { songs, index, id, error, pick: setIndex, markSaved }
 }

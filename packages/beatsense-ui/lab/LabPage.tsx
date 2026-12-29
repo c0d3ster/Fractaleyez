@@ -5,6 +5,8 @@ import { LabSession, type LabPhase } from './labSession'
 import { LabelButtons } from './LabelButtons'
 import { PlayerBar } from './player/PlayerBar'
 import { QueueBar } from './queue/QueueBar'
+import { QueueTimeline } from './queue/QueueTimeline'
+import { useQueueLabels } from './queue/useQueueLabels'
 import { useSongQueue } from './queue/useSongQueue'
 import { RecordBar } from './RecordBar'
 import { DRUM_LABEL_KINDS, SONG_LABEL_KINDS, type LabelAction } from './recording/labels'
@@ -42,10 +44,11 @@ export const LabPage = (): React.ReactElement => {
   const [source, setSource] = useState<AnalysisSource>(EMPTY_SOURCE)
   const [enabledBands, setEnabledBands] = useState<readonly boolean[]>(() => session.getEnabledBands())
   const [drumThresholds, setDrumThresholds] = useState<DrumThresholds>(() => session.getDrumThresholds())
-  const readSource = useCallback((): void => setSource(session.getSource() ?? EMPTY_SOURCE), [session])
-  const { songs, ...queue } = useSongQueue(session, phase)
-  const queued = songs.length > 0
-  const recording = useRecording(session, queued ? readSource : undefined)
+  const recording = useRecording(session)
+  // With a queue of songs the lab labels those, anywhere in the song, and records nothing (the live result is worked out on its own).
+  const queue = useSongQueue(session, phase)
+  const queued = queue.songs.length > 0
+  const labelling = useQueueLabels(phase, queue.id, queue.markSaved)
   // Hides the models' output, for labelling by ear. On from the start with a song queue.
   const [blindChoice, setBlind] = useState<boolean | null>(null)
   const blind = blindChoice ?? queued
@@ -61,8 +64,8 @@ export const LabPage = (): React.ReactElement => {
     setPhase('starting')
     await session.start()
     setPhase(session.status().phase)
-    readSource()
-  }, [session, readSource])
+    setSource(session.getSource() ?? EMPTY_SOURCE)
+  }, [session])
 
   const handleEnabledBandsChange = useCallback((next: boolean[]): void => {
     session.setEnabledBands(next)
@@ -82,13 +85,13 @@ export const LabPage = (): React.ReactElement => {
           <button type='button' className='lab-button' onClick={handleStart} disabled={phase === 'starting' || phase === 'running'}>
             {START_LABELS[phase]}
           </button>
-          <RecordBar controls={recording} phase={phase} reviewHref={queue.reviewHref} />
+          {!queued && <RecordBar controls={recording} phase={phase} />}
           <button type='button' className={`lab-label-button${blind ? ' lab-label-active' : ''}`} aria-pressed={blind} onClick={(): void => setBlind(!blind)} title='Hide what the models hear: the sections, riser, drums and grid'>
             Blind
           </button>
         </div>
-        {queued && <QueueBar songs={songs} queue={queue} recording={recording} phase={phase} />}
-        <PlayerBar session={session} phase={phase} recording={recording} />
+        {queued && <QueueBar queue={queue} labelling={labelling} phase={phase} />}
+        <PlayerBar session={session} phase={phase} recording={recording} queued={queued} />
       </header>
       <div className='lab-body'>
         {/* The stats in a column beside the HUDs, in the room the centered HUDs leave, rather than a row of their own. */}
@@ -104,7 +107,7 @@ export const LabPage = (): React.ReactElement => {
                 drumThresholds={drumThresholds}
                 onDrumThresholdsChange={handleDrumThresholdsChange}
               />
-              <LabelButtons controls={recording} actions={DRUM_LABEL_KINDS} name='Drum labels' />
+              {!queued && <LabelButtons controls={recording} actions={DRUM_LABEL_KINDS} name='Drum labels' />}
             </div>
             <div className='lab-hud lab-hud-beat'>
               <BeatHud confidences onViewChange={setBeatViewMs} />
@@ -112,8 +115,14 @@ export const LabPage = (): React.ReactElement => {
             </div>
             <div className='lab-hud lab-hud-section'>
               {!blind && <SectionHud onViewChange={setSectionViewMs} />}
-              <SongStrip session={session} windowMs={sectionViewMs} blind={blind} />
-              <LabelButtons controls={recording} actions={SONG_ACTIONS} name='Song and riser labels' />
+              {queued ? (
+                <QueueTimeline player={phase === 'running' ? session.getPlayer() : null} labelling={labelling} actions={SONG_ACTIONS} />
+              ) : (
+                <>
+                  <SongStrip session={session} windowMs={sectionViewMs} blind={blind} />
+                  <LabelButtons controls={recording} actions={SONG_ACTIONS} name='Song and riser labels' />
+                </>
+              )}
             </div>
           </HudProvider>
         </main>

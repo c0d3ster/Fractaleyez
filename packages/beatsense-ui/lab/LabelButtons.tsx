@@ -4,8 +4,10 @@ import { ACTION_KEYS, LABEL_INFO, type LabelAction } from './recording/labels'
 import type { RecordingStatus } from './labSession'
 import type { RecordingControls } from './useRecording'
 
+type LabelStatus = Pick<RecordingStatus, 'labelCounts' | 'riserOpen' | 'runningSection'>
+
 type LabelButtonsProps = {
-  controls: RecordingControls
+  controls: { status: LabelStatus; recording: boolean; addLabel: RecordingControls['addLabel'] }
   actions: readonly LabelAction[]
   /** What the group is, for screen readers. */
   name: string
@@ -14,7 +16,7 @@ type LabelButtonsProps = {
 type ButtonFace = { text: string; color: string; count: number; title: string; active?: boolean }
 
 /** A label's button, or the riser's, which starts a riser or ends the open one and says which it does next. */
-const face = (action: LabelAction, { labelCounts, riserOpen, runningSection }: RecordingStatus): ButtonFace => {
+const face = (action: LabelAction, { labelCounts, riserOpen, runningSection }: LabelStatus): ButtonFace => {
   const key = ACTION_KEYS[action].toUpperCase()
   if (action === 'riser') {
     return {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 
+import type { LocalPlayer } from '../player/localPlayer'
 import { labelsNear, nextLabelAt, stepLabel, type TimeBounds } from '../recording/labelEdits'
 import type { Label } from '../recording/labels'
 import { panView, xToTime, zoomViewAt, type View } from '../recording/timeline'
@@ -24,6 +25,7 @@ type Drag =
     cycleTo: number | null
   }
   | { mode: 'pan'; startX: number; startView: View }
+  | { mode: 'scan' }
 
 type SessionTimelineProps = {
   data: TimelineData
@@ -37,9 +39,10 @@ type SessionTimelineProps = {
   onMove: (id: number, t: number) => void
   /** Text after a label's tag (its pass number, on a song of several passes). */
   tagSuffix?: (id: number) => string
-  /** Where the song plays, and a click on empty space moving it there. */
+  /** Where the song plays. */
   playheadMs?: number | null
-  onSeek?: (t: number) => void
+  /** The song's player: a drag on empty space then scans the song with it (with Shift it pans). */
+  player?: Pick<LocalPlayer, 'scrub' | 'endScrub'> | null
 }
 
 /**
@@ -47,7 +50,7 @@ type SessionTimelineProps = {
  * clears the selection; again on the selected one, the next label on the same spot) and a double-click shows the whole session. Focused,
  * [ and ] select the label before or after the selected one.
  */
-export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, selectedId, onSelect, onMove, tagSuffix, playheadMs = null, onSeek }: SessionTimelineProps): React.ReactElement => {
+export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, selectedId, onSelect, onMove, tagSuffix, playheadMs = null, player = null }: SessionTimelineProps): React.ReactElement => {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const dragRef = useRef<Drag | null>(null)
@@ -113,6 +116,11 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
     const held = near.find(({ id }) => id === selectedId) ?? near[0] ?? null
     if (!held) {
       onSelect(null)
+      if (player && !event.shiftKey) {
+        player.scrub(t)
+        dragRef.current = { mode: 'scan' }
+        return
+      }
       dragRef.current = { mode: 'pan', startX: event.clientX, startView: view }
       return
     }
@@ -129,6 +137,10 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
       setOverLabel(labelsNear(labels, t, pickToleranceMs).length > 0)
       return
     }
+    if (drag.mode === 'scan') {
+      player?.scrub(t)
+      return
+    }
     if (drag.mode === 'label') {
       if (!drag.moved && Math.abs(event.clientX - drag.startX) < DRAG_PX) return
       drag.moved = true
@@ -139,14 +151,15 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
     onViewChange(panView(startView, -((event.clientX - startX) / plotWidth) * (startView.endMs - startView.startMs), bounds))
   }
 
-  const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>): void => {
+  const handlePointerUp = (): void => {
     const drag = dragRef.current
     dragRef.current = null
-    if (drag?.mode === 'pan' && Math.abs(event.clientX - drag.startX) < DRAG_PX) onSeek?.(timeAt(event.clientX))
+    if (drag?.mode === 'scan') player?.endScrub()
     if (drag?.mode === 'label' && !drag.moved && drag.cycleTo !== null) onSelect(drag.cycleTo)
   }
 
   const handlePointerCancel = (): void => {
+    if (dragRef.current?.mode === 'scan') player?.endScrub()
     dragRef.current = null
   }
 
@@ -161,7 +174,7 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
     if (label.t < view.startMs || label.t > view.endMs) onViewChange(panView(view, label.t - (view.startMs + view.endMs) / 2, bounds))
   }
 
-  const cursor = dragRef.current?.mode === 'pan' ? 'grabbing' : overLabel || dragRef.current?.mode === 'label' ? 'ew-resize' : 'grab'
+  const cursor = dragRef.current?.mode === 'pan' ? 'grabbing' : overLabel || dragRef.current?.mode === 'label' ? 'ew-resize' : player ? 'pointer' : 'grab'
   return (
     <div className='review-timeline' ref={wrapperRef}>
       <canvas

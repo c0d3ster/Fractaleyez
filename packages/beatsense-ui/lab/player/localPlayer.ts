@@ -29,6 +29,8 @@ export type PlayerRoutes = {
 }
 
 const START_AHEAD_S = 0.03
+// While scrubbing, how long each piece plays before jumping to where the drag has got to: long enough to hear what is there.
+const SCRUB_PIECE_MS = 140
 
 export class LocalPlayer {
   readonly log = new PlaybackLog()
@@ -42,6 +44,8 @@ export class LocalPlayer {
   private error: string | null = null
   /** Where the song was when playback last stopped, for a resume and for the position while paused. */
   private pausedAtMs = 0
+  /** A drag through the song: where it has got to since the piece playing began (null once played), and whether to play on after it. */
+  private scrubbing: { toMs: number | null; playOn: boolean; timer: number } | null = null
 
   /**
    * `analysisMs` turns the context's time (seconds) into the analysis clock (ms), so the log is on the frames' clock. It is the caller's,
@@ -65,12 +69,14 @@ export class LocalPlayer {
   isPlaying = (): boolean => this.source !== null
 
   positionMs = (): number => {
+    if (this.scrubbing?.toMs != null) return this.scrubbing.toMs
     if (!this.source) return this.pausedAtMs
     return songTimeAt(this.log.segments(), this.analysisMs(this.context.currentTime)) ?? this.pausedAtMs
   }
 
   /** Decodes a file (stopping what plays). Resolves when it is ready; a failure shows in `state().error`. */
   load = async (file: File): Promise<void> => {
+    this.endScrub()
     this.pause()
     this.loading = true
     this.error = null
@@ -90,9 +96,40 @@ export class LocalPlayer {
   /** Plays from `fromMs`, or from where it is. Returns the analysis time the sound starts at, or null with no file. */
   play = (fromMs: number = this.positionMs()): number | null => this.start(fromMs)
 
-  /** Plays from a click or key on a page whose context the browser started suspended (one made before any gesture). */
-  resumeAndPlay = (): void => {
-    this.context.resume().then(() => this.play()).catch(() => undefined)
+  /** Plays or pauses, from a click or key (which lets a context the browser started suspended run). */
+  toggle = (): void => {
+    if (this.source) this.pause()
+    else this.context.resume().then(() => this.play()).catch(() => undefined)
+  }
+
+  /** Follows a drag through the song, playing pieces from where it is. End it with endScrub. */
+  scrub = (toMs: number): void => {
+    const clamped = Math.max(0, Math.min(toMs, this.file?.durationMs ?? 0))
+    if (this.scrubbing) {
+      this.scrubbing.toMs = clamped
+      return
+    }
+    if (this.context.state === 'suspended') this.context.resume().catch(() => undefined)
+    this.scrubbing = { toMs: null, playOn: this.source !== null, timer: window.setInterval(this.playPiece, SCRUB_PIECE_MS) }
+    this.start(clamped)
+  }
+
+  /** The drag is over: plays on from there if it was playing before, else stops there. */
+  endScrub = (): void => {
+    if (!this.scrubbing) return
+    const { timer, playOn, toMs } = this.scrubbing
+    window.clearInterval(timer)
+    const position = toMs ?? this.positionMs()
+    this.scrubbing = null
+    if (!playOn) this.pause()
+    if (!playOn || toMs !== null) this.seek(position)
+  }
+
+  private playPiece = (): void => {
+    if (this.scrubbing?.toMs == null) return
+    const { toMs } = this.scrubbing
+    this.scrubbing.toMs = null
+    this.start(toMs)
   }
 
   pause = (): void => {

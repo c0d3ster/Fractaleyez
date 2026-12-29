@@ -9,11 +9,10 @@ import type { RecordingControls } from './useRecording'
 type RecordBarProps = {
   controls: RecordingControls
   phase: LabPhase
-  reviewHref: string
 }
 
 /** The session controls in the top bar: Record and Stop, the recorded time, Undo, the newest label, Export once stopped and the review link. */
-export const RecordBar = ({ controls, phase, reviewHref }: RecordBarProps): React.ReactElement => {
+export const RecordBar = ({ controls, phase }: RecordBarProps): React.ReactElement => {
   const { status, recording, toggle, undo, exportFile } = controls
   const { durationMs, frames, lastLabel, file, startMs } = status
   return (
@@ -48,7 +47,7 @@ export const RecordBar = ({ controls, phase, reviewHref }: RecordBarProps): Reac
           Export
         </button>
       )}
-      <a className='lab-link' href={reviewHref} target='_blank' rel='noreferrer'>Review</a>
+      <a className='lab-link' href='./review.html' target='_blank' rel='noreferrer'>Review</a>
     </div>
   )
 }

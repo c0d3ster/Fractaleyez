@@ -21,13 +21,15 @@ type PlayerBarProps = {
   session: LabSession
   phase: LabPhase
   recording: RecordingControls
+  /** With a song queue, which picks the track and records nothing: only the transport. */
+  queued: boolean
 }
 
 /**
  * The lab's file player: open or drop an audio file, play and pause it, seek, loop a stretch (A then B), choose whether the analysis hears
  * it through the mic or directly, and start playing and recording together, so a pass knows exactly where in the song it was.
  */
-export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.ReactElement => {
+export const PlayerBar = ({ session, phase, recording, queued }: PlayerBarProps): React.ReactElement => {
   const player = phase === 'running' ? session.getPlayer() : null
   const [state, setState] = useState<PlayerState>(EMPTY)
   const [loopStartMs, setLoopStartMs] = useState<number | null>(null)
@@ -42,7 +44,7 @@ export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.
 
   // A pass keeps one track and one mode (its file is named in the session, its correction is for one route to the analysis), so neither
   // changes while a recording runs: the controls are disabled and a dropped track is ignored.
-  const locked = recording.recording
+  const locked = recording.recording || queued
   const open = useCallback(async (picked: File): Promise<void> => {
     if (!player || locked) return
     setLoopStartMs(null)
@@ -89,7 +91,7 @@ export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.
 
   return (
     <div className='lab-player'>
-      <label
+      {!queued && <label
         className={`lab-button lab-player-open${player && !locked ? '' : ' lab-player-disabled'}`}
         title={!player ? 'Start the analysis first.' : locked ? 'Stop the recording first: a pass keeps one track.' : 'Open an audio file, or drop one on the page'}
       >
@@ -104,11 +106,11 @@ export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.
             if (picked) open(picked).catch(() => undefined)
           }}
         />
-      </label>
+      </label>}
       <button type='button' className='lab-button' disabled={!ready} onClick={(): void => act(() => (playing ? player!.pause() : player!.play()))}>
         {playing ? 'Pause' : 'Play'}
       </button>
-      <button
+      {!queued && <button
         type='button'
         className='lab-button lab-record-button'
         disabled={!ready || recording.recording}
@@ -119,7 +121,7 @@ export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.
         title='Start playing and a recording together'
       >
         Play &amp; record
-      </button>
+      </button>}
       <span className='lab-player-name' title={file?.name}>{file ? file.name : 'No track'}</span>
       <span className='lab-player-time'>{formatTime(positionMs)} / {formatTime(file?.durationMs ?? 0)}</span>
       <input
@@ -130,7 +132,11 @@ export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.
         step={100}
         value={Math.round(positionMs)}
         disabled={!ready}
-        onChange={(event): void => act(() => player!.seek(Number(event.target.value)))}
+        onChange={(event): void => act(() => player!.scrub(Number(event.target.value)))}
+        onPointerUp={(): void => act(() => player?.endScrub())}
+        onPointerCancel={(): void => act(() => player?.endScrub())}
+        onKeyUp={(): void => act(() => player?.endScrub())}
+        onBlur={(): void => act(() => player?.endScrub())}
         aria-label='Song position'
       />
       <button
@@ -147,7 +153,7 @@ export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.
           Loop {formatTime(loop.startMs)}-{formatTime(loop.endMs)} ✕
         </button>
       )}
-      <span className='lab-player-mode' role='radiogroup' aria-label='How the analysis hears the track'>
+      {!queued && <span className='lab-player-mode' role='radiogroup' aria-label='How the analysis hears the track'>
         {(Object.keys(MODE_TEXT) as PlayerMode[]).map((option) => (
           <button
             key={option}
@@ -162,7 +168,7 @@ export const PlayerBar = ({ session, phase, recording }: PlayerBarProps): React.
             {MODE_TEXT[option].name}
           </button>
         ))}
-      </span>
+      </span>}
       {error && <span className='lab-status-error'>{error}</span>}
     </div>
   )
