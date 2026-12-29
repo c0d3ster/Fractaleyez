@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { type AppConfig, configDefaults, type LayerType } from '../config/configDefaults'
+import { ALL_EFFECT_KEYS } from '../config/effects'
 import { isTypeOn, setEnabledInStack } from '../config/layerStack'
 import { toStoredConfig } from '../config/storedConfig'
 import { DIMMED, TourDimming } from './tourDimming'
@@ -31,6 +32,12 @@ const setup = ({ isSignedIn = false, isPhone = false, config = fresh() }: { isSi
     saveLook: () => (isSignedIn ? live : null),
     restoreLook: (look) => { live = look },
     turnsLayersOn: () => isPhone,
+    clearEffects: () => {
+      ALL_EFFECT_KEYS.forEach((effect) => {
+        live = { ...live, effects: { ...live.effects, [effect]: { ...live.effects[effect], value: false } } }
+        events.emit({ type: 'effect', effect, on: false })
+      })
+    },
   }, dimming, events)
   tour.subscribe(() => layers.follow(tour.getSnapshot()))
   return {
@@ -83,6 +90,34 @@ describe('the tour\'s layers', () => {
     set('fractal', false)
     tour.next()
     expect(on()).toEqual(['orbit', 'logo', 'video'])
+  })
+
+  it('switches every effect off once, as the effects step starts, without passing for the visitor', () => {
+    const config = fresh()
+    config.effects.glow.value = true
+    const { tour, goTo, getConfig, heard, load } = setup({ config })
+    const effectsOn = (): string[] => ALL_EFFECT_KEYS.filter((key) => getConfig().effects[key].value)
+    tour.restart()
+    goTo('layers')
+    expect(effectsOn()).toContain('glow')
+    goTo('effects')
+    expect(effectsOn()).toEqual([])
+    expect(heard).toEqual([])
+    load({ ...getConfig(), effects: { ...getConfig().effects, glow: { ...getConfig().effects.glow, value: true } } })
+    tour.handle({ type: 'effect', effect: 'glow', on: true })
+    goTo('steering')
+    expect(effectsOn()).toEqual(['glow'])
+  })
+
+  it('shows every layer that is on at its own strength from the layers step on, and turns none on', () => {
+    const { tour, goTo, set, on, dims } = setup()
+    tour.restart()
+    goTo('fractal')
+    set('fractal', true)
+    expect(dims().logo).toBeCloseTo(DIMMED)
+    goTo('layers')
+    expect(on()).toEqual(['fractal', 'logo'])
+    expect(dims()).toEqual({ fractal: 1, logo: 1 })
   })
 
   it('keeps a guest\'s layers on a skip', () => {

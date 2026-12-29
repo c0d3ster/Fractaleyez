@@ -4,13 +4,13 @@ import type { AppConfig } from '../../config/configDefaults'
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { isTypeOn } from '../../config/layerStack'
 import type { TourSnapshot } from '../../tour'
-import { hintOf, placeOf, trailOf } from '../../tour/tourPlaces'
-import type { StepPlace, TourShell } from '../../tour/tourSteps'
+import { frontLayerOf, hintOf, menuHintOf, placeOf, trailOf } from '../../tour/tourPlaces'
+import type { MenuPage, StepMenu, StepPlace, TourShell } from '../../tour/tourSteps'
 import type { TourTarget } from '../../tour/tourTargets'
 import { useMobileShell } from '../../utils/useMobileShell'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { showSubTab } from '../config/subTabBus'
-import { openMenu } from '../mobile/menuBus'
+import { closeMenu, openMenu } from '../mobile/menuBus'
 import { openSidebar } from '../sidebar/sidebarBus'
 import { findTarget, targetElements } from './pageRects'
 import type { Rect } from './placement'
@@ -18,6 +18,8 @@ import { usePageMoves } from './usePageMoves'
 
 /** How long a pick is left to be seen before the step points at its next place. */
 const MOVE_ON_MS = 1200
+/** How long an effect's description is left to be read on a phone, before anything moves on. */
+export const READ_EFFECT_MS = 4000
 /** While the menu opens only the step's own control counts, not the way back to it. */
 const OPENING_MS = 1200
 /** After the sidebar's own scroll to the section. */
@@ -28,16 +30,41 @@ const REVEAL_WITHIN_MS = 5000
 const REMEASURE_MS = 250
 
 export type StepSpot = { target: TourTarget; rect: Rect }
-type StepPlaceView = { spot: StepSpot | null; hint: string | undefined }
+type StepPlaceView = {
+  spot: StepSpot | null
+  hint: string | undefined
+  /** What the eye says at this place, in place of the step's line. */
+  line: string | undefined
+}
 
-/** The place, a moment after it changed within a step. */
-const useSettledPlace = (place: StepPlace | null, stepKey: string): StepPlace | null => {
-  const [settled, setSettled] = useState({ place, stepKey })
+/** A layer step has a place, another step in the menu has a menu. */
+type Where = { place: StepPlace | null; menu: StepMenu | null }
+
+type SettleInput = {
+  where: Where
+  /** A new one is followed at once. */
+  key: string
+  delayMs: number
+  /** Starts the wait over. */
+  activity: unknown
+  /** Stays where it is: the step is over. */
+  isFrozen: boolean
+}
+
+/** Where the step is, a moment after that changed within it. */
+const useSettled = ({ where, key, delayMs, activity, isFrozen }: SettleInput): Where => {
+  const [settled, setSettled] = useState({ where, key })
+  const isNew = settled.key !== key
   useEffect(() => {
-    const timer = window.setTimeout(() => setSettled({ place, stepKey }), MOVE_ON_MS)
+    if (isNew) {
+      setSettled({ where, key })
+      return undefined
+    }
+    if (isFrozen) return undefined
+    const timer = window.setTimeout(() => setSettled({ where, key }), delayMs)
     return () => window.clearTimeout(timer)
-  }, [place, stepKey])
-  return settled.stepKey === stepKey ? settled.place : place
+  }, [where, key, isNew, delayMs, activity, isFrozen])
+  return isNew ? where : settled.where
 }
 
 /** Scrolls the control into view, once it is there and its menu is open. */
@@ -57,36 +84,63 @@ const revealTarget = (target: TourTarget): (() => void) => {
 }
 
 /** Opens the menu where the step's task is, and says what to outline: the control, or the way back to it. */
-export const useStepPlace = ({ status, step, run, picks }: TourSnapshot): StepPlaceView => {
+export const useStepPlace = ({ status, step, beat, run, picks, hasTriedEffects, lastEffect, isStepDone }: TourSnapshot): StepPlaceView => {
   const shell: TourShell = useMobileShell() ? 'sheet' : 'sidebar'
   const { layer } = step
-  const isActive = status === 'active' && layer !== undefined
+  const isActive = status === 'active' && (layer !== undefined || step.menu !== undefined)
   const isLayerOn = useConfigSelector((config: AppConfig) => layer !== undefined && isTypeOn(config.layers, layer))
   const stepKey = `${run}-${step.id}-${shell}-${status}`
   const nextPlace = useMemo(() => placeOf(step, picks, isFeatureEnabled), [step, picks])
-  const place = useSettledPlace(nextPlace, stepKey)
+  // The front layer is read once per beat, so turning it off doesn't open another one's page.
+  const nextMenu = useMemo(
+    () => step.menu?.({ shell, beat, hasTriedEffects, frontLayer: frontLayerOf(window.config.layers) }) ?? null,
+    [step, shell, beat, hasTriedEffects, run],
+  )
+  const where = useMemo<Where>(() => ({ place: nextPlace, menu: nextMenu }), [nextPlace, nextMenu])
+  const { place, menu } = useSettled({
+    where,
+    key: `${stepKey}-${beat}`,
+    delayMs: shell === 'sheet' && lastEffect ? READ_EFFECT_MS : MOVE_ON_MS,
+    activity: lastEffect,
+    isFrozen: isStepDone,
+  })
+  const page: MenuPage | null = layer ?? menu?.page ?? null
+  const goal = place?.target ?? menu?.target ?? null
+
+  const closesSheet = status === 'active' && step.closesSheet === true && shell === 'sheet'
+  useEffect(() => {
+    if (closesSheet) closeMenu()
+  }, [closesSheet, run])
 
   const [isOpening, setIsOpening] = useState(true)
   useEffect(() => {
     if (!isActive) return undefined
-    if (shell === 'sheet') openMenu(layer)
-    else openSidebar(layer)
+    if (!page) {
+      setIsOpening(false)
+      return undefined
+    }
+    if (shell === 'sheet') openMenu(page)
+    else openSidebar(page)
     setIsOpening(true)
     const timer = window.setTimeout(() => setIsOpening(false), OPENING_MS)
     return () => window.clearTimeout(timer)
-  }, [isActive, stepKey, shell, layer])
+  }, [isActive, stepKey, shell, page])
 
-  // After the menu opened on its page. Within a step only the sub-tab moves, so a menu the visitor closed stays closed.
+  // After the menu opened on its page. Within a layer's step only the sub-tab moves, so a menu the visitor closed stays closed.
   useEffect(() => {
-    if (!isActive || !place) return undefined
-    const subTab = place.subTabs?.[shell]
-    if (subTab) showSubTab(layer, subTab)
-    return revealTarget(place.target)
-  }, [isActive, stepKey, place, shell, layer])
+    if (!isActive || !goal) return undefined
+    const subTab = place?.subTabs?.[shell]
+    if (layer && subTab) showSubTab(layer, subTab)
+    return revealTarget(goal)
+  }, [isActive, stepKey, place, goal, shell, layer])
 
   const [spot, setSpot] = useState<StepSpot | null>(null)
+  const readTrail = (): TourTarget[] => {
+    if (layer && place) return trailOf({ layer, place, shell, isLayerOn })
+    return menu ? [menu.target, ...menu.wayBack] : []
+  }
   const measure = (): void => {
-    const trail = isActive && place ? trailOf({ layer, place, shell, isLayerOn }) : []
+    const trail = isActive ? readTrail() : []
     const viewport: Rect = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
     const names = isOpening ? trail.slice(0, 1) : trail
     const next = names.reduce<StepSpot | null>((found, name) => {
@@ -100,7 +154,7 @@ export const useStepPlace = ({ status, step, run, picks }: TourSnapshot): StepPl
   useLayoutEffect(() => {
     measureRef.current = measure
   })
-  useLayoutEffect(() => measureRef.current(), [isActive, place, shell, isLayerOn, isOpening])
+  useLayoutEffect(() => measureRef.current(), [isActive, place, menu, shell, isLayerOn, isOpening])
   usePageMoves(measureRef, isActive)
   useEffect(() => {
     if (!isActive) return undefined
@@ -118,5 +172,11 @@ export const useStepPlace = ({ status, step, run, picks }: TourSnapshot): StepPl
     }
   }, [target])
 
-  return { spot, hint: isActive ? hintOf({ step, shell, isLayerOn, found: target }) : undefined }
+  const readHint = (): string | undefined => {
+    if (status !== 'active') return undefined
+    const own = (shell === 'sheet' ? step.onPhone?.hint : undefined) ?? step.hint
+    if (layer) return hintOf({ step, shell, isLayerOn, found: target })
+    return menu ? menuHintOf(menu, own, target) : own
+  }
+  return { spot, hint: readHint(), line: isActive ? menu?.line : undefined }
 }
