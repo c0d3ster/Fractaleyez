@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { usePreviewLocked } from './previewLock'
+import { lockAround, optionPickerSelector } from './lockAround'
+import { useOpenPicker, usePreviewLocked } from './previewLock'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
-import { PREMIUM_PREVIEW_MESSAGE } from '../../config/plans.config'
+import { PREMIUM_OPTION_PREVIEW_MESSAGE, PREMIUM_PREVIEW_MESSAGE } from '../../config/plans.config'
 import '../upgrade/premiumOutline.css'
 import './PreviewLockFrame.css'
 
@@ -33,7 +34,7 @@ const peekTargetAt = (root: HTMLElement, selector: string, x: number, y: number)
 
 /**
  * Locks the config controls during a premium preview: still visible, but disabled (inert, so no pointer, focus or keys) inside the
- * rainbow premium outline. A click on them opens the upgrade prompt, except on a `peekSelector` element (a section header), which is
+ * rainbow premium outline. While an option is previewed, the picker it came from stays usable (`lockAround`). A click on them opens the upgrade prompt, except on a `peekSelector` element (a section header), which is
  * handed to `onPeek` so the config can still be looked through. Its children stay mounted either way, so the lock turning on or
  * off only re-renders this frame.
  */
@@ -43,13 +44,13 @@ export const PreviewLockFrame = ({ children, peekSelector, onPeek }: PreviewLock
   const bodyRef = useRef<HTMLDivElement>(null)
   const [overPeek, setOverPeek] = useState(false)
 
-  // React 18 has no `inert` prop.
+  const openPicker = useOpenPicker()
+  const openSelector = openPicker && optionPickerSelector(openPicker)
+
   useEffect(() => {
     const body = bodyRef.current
-    if (!body) return
-    if (locked) body.setAttribute('inert', '')
-    else body.removeAttribute('inert')
-  }, [locked])
+    return body && locked ? lockAround(body, openSelector) : undefined
+  }, [locked, openSelector])
 
   const peekAt = useCallback((x: number, y: number): HTMLElement | null => {
     const body = bodyRef.current
@@ -57,12 +58,13 @@ export const PreviewLockFrame = ({ children, peekSelector, onPeek }: PreviewLock
   }, [peekSelector])
 
   const handleClick = useCallback((event: React.MouseEvent): void => {
-    // The inert body takes no real clicks; one from inside it is a peek's own programmatic click bubbling up.
-    if (bodyRef.current?.contains(event.target as Node)) return
+    // What is inert takes no real clicks; one from inside it is a peek's own programmatic click bubbling up. The open picker handles its own.
+    const own = event.currentTarget.querySelectorAll(openSelector ? `[inert], ${openSelector}` : '[inert]')
+    if ([...own].some((element) => element.contains(event.target as Node))) return
     const target = peekAt(event.clientX, event.clientY)
     if (target && onPeek) onPeek(target)
-    else requestUpgrade(PREMIUM_PREVIEW_MESSAGE)
-  }, [peekAt, onPeek, requestUpgrade])
+    else requestUpgrade(openSelector ? PREMIUM_OPTION_PREVIEW_MESSAGE : PREMIUM_PREVIEW_MESSAGE)
+  }, [peekAt, onPeek, requestUpgrade, openSelector])
 
   // A pointer cursor over a header that still opens, the not-allowed one elsewhere. Only runs while a preview is on.
   const handlePointerMove = useCallback((event: React.PointerEvent): void => {

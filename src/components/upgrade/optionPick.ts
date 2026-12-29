@@ -1,0 +1,58 @@
+import { isFreeOption, type OptionGroup } from '../../config/freeOptions.config'
+import { PREMIUM_PREVIEW_MESSAGE, premiumOptionReason } from '../../config/plans.config'
+import type { PreviewLock } from '../presets/previewLock'
+import { optionPreviewKey } from '../presets/previewRecord'
+import type { PreviewTrial } from '../presets/previewTrial'
+
+/** A click on one option of a picker (one at a time) or of a set of chips (`combines`: each is a switch). */
+export type OptionPick<Config> = {
+  group: OptionGroup
+  /** As presets store it, the way FREE_OPTIONS lists it. */
+  option: number | string
+  /** What the prompts call it. */
+  name: string
+  /** The options are switches that combine, so a click on one that is on turns it off. */
+  combines?: boolean
+  isOn: (config: Config) => boolean
+  /** Does what the click does, on the config as it is by then. A preview's time starts once this is done. */
+  apply: () => void | Promise<void>
+}
+
+type OptionPickDeps<Config, Look extends { config: Config }> = {
+  /** The plan includes every option. */
+  hasAll: boolean
+  getConfig: () => Config
+  trial: Pick<PreviewTrial<Look>, 'start' | 'dismiss' | 'getLook'>
+  lock: Pick<PreviewLock, 'isLocked' | 'getOpenPicker'>
+  requestUpgrade: (reason: string) => void
+}
+
+/**
+ * Applies the pick when the plan includes the option or it is already in the look, and otherwise previews it, or opens the upgrade prompt
+ * when it was previewed today. While a preview runs, only its own picker takes picks: another premium option previews next, and anything
+ * else puts the look from before the preview back first.
+ */
+export const pickOption = <Config, Look extends { config: Config }>(pick: OptionPick<Config>, deps: OptionPickDeps<Config, Look>): void => {
+  const { group, option, name, combines = false, isOn, apply } = pick
+  const { hasAll, getConfig, trial, lock, requestUpgrade } = deps
+  const before = trial.getLook()
+  if (lock.isLocked() && (before === null || lock.getOpenPicker() !== group)) {
+    requestUpgrade(PREMIUM_PREVIEW_MESSAGE)
+    return
+  }
+
+  const wasOn = isOn(getConfig())
+  const isPreview = !hasAll && !isFreeOption(group, option) && !wasOn && !(before && isOn(before.config))
+  if (isPreview) {
+    if (!trial.start({ key: optionPreviewKey(group, option), name, show: apply, openPicker: group })) requestUpgrade(premiumOptionReason(name))
+    return
+  }
+  if (!before) {
+    void apply()
+    return
+  }
+  if (wasOn && !combines) return
+  trial.dismiss()
+  // Going back can be all the click asked for: the type from before the preview, or the previewed chip turned off.
+  if (isOn(getConfig()) === wasOn) void apply()
+}

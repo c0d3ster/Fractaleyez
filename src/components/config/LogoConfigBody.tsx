@@ -4,7 +4,8 @@ import { LayerTabs, useLayerSubTabs } from './LayerTabs'
 import { LogoOutlineControls } from './LogoOutlineControls'
 import { LogoPad } from './LogoPad'
 import { LogoSpritePicker } from './LogoSpritePicker'
-import { LogoTypePicker } from './LogoTypePicker'
+import { OptionKnobs } from '../upgrade/OptionKnobs'
+import { LogoTypePicker, logoTypeName } from './LogoTypePicker'
 import { usePickedSubTab } from './subTabBus'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
@@ -13,6 +14,13 @@ import './LogoConfigBody.css'
 
 /** The four knobs every Bloom shape reads. */
 export const LOGO_BLOOM_KNOBS = ['bloomCopies', 'bloomShrink', 'bloomReach', 'bloomTwist'] as const
+
+/** Controls only a Bloom shape reads: locked with a shape the plan doesn't include. */
+export const LogoTypeKnobs = ({ children }: { children: React.ReactNode }): React.ReactElement => {
+  const type = useConfigSelector((config) => config.logo.type.value)
+  const name = useConfigSelector((config) => logoTypeName(config, type))
+  return <OptionKnobs group='logoType' option={type} name={name}>{children}</OptionKnobs>
+}
 
 type ActionsProps = {
   updateConfigItem: ConfigContextValue['updateConfigItem']
@@ -23,7 +31,10 @@ export const LogoMotionChips = connectConfigActions(({ updateConfigItem }: Actio
   const bloom = useConfigSelector((config) => getBloomShape(config.logo.type.value) !== undefined)
   return (
     <div className='config-checkbox-row'>
-      <ConfigSectionItems name='logo' only={bloom ? ['bloomCycle', 'lean'] : ['threeD', 'lean']} onChange={updateConfigItem} />
+      {bloom
+        ? <LogoTypeKnobs><ConfigSectionItems name='logo' only={['bloomCycle']} onChange={updateConfigItem} /></LogoTypeKnobs>
+        : <ConfigSectionItems name='logo' only={['threeD']} onChange={updateConfigItem} />}
+      <ConfigSectionItems name='logo' only={['lean']} onChange={updateConfigItem} />
     </div>
   )
 })
@@ -32,7 +43,7 @@ export const LogoMotionChips = connectConfigActions(({ updateConfigItem }: Actio
 export const LogoShapeKnobs = connectConfigActions(({ updateConfigItem }: ActionsProps): React.ReactElement => {
   const bloom = useConfigSelector((config) => getBloomShape(config.logo.type.value) !== undefined)
   if (!bloom) return <p className='logo-config__note'>Pick Ring, Edge, Tree or Spiral above to shape a bloom.</p>
-  return <ConfigSectionItems name='logo' only={LOGO_BLOOM_KNOBS} onChange={updateConfigItem} />
+  return <LogoTypeKnobs><ConfigSectionItems name='logo' only={LOGO_BLOOM_KNOBS} onChange={updateConfigItem} /></LogoTypeKnobs>
 })
 
 const LogoConfigBodyInner = ({ updateConfigItem }: ActionsProps): React.ReactElement => {

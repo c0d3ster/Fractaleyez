@@ -13,6 +13,16 @@ export const FREE_OPTIONS: Record<OptionGroup, readonly (number | string)[]> = {
   logoType: ['single', 'zoom', 'ring'],
 }
 
+const OPTION_NOUNS: Record<OptionGroup, string> = {
+  fractalType: 'a fractal type',
+  orbitType: 'an orbit type',
+  logoType: 'a logo type',
+}
+
+/** Why a look that uses options from these groups can't be saved. The server's refusal and the client's prompt before it say the same. */
+export const lockedOptionsMessage = (groups: readonly OptionGroup[]): string =>
+  `This look uses ${groups.map((group) => OPTION_NOUNS[group]).join(' and ')} your plan doesn't include. Switch to a free one, or upgrade to save it.`
+
 type GroupSource = {
   group: OptionGroup
   /** The layer the option belongs to, which is also the config section that stores it. */

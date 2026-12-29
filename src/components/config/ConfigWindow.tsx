@@ -22,6 +22,7 @@ import { ColorConfigBody } from './ColorConfigBody'
 import { AppHudProvider, AudioAnalysis, PerfHud } from '../huds'
 import { SectionBar } from './SectionBar'
 import { AutoSwitch } from './AutoSwitch'
+import { OptionPreviewBridge, type OptionPreviewContextValue, useOptionPreview } from '../upgrade/OptionPreviewProvider'
 import { UpgradeBridge, UpgradeContextValue, useUpgrade } from '../upgrade/UpgradeProvider'
 import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 
@@ -98,10 +99,10 @@ const resolveWindowFeatures = async (): Promise<string> => {
   }
 }
 
-type ExternalWindowBridgeProps = { context: ConfigContextValue; upgrade: UpgradeContextValue; onRendered: () => void }
+type ExternalWindowBridgeProps = { context: ConfigContextValue; upgrade: UpgradeContextValue; optionPreview: OptionPreviewContextValue; onRendered: () => void }
 
 // Renders inside the external window's React root, bridging ConfigContext from the main window
-const ExternalWindowBridge = ({ context, upgrade, onRendered }: ExternalWindowBridgeProps): React.ReactElement => {
+const ExternalWindowBridge = ({ context, upgrade, optionPreview, onRendered }: ExternalWindowBridgeProps): React.ReactElement => {
   const { updateConfigItem } = context
   const [prefill, setPrefill] = useState<PresetSelection | null>(null)
   useEffect(() => onRendered(), [])
@@ -113,31 +114,33 @@ const ExternalWindowBridge = ({ context, upgrade, onRendered }: ExternalWindowBr
   return (
     <ConfigContext.Provider value={context}>
       <UpgradeBridge value={upgrade}>
-        <InfoProvider>
-          <AppHudProvider>
-            <div className='config-window-grid flow-root px-[15px]'>
-              <Presets
-                expanded
-                onSelect={setPrefill}
-                onPackSelect={(pack: string) => setPrefill(prev => prev ? { ...prev, pack } : { name: '', label: '', pack, isOwn: false })}
-                headerActions={<><SavePreset prefill={prefill} onSaved={() => setPrefill(null)} /><CopyConfigButton /></>}
-              />
-              <PreviewLockFrame>
-                <SectionBar />
-                <div className='config-columns'>
-                  {GLOBAL_ORDER.map((section) => (
-                    <div className='config-column' key={section}>
-                      <GlobalColumn section={section} onChange={updateConfigItem} />
-                    </div>
-                  ))}
-                  <LayerColumns />
-                </div>
-              </PreviewLockFrame>
-              <InfoStrip perf={<PerfHud bar />} />
-              <PeopleStatus />
-            </div>
-          </AppHudProvider>
-        </InfoProvider>
+        <OptionPreviewBridge value={optionPreview}>
+          <InfoProvider>
+            <AppHudProvider>
+              <div className='config-window-grid flow-root px-[15px]'>
+                <Presets
+                  expanded
+                  onSelect={setPrefill}
+                  onPackSelect={(pack: string) => setPrefill(prev => prev ? { ...prev, pack } : { name: '', label: '', pack, isOwn: false })}
+                  headerActions={<><SavePreset prefill={prefill} onSaved={() => setPrefill(null)} /><CopyConfigButton /></>}
+                />
+                <PreviewLockFrame>
+                  <SectionBar />
+                  <div className='config-columns'>
+                    {GLOBAL_ORDER.map((section) => (
+                      <div className='config-column' key={section}>
+                        <GlobalColumn section={section} onChange={updateConfigItem} />
+                      </div>
+                    ))}
+                    <LayerColumns />
+                  </div>
+                </PreviewLockFrame>
+                <InfoStrip perf={<PerfHud bar />} />
+                <PeopleStatus />
+              </div>
+            </AppHudProvider>
+          </InfoProvider>
+        </OptionPreviewBridge>
       </UpgradeBridge>
     </ConfigContext.Provider>
   )
@@ -153,6 +156,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
   // The actions and lists, not the config: this component, and the pop-out's tree under it, must not re-render on every config change.
   const context = useConfigContext()
   const upgrade = useUpgrade()
+  const optionPreview = useOptionPreview()
   const reactRootRef = useRef<Root | null>(null)
   // Root creation is now async (waits on second-screen resolution) — this flips once the root
   // exists so the render effect below re-fires even if config/presets/etc haven't changed since.
@@ -247,8 +251,8 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
   // Re-render the external root whenever config changes, keeping both windows in sync
   useEffect(() => {
     if (!reactRootRef.current) return
-    reactRootRef.current.render(<ExternalWindowBridge context={context} upgrade={upgrade} onRendered={() => onRenderedChange(true)} />)
-  }, [externalRootReady, context, upgrade])
+    reactRootRef.current.render(<ExternalWindowBridge context={context} upgrade={upgrade} optionPreview={optionPreview} onRendered={() => onRenderedChange(true)} />)
+  }, [externalRootReady, context, upgrade, optionPreview])
 
   return null
 }

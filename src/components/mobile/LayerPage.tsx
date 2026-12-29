@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useRef } from 'react'
 
 import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY } from '../../config/layers'
@@ -16,7 +16,10 @@ import { useLayerSubTabs } from '../config/LayerTabs'
 import { LogoPad } from '../config/LogoPad'
 import { LogoSpritePicker } from '../config/LogoSpritePicker'
 import { LogoTypePicker } from '../config/LogoTypePicker'
-import { LogoMotionChips } from '../config/LogoConfigBody'
+import { LogoMotionChips, LogoTypeKnobs } from '../config/LogoConfigBody'
+import { FractalTypeKnobs, OrbitTypeKnobs } from '../config/TypeKnobs'
+import { usePreviewLocked } from '../presets/previewLock'
+import { useInert } from '../../utils/useInert'
 import { LogoOutlineControls, showsLogoOutlines } from '../config/LogoOutlineControls'
 import { tourTarget } from '../../tour/tourTargets'
 import { isLiveClip } from '../../config/video.config'
@@ -51,8 +54,11 @@ type LayerPageHeadProps = {
 const LayerPageRow = ({ layer, onRemove }: { layer: LayerType; onRemove: () => void }): React.ReactElement => {
   const enabled = useConfigSelector((config) => config.layers.meta[layer].enabled.value)
   const reset = useLayerReset(layer)
+  // In the sheet's head, outside the frame that locks the page during a premium preview.
+  const rowRef = useRef<HTMLDivElement>(null)
+  useInert(rowRef, usePreviewLocked())
   return (
-    <div className={`menu-layer-row menu-layer-row--page${enabled ? '' : ' menu-layer-row--off'}`} data-menu-layer-page-row={layer}>
+    <div ref={rowRef} className={`menu-layer-row menu-layer-row--page${enabled ? '' : ' menu-layer-row--off'}`} data-menu-layer-page-row={layer}>
       <LayerHeader layerId={layer} title={LAYER_REGISTRY[layer].label} onReset={reset} onRemove={onRemove} />
     </div>
   )
@@ -99,12 +105,12 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: Lay
 const FractalShape = (): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   return (
-    <>
+    <FractalTypeKnobs>
       <div className='sheet-slider'>
         <ConfigSectionItems name='fractal' only={['tour']} onChange={updateConfigItem} />
       </div>
       <ShapePad compact />
-    </>
+    </FractalTypeKnobs>
   )
 }
 
@@ -126,7 +132,7 @@ const LogoMotion = (): React.ReactElement => {
 const LogoShape = (): React.ReactElement => {
   const bloom = useConfigSelector((config) => getBloomShape(config.logo.type.value) !== undefined)
   if (!bloom) return <p className='layer-page__note'>Pick Ring, Edge, Tree or Spiral above to shape a bloom.</p>
-  return <OneSliderSection {...ONE_SLIDER_SETS.logoBloom} />
+  return <LogoTypeKnobs><OneSliderSection {...ONE_SLIDER_SETS.logoBloom} /></LogoTypeKnobs>
 }
 
 const FACINGS: readonly { id: CameraFacing; label: string }[] = [
@@ -191,7 +197,7 @@ const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | n
     return (
       <>
         <OrbitTypePicker compact />
-        <OneSliderSection {...ONE_SLIDER_SETS.orbitShape} />
+        <OrbitTypeKnobs><OneSliderSection {...ONE_SLIDER_SETS.orbitShape} /></OrbitTypeKnobs>
       </>
     )
   case 'logo':

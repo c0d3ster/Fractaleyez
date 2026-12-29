@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { logoConfig } from '../../config/logo.config'
-import type { LogoType } from '../../config/configDefaults'
+import type { AppConfig, LogoType } from '../../config/configDefaults'
 import { getResolvedSpriteUrl } from '../../utils/spriteCache'
 import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
@@ -16,6 +16,7 @@ import {
   type Edge,
 } from '../../visualization/layers/logo-bloom'
 import { edgeFromHull, traceHull } from '../../visualization/layers/logo-hull'
+import { useOptionLock } from '../upgrade/OptionPreviewProvider'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { useInfo } from './info/info'
@@ -35,6 +36,9 @@ const ZOOM_THUMB_FRAME = 0.32
 
 // How long the knobs must rest before the thumbnails redraw with them, so dragging a slider does not redraw six canvases every frame.
 const KNOB_REDRAW_MS = 150
+
+/** A Type's name, as its button shows it. */
+export const logoTypeName = ({ logo: { type: { options, labels } } }: AppConfig, type: LogoType): string => labels[options.indexOf(type)] ?? type
 
 /** The pages of the picker, in Type order. */
 export const logoTypePages = (types: readonly LogoType[]): LogoType[][] =>
@@ -131,6 +135,7 @@ type TypeButtonProps = {
 
 const TypeButton = ({ type, label, description, selected, image, edge, knobs, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
+  const { lockClass, describe } = useOptionLock('logoType')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ready = useAfterStartup()
   useEffect(() => {
@@ -140,9 +145,9 @@ const TypeButton = ({ type, label, description, selected, image, edge, knobs, on
   return (
     <button
       type='button'
-      className={`fractal-type logo-type${selected ? ' fractal-type--active' : ''}`}
+      className={`fractal-type logo-type${selected ? ' fractal-type--active' : ''}${lockClass(type)}`}
       aria-pressed={selected}
-      {...info(`${label}. ${description}`)}
+      {...info(describe(type, `${label}. ${description}`))}
       onClick={() => onPick(type)}
     >
       <canvas ref={canvasRef} className='fractal-type__thumb logo-type__thumb' width={THUMB_W} height={THUMB_H} />
@@ -187,11 +192,17 @@ export const LogoTypePicker = ({ compact = false }: LogoTypePickerProps): React.
   // Follow a Type picked elsewhere (a preset, Auto) to its page.
   useEffect(() => { setPage(pageOfLogoType(types, current)) }, [types, current])
 
-  const handlePick = useCallback((type: LogoType): void => updateConfigItem('logo', 'type', type), [updateConfigItem])
+  const { pick, pickerProps } = useOptionLock('logoType')
+  const handlePick = useCallback((type: LogoType): void => pick({
+    option: type,
+    name: logoTypeName(window.config, type),
+    isOn: ({ logo }) => logo.type.value === type,
+    apply: () => updateConfigItem('logo', 'type', type),
+  }), [pick, updateConfigItem])
 
   const shown = pages[Math.min(page, pages.length - 1)] ?? []
   return (
-    <div className={`fractal-types logo-types${compact ? ' logo-types--compact' : ''}`} {...tourTarget('types-logo')}>
+    <div className={`fractal-types logo-types${compact ? ' logo-types--compact' : ''}`} {...pickerProps} {...tourTarget('types-logo')}>
       <div className='fractal-types__row' role='group' aria-label='Logo type'>
         {shown.map((type) => {
           const index = types.indexOf(type)

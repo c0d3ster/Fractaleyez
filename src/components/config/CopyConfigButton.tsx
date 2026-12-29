@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useInfo } from './info/info'
 
+import { usePreviewLocked } from '../presets/previewLock'
 import { copyConfig, onConfigCopied } from './copyConfig'
 
 const COPIED_MS = 1500
@@ -8,6 +9,8 @@ const COPIED_MS = 1500
 /** Copies the current config, the same as Ctrl+C. The icon is a check for a moment once it is on the clipboard, whichever way it was copied. */
 export const CopyConfigButton = (): React.ReactElement => {
   const info = useInfo()
+  // As Ctrl+C, which a premium preview also turns off.
+  const locked = usePreviewLocked()
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -27,6 +30,7 @@ export const CopyConfigButton = (): React.ReactElement => {
     <button
       type='button'
       className='save-preset-btn'
+      disabled={locked}
       aria-label={copied ? 'Config copied' : 'Copy config'}
       {...info('Copy the current config (slim preset JSON) and log it to the console (Ctrl+C)')}
       onClick={(event) => copyConfig(event.currentTarget.ownerDocument)}

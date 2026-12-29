@@ -3,7 +3,7 @@ import { presetRepository } from '../repositories/PresetRepository.js'
 import { packRepository } from '../repositories/PackRepository.js'
 import { uploadRepository } from '../repositories/UploadRepository.js'
 import { Entitlements, QUOTA_KEYS, QuotaKey, Usage, getEntitlements, hasRoomFor } from './entitlements.js'
-import { lockedGroupsIn, OptionGroup } from '../../src/config/freeOptions.config.js'
+import { lockedGroupsIn, lockedOptionsMessage, OptionGroup } from '../../src/config/freeOptions.config.js'
 
 export type Viewer = {
   isAdmin: boolean
@@ -57,19 +57,13 @@ export class PremiumPreviewError extends Error {
   }
 }
 
-const OPTION_NOUNS: Record<OptionGroup, string> = {
-  fractalType: 'a fractal type',
-  orbitType: 'an orbit type',
-  logoType: 'a logo type',
-}
-
 /** A save that uses an option (a type, for now) the plan doesn't include. Handlers answer 403 with `toJSON()`. */
 export class PremiumOptionError extends Error {
   readonly status = 403
   readonly code = 'premium_option'
 
   constructor(groups: readonly OptionGroup[]) {
-    super(`This look uses ${groups.map((group) => OPTION_NOUNS[group]).join(' and ')} your plan doesn't include. Switch to a free one, or upgrade to save it.`)
+    super(lockedOptionsMessage(groups))
     this.name = 'PremiumOptionError'
   }
 

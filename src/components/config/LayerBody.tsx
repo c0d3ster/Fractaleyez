@@ -12,6 +12,7 @@ import { OrbitTypePicker } from './OrbitTypePicker'
 import { PeopleConfigBody } from './PeopleConfigBody'
 import { ShapePad } from './ShapePad'
 import { usePickedSubTab } from './subTabBus'
+import { FractalTypeKnobs, OrbitTypeKnobs } from './TypeKnobs'
 
 type BodyProps = {
   onChange: ConfigContextValue['updateConfigItem']
@@ -23,8 +24,9 @@ type BodyProps = {
 const FractalBody = ({ onChange, expanded }: BodyProps): React.ReactElement => (
   <>
     <FractalTypePicker expanded={expanded} />
-    <ConfigSectionItems name='fractal' onChange={onChange} />
-    <ShapePad />
+    <FractalTypeKnobs><ConfigSectionItems name='fractal' only={['tour']} onChange={onChange} /></FractalTypeKnobs>
+    <ConfigSectionItems name='fractal' only={['lockLayout']} onChange={onChange} />
+    <FractalTypeKnobs><ShapePad /></FractalTypeKnobs>
   </>
 )
 
@@ -35,7 +37,7 @@ const OrbitBody = ({ onChange, expanded }: BodyProps): React.ReactElement => {
     <>
       <OrbitTypePicker expanded={expanded} />
       <LayerTabs layer='orbit' tabs={tabs} current={current} onPick={setPicked} />
-      {current === 'shape' && <ConfigSectionItems name='orbit' onChange={onChange} />}
+      {current === 'shape' && <OrbitTypeKnobs><ConfigSectionItems name='orbit' onChange={onChange} /></OrbitTypeKnobs>}
       {current === 'particles' && <ConfigSectionItems name='particle' onChange={onChange} />}
       {current === 'sprites' && <ParticleSpriteHud />}
     </>

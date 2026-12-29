@@ -1,10 +1,13 @@
 /**
- * The one-shot premium preview: each locked preset can be previewed once per local day. The record is a soft nudge kept in
+ * The one-shot premium preview: each locked preset and option can be previewed once per local day. The record is a soft nudge kept in
  * localStorage, not security: the server refuses saves from a preview (`premium_preview`), so clearing it only buys another look.
  */
 export const PREVIEW_RECORD_KEY = 'premiumPreviews'
 
-/** The local day the record belongs to (YYYY-MM-DD) and the presets previewed on it, by id (or name for one without an id). */
+/**
+ * The local day the record belongs to (YYYY-MM-DD) and what was previewed on it: presets by id (or name for one without an id), and options
+ * by `optionPreviewKey`.
+ */
 export type PreviewRecord = { day: string; presets: string[] }
 
 type PreviewStorage = Pick<Storage, 'getItem' | 'setItem'>
@@ -29,6 +32,9 @@ export const parsePreviewRecord = (raw: string | null, today: string): PreviewRe
     return emptyRecord(today)
   }
 }
+
+/** An option's key in the record, apart from any preset's. */
+export const optionPreviewKey = (group: string, option: number | string): string => `option:${group}:${option}`
 
 export const hasPreviewed = ({ presets }: PreviewRecord, presetKey: string): boolean => presets.includes(presetKey)
 
