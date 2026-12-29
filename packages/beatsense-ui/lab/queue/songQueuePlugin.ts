@@ -3,18 +3,18 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import type { Connect, Plugin } from 'vite'
 
-// The ear check's files, served to its page from local folders: the song list, each song's audio, and a folder its sessions are saved in,
+// The song queue: a list of songs to label one after another, served to the lab from local folders: the song list, each song's audio, and a folder its sessions are saved in,
 // one per song. Set by environment variables, and off without them:
-//   EAR_CHECK_SONGS     a JSON list of track ids, in the order to label them
-//   EAR_CHECK_AUDIO     the folder with <id>.mp3
-//   EAR_CHECK_SESSIONS  where <id>.json is written
+//   LAB_SONGS     a JSON list of track ids, in the order to label them
+//   LAB_AUDIO     the folder with <id>.mp3
+//   LAB_SESSIONS  where <id>.json is written
 
-export const EAR_CHECK_PATH = '/earcheck-api'
+export const SONG_QUEUE_PATH = '/song-queue'
 
-export type EarCheckFolders = { songs: string; audio: string; sessions: string }
+export type SongQueueFolders = { songs: string; audio: string; sessions: string }
 
-const foldersFromEnv = (): EarCheckFolders | null => {
-  const { EAR_CHECK_SONGS: songs, EAR_CHECK_AUDIO: audio, EAR_CHECK_SESSIONS: sessions } = process.env
+const foldersFromEnv = (): SongQueueFolders | null => {
+  const { LAB_SONGS: songs, LAB_AUDIO: audio, LAB_SESSIONS: sessions } = process.env
   return songs && audio && sessions ? { songs, audio, sessions } : null
 }
 
@@ -52,13 +52,15 @@ export const saveSession = (folder: string, id: string, body: Buffer, keepOld: b
   renameSync(`${path}.part`, path)
 }
 
-export const createEarCheckHandler = (folders: EarCheckFolders | null) => async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+export const createSongQueueHandler = (folders: SongQueueFolders | null) => async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost')
   if (!folders) {
-    sendJson(res, 404, { error: 'Set EAR_CHECK_SONGS, EAR_CHECK_AUDIO and EAR_CHECK_SESSIONS before starting the lab.' })
+    // No queue: the lab works as it does without one.
+    if (pathname === '/songs') sendJson(res, 200, [])
+    else sendJson(res, 404, { error: 'There is no song queue.' })
     return
   }
   const ids = readIds(folders.songs)
-  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost')
   if (req.method === 'GET' && pathname === '/songs') {
     sendJson(res, 200, ids.map((song) => ({ id: song, saved: existsSync(join(folders.sessions, `${song}.json`)) })))
     return
@@ -74,6 +76,12 @@ export const createEarCheckHandler = (folders: EarCheckFolders | null) => async 
     createReadStream(audioPath).on('error', () => res.destroy()).pipe(res)
     return
   }
+  const sessionPath = join(folders.sessions, `${id}.json`)
+  if (req.method === 'GET' && kind === 'sessions' && existsSync(sessionPath)) {
+    res.setHeader('Content-Type', 'application/json')
+    createReadStream(sessionPath).on('error', () => res.destroy()).pipe(res)
+    return
+  }
   if (req.method === 'PUT' && kind === 'sessions') {
     const body = await readBody(req)
     JSON.parse(body.toString('utf8'))
@@ -84,15 +92,15 @@ export const createEarCheckHandler = (folders: EarCheckFolders | null) => async 
   sendJson(res, 404, { error: `No ${kind} for ${id}.` })
 }
 
-export const earCheckPlugin = (): Plugin => {
-  const handler = createEarCheckHandler(foldersFromEnv())
+export const songQueuePlugin = (): Plugin => {
+  const handler = createSongQueueHandler(foldersFromEnv())
   const use = (middlewares: Connect.Server): void => {
-    middlewares.use(EAR_CHECK_PATH, (req, res) => {
+    middlewares.use(SONG_QUEUE_PATH, (req, res) => {
       handler(req, res).catch((err: unknown) => sendJson(res, 500, { error: String(err) }))
     })
   }
   return {
-    name: 'ear-check',
+    name: 'song-queue',
     configureServer: ({ middlewares }) => use(middlewares),
     configurePreviewServer: ({ middlewares }) => use(middlewares),
   }

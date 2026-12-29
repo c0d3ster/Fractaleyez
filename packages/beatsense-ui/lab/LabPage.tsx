@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { BeatHud, FrequencyHud, HudProvider, SectionHud, type AnalysisSource, type DrumThresholds } from 'beatsense-ui'
 
 import { LabSession, type LabPhase } from './labSession'
 import { LabelButtons } from './LabelButtons'
 import { PlayerBar } from './player/PlayerBar'
+import { QueueBar } from './queue/QueueBar'
+import { useSongQueue } from './queue/useSongQueue'
 import { RecordBar } from './RecordBar'
 import { DRUM_LABEL_KINDS, SONG_LABEL_KINDS, type LabelAction } from './recording/labels'
 import { LIVE_WINDOW_MS } from './recording/liveView'
@@ -22,6 +24,10 @@ const SONG_ACTIONS: readonly LabelAction[] = [...SONG_LABEL_KINDS, 'riser']
 // The Section HUD's default view; it reports its own on mount.
 const SECTION_VIEW_MS = 60000
 
+/** What the HUDs may read in blind mode: the sound (the waveform, the band levels) with its tempo and key, not what the models make of it. */
+const blindSource = ({ now, getBeatTimeline, getTempo, getKey, getEnabledBands, getIgnoreMs }: AnalysisSource): AnalysisSource =>
+  ({ now, getBeatTimeline, getTempo, getKey, getEnabledBands, getIgnoreMs })
+
 const START_LABELS: Record<LabPhase, string> = {
   idle: 'Start',
   starting: 'Starting...',
@@ -36,7 +42,14 @@ export const LabPage = (): React.ReactElement => {
   const [source, setSource] = useState<AnalysisSource>(EMPTY_SOURCE)
   const [enabledBands, setEnabledBands] = useState<readonly boolean[]>(() => session.getEnabledBands())
   const [drumThresholds, setDrumThresholds] = useState<DrumThresholds>(() => session.getDrumThresholds())
-  const recording = useRecording(session)
+  const readSource = useCallback((): void => setSource(session.getSource() ?? EMPTY_SOURCE), [session])
+  const { songs, ...queue } = useSongQueue(session, phase)
+  const queued = songs.length > 0
+  const recording = useRecording(session, queued ? readSource : undefined)
+  // Hides the models' output, for labelling by ear. On from the start with a song queue.
+  const [blindChoice, setBlind] = useState<boolean | null>(null)
+  const blind = blindChoice ?? queued
+  const hudSource = useMemo(() => (blind ? blindSource(source) : source), [blind, source])
   // Each HUD's view, which the strip under it follows (set by the HUD on mount and as it zooms).
   const [beatViewMs, setBeatViewMs] = useState(LIVE_WINDOW_MS)
   const [sectionViewMs, setSectionViewMs] = useState(SECTION_VIEW_MS)
@@ -48,8 +61,8 @@ export const LabPage = (): React.ReactElement => {
     setPhase('starting')
     await session.start()
     setPhase(session.status().phase)
-    setSource(session.getSource() ?? EMPTY_SOURCE)
-  }, [session])
+    readSource()
+  }, [session, readSource])
 
   const handleEnabledBandsChange = useCallback((next: boolean[]): void => {
     session.setEnabledBands(next)
@@ -69,8 +82,12 @@ export const LabPage = (): React.ReactElement => {
           <button type='button' className='lab-button' onClick={handleStart} disabled={phase === 'starting' || phase === 'running'}>
             {START_LABELS[phase]}
           </button>
-          <RecordBar controls={recording} phase={phase} />
+          <RecordBar controls={recording} phase={phase} reviewHref={queue.reviewHref} />
+          <button type='button' className={`lab-label-button${blind ? ' lab-label-active' : ''}`} aria-pressed={blind} onClick={(): void => setBlind(!blind)} title='Hide what the models hear: the sections, riser, drums and grid'>
+            Blind
+          </button>
         </div>
+        {queued && <QueueBar songs={songs} queue={queue} recording={recording} phase={phase} />}
         <PlayerBar session={session} phase={phase} recording={recording} />
       </header>
       <div className='lab-body'>
@@ -79,7 +96,7 @@ export const LabPage = (): React.ReactElement => {
           <StatusLine session={session} phase={phase} />
         </aside>
         <main className='lab-huds'>
-          <HudProvider source={source} ticker={session.ticker}>
+          <HudProvider source={hudSource} ticker={session.ticker}>
             <div className='lab-hud lab-hud-frequency'>
               <FrequencyHud
                 enabledBands={enabledBands}
@@ -91,11 +108,11 @@ export const LabPage = (): React.ReactElement => {
             </div>
             <div className='lab-hud lab-hud-beat'>
               <BeatHud confidences onViewChange={setBeatViewMs} />
-              <DrumStrip session={session} windowMs={beatViewMs} />
+              {!blind && <DrumStrip session={session} windowMs={beatViewMs} />}
             </div>
             <div className='lab-hud lab-hud-section'>
-              <SectionHud onViewChange={setSectionViewMs} />
-              <SongStrip session={session} windowMs={sectionViewMs} />
+              {!blind && <SectionHud onViewChange={setSectionViewMs} />}
+              <SongStrip session={session} windowMs={sectionViewMs} blind={blind} />
               <LabelButtons controls={recording} actions={SONG_ACTIONS} name='Song and riser labels' />
             </div>
           </HudProvider>

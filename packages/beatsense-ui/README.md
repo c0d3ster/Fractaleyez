@@ -173,22 +173,20 @@ still a buildup), and the exported section log carries its ticks from before Rec
   Before Record and after Stop the strips show the model alone, a lane each with no top and bottom halves: the variant for a build
   without labels. The lab keeps the model's output of the last two minutes for them (`RecentHistory`) whether or not it records.
 
-### The blind ear check
+### Blind, and a queue of songs
 
-`earcheck.html` labels a list of songs by ear, one after another, showing nothing the analysis hears (no HUDs, strips, BPM or review link).
-It takes its files from local folders, set before starting the lab:
+**Blind** hides what the models hear (the sections, riser, drums and bar grid), leaving the waveform, the band levels, the tempo and key, and
+your own labels. For labelling a list of songs by ear, the lab can load them one after another from local folders:
 
 ```sh
-EAR_CHECK_SONGS=ids.json EAR_CHECK_AUDIO=mp3s EAR_CHECK_SESSIONS=out pnpm lab   # then http://localhost:4000/earcheck.html
+LAB_SONGS=ids.json LAB_AUDIO=mp3s LAB_SESSIONS=out pnpm lab
 ```
 
-`ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`, and each song's session is saved as `out/<id>.json` (a new pass moves
-the old file to `out/replaced`). The keys are the lab's song labels (`1` to `6`). A key starts
-its section and ends the one before it, and pressed again it ends its own (a `sectionEnd` label). So a section ends at the next label's
-time, whatever its kind. A song plays once from start to end, straight
-into analysers that start fresh for it, with no pause or seek, so its section log is what the tracker makes of that song live. After the
-pass its session is saved, and the labels can be added to, moved and deleted while listening again, which records nothing. Opening the page
-again goes on at the first song without a session.
+`ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`. Blind is then on from the start, the player is set to Direct, and Play &
+record starts each song from its beginning on analysers that have heard nothing before it. Stop saves the session as `out/<id>.json` (a new
+pass moves the old file to `out/replaced`), **Next song** stops, saves and loads the next one without a session, and Review opens the saved
+session to move or delete its labels, blind too, and saves it back. A seek while recording is heard by the section tracker as well, so a
+section log is the live result for a song only when it played straight through.
 
 ### The file player
 

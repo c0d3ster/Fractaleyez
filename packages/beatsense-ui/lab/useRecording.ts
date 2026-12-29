@@ -28,9 +28,10 @@ export type RecordingControls = {
 
 /**
  * The recording's state and actions, shared by the top bar and the label buttons under the HUDs. While recording it polls the status and
- * listens for the hotkeys on the whole window (Backspace undoes the newest label).
+ * listens for the hotkeys on the whole window (Backspace undoes the newest label). With `onFreshSource`, Play & record starts the track
+ * over on new analysers (LabSession.recordTrackFresh) and calls it for the HUDs to read those.
  */
-export const useRecording = (session: LabSession): RecordingControls => {
+export const useRecording = (session: LabSession, onFreshSource?: () => void): RecordingControls => {
   const [status, setStatus] = useState<RecordingStatus>(() => session.recordingStatus())
   const refresh = useCallback((): void => setStatus(session.recordingStatus()), [session])
   const recording = status.phase === 'recording'
@@ -87,9 +88,16 @@ export const useRecording = (session: LabSession): RecordingControls => {
 
   const playAndRecord = useCallback((): void => {
     if (recording || !mayDropSession()) return
-    session.playAndRecord()
-    refresh()
-  }, [recording, session, refresh, mayDropSession])
+    if (!onFreshSource) {
+      session.playAndRecord()
+      refresh()
+      return
+    }
+    session.recordTrackFresh().then(() => {
+      onFreshSource()
+      refresh()
+    }).catch((err: unknown) => console.error('beatsense lab: the track could not start', err))
+  }, [recording, session, refresh, mayDropSession, onFreshSource])
 
   const exportFile = useCallback((): void => {
     if (!status.file) return

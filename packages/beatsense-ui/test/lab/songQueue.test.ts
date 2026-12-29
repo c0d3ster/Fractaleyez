@@ -1,0 +1,36 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { saveSession } from '../../lab/queue/songQueuePlugin'
+import { nextUnsaved } from '../../lab/queue/songQueueApi'
+import { labelKindFor, type Label } from '../../lab/recording/labels'
+
+describe('saveSession', () => {
+  let folder = ''
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'song-queue-'))
+  })
+  afterEach(() => rmSync(folder, { recursive: true, force: true }))
+
+  it('replaces an edit and keeps the file of an earlier pass', () => {
+    saveSession(folder, '7', Buffer.from('1'), true, 1)
+    saveSession(folder, '7', Buffer.from('2'), false, 2)
+    saveSession(folder, '7', Buffer.from('3'), true, 3)
+    expect(readFileSync(join(folder, '7.json'), 'utf8')).toBe('3')
+    expect(readdirSync(join(folder, 'replaced'))).toEqual(['7-3.json'])
+  })
+})
+
+it('goes to the next song without a session, wrapping round', () => {
+  const songs = [false, true, false].map((saved, i) => ({ id: String(i), saved }))
+  expect([nextUnsaved(songs, -1), nextUnsaved(songs, 0), nextUnsaved(songs, 2)]).toEqual([0, 2, 0])
+  expect(nextUnsaved([{ id: '0', saved: false }], 0)).toBe(-1)
+})
+
+it('ends the running section with its own key', () => {
+  const labels: Label[] = []
+  ;(['intro', 'intro', 'buildup', 'drop', 'kick', 'drop'] as const).forEach((action, i) => labels.push({ id: i, kind: labelKindFor(action, labels), t: i }))
+  expect(labels.map(({ kind }) => kind)).toEqual(['intro', 'sectionEnd', 'buildup', 'drop', 'kick', 'sectionEnd'])
+})
