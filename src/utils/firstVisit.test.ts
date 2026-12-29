@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { type FirstVisitSources, isFirstVisit, isSignedInCookie, markOnboardingSeen, ONBOARDING_SEEN_KEY } from './firstVisit'
+import { type FirstVisitSources, isFirstVisit, isSignedInCookie, markOnboardingSeen, ONBOARDING_SEEN_KEY, readOnboardingAnswer } from './firstVisit'
 
 const memoryStorage = (initial: Record<string, string> = {}): Pick<Storage, 'getItem' | 'setItem'> => {
   const data = { ...initial }
@@ -17,8 +17,7 @@ describe('isFirstVisit', () => {
   it('is a first visit with no flag, and not once the flag is written', () => {
     const storage = memoryStorage()
     expect(visit({ storage })).toBe(true)
-    markOnboardingSeen(storage)
-    expect(storage.getItem(ONBOARDING_SEEN_KEY)).not.toBeNull()
+    markOnboardingSeen('explore', storage)
     expect(visit({ storage })).toBe(false)
   })
 
@@ -40,9 +39,26 @@ describe('isFirstVisit', () => {
 describe('markOnboardingSeen', () => {
   it('does not throw when localStorage is blocked', () => {
     const setItem = vi.fn(throwing)
-    expect(() => markOnboardingSeen({ getItem: () => null, setItem })).not.toThrow()
+    expect(() => markOnboardingSeen('explore', { getItem: () => null, setItem })).not.toThrow()
     expect(setItem).toHaveBeenCalledOnce()
-    expect(() => markOnboardingSeen(null)).not.toThrow()
+    expect(() => markOnboardingSeen('explore', null)).not.toThrow()
+  })
+})
+
+describe('readOnboardingAnswer', () => {
+  it('is the last answer', () => {
+    const storage = memoryStorage()
+    expect(readOnboardingAnswer(storage)).toBeNull()
+    markOnboardingSeen('explore', storage)
+    expect(readOnboardingAnswer(storage)).toBe('explore')
+    markOnboardingSeen('account', storage)
+    expect(readOnboardingAnswer(storage)).toBe('account')
+  })
+
+  it('is null for a flag without an answer, and with localStorage blocked', () => {
+    expect(readOnboardingAnswer(memoryStorage({ [ONBOARDING_SEEN_KEY]: '1' }))).toBeNull()
+    expect(readOnboardingAnswer(null)).toBeNull()
+    expect(readOnboardingAnswer({ getItem: throwing })).toBeNull()
   })
 })
 

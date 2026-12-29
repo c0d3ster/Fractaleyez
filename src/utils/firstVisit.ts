@@ -1,7 +1,11 @@
 import { hasPresetLink } from '../config/bootPreset'
 
-/** Set once a visitor has made their choice on the landing (or signed in), so it does not show again. Bench scripts seed it (scripts/bench/seed-onboarding.js). */
+/** Holds a visitor's OnboardingAnswer once they have one, so the landing does not show again. Bench scripts seed it (scripts/bench/seed-onboarding.js). */
 export const ONBOARDING_SEEN_KEY = 'onboardingSeen'
+
+const ONBOARDING_ANSWERS = ['explore', 'tour', 'declined', 'account'] as const
+/** explore: chose Explore on the landing, so the eye offers the tour on later visits. tour: chose the tour. declined: ticked "Don't show again" on that offer. account: signed in. */
+export type OnboardingAnswer = typeof ONBOARDING_ANSWERS[number]
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -29,13 +33,22 @@ const browserCookie = (): string => {
   }
 }
 
-const hasSeenOnboarding = (storage: FirstVisitSources['storage']): boolean => {
+const readSeen = (storage: FirstVisitSources['storage']): string | null => {
   try {
-    return (storage?.getItem(ONBOARDING_SEEN_KEY) ?? null) !== null
+    return storage?.getItem(ONBOARDING_SEEN_KEY) ?? null
   } catch {
-    return false
+    return null
   }
 }
+
+/** The visitor's last answer. Null without one, with localStorage blocked, or for a flag that doesn't say (the bench scripts'). */
+export const readOnboardingAnswer = (storage: FirstVisitSources['storage'] = browserStorage()): OnboardingAnswer | null => {
+  const seen = readSeen(storage)
+  return ONBOARDING_ANSWERS.find((answer) => answer === seen) ?? null
+}
+
+/** The answer from an earlier visit: read as the page loads, before this visit's landing can write one. */
+export const answerAtLoad = readOnboardingAnswer()
 
 // Clerk's `__client_uat` cookie holds when the browser last signed in, in seconds, and 0 once signed out. Newer versions write it with a
 // suffix made from the publishable key too (`__client_uat_<suffix>`).
@@ -52,11 +65,11 @@ export const isFirstVisit = ({ search, cookie, storage }: FirstVisitSources = {
   search: window.location.search,
   cookie: browserCookie(),
   storage: browserStorage(),
-}): boolean => !hasPresetLink(search) && !isSignedInCookie(cookie) && !hasSeenOnboarding(storage)
+}): boolean => !hasPresetLink(search) && !isSignedInCookie(cookie) && readSeen(storage) === null
 
-export const markOnboardingSeen = (storage: StorageLike | null = browserStorage()): void => {
+export const markOnboardingSeen = (answer: OnboardingAnswer, storage: StorageLike | null = browserStorage()): void => {
   try {
-    storage?.setItem(ONBOARDING_SEEN_KEY, '1')
+    storage?.setItem(ONBOARDING_SEEN_KEY, answer)
   } catch {
     // Blocked storage: the next visit is a first visit again.
   }

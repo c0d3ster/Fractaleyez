@@ -442,7 +442,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   // Signed in after all, though Clerk's cookie did not say so at startup: never a first visit, so the landing goes and the microphone stops waiting for it.
   useEffect(() => {
     if (!isSignedIn || !isFeatureEnabled('onboarding')) return
-    markOnboardingSeen()
+    markOnboardingSeen('account')
     // Only the landing: a shared preset's loading screen stays until its people are ready.
     if (bootLoader.isLanding()) bootLoader.dismiss()
     micRequest.startIfWaiting()

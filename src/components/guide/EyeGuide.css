@@ -173,6 +173,29 @@
   overscroll-behavior: contain;
 }
 
+.speech-bubble__option {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: -6px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #A8A8A8;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.speech-bubble__option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #FFA032;
+}
+
 .speech-bubble__buttons {
   flex: none;
   display: flex;
@@ -220,6 +243,7 @@
   }
 }
 
+.speech-bubble__option input:focus-visible,
 .speech-bubble__skip:focus-visible,
 .speech-bubble__primary:focus-visible {
   outline: 2px solid #FFA032;

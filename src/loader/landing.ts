@@ -11,8 +11,8 @@ export type LandingActions = {
   requestMicrophone: () => void
   /** Asks for it without a click, for a tour whose guide never came. */
   startMicrophone: () => void
-  /** Remembers that the landing was answered, so the next visit skips it. */
-  markSeen: () => void
+  /** Remembers the answer, so the next visit skips the landing. */
+  markSeen: (choice: LandingChoice) => void
 }
 
 /** Where a choice leads: free play, or the eye guide. */
@@ -44,7 +44,7 @@ export class Landing {
     const isTour = choice === 'tour'
     this.phase = isTour ? 'guiding' : 'leaving'
     if (!isTour) attempt(this.actions.requestMicrophone)
-    attempt(this.actions.markSeen)
+    attempt(() => this.actions.markSeen(choice))
     if (isTour) this.exits.handOff()
     else this.exits.dismiss()
   }
