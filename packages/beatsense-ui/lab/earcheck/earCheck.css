@@ -1,0 +1,50 @@
+/* The ear check: one narrow column, the song's controls over its labels. */
+
+.ear-check {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.ear-check p {
+  margin: 0;
+}
+
+.ear-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.ear-check-time {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ear-check-labels .lab-label-button {
+  padding: 12px 20px;
+  font-size: 16px;
+}
+
+.ear-check-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ear-check-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ear-check-list b {
+  min-width: 110px;
+}
+
+.ear-check-hint {
+  font-size: 13px;
+  color: #999;
+}
