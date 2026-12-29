@@ -37,6 +37,8 @@ type SessionTimelineProps = {
   selectedId: number | null
   onSelect: (id: number | null) => void
   onMove: (id: number, t: number) => void
+  /** Told the plot's width in pixels, for the arrow keys' step. */
+  onPlotWidth?: (width: number) => void
   /** Text after a label's tag (its pass number, on a song of several passes). */
   tagSuffix?: (id: number) => string
   /** Where the song plays. */
@@ -50,7 +52,7 @@ type SessionTimelineProps = {
  * clears the selection; again on the selected one, the next label on the same spot) and a double-click shows the whole session. Focused,
  * [ and ] select the label before or after the selected one.
  */
-export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, selectedId, onSelect, onMove, tagSuffix, playheadMs = null, player = null }: SessionTimelineProps): React.ReactElement => {
+export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, selectedId, onSelect, onMove, tagSuffix, playheadMs = null, player = null, onPlotWidth }: SessionTimelineProps): React.ReactElement => {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const dragRef = useRef<Drag | null>(null)
@@ -70,6 +72,7 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
   }, [])
 
   const plotWidth = Math.max(1, width - GUTTER_PX)
+  useEffect(() => onPlotWidth?.(plotWidth), [plotWidth, onPlotWidth])
   const timeAt = (clientX: number): number => {
     const rect = canvasRef.current?.getBoundingClientRect()
     return xToTime(clientX - (rect?.left ?? 0) - GUTTER_PX, view, plotWidth)

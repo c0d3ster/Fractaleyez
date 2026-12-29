@@ -10,7 +10,7 @@ type QueueBarProps = { queue: SongQueue; labelling: QueueLabels; phase: LabPhase
 /** The song queue's row over the player: which song, how many are saved, on to the review against the models, and the next song. */
 export const QueueBar = ({ queue, labelling, phase }: QueueBarProps): React.ReactElement => {
   const { songs, index, id, pick } = queue
-  const { save, saving, analysing, edited } = labelling
+  const { save, saving, analysing, edited, undo, canUndo } = labelling
   const saved = songs[index]?.saved ?? false
   const error = queue.error ?? labelling.error
 
@@ -46,6 +46,9 @@ export const QueueBar = ({ queue, labelling, phase }: QueueBarProps): React.Reac
       >
         {songs.map((song, i) => <option key={song.id} value={i}>{i + 1}. {song.id}{song.saved ? ' (saved)' : ''}</option>)}
       </select>
+      <button type='button' className='lab-button' onClick={undo} disabled={!canUndo} title='Take back the last change: a label added, moved or deleted'>
+        Undo <kbd>Ctrl Z</kbd>
+      </button>
       <button type='button' className='lab-button' disabled={phase !== 'running' || saving} onClick={handleReview} title='Keeps your labels as made by ear, then shows them beside the models and the experts'>
         Review against models
       </button>

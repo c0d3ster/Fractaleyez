@@ -184,10 +184,13 @@ LAB_SONGS=ids.json LAB_AUDIO=mp3s LAB_SESSIONS=out pnpm lab
 
 `ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`, and each song is saved as `out/<id>.json`. Blind is then on from the
 start and nothing is recorded: the whole song is a timeline under the HUDs, to scan and label anywhere. Drag it (or the seek bar) and the
-song plays in pieces as you go; Space plays, the arrows skip, the label keys label where the song is, labels can be dragged, nudged and
+song plays in pieces as you go; Space plays, the arrows step a frame (Shift: 10 s), the label keys label where the song is, labels can be dragged, nudged and
 deleted, and Ctrl+Z takes back any change (on the review page too). The live result is worked out on its own: opening a song runs it whole through the live analysis in a worker (`analyseTrack`: the
 worklet's measuring and the analysers, faster than playing it), so its section log heard the song once, straight through, however you
 jumped around. A save waits for it.
+
+**Mic** and **Direct** choose how the HUDs hear the song there; the saved result does not depend on it. **Song list** turns the list off, for the
+lab as usual (Open track, Record).
 
 **Review against models** keeps the labels made by ear in the file (`earLabels`), then opens the review page with every source in a lane of
 its own and a checkbox each: yours, the live tracker's, and with `LAB_RESULTS` set to a JSON file by track id (`realtime`, `lookahead` and

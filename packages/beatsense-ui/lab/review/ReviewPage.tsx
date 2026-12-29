@@ -5,8 +5,8 @@ import { downloadJson } from '../download'
 import { openQueueSong } from '../queue/openQueueSong'
 import type { LocalPlayer } from '../player/localPlayer'
 import { fetchResults, putSession, type SongResults } from '../queue/songQueueApi'
-import { isUndoShortcut } from '../recording/hotkeys'
-import { deleteLabel, moveLabel, nudgeLabel, type TimeBounds } from '../recording/labelEdits'
+import { isTyping, isUndoShortcut } from '../recording/hotkeys'
+import { deleteLabel, moveLabel, nudgeLabel, nudgeStepMs, type TimeBounds } from '../recording/labelEdits'
 import { LABEL_INFO, LABEL_KINDS, labelKindFor, sortLabels, type Label, type LabelAction } from '../recording/labels'
 import { AGREE_MS, agreementByKind, groupLabels } from '../recording/mergeLabels'
 import { checkSession, editedFileName, parseJson, serializeSessionFile, type LabSessionFile } from '../recording/sessionFile'
@@ -24,8 +24,6 @@ import { PassList } from './PassList'
 import { SessionTimeline } from './SessionTimeline'
 
 // One frame at the capture hop (60 a second): the arrow keys' nudge. With Shift, 100 ms.
-const NUDGE_MS = 1000 / 60
-const NUDGE_SHIFT_MS = 100
 
 // A song of the lab's queue, opened by its id and saved back to its place, without the model's lanes (it is labelled by ear).
 const QUEUE_SONG = new URLSearchParams(window.location.search).get('song')
@@ -73,6 +71,7 @@ export const ReviewPage = (): React.ReactElement => {
   const [source, setSource] = useState<{ name: string; session: boolean } | null>(null)
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set())
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [plotWidth, setPlotWidth] = useState(1)
   const [view, setView] = useState<View>({ startMs: 0, endMs: 1 })
   const [error, setError] = useState<string | null>(null)
   const [edited, setEdited] = useState(false)
@@ -296,12 +295,15 @@ export const ReviewPage = (): React.ReactElement => {
 
   // The playhead, with a zoomed view turning the page as it plays past the edge.
   const playheadRef = useRef<number | null>(null)
+  // Read when needed: the bounds are new on every edit, and the player is built anew if this function is.
+  const boundsRef = useRef(bounds)
+  boundsRef.current = bounds
   const handlePosition = useCallback((t: number): void => {
     const before = playheadRef.current
     playheadRef.current = t
     setPlayheadMs(t)
-    setView((old) => (before !== null && before <= old.endMs && t > old.endMs && t - before < 1000 ? panView(old, t - old.startMs, bounds) : old))
-  }, [bounds])
+    setView((old) => (before !== null && before <= old.endMs && t > old.endMs && t - before < 1000 ? panView(old, t - old.startMs, boundsRef.current) : old))
+  }, [])
 
   const handleSaveAndClose = (): void => {
     if (QUEUE_SONG === null) return
@@ -338,13 +340,14 @@ export const ReviewPage = (): React.ReactElement => {
   useEffect(() => {
     if (selectedId === null) return undefined
     const handleKey = (event: KeyboardEvent): void => {
-      if (event.target instanceof HTMLInputElement) return
+      // A checkbox or a slider that has the focus takes no arrows from a selected label; a text box does.
+      if (event.target instanceof HTMLInputElement && isTyping({ targetTag: 'INPUT', targetType: event.target.type })) return
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault()
         handleDelete()
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault()
-        const step = (event.shiftKey ? NUDGE_SHIFT_MS : NUDGE_MS) * (event.key === 'ArrowLeft' ? -1 : 1)
+        const step = nudgeStepMs(view, plotWidth, event.shiftKey) * (event.key === 'ArrowLeft' ? -1 : 1)
         editPass(selectedId, (passLabels, label, reach) => nudgeLabel(passLabels, label.labelId, step, reach), `move ${selectedId}`)
       } else if (event.key === 'Escape') {
         setSelectedId(null)
@@ -352,7 +355,7 @@ export const ReviewPage = (): React.ReactElement => {
     }
     window.addEventListener('keydown', handleKey)
     return (): void => window.removeEventListener('keydown', handleKey)
-  }, [selectedId, editPass, handleDelete])
+  }, [selectedId, editPass, handleDelete, view, plotWidth])
 
   // Leaving with unsaved edits asks first.
   useEffect(() => {
@@ -515,6 +518,7 @@ export const ReviewPage = (): React.ReactElement => {
             tagSuffix={tagSuffix}
             playheadMs={playheadMs}
             player={player}
+            onPlotWidth={setPlotWidth}
           />
           <p className='review-selected'>
             {selected ? (
@@ -528,7 +532,7 @@ export const ReviewPage = (): React.ReactElement => {
                 </span>
                 <button type='button' className='lab-button' onClick={handleDelete}>Delete</button>
                 <span className='review-hint'>
-                  Drag to move, arrows nudge a frame (Shift: 100 ms), Delete removes (a riser's start and end together), Escape deselects.
+                  Drag to move, arrows move it {(nudgeStepMs(view, plotWidth, false) / 1000).toFixed(2)} s (Shift: ten times that; zoom in for finer), Delete removes (a riser's start and end together), Escape deselects.
                   Click again for the next label on the same spot; [ and ] step through the labels.
                 </span>
               </>

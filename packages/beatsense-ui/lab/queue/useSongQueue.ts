@@ -15,8 +15,8 @@ export type SongQueue = {
 
 export const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-/** The lab's list of songs to label (see songQueuePlugin): empty when the lab was started without one. */
-export const useSongQueue = (session: LabSession, phase: LabPhase): SongQueue => {
+/** The lab's list of songs to label (see songQueuePlugin): empty when the lab was started without one. `active` is off while the lab is used without it. */
+export const useSongQueue = (session: LabSession, phase: LabPhase, active: boolean): SongQueue => {
   const [songs, setSongs] = useState<readonly QueueSong[]>([])
   const [index, setIndex] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -30,7 +30,7 @@ export const useSongQueue = (session: LabSession, phase: LabPhase): SongQueue =>
   }, [])
 
   useEffect(() => {
-    const player = phase === 'running' ? session.getPlayer() : null
+    const player = phase === 'running' && active ? session.getPlayer() : null
     if (!player || id === undefined) return undefined
     let current = true
     player.pause()
@@ -41,7 +41,7 @@ export const useSongQueue = (session: LabSession, phase: LabPhase): SongQueue =>
     return (): void => {
       current = false
     }
-  }, [session, phase, id])
+  }, [session, phase, id, active])
 
   const markSaved = useCallback((savedId: string): void => {
     setSongs((list) => list.map((song) => (song.id === savedId ? { ...song, saved: true } : song)))

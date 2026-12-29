@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { downloadJson } from './download'
 import type { LabSession, RecordingStatus } from './labSession'
-import { actionForKey, isUndoKey, type KeyPress } from './recording/hotkeys'
+import { actionForKey, isUndoKey, isUndoShortcut, type KeyPress } from './recording/hotkeys'
 import type { LabelAction } from './recording/labels'
 import { serializeSessionFile, sessionFileNameFor } from './recording/sessionFile'
 
@@ -62,7 +62,7 @@ export const useRecording = (session: LabSession): RecordingControls => {
         targetType: target instanceof HTMLInputElement ? target.type : undefined,
         targetEditable: target instanceof HTMLElement && target.isContentEditable,
       }
-      if (isUndoKey(press)) {
+      if (isUndoKey(press) || isUndoShortcut(press)) {
         event.preventDefault()
         undo()
         return

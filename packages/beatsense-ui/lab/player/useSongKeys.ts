@@ -1,24 +1,24 @@
 import { useEffect } from 'react'
 
 import { actionForKey, isTyping, isUndoKey, isUndoShortcut, type KeyPress } from '../recording/hotkeys'
+import { FRAME_MS } from '../recording/labelEdits'
 import type { LabelAction } from '../recording/labels'
 import type { LocalPlayer } from './localPlayer'
 
-// The arrow keys' skip, and with Shift.
-const SKIP_MS = 5000
-const SKIP_SHIFT_MS = 1000
+// Shift and an arrow key's jump; an arrow alone steps a frame.
+const JUMP_MS = 10000
 
 type SongKeys = {
   player: LocalPlayer | null
   /** A label key, with where the song is. */
   onAdd: (action: LabelAction, songMs: number) => void
-  /** Whether the arrows skip through the song (with a label selected they nudge it instead, which the page does). */
+  /** Whether the arrows move through the song (with a label selected they nudge it instead, which the page does). */
   arrowsSeek: boolean
   /** Ctrl+Z, and Backspace while no label is selected (with one, the page deletes it). */
   onUndo?: () => void
 }
 
-/** The keys for labelling a song anywhere in it: Space plays and pauses, the arrows skip, the label keys label where the song is. */
+/** The keys for labelling a song anywhere in it: Space plays and pauses, the arrows step a frame (Shift: jump 10 s), the label keys label where the song is. */
 export const useSongKeys = ({ player, onAdd, arrowsSeek, onUndo }: SongKeys): void => {
   useEffect(() => {
     if (!player) return undefined
@@ -40,7 +40,9 @@ export const useSongKeys = ({ player, onAdd, arrowsSeek, onUndo }: SongKeys): vo
         if (!repeat) player.toggle()
       } else if (arrowsSeek && (key === 'ArrowLeft' || key === 'ArrowRight')) {
         event.preventDefault()
-        player.seek(player.positionMs() + (key === 'ArrowLeft' ? -1 : 1) * (shiftKey ? SKIP_SHIFT_MS : SKIP_MS))
+        // A frame step is for finding a spot, so it stops the song there; a jump plays on.
+        if (!shiftKey) player.pause()
+        player.seek(player.positionMs() + (key === 'ArrowLeft' ? -1 : 1) * (shiftKey ? JUMP_MS : FRAME_MS))
       } else if (onUndo && arrowsSeek && isUndoKey(press)) {
         event.preventDefault()
         onUndo()
