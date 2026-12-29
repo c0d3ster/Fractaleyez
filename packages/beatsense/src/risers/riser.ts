@@ -8,7 +8,7 @@ import { checkMlpShape, fit, inputIndexes, scoreProbability, type MlpModel } fro
 // sigmoid) turns that into a score, which is smoothed. The installed model reads only the mid, hi and air bands, so the kick and bass
 // dropping out (a breakdown) does not look like a climb. It was trained on synthetic risers over drums and melodic beds against fade-ins,
 // steady noise, downlifters and synthetic breakdowns, plus drops and early breakdowns of real songs (Raveform sections) as negatives. See
-// scripts/section-eval/DRUM-HITS.md (drum-gen.py, drum-eval.mts, riser-train.py, riser-score.py).
+// training/DRUM-HITS.md (drum-gen.py, drum-eval.mts, riser-train.py, riser-score.py).
 const BAND_COUNT = 5
 const SLOT_MS = 100
 // 32 s of slots: the trend windows read the last 8 s, the long context all of it.
@@ -34,7 +34,7 @@ const FALL_MS = 150
 // (the user auditioning risers one after another), with the sweep, the meter showed 81% of them, a median of 4 s in; with the gap 99.6%,
 // 1.1 s in. Clearing the history instead, so it starts with the next sound, showed 91%, 2.6 s in: the model needs the quiet lead-in its
 // training risers had. On real music this calls 12 to 20 gaps an hour and 2 in 100 buildups' last halves, and adds about 0.3 points of
-// meter time outside buildups on held-out Raveform tracks (riser only) and 0.8 on SSME. See scripts/section-eval/DRUM-HITS.md.
+// meter time outside buildups on held-out Raveform tracks (riser only) and 0.8 on SSME. See training/DRUM-HITS.md.
 const GAP_DB = 25
 const GAP_SLOTS = 5
 

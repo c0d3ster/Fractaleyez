@@ -22,7 +22,7 @@ Cost: 1.2 ms of CPU per second of audio; one read is 0.2 ms (0.4 ms at the 95th 
 
 ## Results
 
-Trained on 1,159 tracks of the GiantSteps MTG key dataset (two-minute Beatport excerpts with one key, confidence 2), every example in all twelve transpositions (`scripts/key-eval/pitch-frames.py`, `train.py`). Tested on the GiantSteps key dataset, 604 other excerpts, with the package's own code fed 735-sample frames as the worklet feeds it (`run.mts`, `score.py`):
+Trained on 1,159 tracks of the GiantSteps MTG key dataset (two-minute Beatport excerpts with one key, confidence 2), every example in all twelve transpositions (`packages/beatsense/training/key/pitch-frames.py`, `train.py`). Tested on the GiantSteps key dataset, 604 other excerpts, with the package's own code fed 735-sample frames as the worklet feeds it (`run.mts`, `score.py`):
 
 | Key shown | Exact | MIREX weighted | Right tonic |
 | --- | --- | --- | --- |

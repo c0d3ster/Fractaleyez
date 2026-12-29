@@ -4,7 +4,7 @@ import { drawDrumMark, drumMarkY } from './drumMarks'
 
 // The Beat HUD's plot: a scrolling waveform of the five onset bands, with what each band had to pass to count as a hit, the hits
 // themselves, and the beat grid along a ruler on top. Kept apart from the React component so the bench can time it on its own
-// (scripts/section-eval/bench-cpu.mts). Everything is allocated once: a tick only writes into typed arrays and issues draw calls.
+// (packages/beatsense/training/bench-cpu.mts). Everything is allocated once: a tick only writes into typed arrays and issues draw calls.
 
 export const WAVEFORM_W = 360
 export const WAVEFORM_H = 120

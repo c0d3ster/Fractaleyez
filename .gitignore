@@ -28,9 +28,9 @@ scripts/presets.local*.json
 # Claude Code
 .claude/
 drive-download-*
-scripts/section-eval/__pycache__/
+__pycache__/
 
-# Raveform dataset and fetched band levels (scripts/section-eval)
+# Raveform dataset and fetched band levels (scripts/raveform-fetch.py)
 /raveform.zip
 /raveform/
 /raveform-levels/

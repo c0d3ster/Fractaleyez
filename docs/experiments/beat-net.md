@@ -15,7 +15,7 @@ audio). `beat-net.test.ts` checks it gives PyTorch's numbers to 4 decimals.
 **Where it is used:** the beat grid's phase and its choice of beat 1 (`BeatGrid`, the app's `beatGrid`, with `netDownbeatWeight` 3). The
 tempo stays on the band rises only (see "The tempo stays on the band rises" below).
 
-## Training (`scripts/section-eval/beat-net.py`)
+## Training (`packages/beatsense/training/beat-net.py`)
 
 - **Round one:** Raveform folds 0 to 4 (855 EDM tracks, hand-marked beats and downbeats), half the windows through a simulated laptop mic
   in the level domain, 2,500 steps.

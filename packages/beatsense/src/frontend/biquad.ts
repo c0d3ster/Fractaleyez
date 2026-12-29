@@ -4,7 +4,7 @@ export type BiquadCoefficients = { b0: number; b1: number; b2: number; a1: numbe
 
 /**
  * The coefficients Web Audio's BiquadFilterNode uses for a lowpass or highpass (its spec formulas, Q given in dB), normalised by a0.
- * The frequency is capped just under Nyquist, as scripts/section-eval/levels.py does.
+ * The frequency is capped just under Nyquist, as training/levels.py does.
  */
 export const webAudioBiquad = (kind: BiquadKind, frequencyHz: number, sampleRate: number, qDb = 1): BiquadCoefficients => {
   const w0 = (2 * Math.PI * Math.min(frequencyHz, (sampleRate / 2) * 0.999)) / sampleRate

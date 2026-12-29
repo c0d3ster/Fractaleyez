@@ -1,4 +1,4 @@
-// The synthetic signal of scripts/section-eval/levels-fixture.py, same formula, so a test can rebuild what levels.py filtered.
+// The synthetic signal of training/levels-fixture.py, same formula, so a test can rebuild what levels.py filtered.
 export const PARITY_SECONDS = 3
 
 const mod = (value: number, by: number): number => ((value % by) + by) % by

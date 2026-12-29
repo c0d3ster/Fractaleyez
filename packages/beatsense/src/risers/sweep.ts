@@ -9,7 +9,7 @@ import { nextSlotStart } from './riser'
 // recorder's ticks, tick-extras.ts), takes half-second means over the last 8 s, removes each band's own level over that time (so the hats
 // and the pads' steady shape drop out) and looks for what is left moving up: the ridge of standing-out energy and its line, the whole
 // pattern shifted up a band or two from one half second to the next, each region's climb and how many bands rise. A small model
-// (sweep-model.json, one hidden layer, scripts/section-eval/sweep-train.py) turns that into a score, smoothed like the riser's.
+// (sweep-model.json, one hidden layer, training/sweep-train.py) turns that into a score, smoothed like the riser's.
 const TICK_MS = 50
 // Half a second of ticks per mean, and 8 s of means.
 const TICKS_PER_STEP = 10

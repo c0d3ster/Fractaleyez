@@ -14,7 +14,7 @@ export type AnalyzeOptions = AudioFeedOptions & {
 /** Mono PCM in the range -1..1. */
 export type PcmInput = { pcm: Float32Array | Float64Array | readonly number[]; sampleRate: number }
 
-/** Band levels a frame (five each, RMS in percent of full scale), for example from scripts/section-eval/levels.py. Energy is taken as nonzero. */
+/** Band levels a frame (five each, RMS in percent of full scale), for example from training/levels.py. Energy is taken as nonzero. */
 export type LevelsInput = { levels: readonly (readonly number[])[] }
 
 /** What the analysers said at the end of one frame. */

@@ -9,7 +9,7 @@
 //  3. This file turns those probabilities into labels that hold still: smoothing, enter and leave thresholds, a refractory time
 //     after a drop, and the song-level rules (no labels without a regular beat, the song clock, intro and outro).
 //
-// The thresholds below were tuned on out-of-fold model output (scripts/section-eval/decode.py), not by eye. See
+// The thresholds below were tuned on out-of-fold model output (training/decode.py), not by eye. See
 // docs/implementation-plans/song-sections.md for how it was measured and how well it does.
 import { estimateTempo } from '../tempo/tempo'
 import { FEATURE_COUNT, FEATURE_NAMES, SLOT_MS, SectionFeatures, TICK_MS } from './section-features'
@@ -68,7 +68,7 @@ export type SectionSlot = {
 }
 
 /**
- * Decoder settings that can be overridden, for testing variants offline (scripts/section-eval/run.mts --tuning). The app uses the defaults.
+ * Decoder settings that can be overridden, for testing variants offline (training/run.mts --tuning). The app uses the defaults.
  *
  * A turnaround is the music cutting out during a buildup: the whole mix far under the song's top level with the bass gone, for a moment. It is
  * a real, visible moment, but not a drop forecast: measured live and out of fold, about 1 in 4 is followed by a drop (with about 2 s of

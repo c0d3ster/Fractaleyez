@@ -39,8 +39,8 @@ To use every labelled excerpt without losing an honest score, the options were t
 
 An automated loop (`docs/experiments/bpm-loop.md`) proposed one change at a time to `TempoTracker` and kept it only if the tuning score
 rose by at least 0.005 without the check score falling, with the tests, 30 and 144 fps and the noise files as guards. The GiantSteps
-excerpts were split by a hash of the id: 60% tune, 20% check, 20% hidden (`docs/experiments/bpm-loop-split.json`, scored by
-`scripts/section-eval/bpm-loop-eval.py`). Score: readings right + 0.5 x tracks usually right - 0.05 x jumps a minute, the mean of clean
+excerpts were split by a hash of the id: 60% tune, 20% check, 20% hidden (`packages/beatsense/training/data/bpm-loop-split.json`, scored by
+`packages/beatsense/training/bpm-loop-eval.py`). Score: readings right + 0.5 x tracks usually right - 0.05 x jumps a minute, the mean of clean
 and the laptop mic. 40 iterations; kept: the four-beat (bar) term from 0.5 to 0.75, the air band from 0.25 to 0.5, and each period's score
 scaled to the total weight of its terms (3.5), because the larger bar term had lifted noise past `minStrength` (the fan showed a tempo).
 
@@ -62,7 +62,7 @@ labels some drum and bass 87 and some 174; dotted patterns read at 4/3 (127 as 1
 
 ## Noise (a fan, room hiss)
 
-Checked with synthetic noise through the app's band filters (`scripts/section-eval/noise.py`: white, pink, brown, and a fan: hiss, rumble, motor hum and a blade whoosh).
+Checked with synthetic noise through the app's band filters (`packages/beatsense/training/noise.py`: white, pink, brown, and a fan: hiss, rumble, motor hum and a blade whoosh).
 
 - **The tempo tracker showed a tempo on pure noise** 86% of the time (140 to 167 BPM on the fan): its old test was only how much the best tempo stood out from the others, and on noise something always stands out a little. Now it also needs real periodicity: the best period's running score (`TempoReading.strength`) at 0.6 or more to keep a tempo, and 0.7 for six readings in a row (3 s) to show a first one. Noise never got past 0.53 once settled. Result: no tempo on any of the noise files, clean or through the laptop mic; on music 81 to 83% of readings right, the first tempo after a median 11 s, 25 of 661 excerpts with none.
 - That needed a fix to how the per-band normalisation starts (a running average from the first frame instead of from a made-up value): before it, early readings were weak and the first tempo took a median 18 s.
@@ -70,7 +70,7 @@ Checked with synthetic noise through the app's band filters (`scripts/section-ev
 
 ## Cost
 
-Measured with `scripts/section-eval/bench-cpu.mts` (Node 22, the same V8 as Chrome) on 95 minutes of songs at 60 fps: 1.0 ms of CPU per second of audio, 0.1% of each frame's 16.7 ms. The work happens on the frame that makes a reading, every 500 ms: about 0.9 ms (p99) there, most of it the autocorrelation (about 400 lags over 1,200 samples). The old estimator cost 0.7 ms per second, and only while the Beat HUD was open; the tracker runs whenever audio does, since the sections and the bar grid will read it.
+Measured with `packages/beatsense/training/bench-cpu.mts` (Node 22, the same V8 as Chrome) on 95 minutes of songs at 60 fps: 1.0 ms of CPU per second of audio, 0.1% of each frame's 16.7 ms. The work happens on the frame that makes a reading, every 500 ms: about 0.9 ms (p99) there, most of it the autocorrelation (about 400 lags over 1,200 samples). The old estimator cost 0.7 ms per second, and only while the Beat HUD was open; the tracker runs whenever audio does, since the sections and the bar grid will read it.
 
 ## Rhythm pattern names
 
@@ -78,7 +78,7 @@ The line under the BPM in the Beat HUD names the rhythm. It now shows four on th
 
 ### How it was scored
 
-No dataset labels drum patterns, so the labels are a proxy from each track's genre (`scripts/section-eval/pattern-labels.py`, which writes the mapping and its weaknesses down): techno, house, trance and their kin to four on the floor; dubstep to half time; drum and bass and breaks to breakbeat (named "syncopated" by the app, which has no breakbeat name). Other genres are left out. The weak points: the label is per track while the name is per reading, so a breakdown without a kick counts against a techno track; genres come from a store, not from listening to the drums. Raveform's sections help with the first: its drop sections are where the full pattern plays, so they are scored separately ("drops").
+No dataset labels drum patterns, so the labels are a proxy from each track's genre (`packages/beatsense/training/pattern-labels.py`, which writes the mapping and its weaknesses down): techno, house, trance and their kin to four on the floor; dubstep to half time; drum and bass and breaks to breakbeat (named "syncopated" by the app, which has no breakbeat name). Other genres are left out. The weak points: the label is per track while the name is per reading, so a breakdown without a kick counts against a techno track; genres come from a store, not from listening to the drums. Raveform's sections help with the first: its drop sections are where the full pattern plays, so they are scored separately ("drops").
 
 `pattern-eval.mts` replays band levels exactly as `AudioFeed` runs them and records both names every 500 ms; `pattern-score.py` prints the confusion matrix. "Right" is the share of readings named as the proxy says (an unnamed reading counts as wrong). Everything was tuned on half the tracks (Raveform folds 0 to 3, GiantSteps by a hash of the id) and the numbers below are the other half.
 
@@ -125,7 +125,7 @@ What did not help:
 
 The names above were shown whenever the drums played, so "syncopated" fired in every four on the floor breakdown: on the held-out half, a shown "syncopated" was right 31% of the time on Raveform and 35% on GiantSteps. The Beat HUD now shows a name only when the model behind it is confident and holds it so it does not flicker. It also added the tempo range the rhythm was played at, until that text was removed (see Tempo ranges below).
 
-- **Model.** `readRhythm` (`rhythm-pattern.ts`) is a multinomial logistic regression (`rhythm-model.json`, fitted by `scripts/section-eval/rhythm-fit.py`) over 61 features of the last 12 s: per band, hits per beat and how often its hits repeat 1/4, 1/3, 1/2, 3/4, 1, 1.5, 2, 2.5, 3 and 4 beats later (40 ms tolerance), and where the hats fall after the kick. Classes four on the floor, breakbeat (drum and bass, breaks) and half time (dubstep). The BPM is not a feature, so the name says what the drums do, not what the tempo suggests. Half time is never shown; it is there so dubstep-like readings have somewhere to go.
+- **Model.** `readRhythm` (`rhythm-pattern.ts`) is a multinomial logistic regression (`rhythm-model.json`, fitted by `packages/beatsense/training/rhythm-fit.py`) over 61 features of the last 12 s: per band, hits per beat and how often its hits repeat 1/4, 1/3, 1/2, 3/4, 1, 1.5, 2, 2.5, 3 and 4 beats later (40 ms tolerance), and where the hats fall after the kick. Classes four on the floor, breakbeat (drum and bass, breaks) and half time (dubstep). The BPM is not a feature, so the name says what the drums do, not what the tempo suggests. Half time is never shown; it is there so dubstep-like readings have somewhere to go.
 - **Names and thresholds.** Four on the floor at confidence 0.7 (chosen on the tune half for at least 90% precision on every set), breakbeat at 0.85 (about 80% precision, chosen for coverage), two-step at 0.95 (a breakbeat read that surely is nearly always drum and bass, whose kick plays 1 and the "and" of 3).
 - **Hold.** `RhythmLabeler` reads every 500 ms however often it is asked. A name shows after 4 confident readings in a row (2 s), and clears after 6 readings without it (3 s), so a fill or a dropped kick does not blank it.
 - **Tempo ranges (removed 2026-11-09, the user did not want the text in the Beat HUD; kept here for the record).** Four on the floor at 115 to 130 BPM is "house & techno tempo", at 137 to 150 "trance tempo"; breakbeat and two-step at 160 to 185 "drum & bass tempo". Nothing between ranges: at 130 to 137 techno, trance and mainstage overlap too much to say. The ranges come from the labelled tempos per genre in GiantSteps and Raveform (techno median 126, house 122 to 125, trance 132 to 139, psy trance 147, drum and bass 172 to 174). "House tempo" alone was tried first: the readings it labelled were house genres only 34 to 50% of the time, because techno sits at the same tempo.
@@ -176,6 +176,6 @@ What did not make the bar, and why:
 ## Verification
 
 - `tempo-tracker.test.ts`: the right tempo at 30, 60 and 144 fps, dotted hats not taken for the beat, steady on a steady track, one clean switch on a real tempo change, held through a breakdown, nothing in silence, the same at a tenth of the level.
-- `scripts/section-eval/bpm-eval.mts` and `bpm-score.py` against the GiantSteps labels.
+- `packages/beatsense/training/bpm-eval.mts` and `bpm-score.py` against the GiantSteps labels.
 - `rhythm-pattern.test.ts`: four on the floor with and without the rest of the kit, with a stray bass note and at 124 to 174 BPM, a two-step read as breakbeat (and as two-step without eighth hats), nothing without a tempo or hits, a name held back below its confidence threshold, and the labeler's 2 s hold, 3 s release and fixed step. `beat.test.ts`: each band's onsets kept, 100 ms dead time, trimmed to 12 s.
-- `scripts/section-eval/pattern-eval.mts`, `pattern-rename.mts`, `pattern-labels.py` and `pattern-score.py` against the genre proxies (Raveform, GiantSteps clean and laptop, Ballroom); `rhythm-features.mts`, `rhythm-fit.py` and `rhythm-names.py` for the model, its precision and coverage and the tempo ranges.
+- `packages/beatsense/training/pattern-eval.mts`, `pattern-rename.mts`, `pattern-labels.py` and `pattern-score.py` against the genre proxies (Raveform, GiantSteps clean and laptop, Ballroom); `rhythm-features.mts`, `rhythm-fit.py` and `rhythm-names.py` for the model, its precision and coverage and the tempo ranges.

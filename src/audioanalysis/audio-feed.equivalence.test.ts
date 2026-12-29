@@ -5,7 +5,7 @@
 //
 //   pnpm vitest run src/audioanalysis/audio-feed.equivalence.test.ts
 //   UPDATE_GOLDEN=1 ...      rewrites the golden (only for an intended change in the analysis output)
-//   SECTION_LOG_OUT=<file>   also writes the section tracker's recording as a section log, for scripts/section-eval/replay-log.mts
+//   SECTION_LOG_OUT=<file>   also writes the section tracker's recording as a section log, for packages/beatsense/training/replay-log.mts
 import { createHash, type Hash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -287,7 +287,7 @@ const run = async (): Promise<EquivalenceResult> => {
   }
   coverage.beatListenerCalls = beatListenerCalls
 
-  // The recording, replayed tick by tick through a fresh tracker the way scripts/section-eval/replay-log.mts does.
+  // The recording, replayed tick by tick through a fresh tracker the way packages/beatsense/training/replay-log.mts does.
   const ticks = sectionTracker.getRecording()
   coverage.recordedTicks = ticks.length
   const recording = createHash('sha256')
