@@ -4,6 +4,7 @@ import { LabelButtons } from '../LabelButtons'
 import type { LocalPlayer } from '../player/localPlayer'
 import { useSongKeys } from '../player/useSongKeys'
 import { countLabels, isRiserOpen, LABEL_INFO, openSection, type LabelAction } from '../recording/labels'
+import { isTyping } from '../recording/hotkeys'
 import { nudgeStepMs } from '../recording/labelEdits'
 import { labelMarks } from '../recording/songMarks'
 import { formatTime, type View } from '../recording/timeline'
@@ -38,6 +39,9 @@ export const QueueTimeline = ({ player, labelling, actions }: QueueTimelineProps
   useEffect(() => {
     if (selectedId === null) return undefined
     const handleKey = (event: KeyboardEvent): void => {
+      const { target, ctrlKey, metaKey, altKey } = event
+      const targetType = target instanceof HTMLInputElement ? target.type : undefined
+      if (ctrlKey || metaKey || altKey || (target instanceof HTMLElement && isTyping({ targetTag: target.tagName, targetType }))) return
       if (event.key === 'Delete' || event.key === 'Backspace') remove(selectedId)
       else if (event.key === 'Escape') select(null)
       else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') nudge(selectedId, nudgeStepMs(view, plotWidth, event.shiftKey) * (event.key === 'ArrowLeft' ? -1 : 1))

@@ -237,7 +237,7 @@ export class LabSession {
    */
   startRecording = (): void => {
     if (!this.clock || !this.host || this.recorder.isRecording()) return
-    this.recorder.start(this.clock.now())
+    this.recorder.start(this.audioNow())
     this.lastLabel = null
     this.file = null
     this.exported = false
@@ -246,7 +246,7 @@ export class LabSession {
   /** Stops the recording and makes its file, with the section tracker's ticks from the session. */
   stopRecording = (): LabSessionFile | null => {
     if (!this.clock || !this.host || !this.recorder.isRecording()) return null
-    this.recorder.stop(this.clock.now())
+    this.recorder.stop(this.audioNow())
     this.file = this.recorder.toFile({
       sectionTicks: this.host.analysers.sectionTracker.getRecording(),
       sampleRate: this.context?.sampleRate ?? null,
@@ -293,7 +293,7 @@ export class LabSession {
    */
   addLabel = (action: LabelAction): Label | null => {
     if (!this.context) return null
-    const label = this.recorder.addLabel(labelKindFor(action, this.recorder.getLabels()), this.analysisMs(this.context.currentTime))
+    const label = this.recorder.addLabel(labelKindFor(action, this.recorder.getLabels()), this.audioNow())
     if (label) this.lastLabel = label
     return label
   }
@@ -370,6 +370,9 @@ export class LabSession {
     }
     this.player = new LocalPlayer(context, { speakers: context.destination, analysis: capture.input, onMode: muteMicFor }, this.analysisMs)
   }
+
+  /** The analysis clock now, ms, read off the audio context: what a recording and its labels are stamped with. */
+  private audioNow = (): number => this.analysisMs(this.context?.currentTime ?? 0)
 
   /** An audio context time (seconds) on the analysis clock (ms). */
   private analysisMs = (seconds: number): number => seconds * 1000 - (Number.isFinite(this.contextLagMs) ? this.contextLagMs : 0)

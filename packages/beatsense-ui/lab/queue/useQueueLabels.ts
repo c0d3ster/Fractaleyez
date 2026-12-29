@@ -15,6 +15,8 @@ export type QueueLabels = {
   bounds: TimeBounds
   selectedId: number | null
   edited: boolean
+  /** Whether the song is open, so it can be labelled and saved. */
+  ready: boolean
   /** Whether beatsense is still going through the song. */
   analysing: boolean
   saving: boolean
@@ -27,8 +29,11 @@ export type QueueLabels = {
   /** Takes back the last change, whatever it was. */
   undo: () => void
   canUndo: boolean
-  /** Saves the song once beatsense is through it; `reveal` first keeps the labels as made by ear, `noDrops` notes that it has none. */
-  save: (how?: { reveal?: boolean; noDrops?: boolean }) => Promise<void>
+  /**
+   * Saves the song once beatsense is through it; `reveal` first keeps the labels as made by ear, `noDrops` notes that it has none. Resolves to
+   * whether that was everything: false when a label changed while it was being written.
+   */
+  save: (how?: { reveal?: boolean; noDrops?: boolean }) => Promise<boolean>
 }
 
 const NO_BOUNDS: TimeBounds = { startMs: 0, endMs: 1 }
@@ -47,6 +52,9 @@ export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: st
   const nextIdRef = useRef(1)
   const [history] = useState(() => new UndoHistory<readonly Label[]>())
   const baseRef = useRef<Promise<LabSessionFile> | null>(null)
+  // Runs the song's analysis (again), when it had to be analysed.
+  const analyseRef = useRef<(() => Promise<LabSessionFile>) | null>(null)
+  const [ready, setReady] = useState(false)
 
   const show = useCallback((session: LabSessionFile): void => {
     history.clear()
@@ -61,6 +69,8 @@ export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: st
     if (phase !== 'running' || list === undefined || id === undefined) return undefined
     let current = true
     baseRef.current = null
+    analyseRef.current = null
+    setReady(false)
     history.clear()
     labelsRef.current = []
     setLabels([])
@@ -69,13 +79,15 @@ export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: st
     setEdited(false)
     setAnalysing(false)
     setError(null)
-    openQueueSong({ list, id }).then(async ({ session, analysis }) => {
+    openQueueSong({ list, id }).then(async ({ session, analyse }) => {
       if (!current) return
       show(session)
-      baseRef.current = analysis ?? Promise.resolve(session)
-      if (!analysis) return
+      analyseRef.current = analyse
+      baseRef.current = analyse ? analyse() : Promise.resolve(session)
+      setReady(true)
+      if (!analyse) return
       setAnalysing(true)
-      await analysis
+      await baseRef.current
       if (current) setAnalysing(false)
     }).catch((err: unknown) => {
       if (!current) return
@@ -92,11 +104,12 @@ export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: st
     if (list === undefined || id === undefined || edited || saving) return undefined
     const handleFocus = (): void => {
       const before = baseRef.current
+      const labelsBefore = labelsRef.current
       if (!before) return
       before.then(async (base) => {
         if (base.earLabels === undefined) return
         const session = parseSessionFile(await (await fetchSession({ list, id })).text())
-        if (baseRef.current !== before) return
+        if (baseRef.current !== before || labelsRef.current !== labelsBefore) return
         baseRef.current = Promise.resolve(session)
         show(session)
       }).catch((err: unknown) => setError(messageOf(err)))
@@ -144,12 +157,17 @@ export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: st
   const move = useCallback((labelId: number, t: number): void => change(moveLabel(labelsRef.current, labelId, t, bounds), `move ${labelId}`), [change, bounds])
   const nudge = useCallback((labelId: number, deltaMs: number): void => change(nudgeLabel(labelsRef.current, labelId, deltaMs, bounds), `move ${labelId}`), [change, bounds])
 
-  const save = useCallback(async ({ reveal = false, noDrops = false }: { reveal?: boolean; noDrops?: boolean } = {}): Promise<void> => {
-    if (list === undefined || id === undefined || !baseRef.current) return
+  const save = useCallback(async ({ reveal = false, noDrops = false }: { reveal?: boolean; noDrops?: boolean } = {}): Promise<boolean> => {
+    if (list === undefined || id === undefined || !baseRef.current) throw new Error('The song is still loading.')
     setSaving(true)
     setError(null)
     try {
-      const own = await baseRef.current
+      const own = await baseRef.current.catch((err: unknown) => {
+        // The background run failed: once more, so the labels can still be saved.
+        if (!analyseRef.current) throw err
+        baseRef.current = analyseRef.current()
+        return baseRef.current
+      })
       const made = labelsRef.current
       const session = settled({
         ...withLabels(own, made),
@@ -159,8 +177,10 @@ export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: st
       await putSession({ list, id }, session)
       baseRef.current = Promise.resolve(session)
       // A label added while it was being written still has to be saved.
-      if (labelsRef.current === made) setEdited(false)
+      const everything = labelsRef.current === made
+      if (everything) setEdited(false)
       markSaved(id, statusOf(session))
+      return everything
     } catch (err) {
       setError(`Not saved: ${messageOf(err)}`)
       throw err
@@ -169,5 +189,5 @@ export const useQueueLabels = (phase: LabPhase, list: string | undefined, id: st
     }
   }, [list, id, markSaved])
 
-  return { labels, bounds, selectedId, edited, analysing, saving, error, select, add, move, nudge, remove, undo, canUndo: history.size() > 0, save }
+  return { labels, bounds, selectedId, edited, ready, analysing, saving, error, select, add, move, nudge, remove, undo, canUndo: history.size() > 0, save }
 }

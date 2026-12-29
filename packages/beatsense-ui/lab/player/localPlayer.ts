@@ -41,6 +41,8 @@ export class LocalPlayer {
   private mode: PlayerMode = 'mic'
   private loop: PlaybackLoop | null = null
   private loading = false
+  /** Counts loads, so one that finishes after a newer one began is dropped. */
+  private loads = 0
   private error: string | null = null
   /** Where the song was when playback last stopped, for a resume and for the position while paused. */
   private pausedAtMs = 0
@@ -78,18 +80,22 @@ export class LocalPlayer {
   load = async (file: File): Promise<void> => {
     this.endScrub()
     this.pause()
+    const load = ++this.loads
     this.loading = true
     this.error = null
     try {
       const buffer = await this.context.decodeAudioData(await file.arrayBuffer())
+      // Another file was picked meanwhile.
+      if (load !== this.loads) return
       this.buffer = buffer
       this.file = { name: file.name, durationMs: buffer.duration * 1000, size: file.size }
       this.loop = null
       this.pausedAtMs = 0
     } catch (err) {
+      if (load !== this.loads) return
       this.error = `${file.name} could not be decoded: ${err instanceof Error ? err.message : String(err)}`
     } finally {
-      this.loading = false
+      if (load === this.loads) this.loading = false
     }
   }
 
@@ -121,8 +127,13 @@ export class LocalPlayer {
     window.clearInterval(timer)
     const position = toMs ?? this.positionMs()
     this.scrubbing = null
-    if (!playOn) this.pause()
-    if (!playOn || toMs !== null) this.seek(position)
+    if (!playOn) {
+      this.pause()
+      this.seek(position)
+    } else if (toMs !== null) {
+      // Started, not sought: the piece playing may have reached the song's end and stopped.
+      this.start(position)
+    }
   }
 
   private playPiece = (): void => {

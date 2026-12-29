@@ -73,6 +73,8 @@ const allPasses = (song: LabSongFile): Set<number> => new Set(song.passes.map((_
  */
 export const ReviewPage = (): React.ReactElement => {
   const [song, setSong] = useState<LabSongFile | null>(null)
+  /** The queue song on the page, until another file is opened. */
+  const [queueSong, setQueueSong] = useState(QUEUE_SONG)
   /** The file it came from, and whether that was a session (a song of one pass from a session exports as a session again). */
   const [source, setSource] = useState<{ name: string; session: boolean } | null>(null)
   const [shown, setShown] = useState<ReadonlySet<number>>(new Set())
@@ -115,7 +117,7 @@ export const ReviewPage = (): React.ReactElement => {
     ]
   }, [labels, bounds, revealed, data, results])
   const shownData = useMemo(() => {
-    if (!data || QUEUE_SONG === null) return data
+    if (!data || queueSong === null) return data
     return { ...data, sources: sources.filter(({ key }) => !hidden.has(key)).map(({ key, marks }) => ({ name: SOURCE_NAMES[key], marks })) }
   }, [data, sources, hidden])
   const groups = useMemo(() => groupLabels(labels), [labels])
@@ -138,7 +140,7 @@ export const ReviewPage = (): React.ReactElement => {
     setEdited(true)
   }, [])
 
-  const open = useCallback(async (picked: File): Promise<void> => {
+  const open = useCallback(async (picked: File, ofQueue: boolean = false): Promise<void> => {
     if (edited && !window.confirm(DISCARD_EDITS_TEXT)) return
     const request = ++openCount.current
     try {
@@ -147,6 +149,11 @@ export const ReviewPage = (): React.ReactElement => {
       const next = parseLabFile(text, picked.name)
       const { startMs, endMs } = songBounds(next)
       history.clear()
+      if (!ofQueue) {
+        setQueueSong(null)
+        analysisRef.current = null
+        setAnalysing(false)
+      }
       songRef.current = next
       setSong(next)
       setSource({ name: picked.name, session: next.passes.length === 1 && !/\.song\.json$/i.test(picked.name) })
@@ -164,19 +171,21 @@ export const ReviewPage = (): React.ReactElement => {
   // The queue's song opens by itself, once.
   const openedRef = useRef(false)
   useEffect(() => {
-    if (QUEUE_SONG === null || openedRef.current) return
+    if (queueSong === null || openedRef.current) return
     openedRef.current = true
-    openQueueSong(QUEUE_SONG).then(async ({ session: opened, analysis }) => {
-      await open(new File([serializeSessionFile(opened)], `${QUEUE_SONG.id}.json`))
-      if (!analysis) return
+    openQueueSong(queueSong).then(async ({ session: opened, analyse }) => {
+      await open(new File([serializeSessionFile(opened)], `${queueSong.id}.json`), true)
+      if (!analyse) return
+      const opening = openCount.current
       setAnalysing(true)
       // The labels made meanwhile stay; everything else is the analysis's.
-      analysisRef.current = analysis.then((session) => {
+      analysisRef.current = analyse().then((session) => {
         const current = songRef.current
         const pass = current?.passes[0]
-        if (!current || !pass) return
+        // Another file was opened meanwhile.
+        if (!current || !pass || opening !== openCount.current) return
         const { labels: made, editedAt } = pass.session
-        const next = { ...current, passes: [{ ...pass, session: { ...session, labels: made, ...(editedAt ? { editedAt } : {}) } }] }
+        const next = { ...current, passes: [{ ...pass, session: { ...session, labels: made, ...(editedAt ? { editedAt } : {}) } }, ...current.passes.slice(1)] }
         songRef.current = next
         setSong(next)
         setAnalysing(false)
@@ -186,8 +195,8 @@ export const ReviewPage = (): React.ReactElement => {
   }, [open])
 
   useEffect(() => {
-    if (QUEUE_SONG === null || !revealed) return
-    fetchResults(QUEUE_SONG).then(setResults).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+    if (queueSong === null || !revealed) return
+    fetchResults(queueSong).then(setResults).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }, [revealed])
 
   /** The queue song's session as it stands, once beatsense is through the song. */
@@ -201,6 +210,15 @@ export const ReviewPage = (): React.ReactElement => {
     const session = songRef.current?.passes[0]?.session
     if (!session) throw new Error('There is no song open.')
     return session
+  }
+
+  /** Saves the queue song; whether that was everything (false when a label changed while it was being written). */
+  const saveQueueSong = async (target: SongRef): Promise<boolean> => {
+    const session = await finishedSession()
+    await putSession(target, session)
+    const everything = songRef.current?.passes[0]?.session === session
+    if (everything) setEdited(false)
+    return everything
   }
 
   const addPassFile = useCallback(async (picked: File): Promise<void> => {
@@ -312,9 +330,9 @@ export const ReviewPage = (): React.ReactElement => {
   }, [])
 
   const handleSaveAndClose = (): void => {
-    if (QUEUE_SONG === null) return
-    finishedSession().then((session) => putSession(QUEUE_SONG, session)).then(() => {
-      setEdited(false)
+    if (queueSong === null) return
+    saveQueueSong(queueSong).then((everything) => {
+      if (!everything) return
       leavingRef.current = true
       // Only a tab the lab opened may close itself.
       window.close()
@@ -324,15 +342,16 @@ export const ReviewPage = (): React.ReactElement => {
 
   /** Keeps the labels made by ear in the file, saves it, and shows the models' results from then on. */
   const handleReveal = (): void => {
-    if (QUEUE_SONG === null) return
+    if (queueSong === null) return
     finishedSession().then(async (finished) => {
       const session: LabSessionFile = { ...finished, earLabels: finished.labels }
-      await putSession(QUEUE_SONG, session)
+      await putSession(queueSong, session)
       const current = songRef.current
       const pass = current?.passes[0]
       if (!current || !pass) return
+      const everything = pass.session.labels === finished.labels
       update({ ...current, passes: [{ ...pass, session: { ...pass.session, earLabels: session.earLabels } }, ...current.passes.slice(1)] })
-      setEdited(false)
+      if (everything) setEdited(false)
     }).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }
 
@@ -410,9 +429,8 @@ export const ReviewPage = (): React.ReactElement => {
 
   const handleExport = (): void => {
     if (!song || !source) return
-    if (QUEUE_SONG !== null && !multiPass && source.name === `${QUEUE_SONG.id}.json`) {
-      finishedSession().then((session) => putSession(QUEUE_SONG, session))
-        .then(() => setEdited(false))
+    if (queueSong !== null && !multiPass && source.name === `${queueSong.id}.json`) {
+      saveQueueSong(queueSong)
         .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       return
     }
@@ -457,7 +475,7 @@ export const ReviewPage = (): React.ReactElement => {
             />
           </label>
           <button type='button' className='lab-button' onClick={handleExport} disabled={!song}>
-            {QUEUE_SONG !== null && !multiPass ? 'Save' : !multiPass && source?.session ? 'Export session' : 'Export song'}{edited ? ' *' : ''}
+            {queueSong !== null && !multiPass ? 'Save' : !multiPass && source?.session ? 'Export session' : 'Export song'}{edited ? ' *' : ''}
           </button>
           <button type='button' className='lab-button' onClick={handleUndo} disabled={history.size() === 0} title='Take back the last change to a label'>
             Undo <kbd>Ctrl Z</kbd>
@@ -465,9 +483,9 @@ export const ReviewPage = (): React.ReactElement => {
           <a className='lab-link' href='./'>Lab</a>
         </div>
         <p className='lab-status' role='status'>
-          {!song && !error && QUEUE_SONG !== null && <span>Loading the song...</span>}
+          {!song && !error && queueSong !== null && <span>Loading the song...</span>}
           {analysing && <span>{waiting ? 'Saves as soon as beatsense is through the song...' : 'beatsense is going through the song in the background; label away.'}</span>}
-          {!song && !error && QUEUE_SONG === null && <span>Open or drop a session exported from the lab, or a song. Drop more sessions of the same song to add passes.</span>}
+          {!song && !error && queueSong === null && <span>Open or drop a session exported from the lab, or a song. Drop more sessions of the same song to add passes.</span>}
           {song && reference && (
             <>
               <label className='review-title'>
@@ -508,10 +526,10 @@ export const ReviewPage = (): React.ReactElement => {
               )
             })}
           </div>
-          {QUEUE_SONG !== null && !multiPass && (
-            <QueueReviewBar song={QUEUE_SONG} revealed={revealed} onReveal={handleReveal} onAdd={handleAdd} positionMs={playheadMs} onPosition={handlePosition} onPlayer={setPlayer} arrowsSeek={selectedId === null} onSaveAndClose={handleSaveAndClose} />
+          {queueSong !== null && !multiPass && (
+            <QueueReviewBar song={queueSong} revealed={revealed} onReveal={handleReveal} onAdd={handleAdd} positionMs={playheadMs} onPosition={handlePosition} onPlayer={setPlayer} arrowsSeek={selectedId === null} onSaveAndClose={handleSaveAndClose} />
           )}
-          {revealed && <SourceTable sources={sources} hidden={hidden} onToggle={handleToggleSource} />}
+          {revealed && queueSong !== null && <SourceTable sources={sources} hidden={hidden} onToggle={handleToggleSource} />}
           <SessionTimeline
             data={shownData}
             bounds={bounds}
