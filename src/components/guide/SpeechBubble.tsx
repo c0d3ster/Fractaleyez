@@ -19,7 +19,8 @@ export type SpeechBubbleProps = {
   option?: { label: string; checked: boolean; onChange: (checked: boolean) => void }
   /** What the way out says, when it isn't "Skip tour". */
   skipLabel?: string
-  onSkip: () => void
+  /** The way out, for as long as there is one. */
+  onSkip?: () => void
 }
 
 /** What the eye says, with its step and buttons. EyeGuide places it and gives it its tail. */
@@ -57,7 +58,7 @@ export const SpeechBubble = ({ name, step, beat, line, primary, option, skipLabe
         </label>
       )}
       <div className='speech-bubble__buttons'>
-        <button type='button' className='speech-bubble__skip' onClick={onSkip}>{skipLabel}</button>
+        {onSkip && <button type='button' className='speech-bubble__skip' onClick={onSkip}>{skipLabel}</button>}
         {primary && <button ref={primaryRef} type='button' className='speech-bubble__primary' aria-describedby={takesFocus ? lineId : undefined} onClick={primary.onClick}>{primary.label}</button>}
       </div>
     </div>

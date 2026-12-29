@@ -49,6 +49,7 @@ const LogoSpritePickerInner = ({ updateLogoSprite, applyUserReference, releaseUs
         referenceSelected={userReferenceStandIn.logo !== null}
         onPickReference={() => void applyUserReference('logo')}
         noun='logo'
+        target='logo-images'
       />
     </div>
   )

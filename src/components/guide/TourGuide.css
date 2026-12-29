@@ -1,0 +1,10 @@
+/* The fade makes this a layer of its own, so it takes the guide's place in the stack (960). */
+.tour-guide {
+  position: relative;
+  z-index: 960;
+  animation: tour-guide-in 0.4s ease;
+}
+
+@keyframes tour-guide-in {
+  from { opacity: 0; }
+}

@@ -6,6 +6,7 @@ import { useConfigContext } from '../config/context/ConfigProvider'
 import { ConfigSectionItems } from '../config/ConfigSectionItems'
 import { AudioAnalysis } from '../huds/AudioAnalysis'
 import { LayerUndoBar } from '../config/LayerUndoBar'
+import { tourTarget } from '../../tour/tourTargets'
 import { useLayerStack } from '../config/useLayerStack'
 import { PreviewLockFrame } from '../presets/PreviewLockFrame'
 import { Presets, type PresetSelection } from '../presets/Presets'
@@ -16,7 +17,7 @@ import type { LayerSubTab } from '../config/subTabs'
 import { BackIcon, LayerPage, LayerPageHead } from './LayerPage'
 import { LayersTab, LayerTotal } from './LayersTab'
 import { ConfigMenuTabBody } from './MenuTabs'
-import { setMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './menuBus'
+import { setMenuOpen, subscribeCloseMenu, subscribeOpenAccount, subscribeOpenMenu } from './menuBus'
 import { rememberedMenu, rememberMenu } from './menuMemory'
 import { ADD_LAYER_PAGE, MENU_TAB_LABELS, MENU_TABS, type MenuTab, menuSheetReducer, scrollLeftToShow } from './menuSheetState'
 import { SCROLL_FADE_PX } from './scrollFades'
@@ -105,7 +106,7 @@ const PresetsTab = (): React.ReactElement => {
 const AudioTab = (): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   return (
-    <div className='menu-config-items'>
+    <div className='menu-config-items' {...tourTarget('section-audio')}>
       <ConfigSectionItems name='audio' onChange={updateConfigItem} />
       <AudioAnalysis surface='mobile' />
     </div>
@@ -143,6 +144,7 @@ export const MenuSheet = (): React.ReactElement | null => {
   useEffect(() => subscribeOpenMenu((page) => dispatch({ type: 'open', page })), [])
   // One sheet at a time: the badge's account sheet takes over from this one.
   useEffect(() => subscribeOpenAccount(() => dispatch({ type: 'close' })), [])
+  useEffect(() => subscribeCloseMenu(() => dispatch({ type: 'close' })), [])
 
   // The menu bus pauses the gestures while this is true (main.ts), so the sheet does not pause them itself.
   useEffect(() => setMenuOpen(open), [open])
@@ -176,7 +178,7 @@ export const MenuSheet = (): React.ReactElement | null => {
 
   return (
     <BottomSheet open={open} onClose={close} label='Menu' head={renderHead()} className='menu-sheet'>
-      <div data-menu-page={layerPage ?? (adding ? ADD_LAYER_PAGE : tab)}>
+      <div data-menu-page={layerPage ?? (adding ? ADD_LAYER_PAGE : tab)} {...tourTarget('menu-sheet')}>
         {/* Presets stay usable during a premium preview, as in the sidebar; the config controls are locked. */}
         {tab === 'presets'
           ? <PresetsTab />

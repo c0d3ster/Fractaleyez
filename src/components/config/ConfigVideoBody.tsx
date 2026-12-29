@@ -7,6 +7,7 @@ import { useConfigSelector } from './context/useConfigSelector'
 import { AppConfig } from '../../config/configDefaults'
 import { isLiveClip, LIVE_CLIP } from '../../config/video.config'
 import { cameraSource, CameraState } from '../../visualization/camera-source'
+import { tourTarget } from '../../tour/tourTargets'
 import { clipThumbOf } from '../../utils/clipThumb'
 
 type ClipRowProps = {
@@ -104,7 +105,7 @@ const LiveCard = ({ active, onToggle }: Omit<ClipRowProps, 'clip'>): React.React
   const { status } = useCameraState()
 
   return (
-    <div className='config-checkbox-container clip-card-container'>
+    <div className='config-checkbox-container clip-card-container' {...tourTarget('camera')}>
       <input type='checkbox' id={LIVE_CLIP} checked={active} onChange={onToggle} />
       <label
         htmlFor={LIVE_CLIP}
@@ -175,7 +176,7 @@ const ConfigVideoBodyInner = ({ LiveExtras = DesktopLiveExtras, updateVideoClips
 
   return (
     <>
-      <div className='clip-grid'>
+      <div className='clip-grid' {...tourTarget('clips')}>
         {allClips.map((clip) => (isLiveClip(clip) ? (
           <LiveCard key={clip} active={clips.includes(clip)} onToggle={() => toggle(clip)} />
         ) : (

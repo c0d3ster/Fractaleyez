@@ -4,6 +4,8 @@ import { pathToSlider } from '../../visualization/tour-path'
 import './ShapePad.css'
 import '../upgrade/premiumOutline.css'
 import { mainWindow, Pad, PadPoint } from './Pad'
+import { tourEvents } from '../../tour/tourEvents'
+import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { subscribeUiTick } from '../../utils/uiTicker'
 import { colorConfig } from '../../config/color.config'
@@ -223,6 +225,8 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
       if (phase === 'start') requestUpgrade(MANUAL_UPGRADE_REASON)
       return
     }
+    // Not a config item, so ConfigProvider doesn't see it.
+    if (phase === 'start') tourEvents.emit({ type: 'pick', pick: 'shape' })
     const { mapView } = family
     mainWindow().setJuliaShape?.(
       mapView.reMin + point.x * (mapView.reMax - mapView.reMin),
@@ -254,7 +258,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
 
   const modeSwitch = <ShapeModeSwitch manual={readout.manual} manualLocked={manualLocked} onTour={handleReset} onManual={handleManual} />
   const chips = (
-    <div className='shape-pad-chips'>
+    <div className='shape-pad-chips' {...tourTarget('shapes')}>
       {family.famousShapes.map(({ name, tourStop }) => (
         <button
           key={name}

@@ -11,6 +11,9 @@ import { useOpenCategories } from '../config/useOpenCategories'
 import { readHotkey } from '../../config/hotkeys'
 import { bootLoader } from '../../loader'
 import { afterStartup, useAfterStartup } from '../../utils/afterStartup'
+import { tourTarget } from '../../tour/tourTargets'
+import { type SidebarSection, subscribeCloseSidebar, subscribeOpenSidebar } from './sidebarBus'
+import { useSectionScroll } from './useSectionScroll'
 import { SLIDE_OUT_MS, shouldRenderConfigBody, canParkConfigBody } from './configBodyParking'
 
 // The config controls are a chunk of their own, loaded (and mounted, hidden) in idle time after startup, or at once when the sidebar opens
@@ -63,6 +66,17 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
     }
     setTabVisible(true)
   }, [])
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const scrollToSection = useSectionScroll(scrollRef)
+  useEffect(() => subscribeOpenSidebar((section?: SidebarSection) => {
+    setSidebarVisible(true)
+    if (!section) return
+    if (section !== 'presets') openCategory(section)
+    scrollToSection(section)
+  }), [openCategory, scrollToSection])
+  // One that was never open stays as it is, without the slide.
+  useEffect(() => subscribeCloseSidebar(() => setSidebarVisible((prev) => prev && false)), [])
 
   const toggleSidebar = useCallback(() => setSidebarVisible((prev) => !prev), [])
 
@@ -125,7 +139,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
           onClick={toggleSidebar}>
           Menu
         </button>
-        <div className='sidebar-scroll'>
+        <div ref={scrollRef} className='sidebar-scroll'>
           <div className='flow-root'>
             <div className='sidebar-title-row'>
               <h2 className='sidebar-title'>Presets</h2>
@@ -140,6 +154,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
             <h2 className='sidebar-title'>Configuration</h2>
             <button
               className={expandConfigClasses}
+              {...tourTarget('popout')}
               onClick={handleSetConfigWindow}>
               ⤢
             </button>

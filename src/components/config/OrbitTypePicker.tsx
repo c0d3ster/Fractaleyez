@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef } from 'react'
 
 import { configDefaults } from '../../config/configDefaults'
 import { getOrbitType, knobsAfterSwitch, ORBIT_KNOBS, ORBIT_TYPES, orbitTypesEnabled, type OrbitKnob, type OrbitParams, type OrbitType } from '../../visualization/orbit-types'
+import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
@@ -116,7 +117,7 @@ const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePi
     })
   }, [updateConfigItem])
   return (
-    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}${compact ? ' orbit-types--compact' : ''}`}>
+    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}${compact ? ' orbit-types--compact' : ''}`} {...tourTarget('types-orbit')}>
       <div className='fractal-types__row' role='group' aria-label='Orbit type'>
         {ORBIT_TYPES.map((each, index) => (
           <TypeButton key={each.key} type={each} index={index} selected={index === current} onPick={handlePick} />

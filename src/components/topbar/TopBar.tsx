@@ -3,6 +3,9 @@ import classNames from 'classnames'
 import { SignInButton, UserButton, useUser } from '@clerk/clerk-react'
 import './TopBar.css'
 
+import { startTour } from '../../tour'
+import { useCanTakeTour } from '../guide'
+import { TourIcon } from './TourIcon'
 import { PROFILE_PAGES } from '../settings/profilePages'
 
 const TRIGGER_Y_PX = 100
@@ -11,6 +14,7 @@ const TRIGGER_X_FROM_RIGHT_PX = 200
 
 export const TopBar = (): React.ReactElement => {
   const { isSignedIn, isLoaded } = useUser()
+  const canTakeTour = useCanTakeTour()
   const [visible, setVisible] = useState(false)
   const hideTimerRef = useRef<number | null>(null)
 
@@ -66,10 +70,20 @@ export const TopBar = (): React.ReactElement => {
                   <Page />
                 </UserButton.UserProfilePage>
               ))}
+              {canTakeTour && (
+                <UserButton.MenuItems>
+                  <UserButton.Action label='Take the tour' labelIcon={<TourIcon />} onClick={startTour} />
+                </UserButton.MenuItems>
+              )}
             </UserButton>
-            : <SignInButton mode='modal'>
-              <button className='topbar-signin-btn'>Sign In</button>
-            </SignInButton>
+            : (
+              <>
+                {canTakeTour && <button type='button' className='topbar-signin-btn' onClick={startTour}>Take the tour</button>}
+                <SignInButton mode='modal'>
+                  <button className='topbar-signin-btn'>Sign In</button>
+                </SignInButton>
+              </>
+            )
         )}
       </div>
     </div>

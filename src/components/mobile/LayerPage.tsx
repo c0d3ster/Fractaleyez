@@ -18,6 +18,7 @@ import { LogoSpritePicker } from '../config/LogoSpritePicker'
 import { LogoTypePicker } from '../config/LogoTypePicker'
 import { LogoMotionChips } from '../config/LogoConfigBody'
 import { LogoOutlineControls, showsLogoOutlines } from '../config/LogoOutlineControls'
+import { tourTarget } from '../../tour/tourTargets'
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
 import { ShapePad } from '../config/ShapePad'
@@ -219,7 +220,7 @@ type LayerPageProps = { layer: LayerType; subTab: LayerSubTab | null }
 export const LayerPage = ({ layer, subTab }: LayerPageProps): React.ReactElement => {
   const { current } = useLayerSubTabs(layer, subTab)
   return (
-    <div className='menu-layer-page' data-layer-page={layer} data-layer-subtab-page={current ?? layer}>
+    <div className='menu-layer-page' {...tourTarget(`section-${layer}`)} data-layer-page={layer} data-layer-subtab-page={current ?? layer}>
       {/* Keyed by sub-tab, so each one-slider section opens on its first setting. */}
       <PageBody key={current ?? layer} layer={layer} subTab={current} />
     </div>

@@ -14,6 +14,7 @@ import { HotkeyBadge } from '../common/HotkeyBadge'
 import { AppConfig, BlendMode, LayerId } from '../../config/configDefaults'
 import { layerMeta } from '../../config/layerStack'
 import { LAYER_CATEGORY_COLORS, LAYER_REGISTRY, layerType } from '../../config/layers'
+import { tourTarget } from '../../tour/tourTargets'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { stepOpacity } from '../../visualization/layers/fade'
 import { createLongPress } from '../mobile/longPress'
@@ -245,7 +246,7 @@ const LayerHeaderInner = ({
         </span>
         {blend && !percentAbove && (
           // The header is a drag slider and its click toggles the body, so these controls keep their pointer events to themselves.
-          <span className='layer-header__blend' onPointerDown={stop} onPointerUp={stop}>
+          <span className='layer-header__blend' {...tourTarget(`blend-${layerType(layerId)}`)} onPointerDown={stop} onPointerUp={stop}>
             <LayerBlendPicker title={title} blendMode={blendMode} onChange={changeBlendMode} off={!enabled} inline />
             <LayerRegionButton layerId={layerId} label={label} region={region} off={!enabled} />
           </span>

@@ -3,11 +3,13 @@ import { useClerk, useUser } from '@clerk/clerk-react'
 
 import { CONTROLS_MODE_OPTIONS, type ControlsMode } from '../../config/mobileControls.config'
 import { useConfigContext } from '../config/context/ConfigProvider'
+import { startTour } from '../../tour'
+import { useCanTakeTour } from '../guide'
 import { useProfilePages } from '../settings/profilePages'
 import { ACCOUNT_VIEW_TITLES, accountIdentity, accountSheetReducer, type AccountView, CLOSED_ACCOUNT, controlsModeTitle } from './accountSheetState'
 import { BottomSheet } from './BottomSheet'
 import { useControlsMode } from './controlsMode'
-import { setMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './menuBus'
+import { setMenuOpen, subscribeCloseMenu, subscribeOpenAccount, subscribeOpenMenu } from './menuBus'
 import { SheetPlan, SheetPlanLegal } from './SheetPlan'
 import './AccountSheet.css'
 
@@ -86,10 +88,12 @@ export const AccountSheet = (): React.ReactElement => {
   const clerk = useClerk()
   const { entitlements } = useConfigContext()
   const { customPages, portals } = useProfilePages()
+  const canTakeTour = useCanTakeTour()
 
   useEffect(() => subscribeOpenAccount(() => dispatch({ type: 'open' })), [])
   // One sheet at a time: the menu (the bar's button, a long-press) takes over from this one.
   useEffect(() => subscribeOpenMenu(() => dispatch({ type: 'close' })), [])
+  useEffect(() => subscribeCloseMenu(() => dispatch({ type: 'close' })), [])
   useEffect(() => setMenuOpen(open, 'account'), [open])
   useEffect(() => () => setMenuOpen(false, 'account'), [])
 
@@ -103,6 +107,9 @@ export const AccountSheet = (): React.ReactElement => {
   const identity = user
     ? accountIdentity({ fullName: user.fullName, username: user.username, email: user.primaryEmailAddress?.emailAddress }, entitlements?.plan)
     : null
+
+  // Starting closes the sheet.
+  const tourRow = canTakeTour && <Row id='tour' label='Take the tour' onClick={startTour} />
 
   let head: React.ReactNode
   let body: React.ReactNode
@@ -134,6 +141,7 @@ export const AccountSheet = (): React.ReactElement => {
         <ControlsRow onOpen={show('controls')} />
         <Row id='manage' label='Manage account' onClick={() => clerk.openUserProfile({ customPages })} />
         <Row id='plan' label='Plan' value={identity.plan} onClick={show('plan')} />
+        {tourRow}
         <Row id='signout' label='Sign out' chevron={false} danger onClick={() => { void clerk.signOut() }} />
       </div>
     )
@@ -149,6 +157,7 @@ export const AccountSheet = (): React.ReactElement => {
         <button type='button' className='account-signin' onClick={() => clerk.openSignIn()}>Sign in or create an account</button>
         <div className='account-rows'>
           <ControlsRow onOpen={show('controls')} />
+          {tourRow}
         </div>
       </>
     )

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { isMenuOpen, openAccount, openMenu, setMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './menuBus'
+import { closeMenu, isMenuOpen, openAccount, openMenu, setMenuOpen, subscribeCloseMenu, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './menuBus'
 
 describe('menu bus', () => {
   it('passes menu requests, with their page, to the listeners until they unsubscribe', () => {
@@ -20,6 +20,15 @@ describe('menu bus', () => {
     openAccount()
     expect(listener).toHaveBeenCalledTimes(1)
     stop()
+  })
+
+  it('passes close requests', () => {
+    const listener = vi.fn()
+    const stop = subscribeCloseMenu(listener)
+    closeMenu()
+    stop()
+    closeMenu()
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('reports the open state only when it changes', () => {

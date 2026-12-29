@@ -3,6 +3,7 @@ import './LayerList.css'
 
 import type { LayerType } from '../../config/configDefaults'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
+import { tourTarget } from '../../tour/tourTargets'
 import { usePreviewLocked } from '../presets/previewLock'
 import { AddLayerList } from './AddLayerList'
 import { ConfigCategory } from './ConfigCategory'
@@ -50,7 +51,7 @@ export const LayerList = ({ openCategories, toggleOpen, openCategory, mounted }:
   }, [addLayer, openCategory])
 
   return (
-    <div className='layer-list'>
+    <div className='layer-list' {...tourTarget('layers')}>
       {adding && (
         <>
           <div className='layer-list__add-head'>
@@ -71,7 +72,7 @@ export const LayerList = ({ openCategories, toggleOpen, openCategory, mounted }:
             const type = layerType(id)
             const { label } = LAYER_REGISTRY[type]
             return (
-              <div key={id} className='layer-list__row flow-root' data-config-entry={id}>
+              <div key={id} className='layer-list__row flow-root' data-config-entry={id} {...tourTarget(`section-${type}`)}>
                 <div>
                   <ConfigCategory
                     name={type}

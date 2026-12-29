@@ -3,6 +3,7 @@ import { useInfo } from './info/info'
 import { EFFECT_KEYS, EffectKey, effectHotkey } from '../../config/effects'
 import { HotkeyBadge } from '../common/HotkeyBadge'
 import type { MotionEffects } from './useGalaxyMotion'
+import { tourTarget } from '../../tour/tourTargets'
 import { ghostKey, switchGhost } from '../../utils/ghostStore'
 import { useGhost } from './context/useGhost'
 import { createPulse, pulsingEffects } from './effectPulse'
@@ -108,7 +109,7 @@ export const EffectChips = React.memo(forwardRef<EffectChipsHandle, EffectChipsP
   return (
     <div className='effect-chips-box'>
       <KaleidoscopeModes mode={mode} onModeChange={onModeChange} />
-      <div className='effect-chips' role='group' aria-label='Effects'>
+      <div className='effect-chips' role='group' aria-label='Effects' {...tourTarget('effects')}>
         <button
           type='button'
           id='kaleidoscope'

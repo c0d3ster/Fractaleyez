@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react'
 
 import { ghostKey, switchGhost } from '../../utils/ghostStore'
+import { tourTarget } from '../../tour/tourTargets'
 import { AutoSwitch } from '../config/AutoSwitch'
 import { CameraTouchpad } from '../config/CameraTouchpad'
 import { ConfigSectionItems } from '../config/ConfigSectionItems'
@@ -83,7 +84,7 @@ const EffectsTab = (): React.ReactElement | null => {
   const { effects, effectLabels, kaleidoscope, kaleidoscopeLabel, onToggleEffect, onToggleKaleidoscope, count, mode, onModeChange } = dial
 
   return (
-    <div className='mobile-effects'>
+    <div className='mobile-effects' {...tourTarget('section-effects')}>
       <div className='mobile-effects__top'>
         <KaleidoscopeDial {...dial} size={EFFECTS_DIAL_PX} chips={false} onBeat={pulse} />
         <div className='mobile-effects__side'>
@@ -94,7 +95,7 @@ const EffectsTab = (): React.ReactElement | null => {
           <KaleidoscopeModes mode={mode} onModeChange={onModeChange} className='mobile-effects__modes' />
         </div>
       </div>
-      <div className='mobile-effects__grid' role='group' aria-label='Effects'>
+      <div className='mobile-effects__grid' role='group' aria-label='Effects' {...tourTarget('effects')}>
         {ALL_EFFECT_KEYS.map((key) => (key === 'kaleidoscope'
           ? <EffectButton key={key} effect={key} label={kaleidoscopeLabel} on={kaleidoscope} onToggle={onToggleKaleidoscope} />
           : (
@@ -119,7 +120,7 @@ const EffectsTab = (): React.ReactElement | null => {
 const ColorTab = (): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   return (
-    <div className='mobile-color'>
+    <div className='mobile-color' {...tourTarget('section-color')}>
       <PalettePicker row />
       <PaletteRange />
       <OneSliderSection {...ONE_SLIDER_SETS.color} />
@@ -135,7 +136,7 @@ const CameraTab = (): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   const noSway = useConfigSelector(swayIsOff)
   return (
-    <div className='mobile-camera' data-sway={noSway ? 'off' : 'on'}>
+    <div className='mobile-camera' {...tourTarget('section-user')} data-sway={noSway ? 'off' : 'on'}>
       <div className='sheet-slider'>
         <ConfigSectionItems name='user' only={CAMERA_TAB_SLIDERS} onChange={updateConfigItem} />
       </div>

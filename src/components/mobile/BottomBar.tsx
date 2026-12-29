@@ -13,6 +13,7 @@ import { createPulse, pulsingEffects } from '../config/effectPulse'
 import { LayerIcon } from '../config/LayerIcon'
 import type { MotionEffects } from '../config/useGalaxyMotion'
 import { useLayerStack } from '../config/useLayerStack'
+import { tourTarget } from '../../tour/tourTargets'
 import { previewLock } from '../presets/previewLock'
 import { hintText, MuteIcon } from '../SoundHint'
 import { EffectIcon, MenuIcon } from './EffectIcons'
@@ -97,6 +98,7 @@ const LayerButton = ({ id, onNote }: LayerButtonProps): React.ReactElement => {
       aria-pressed={enabled}
       style={enabled ? { color: LAYER_CATEGORY_COLORS[category] } : undefined}
       data-layer={id}
+      {...tourTarget(`dock-${type}`)}
       {...handlers}
     >
       <LayerIcon icon={icon} size={28} />
@@ -219,6 +221,7 @@ const EffectButton = ({ effect, on, name, onNote, buttonRef }: EffectButtonProps
       aria-label={name}
       aria-pressed={on}
       data-effect={effect}
+      {...tourTarget(`dock-${effect}`)}
       {...handlers}
     >
       <EffectIcon effect={effect} />
@@ -255,7 +258,7 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
       {(state === 'shown' || state === 'faded') && <DockMuteButton />}
       <div className='mobile-bar__row mobile-bar__row--layers'>
         <LayerButtons onNote={showNote} />
-        <button type='button' className='mobile-bar__button mobile-bar__menu' aria-label='Open menu' onClick={() => openMenu()}>
+        <button type='button' className='mobile-bar__button mobile-bar__menu' aria-label='Open menu' {...tourTarget('dock-menu')} onClick={() => openMenu()}>
           <MenuIcon />
         </button>
       </div>

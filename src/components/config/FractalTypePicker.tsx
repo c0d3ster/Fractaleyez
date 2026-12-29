@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { FRACTAL_FAMILIES, fractalTypesEnabled, type FractalFamily } from '../../visualization/fractal-families'
 import { resolveColorState } from '../../config/colorState'
+import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { subscribeUiTick } from '../../utils/uiTicker'
 import { useConfigContext } from './context/ConfigProvider'
@@ -114,7 +115,7 @@ const FractalTypePickerInner = ({ expanded = false, grid = false }: FractalTypeP
     if (left < row.scrollLeft || left + button.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left
   }, [current])
   return (
-    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}`}>
+    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}`} {...tourTarget('types-fractal')}>
       <div
         ref={rowRef}
         className={`fractal-types__row ${grid ? 'fractal-types__row--grid' : 'fractal-types__row--rows'}`}

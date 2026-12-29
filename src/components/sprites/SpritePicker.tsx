@@ -6,6 +6,7 @@ import { useInfo } from '../config/info/info'
 import { useConfigContext } from '../config/context/ConfigProvider'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { hasRoomFor, quotaMessage } from '../../config/plans.config'
+import { type TourTarget, tourTarget } from '../../tour/tourTargets'
 import { presetSpriteSrc } from '../../utils/presetSpriteSrc'
 import { USER_REFERENCE } from '../../utils/userReference'
 import { useMobileShell } from '../../utils/useMobileShell'
@@ -49,6 +50,8 @@ export type SpritePickerProps = {
   addBlockedReason?: string
   /** "particle" or "logo", for the hints. */
   noun: string
+  /** What the tour's guide knows it by. */
+  target: TourTarget
 }
 
 type Notice = { text: string; tone: 'error' | 'info' }
@@ -104,6 +107,7 @@ export const SpritePicker = ({
   isTileDisabled,
   addBlockedReason,
   noun,
+  target,
 }: SpritePickerProps): React.ReactElement => {
   const info = useInfo()
   const { isSignedIn, getToken, currentUserId, entitlements, usage, refreshAccount, isAdmin, userSettings } = useConfigContext()
@@ -365,6 +369,7 @@ export const SpritePicker = ({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
+      {...tourTarget(target)}
     >
       <div className='sprite-picker__switch' role='tablist' aria-label='Image source'>
         {SPRITE_SOURCES.map(({ id, label }) => (
