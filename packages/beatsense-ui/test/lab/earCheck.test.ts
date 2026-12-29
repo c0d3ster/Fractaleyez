@@ -4,9 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { saveSession } from '../../lab/earcheck/earCheckPlugin'
-import { addAtSongMs, isEarCheckKind, labelSongMs, passBounds, unpairedBuildups } from '../../lab/earcheck/passLabels'
+import { addAtSongMs, labelSongMs, passBounds, sectionEndMs } from '../../lab/earcheck/passLabels'
 import type { PlaybackSegment } from '../../lab/player/playbackLog'
-import type { Label } from '../../lab/recording/labels'
 
 const SEGMENTS: PlaybackSegment[] = [
   { atMs: 500, songMs: null, loop: null },
@@ -24,13 +23,10 @@ describe('ear check labels', () => {
     expect(addAtSongMs([], 'drop', 99999, bounds)[0]!.t).toBe(61030)
   })
 
-  it('finds buildups with no end or no start', () => {
-    const kinds: Label['kind'][] = ['buildupEnd', 'buildup', 'buildup', 'buildupEnd', 'drop', 'buildup']
-    expect([...unpairedBuildups(kinds.map((kind, i) => ({ id: i, kind, t: i })))]).toEqual([0, 1, 5])
-  })
-
-  it('takes only the drop and buildup keys', () => {
-    expect([isEarCheckKind('drop'), isEarCheckKind('buildupEnd'), isEarCheckKind('kick'), isEarCheckKind(null)]).toEqual([true, true, false, false])
+  it('ends a section at the next label, and the last one with the pass', () => {
+    const bounds = { startMs: 0, endMs: 9000 }
+    const labels = addAtSongMs([{ id: 1, kind: 'drop', t: 5000 }], 'buildup', 2000, bounds)
+    expect(labels.map((_, i) => sectionEndMs(labels, i, bounds))).toEqual([5000, 9000])
   })
 })
 
