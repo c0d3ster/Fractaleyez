@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react'
 import './CameraTouchpad.css'
 import { subscribeUiTick } from '../../utils/uiTicker'
+import { tourEvents } from '../../tour/tourEvents'
 import { observeOnScreen } from '../../utils/onScreen'
 import { mainWindow, Pad, PadPoint, screenAspectRatio } from './Pad'
 import { snapToCenter } from './cameraPadGeometry'
@@ -104,6 +105,7 @@ export const CameraTouchpad = (): React.ReactElement => {
     dragging.current = true
     const range = getRange()
     applyPos(snapToCenter(fractionToVal(point.x, range), range), snapToCenter(fractionToVal(point.y, range), range))
+    tourEvents.emit({ type: 'steer', input: 'pad' })
   }, [applyPos])
 
   const handlePickEnd = useCallback(() => {

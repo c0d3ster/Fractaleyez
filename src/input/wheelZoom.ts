@@ -2,6 +2,8 @@
 // same one the pinch gesture and the Scale slider set, so every layer follows, presets save it and double-clicking the slider resets
 // it. Scrolling up zooms in. Writes go through window.updateConfigItem at most once per animation frame, like the touch gestures.
 
+import { tourEvents } from '../tour/tourEvents'
+
 /** Scale units per pixel of wheel delta: one notch of a mouse wheel (about 100 px) moves Scale by 0.04x of its 0.1x to 2.0x range. */
 export const SCALE_PER_WHEEL_PX = 0.4
 /** Pixels per line, for wheels that report lines (Firefox) instead of pixels. */
@@ -38,6 +40,7 @@ const onWheel = (event: WheelEvent): void => {
   const next = nextScale(current, wheelScaleDelta(event.deltaY, event.deltaMode), item.min, item.max, item.step)
   if (next === current) return
   pendingScale = next
+  tourEvents.emit({ type: 'steer', input: 'wheel' })
   if (writeFrame === null) writeFrame = window.requestAnimationFrame(flushWrite)
 }
 

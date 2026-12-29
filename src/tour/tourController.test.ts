@@ -1,0 +1,211 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import type { LayerType } from '../config/configDefaults'
+import { TOUR_TAKEN_KEY, TourController } from './tourController'
+import type { TourEvent } from './tourEvents'
+import { TOUR_STEPS, type TourStepId } from './tourSteps'
+
+const makeStorage = (): Pick<Storage, 'getItem' | 'setItem'> & { values: Map<string, string> } => {
+  const values = new Map<string, string>()
+  return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } }
+}
+
+const setup = (storage: Pick<Storage, 'getItem' | 'setItem'> | null = makeStorage()) => {
+  const on = new Set<LayerType>()
+  const tour = new TourController({ storage, isLayerOn: (layer) => on.has(layer) })
+  const stepId = (): TourStepId => tour.getSnapshot().step.id
+  /** Goes to a step with Next. */
+  const goTo = (id: TourStepId): void => {
+    tour.restart()
+    while (stepId() !== id) tour.next()
+  }
+  const isDoneAfter = (...events: TourEvent[]): boolean => {
+    events.forEach(tour.handle)
+    return tour.getSnapshot().isStepDone
+  }
+  return { tour, on, stepId, goTo, isDoneAfter }
+}
+
+describe('TourController', () => {
+  it('is idle until it starts, at the first step', () => {
+    const { tour } = setup()
+    expect(tour.getSnapshot().status).toBe('idle')
+    tour.next()
+    expect(tour.getSnapshot()).toMatchObject({ status: 'idle', stepIndex: 0 })
+    tour.restart()
+    expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 0, beat: 0, isStepDone: false })
+  })
+
+  it('goes through every step in order with Next, and is then done', () => {
+    const { tour, stepId } = setup()
+    tour.restart()
+    const seen: TourStepId[] = []
+    while (tour.getSnapshot().status === 'active') {
+      if (!seen.includes(stepId())) seen.push(stepId())
+      tour.next()
+    }
+    expect(seen).toEqual(['sound', 'fractal', 'orbit', 'logo', 'video', 'layers', 'effects', 'steering', 'setup', 'save'])
+    expect(seen).toHaveLength(tour.stepCount)
+    expect(tour.getSnapshot().status).toBe('done')
+  })
+
+  it('walks the beats of a step before the next step', () => {
+    const { tour, goTo } = setup()
+    goTo('layers')
+    expect(tour.getSnapshot().beat).toBe(0)
+    tour.next()
+    tour.next()
+    expect(tour.getSnapshot()).toMatchObject({ beat: 2, step: { id: 'layers' } })
+    tour.next()
+    expect(tour.getSnapshot()).toMatchObject({ beat: 0, step: { id: 'effects' } })
+  })
+
+  it('ends on Skip with the parting line, which Got it takes away', () => {
+    const { tour, goTo } = setup()
+    goTo('orbit')
+    tour.skip()
+    expect(tour.getSnapshot().status).toBe('skipped')
+    tour.next()
+    expect(tour.getSnapshot().status).toBe('skipped')
+    tour.dismiss()
+    expect(tour.getSnapshot().status).toBe('idle')
+  })
+
+  it('can be turned down before it starts, which does not count as a tour', () => {
+    const { tour } = setup()
+    tour.skip()
+    expect(tour.getSnapshot().status).toBe('skipped')
+    tour.restart()
+    expect(tour.getSnapshot().isFirstTour).toBe(true)
+  })
+
+  it('restarts at the first step from the middle, after a skip and after the end', () => {
+    const { tour, goTo } = setup()
+    goTo('layers')
+    tour.next()
+    tour.restart()
+    expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 0, beat: 0, run: 2 })
+    tour.skip()
+    tour.restart()
+    expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 0, run: 3 })
+  })
+
+  it('tells its subscribers of each change, and keeps the same snapshot without one', () => {
+    const { tour } = setup()
+    const listener = vi.fn()
+    const stop = tour.subscribe(listener)
+    tour.restart()
+    expect(listener).toHaveBeenCalledTimes(1)
+    const before = tour.getSnapshot()
+    tour.handle({ type: 'steer', input: 'mouse' })
+    tour.dismiss()
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(tour.getSnapshot()).toBe(before)
+    stop()
+    tour.next()
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the first tour', () => {
+  it('is recorded as it starts, and no later one is the first', () => {
+    const storage = makeStorage()
+    const { tour } = setup(storage)
+    tour.restart()
+    expect(tour.getSnapshot().isFirstTour).toBe(true)
+    expect(storage.values.has(TOUR_TAKEN_KEY)).toBe(true)
+    tour.next()
+    expect(tour.getSnapshot().isFirstTour).toBe(true)
+    tour.restart()
+    expect(tour.getSnapshot().isFirstTour).toBe(false)
+    // After a reload.
+    const { tour: reloaded } = setup(storage)
+    reloaded.restart()
+    expect(reloaded.getSnapshot().isFirstTour).toBe(false)
+  })
+
+  it('is only known for this page with storage blocked', () => {
+    const blocked = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+    ;[null, blocked].forEach((storage) => {
+      const { tour } = setup(storage)
+      tour.restart()
+      expect(tour.getSnapshot().isFirstTour).toBe(true)
+      tour.restart()
+      expect(tour.getSnapshot().isFirstTour).toBe(false)
+    })
+  })
+})
+
+describe('when a step is done', () => {
+  it('sound: on the first beat, unless the microphone was refused', () => {
+    const { tour, isDoneAfter } = setup()
+    tour.restart()
+    expect(isDoneAfter({ type: 'mic', outcome: 'granted' })).toBe(false)
+    expect(isDoneAfter({ type: 'beat' })).toBe(true)
+    // Allowed on an earlier visit: there is no answer to hear.
+    const allowed = setup()
+    allowed.tour.restart()
+    expect(allowed.isDoneAfter({ type: 'beat' })).toBe(true)
+    const denied = setup()
+    denied.tour.restart()
+    expect(denied.isDoneAfter({ type: 'mic', outcome: 'denied' }, { type: 'beat' })).toBe(false)
+    expect(denied.tour.getSnapshot().mic).toBe('denied')
+  })
+
+  it.each([
+    ['fractal', 'shape'],
+    ['orbit', 'sprite'],
+    ['logo', 'logo'],
+    ['video', 'clip'],
+    ['video', 'camera'],
+  ] as const)('%s: with its layer on and a %s picked, in either order', (id, pick) => {
+    const pickFirst = setup()
+    pickFirst.goTo(id)
+    expect(pickFirst.isDoneAfter({ type: 'pick', pick })).toBe(false)
+    pickFirst.on.add(id)
+    expect(pickFirst.isDoneAfter({ type: 'layer', layer: id, on: true })).toBe(true)
+
+    const layerFirst = setup()
+    layerFirst.goTo(id)
+    layerFirst.on.add(id)
+    expect(layerFirst.isDoneAfter({ type: 'layer', layer: id, on: true })).toBe(false)
+    expect(layerFirst.isDoneAfter({ type: 'pick', pick })).toBe(true)
+  })
+
+  it('a Type alone is not the pick a layer step waits for', () => {
+    const { on, goTo, isDoneAfter } = setup()
+    on.add('fractal')
+    goTo('fractal')
+    expect(isDoneAfter({ type: 'pick', pick: 'fractalType' })).toBe(false)
+  })
+
+  it('effects: with two different ones switched on and a palette picked', () => {
+    const { goTo, isDoneAfter } = setup()
+    goTo('effects')
+    expect(isDoneAfter({ type: 'effect', effect: 'glow', on: true }, { type: 'effect', effect: 'glow', on: false }, { type: 'effect', effect: 'glow', on: true })).toBe(false)
+    expect(isDoneAfter({ type: 'pick', pick: 'palette' })).toBe(false)
+    expect(isDoneAfter({ type: 'effect', effect: 'cyclone', on: false })).toBe(false)
+    expect(isDoneAfter({ type: 'effect', effect: 'cyclone', on: true })).toBe(true)
+  })
+
+  it('steering: on the first input, and it then waits for Next', () => {
+    const { tour, goTo, isDoneAfter } = setup()
+    goTo('steering')
+    expect(isDoneAfter({ type: 'steer', input: 'keys' })).toBe(true)
+    expect(tour.getSnapshot().step).toMatchObject({ id: 'steering', waitsForNext: true })
+  })
+
+  it('counts only what happens during the step', () => {
+    const { tour, on, goTo, isDoneAfter } = setup()
+    on.add('fractal').add('orbit')
+    goTo('fractal')
+    isDoneAfter({ type: 'pick', pick: 'sprite' })
+    tour.next()
+    expect(tour.getSnapshot()).toMatchObject({ step: { id: 'orbit' }, isStepDone: false })
+    expect(isDoneAfter({ type: 'layer', layer: 'orbit', on: true })).toBe(false)
+  })
+
+  it('the rest only end with Next', () => {
+    expect(TOUR_STEPS.filter(({ isDone }) => !isDone).map(({ id }) => id)).toEqual(['layers', 'setup', 'save'])
+  })
+})

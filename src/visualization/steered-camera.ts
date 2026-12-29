@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { DEFAULT_ENABLED_BANDS } from 'beatsense'
 import { isLogoDragActive, logoDragsBegun } from '../input/logoDrag'
 import { TAP_SLOP_PX } from '../input/touchGestures'
+import { tourEvents } from '../tour/tourEvents'
 import { isMobileShell } from '../utils/useMobileShell'
 import { CameraManager, cameraFollowSign } from './camera-manager'
 
@@ -98,7 +99,7 @@ export class SteeredCamera {
     }
     if (!press.dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_SLOP_PX) return
     press.dragging = true
-    this.cameraManager.updateMousePosition(event)
+    this.steerByMouse(event)
   }
 
   private onDocumentMouseUp = (event: MouseEvent): void => {
@@ -106,7 +107,12 @@ export class SteeredCamera {
     this.mousePress = null
     // A press that became a drag of the logo ended that drag on this release; it does not steer.
     if (!press || event.button !== 0 || press.drags !== logoDragsBegun() || !this.mayMouseSteer()) return
+    this.steerByMouse(event)
+  }
+
+  private steerByMouse = (event: MouseEvent): void => {
     this.cameraManager.updateMousePosition(event)
+    tourEvents.emit({ type: 'steer', input: 'mouse' })
   }
 
   /** Puts the camera back in the center, like a double-click on the camera pad. It comes after both clicks have steered. */
@@ -129,5 +135,7 @@ export class SteeredCamera {
       window.config.user.rotationSpeed.value += 0.25
     else if (event.keyCode === 37 && window.config.user.rotationSpeed.value > window.config.user.rotationSpeed.min)
       window.config.user.rotationSpeed.value -= 0.25
+    // Also at the end of a range: the visitor has found the arrows.
+    if (event.keyCode >= 37 && event.keyCode <= 40) tourEvents.emit({ type: 'steer', input: 'keys' })
   }
 }

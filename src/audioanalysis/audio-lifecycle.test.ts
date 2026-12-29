@@ -107,6 +107,7 @@ const setup = ({ permission = null, micResults = ['ok'], resume = 'ok', start = 
     setHint: (hint: SoundHint): void => {
       hints.push(hint)
     },
+    onMicOutcome: vi.fn(),
     now,
   }
   const lifecycle = new AudioLifecycle(deps)
@@ -124,6 +125,21 @@ describe('AudioLifecycle', () => {
     expect(deps.onMicrophone).toHaveBeenCalledWith(mics[0])
     expect(context.state).toBe('running')
     expect(hints.every((hint) => hint === null)).toBe(true)
+  })
+
+  it('says how each request ended', async () => {
+    const { lifecycle, deps } = setup({ micResults: ['NotAllowedError', 'ok'] })
+    await flush()
+    expect(deps.onMicOutcome.mock.calls).toEqual([['denied']])
+    lifecycle.retry()
+    await flush()
+    expect(deps.onMicOutcome.mock.calls).toEqual([['denied'], ['granted']])
+  })
+
+  it.each(['NotFoundError', 'AbortError'])('says the microphone is unavailable after %s', async (error) => {
+    const { deps } = setup({ micResults: [error] })
+    await flush()
+    expect(deps.onMicOutcome.mock.calls).toEqual([['unavailable']])
   })
 
   it('asks for nothing before start', () => {

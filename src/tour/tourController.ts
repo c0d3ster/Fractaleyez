@@ -1,0 +1,125 @@
+import type { LayerType } from '../config/configDefaults'
+import type { MicOutcome, TourEvent } from './tourEvents'
+import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
+
+/** Set once this browser has started a tour. */
+export const TOUR_TAKEN_KEY = 'tourTaken'
+
+/** idle: no tour. active: on a step. skipped: over early, the eye's parting line is up until `dismiss`. done: past the last step. */
+export type TourStatus = 'idle' | 'active' | 'skipped' | 'done'
+
+export type TourSnapshot = {
+  status: TourStatus
+  stepIndex: number
+  step: TourStep
+  /** Which of the step's lines it is on. */
+  beat: number
+  isStepDone: boolean
+  /** The last answer to a microphone request on this page. */
+  mic: MicOutcome | null
+  /** Counts the starts, so a restart shows even when the step stays the first. */
+  run: number
+  /** Whether this browser had never started a tour before this one. A replay never is. */
+  isFirstTour: boolean
+}
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
+
+export type TourControllerDeps = {
+  /** Null where the browser blocks it: then only this page's own tours are known. */
+  storage: StorageLike | null
+  isLayerOn: (layer: LayerType) => boolean
+  steps?: readonly TourStep[]
+}
+
+/** Where the tour is. It draws nothing and changes no config: the guide (TourGuide) and the layers (TourLayers) follow its snapshot. */
+export class TourController {
+  private readonly steps: readonly TourStep[]
+  private readonly listeners = new Set<() => void>()
+  private progress: StepProgress = NO_PROGRESS
+  private snapshot: TourSnapshot
+
+  constructor(private readonly deps: TourControllerDeps) {
+    this.steps = deps.steps ?? TOUR_STEPS
+    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, mic: null, run: 0, isFirstTour: false }
+  }
+
+  get stepCount(): number {
+    return this.steps.length
+  }
+
+  /** The same object until something changes. */
+  getSnapshot = (): TourSnapshot => this.snapshot
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  /** Starts at the first step, whatever was going on. */
+  restart = (): void => {
+    const isFirstTour = this.recordStart()
+    this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour })
+  }
+
+  /** The next beat, the next step after the last beat, or the end after the last step. */
+  next = (): void => {
+    const { status, stepIndex, step, beat } = this.snapshot
+    if (status !== 'active') return
+    if (beat + 1 < step.lines.length) this.update({ beat: beat + 1 })
+    else this.nextStep(stepIndex)
+  }
+
+  /** Ends the tour early, or turns it down before it started (the welcome). */
+  skip = (): void => {
+    if (this.snapshot.status === 'active' || this.snapshot.status === 'idle') this.update({ status: 'skipped' })
+  }
+
+  /** The parting line was read. */
+  dismiss = (): void => {
+    if (this.snapshot.status === 'skipped') this.update({ status: 'idle' })
+  }
+
+  handle = (event: TourEvent): void => {
+    if (event.type === 'mic' && event.outcome !== this.snapshot.mic) this.update({ mic: event.outcome })
+    const { status, step, isStepDone, mic } = this.snapshot
+    if (status !== 'active' || isStepDone) return
+    this.progress = withEvent(this.progress, event)
+    if (step.isDone?.({ ...this.progress, mic, isLayerOn: this.deps.isLayerOn })) this.update({ isStepDone: true })
+  }
+
+  private nextStep = (stepIndex: number): void => {
+    if (stepIndex + 1 < this.steps.length) this.enterStep(stepIndex + 1)
+    else this.update({ status: 'done' })
+  }
+
+  private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}): void => {
+    this.progress = NO_PROGRESS
+    this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false })
+  }
+
+  private stepAt = (index: number): TourStep => {
+    const step = this.steps[index]
+    if (!step) throw new Error(`The tour has no step ${index}`)
+    return step
+  }
+
+  /** Remembers this start. Returns whether it is the first: recorded at the start, so a tour left halfway counts too. */
+  private recordStart = (): boolean => {
+    if (this.snapshot.run > 0) return false
+    try {
+      const isFirst = this.deps.storage?.getItem(TOUR_TAKEN_KEY) == null
+      this.deps.storage?.setItem(TOUR_TAKEN_KEY, '1')
+      return isFirst
+    } catch {
+      return true
+    }
+  }
+
+  private update = (changes: Partial<TourSnapshot>): void => {
+    this.snapshot = { ...this.snapshot, ...changes }
+    ;[...this.listeners].forEach((listener) => listener())
+  }
+}

@@ -1,0 +1,62 @@
+import type { LayerId, LayersConfigSection, LayerType } from '../config/configDefaults'
+import { isLayerOn } from '../config/layerStack'
+import type { TourSnapshot } from './tourController'
+import type { TourDimming } from './tourDimming'
+import type { TourEvents } from './tourEvents'
+
+/** The layer the tour starts with: its pulse is the clearest sign that the beat is heard. */
+const FIRST_LAYER: LayerType = 'logo'
+
+export type TourLayersHost<Look> = {
+  getLayers: () => LayersConfigSection
+  setLayerEnabled: (id: LayerId, enabled: boolean) => void
+  /** The look to come back to when the tour is skipped, or null when the visitor keeps what they made. */
+  saveLook: () => Look | null
+  restoreLook: (look: Look) => void
+  /** Whether the tour switches a step's layer on itself: on a phone, where the press that would is a long one that opens its page. */
+  turnsLayersOn: () => boolean
+}
+
+/** What the tour does to the layers, following its snapshot: switches in the live config, so every control stays truthful, and the dimming in the picture only. */
+export class TourLayers<Look> {
+  private run = 0
+  private stepIndex = 0
+  private look: Look | null = null
+
+  constructor(
+    private readonly host: TourLayersHost<Look>,
+    private readonly dimming: Pick<TourDimming, 'setFocus'>,
+    private readonly events: Pick<TourEvents, 'mute'>,
+  ) {}
+
+  follow = ({ status, run, stepIndex, step }: TourSnapshot): void => {
+    this.dimming.setFocus(status === 'active' ? step.layer ?? null : null)
+    if (status !== 'active') {
+      const { look } = this
+      this.look = null
+      if (status === 'skipped' && look !== null) this.host.restoreLook(look)
+      return
+    }
+    const isStart = run !== this.run
+    if (!isStart && stepIndex === this.stepIndex) return
+    this.run = run
+    this.stepIndex = stepIndex
+    if (isStart) {
+      // Started over halfway, the look to come back to is still the one from before the tour.
+      this.look ??= this.host.saveLook()
+      this.showOnly(FIRST_LAYER)
+    }
+    const { layer } = step
+    if (layer && this.host.turnsLayersOn()) this.switchTo(layer, true)
+  }
+
+  private showOnly = (layer: LayerType): void => {
+    this.host.getLayers().order.forEach((id) => this.switchTo(id, id === layer))
+    this.switchTo(layer, true)
+  }
+
+  private switchTo = (id: LayerId, enabled: boolean): void => {
+    if (isLayerOn(this.host.getLayers(), id) === enabled) return
+    this.events.mute(() => this.host.setLayerEnabled(id, enabled))
+  }
+}

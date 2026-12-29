@@ -8,6 +8,7 @@ import { isLayerOn, isTypeOn } from '../../config/layerStack'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
+import { tourDimming } from '../../tour/tourDimming'
 import { isMobileShell } from '../../utils/useMobileShell'
 import { perfProbe, startupTimeline } from '../perf'
 import { bootLoader } from '../../loader'
@@ -362,7 +363,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   return {
     allLayersShown: () => stack.joinOrder.every((id) => !isOn(id) || join.has(id)),
     render: (deltaTime, audio) => {
-      const { order, meta } = window.config.layers
+      const { order } = window.config.layers
       stack.sync(order)
       leaving.record(order)
       stepPeople(deltaTime)
@@ -376,7 +377,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       // The Color config's palette, saturation, phase and cycles ease over the crossfade time; every layer then draws with the same shown colors.
       stepDisplayedColor(deltaTime)
       applyRamped(ramp.step(deltaTime))
-      if (baseCompiled) compositor.renderLayers(deltaTime, audio, stack.drawOrder, meta)
+      if (baseCompiled) compositor.renderLayers(deltaTime, audio, stack.drawOrder, tourDimming.apply(window.config.layers))
       perfProbe.begin('camera')
       camera.step(deltaTime)
       perfProbe.end('camera')
