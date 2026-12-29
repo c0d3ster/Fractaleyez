@@ -88,7 +88,7 @@ export const QueueReviewBar = ({ id, revealed, onReveal, onAdd, positionMs, onPo
       <span className='lab-player-time'>{player ? formatTime(positionMs ?? 0, true) : 'Loading the song...'}</span>
       {!revealed && (
         <button type='button' className='lab-button' onClick={onReveal} title='Keeps your labels as made by ear, then shows what the live and look-ahead models and the experts marked'>
-          Show live, lookahead &amp; expert
+          Show models &amp; expert
         </button>
       )}
       <span className='review-hint'>Click the timeline to seek. The label keys (1 to 6) add a label at the white line.</span>

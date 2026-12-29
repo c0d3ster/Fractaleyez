@@ -94,6 +94,7 @@ export const ReviewPage = (): React.ReactElement => {
     return [
       yours,
       { key: 'live', marks: runMarks(data.runs) },
+      ...(results?.realtime ? [{ key: 'realtime', marks: results.realtime } as const] : []),
       ...(results?.lookahead ? [{ key: 'lookahead', marks: results.lookahead } as const] : []),
       ...(results?.expert ? [{ key: 'expert', marks: results.expert } as const] : []),
     ]

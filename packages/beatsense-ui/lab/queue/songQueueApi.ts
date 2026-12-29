@@ -60,10 +60,10 @@ export const parseMarks = (data: unknown): SongMarks | null => {
   }
 }
 
-export type SongResults = { lookahead: SongMarks | null; expert: SongMarks | null }
+export type SongResults = { lookahead: SongMarks | null; realtime: SongMarks | null; expert: SongMarks | null }
 
 export const fetchResults = async (id: string): Promise<SongResults> => {
   const data: unknown = await (await request(`/results/${id}`)).json()
-  if (typeof data !== 'object' || data === null || !('lookahead' in data && 'expert' in data)) throw new Error('The results file is not valid.')
-  return { lookahead: parseMarks(data.lookahead), expert: parseMarks(data.expert) }
+  if (typeof data !== 'object' || data === null || !('lookahead' in data && 'realtime' in data && 'expert' in data)) throw new Error('The results file is not valid.')
+  return { lookahead: parseMarks(data.lookahead), realtime: parseMarks(data.realtime), expert: parseMarks(data.expert) }
 }
