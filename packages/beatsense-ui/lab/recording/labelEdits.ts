@@ -40,6 +40,16 @@ export const moveLabel = (labels: readonly Label[], id: number, t: number, bound
   return sortLabels(labels.map((label) => (label.id === id ? { ...label, t: clamp(t, allowed) } : label)))
 }
 
+/** One frame at the capture hop (60 a second). */
+export const FRAME_MS = 1000 / 60
+
+/**
+ * How far an arrow key moves a label: a frame, or a pixel of the timeline when that is more, so a press always shows (zoomed out on a
+ * whole song a frame is a fraction of a pixel). Ten times that with Shift.
+ */
+export const nudgeStepMs = ({ startMs, endMs }: TimeBounds, plotWidth: number, shift: boolean): number =>
+  Math.max(FRAME_MS, (endMs - startMs) / Math.max(1, plotWidth)) * (shift ? 10 : 1)
+
 /** The label `id` moved by `deltaMs` (the arrow keys' nudge). */
 export const nudgeLabel = (labels: readonly Label[], id: number, deltaMs: number, bounds: TimeBounds): Label[] => {
   const label = labels.find((candidate) => candidate.id === id)

@@ -36,7 +36,7 @@ export const RecordBar = ({ controls, phase }: RecordBarProps): React.ReactEleme
           Over 40 min: the section log keeps only the last 40
         </span>
       )}
-      <button type='button' className='lab-label-button' onClick={undo} disabled={!recording} title='Remove the newest label (Backspace)'>
+      <button type='button' className='lab-label-button' onClick={undo} disabled={!recording} title='Remove the newest label (Backspace or Ctrl+Z)'>
         Undo <kbd>⌫</kbd>
       </button>
       {recording && lastLabel && (

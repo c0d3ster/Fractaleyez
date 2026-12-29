@@ -9,7 +9,7 @@ import { QueueTimeline } from './queue/QueueTimeline'
 import { useQueueLabels } from './queue/useQueueLabels'
 import { useSongQueue } from './queue/useSongQueue'
 import { RecordBar } from './RecordBar'
-import { DRUM_LABEL_KINDS, SONG_LABEL_KINDS, type LabelAction } from './recording/labels'
+import { countLabels, DRUM_LABEL_KINDS, SONG_LABEL_KINDS, type LabelAction } from './recording/labels'
 import { LIVE_WINDOW_MS } from './recording/liveView'
 import { DrumStrip } from './strips/DrumStrip'
 import { SongStrip } from './strips/SongStrip'
@@ -46,9 +46,10 @@ export const LabPage = (): React.ReactElement => {
   const [drumThresholds, setDrumThresholds] = useState<DrumThresholds>(() => session.getDrumThresholds())
   const recording = useRecording(session)
   // With a queue of songs the lab labels those, anywhere in the song, and records nothing (the live result is worked out on its own).
-  const queue = useSongQueue(session, phase)
-  const queued = queue.songs.length > 0
-  const labelling = useQueueLabels(phase, queue.id, queue.markSaved)
+  const [listOn, setListOn] = useState(true)
+  const queue = useSongQueue(session, phase, listOn)
+  const queued = queue.songs.length > 0 && listOn
+  const labelling = useQueueLabels(phase, queued ? queue.id : undefined, queue.markSaved)
   // Hides the models' output, for labelling by ear. On from the start with a song queue.
   const [blindChoice, setBlind] = useState<boolean | null>(null)
   const blind = blindChoice ?? queued
@@ -77,6 +78,22 @@ export const LabPage = (): React.ReactElement => {
     setDrumThresholds(next)
   }, [session])
 
+  const player = phase === 'running' ? session.getPlayer() : null
+  const drumControls = {
+    status: { labelCounts: countLabels(labelling.labels), riserOpen: false, runningSection: null },
+    recording: player !== null,
+    addLabel: (action: LabelAction): void => {
+      if (player) labelling.add(action, player.positionMs())
+    },
+  }
+
+  const handleList = (): void => {
+    if (queued && labelling.edited && !window.confirm('Your labels on this song are not saved. Leave the song list anyway?')) return
+    if (recording.recording) return
+    session.getPlayer()?.pause()
+    setListOn(!listOn)
+  }
+
   return (
     <div className='lab'>
       <header className='lab-bar'>
@@ -89,6 +106,11 @@ export const LabPage = (): React.ReactElement => {
           <button type='button' className={`lab-label-button${blind ? ' lab-label-active' : ''}`} aria-pressed={blind} onClick={(): void => setBlind(!blind)} title='Hide what the models hear: the sections, riser, drums and grid'>
             Blind
           </button>
+          {queue.songs.length > 0 && (
+            <button type='button' className={`lab-label-button${queued ? ' lab-label-active' : ''}`} aria-pressed={queued} disabled={recording.recording} onClick={handleList} title='On: label the loaded list of songs, nothing is recorded. Off: the lab as usual, to open a track and record.'>
+              Song list
+            </button>
+          )}
         </div>
         {queued && <QueueBar queue={queue} labelling={labelling} phase={phase} />}
         <PlayerBar session={session} phase={phase} recording={recording} queued={queued} />
@@ -107,7 +129,7 @@ export const LabPage = (): React.ReactElement => {
                 drumThresholds={drumThresholds}
                 onDrumThresholdsChange={handleDrumThresholdsChange}
               />
-              {!queued && <LabelButtons controls={recording} actions={DRUM_LABEL_KINDS} name='Drum labels' />}
+              <LabelButtons controls={queued ? drumControls : recording} actions={DRUM_LABEL_KINDS} name='Drum labels' />
             </div>
             <div className='lab-hud lab-hud-beat'>
               <BeatHud confidences onViewChange={setBeatViewMs} />
@@ -116,7 +138,7 @@ export const LabPage = (): React.ReactElement => {
             <div className='lab-hud lab-hud-section'>
               {!blind && <SectionHud onViewChange={setSectionViewMs} />}
               {queued ? (
-                <QueueTimeline player={phase === 'running' ? session.getPlayer() : null} labelling={labelling} actions={SONG_ACTIONS} />
+                <QueueTimeline player={player} labelling={labelling} actions={SONG_ACTIONS} />
               ) : (
                 <>
                   <SongStrip session={session} windowMs={sectionViewMs} blind={blind} />

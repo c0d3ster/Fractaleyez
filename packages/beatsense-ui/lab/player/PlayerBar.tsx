@@ -21,7 +21,7 @@ type PlayerBarProps = {
   session: LabSession
   phase: LabPhase
   recording: RecordingControls
-  /** With a song queue, which picks the track and records nothing: only the transport. */
+  /** With a song queue, which picks the track and records nothing: no Open track or Play & record. */
   queued: boolean
 }
 
@@ -44,15 +44,15 @@ export const PlayerBar = ({ session, phase, recording, queued }: PlayerBarProps)
 
   // A pass keeps one track and one mode (its file is named in the session, its correction is for one route to the analysis), so neither
   // changes while a recording runs: the controls are disabled and a dropped track is ignored.
-  const locked = recording.recording || queued
+  const locked = recording.recording
   const open = useCallback(async (picked: File): Promise<void> => {
-    if (!player || locked) return
+    if (!player || locked || queued) return
     setLoopStartMs(null)
     const decoding = player.load(picked)
     refresh()
     await decoding
     refresh()
-  }, [player, locked, refresh])
+  }, [player, locked, queued, refresh])
 
   // An audio file dropped anywhere on the page loads (other files are left to the page).
   useEffect(() => {
@@ -153,7 +153,7 @@ export const PlayerBar = ({ session, phase, recording, queued }: PlayerBarProps)
           Loop {formatTime(loop.startMs)}-{formatTime(loop.endMs)} ✕
         </button>
       )}
-      {!queued && <span className='lab-player-mode' role='radiogroup' aria-label='How the analysis hears the track'>
+      <span className='lab-player-mode' role='radiogroup' aria-label='How the analysis hears the track'>
         {(Object.keys(MODE_TEXT) as PlayerMode[]).map((option) => (
           <button
             key={option}
@@ -168,7 +168,7 @@ export const PlayerBar = ({ session, phase, recording, queued }: PlayerBarProps)
             {MODE_TEXT[option].name}
           </button>
         ))}
-      </span>}
+      </span>
       {error && <span className='lab-status-error'>{error}</span>}
     </div>
   )

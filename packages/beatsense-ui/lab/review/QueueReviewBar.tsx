@@ -71,7 +71,7 @@ export const QueueReviewBar = ({ id, revealed, onReveal, onAdd, positionMs, onPo
         </button>
       )}
       <button type='button' className='lab-button' onClick={onSaveAndClose}>Save &amp; back to the lab</button>
-      <span className='review-hint'>Drag the timeline to scan, arrows skip 5 s (Shift: 1 s). Keys 1 to 6 add a label at the white line.</span>
+      <span className='review-hint'>Drag the timeline to scan, arrows step a frame (Shift: 10 s). Keys 1 to 6 add a label at the white line.</span>
       {error && <span className='lab-status-error' role='alert'>{error}</span>}
     </div>
   )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { deleteLabel, labelNear, labelsNear, moveLabel, nextLabelAt, nudgeLabel, stepLabel } from '../../lab/recording/labelEdits'
+import { deleteLabel, labelNear, labelsNear, moveLabel, nextLabelAt, nudgeLabel, nudgeStepMs, stepLabel } from '../../lab/recording/labelEdits'
 import type { Label } from '../../lab/recording/labels'
 import { riserSpans } from '../../lab/recording/liveView'
 
@@ -124,4 +124,10 @@ describe('editing risers', () => {
     const orphan: Label[] = [{ id: 9, kind: 'riserEnd', t: 1500 }, ...RISERS]
     expect(deleteLabel(orphan, 9)).toEqual(RISERS)
   })
+})
+
+it('nudges by a frame, or by a pixel when zoomed out, so a press always shows', () => {
+  expect(nudgeStepMs({ startMs: 0, endMs: 10000 }, 1000, false)).toBeCloseTo(1000 / 60)
+  expect(nudgeStepMs({ startMs: 0, endMs: 500000 }, 1000, false)).toBe(500)
+  expect(nudgeStepMs({ startMs: 0, endMs: 500000 }, 1000, true)).toBe(5000)
 })
