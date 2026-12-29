@@ -421,6 +421,12 @@
   opacity: 0;
   animation: tab-fade-out .3s;
 }
+/* The tour's guide points at it. */
+html[data-tour-spot='sidebar-tab'] .tab {
+  opacity: 1;
+  animation: none;
+}
+
 @keyframes tab-fade-out {
   from {
     opacity: 1;

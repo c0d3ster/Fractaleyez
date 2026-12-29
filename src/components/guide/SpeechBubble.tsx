@@ -13,8 +13,12 @@ export type SpeechBubbleProps = {
   beat?: Count
   /** What the eye says. */
   line: string
+  /** A smaller line under it: how to do what it asks. */
+  hint?: string
   /** The main button, for as long as the step offers one. */
   primary?: { label: string; onClick: () => void; /** Takes the focus when the bubble shows. */ takesFocus?: boolean }
+  /** A second button, on a row of its own over the others. */
+  secondary?: { label: string; onClick: () => void }
   /** A checkbox over the buttons. */
   option?: { label: string; checked: boolean; onChange: (checked: boolean) => void }
   /** What the way out says, when it isn't "Skip tour". */
@@ -24,7 +28,7 @@ export type SpeechBubbleProps = {
 }
 
 /** What the eye says, with its step and buttons. EyeGuide places it and gives it its tail. */
-export const SpeechBubble = ({ name, step, beat, line, primary, option, skipLabel = 'Skip tour', onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
+export const SpeechBubble = ({ name, step, beat, line, hint, primary, secondary, option, skipLabel = 'Skip tour', onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
   const lineId = useId()
   const primaryRef = useRef<HTMLButtonElement>(null)
   const takesFocus = !hushed && primary?.takesFocus === true
@@ -51,6 +55,8 @@ export const SpeechBubble = ({ name, step, beat, line, primary, option, skipLabe
         </div>
       )}
       <p id={lineId} className='speech-bubble__line' aria-live='polite'>{line}</p>
+      {hint && <p className='speech-bubble__hint' aria-live='polite'>{hint}</p>}
+      {secondary && <button type='button' className='speech-bubble__secondary' onClick={secondary.onClick}>{secondary.label}</button>}
       {option && (
         <label className='speech-bubble__option'>
           <input type='checkbox' checked={option.checked} onChange={(event) => option.onChange(event.target.checked)} />

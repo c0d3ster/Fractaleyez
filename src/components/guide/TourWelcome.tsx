@@ -11,11 +11,8 @@ const { handOff } = bootLoader
 
 const WELCOME_EYE_WIDTH = 140
 
-// Both answers ask for the microphone in their click: a visitor who skips still gets sound, and step 1 listens for it. Once step 1 has a
-// button of its own to ask with (M3.2 in docs/prd/onboarding.md), Continue leaves it to that.
 const answer = (lead: () => void): void => {
   if (handOff.getPhase() !== 'up') return
-  micRequest.request()
   bootLoader.endWelcome()
   lead()
 }
@@ -23,7 +20,11 @@ const answer = (lead: () => void): void => {
 const WELCOME = {
   line: 'I\'ve opened your third eye. Let me guide you through.',
   primary: { label: 'Continue', onClick: () => answer(startTour), takesFocus: true },
-  onSkip: () => answer(tour.skip),
+  // Step 1 asks for the microphone. Without it this click does, so a visitor who skips still gets sound.
+  onSkip: () => answer(() => {
+    micRequest.request()
+    tour.skip()
+  }),
 }
 
 /**
