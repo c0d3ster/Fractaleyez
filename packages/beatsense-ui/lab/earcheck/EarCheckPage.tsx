@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react'
 
 import { LabSession } from '../labSession'
 import { actionForKey, isUndoKey, type KeyPress } from '../recording/hotkeys'
-import { ACTION_KEYS, LABEL_INFO, SONG_LABEL_KINDS, type Label, type LabelAction, type SongLabelKind } from '../recording/labels'
+import { ACTION_KEYS, LABEL_INFO, openSection, SONG_LABEL_KINDS, type Label, type LabelAction, type SongLabelKind } from '../recording/labels'
 import { deleteLabel, nudgeLabel } from '../recording/labelEdits'
 import { withLabels, type LabSessionFile } from '../recording/sessionFile'
 import { formatTime } from '../recording/timeline'
 import { fetchAudio, fetchSongs, putSession, type EarCheckSong } from './earCheckApi'
-import { addAtSongMs, labelSongMs, passBounds, sectionEndMs } from './passLabels'
+import { addAtSongMs, labelSongMs, passBounds, sectionAt, sectionEndMs } from './passLabels'
 
 // The blind ear check: a list of songs labelled one after another, by ear. Nothing here shows what the analysis hears, and it must stay
 // that way: no HUD, strip, BPM or review link. Each song is one pass from start to end with no pause or seek, so the section log is
@@ -212,6 +212,7 @@ export const EarCheckPage = (): React.ReactElement => {
   }
 
   const labelling = stage === 'listening' || stage === 'fixing'
+  const running = stage === 'fixing' && bounds ? sectionAt(labels, bounds.startMs + positionMs) : openSection(labels)
   const durationMs = player?.state().file?.durationMs ?? 0
 
   return (
@@ -268,7 +269,8 @@ export const EarCheckPage = (): React.ReactElement => {
               <button
                 key={kind}
                 type='button'
-                className='lab-label-button'
+                className={`lab-label-button${kind === running ? ' lab-label-active' : ''}`}
+                aria-pressed={kind === running}
                 style={{ borderColor: LABEL_INFO[kind].color }}
                 disabled={!labelling}
                 onClick={(): void => addLabel(kind)}
@@ -281,7 +283,7 @@ export const EarCheckPage = (): React.ReactElement => {
           <p className='ear-check-hint'>
             {stage === 'fixing'
               ? 'The pass is saved. Listen again and add, move or delete labels if you need to, then Save & next.'
-              : 'Press a section as it starts; that ends the one before. The song plays once, and you can fix the labels after it.'}
+              : 'Press a section as it starts, and its key again when it ends; starting another ends it too. The song plays once, and you can fix the labels after it.'}
           </p>
           <ul className='ear-check-list'>
             {labels.map((label, i) => {
@@ -291,7 +293,7 @@ export const EarCheckPage = (): React.ReactElement => {
                   <b style={{ color: LABEL_INFO[label.kind].color }}>{LABEL_INFO[label.kind].name}</b>
                   <span>
                     {formatTime(songMs, true)}
-                    {bounds && ` to ${formatTime(songMs + sectionEndMs(labels, i, bounds) - label.t, true)}`}
+                    {bounds && label.kind !== 'sectionEnd' && ` to ${formatTime(songMs + sectionEndMs(labels, i, bounds) - label.t, true)}`}
                   </span>
                   {stage === 'fixing' && bounds && (
                     <>

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { saveSession } from '../../lab/earcheck/earCheckPlugin'
-import { addAtSongMs, labelSongMs, passBounds, sectionEndMs } from '../../lab/earcheck/passLabels'
+import { addAtSongMs, labelSongMs, passBounds, sectionAt, sectionEndMs } from '../../lab/earcheck/passLabels'
 import type { PlaybackSegment } from '../../lab/player/playbackLog'
 
 const SEGMENTS: PlaybackSegment[] = [
@@ -21,6 +21,13 @@ describe('ear check labels', () => {
     expect(labels).toEqual([{ id: 5, kind: 'buildup', t: 21030 }, { id: 4, kind: 'drop', t: 31030 }])
     expect(labelSongMs(SEGMENTS, labels[0]!)).toBe(20000)
     expect(addAtSongMs([], 'drop', 99999, bounds)[0]!.t).toBe(61030)
+  })
+
+  it('ends the running section when its own key is pressed again', () => {
+    const bounds = { startMs: 0, endMs: 9000 }
+    const labels = addAtSongMs(addAtSongMs(addAtSongMs([], 'intro', 0, bounds), 'intro', 3000, bounds), 'intro', 6000, bounds)
+    expect(labels.map(({ kind }) => kind)).toEqual(['intro', 'sectionEnd', 'intro'])
+    expect([2000, 4000, 7000].map((t) => sectionAt(labels, t))).toEqual(['intro', null, 'intro'])
   })
 
   it('ends a section at the next label, and the last one with the pass', () => {

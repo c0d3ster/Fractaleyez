@@ -13,7 +13,7 @@ describe('actionForKey', () => {
 
   it('puts the drums on Q W / A S, the riser on R and the song labels on 1 to 5', () => {
     expect(['q', 'w', 'a', 's', 'r'].map((key) => actionForKey(press(key)))).toEqual(['kick', 'snare', 'clap', 'hat', 'riser'])
-    expect(['1', '2', '3', '4', '5', '6'].map((key) => actionForKey(press(key)))).toEqual(['intro', 'buildup', 'drop', 'breakdown', 'outro', 'groove'])
+    expect(['1', '2', '3', '4', '5'].map((key) => actionForKey(press(key)))).toEqual(['intro', 'buildup', 'drop', 'breakdown', 'outro'])
   })
 
   it('takes upper case too, so caps lock or shift does not turn the hotkeys off', () => {
@@ -28,7 +28,7 @@ describe('actionForKey', () => {
     expect(actionForKey(press('q', { targetTag: 'input' }))).toBeNull()
     expect(actionForKey(press('q', { targetTag: 'BUTTON' }))).toBe('kick')
     expect(actionForKey(press('e'))).toBeNull()
-    expect(actionForKey(press('7'))).toBeNull()
+    expect(actionForKey(press('6'))).toBeNull()
     expect(actionForKey(press(' '))).toBeNull()
   })
 

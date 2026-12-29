@@ -16,7 +16,7 @@ const RISER_PX = 22
 
 export const SONG_STRIP_HEIGHT = SECTION_PX + LANE_GAP_PX + RISER_PX + LANE_GAP_PX + AXIS_PX
 
-const SONG_LABELS: ReadonlySet<LabelKind> = new Set(SONG_LABEL_KINDS)
+const SONG_LABELS: ReadonlySet<LabelKind> = new Set([...SONG_LABEL_KINDS, 'sectionEnd'])
 const RISER_LABELS: ReadonlySet<LabelKind> = new Set(['riserStart', 'riserEnd'])
 
 export const drawSongStrip = (ctx: CanvasRenderingContext2D, width: number, { nowMs, session, frames }: StripSnapshot, windowMs: number): void => {
