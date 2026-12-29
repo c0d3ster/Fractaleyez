@@ -8,10 +8,21 @@ import type { SectionRun } from '../recording/timeline'
 
 const API = '/song-queue'
 
-export type QueueSong = { id: string; saved: boolean }
+/** A song on one of the lists. */
+export type SongRef = { list: string; id: string }
+
+const STATUSES = ['new', 'skipped', 'labelled', 'noDrops'] as const
+
+/** Not saved yet, saved with no labels, labelled, or answered as having no drops. */
+export type SongStatus = (typeof STATUSES)[number]
+
+export type QueueSong = { id: string; status: SongStatus; done: boolean }
 
 const isSong = (value: unknown): value is QueueSong =>
-  typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'string' && 'saved' in value && typeof value.saved === 'boolean'
+  typeof value === 'object' && value !== null
+  && 'id' in value && typeof value.id === 'string'
+  && 'status' in value && STATUSES.some((status) => status === value.status)
+  && 'done' in value && typeof value.done === 'boolean'
 
 const request = async (path: string, init?: RequestInit): Promise<Response> => {
   const response = await fetch(`${API}${path}`, init)
@@ -19,26 +30,43 @@ const request = async (path: string, init?: RequestInit): Promise<Response> => {
   return response
 }
 
-export const fetchSongs = async (): Promise<QueueSong[]> => {
-  const songs: unknown = await (await request('/songs')).json()
+const pathTo = (kind: string, { list, id }: SongRef): string => `/${kind}/${encodeURIComponent(id)}?list=${encodeURIComponent(list)}`
+
+/** The lists' names; none when the lab was started without any. */
+export const fetchLists = async (): Promise<string[]> => {
+  const lists: unknown = await (await request('/lists')).json()
+  if (!Array.isArray(lists) || !lists.every((name): name is string => typeof name === 'string')) throw new Error('The song lists are not valid.')
+  return lists
+}
+
+export const fetchSongs = async (list: string): Promise<QueueSong[]> => {
+  const songs: unknown = await (await request(`/songs?list=${encodeURIComponent(list)}`)).json()
   if (!Array.isArray(songs) || !songs.every(isSong)) throw new Error('The song list is not valid.')
   return songs
 }
 
-export const fetchAudio = async (id: string): Promise<File> =>
-  new File([await (await request(`/audio/${id}`)).blob()], `${id}.mp3`, { type: 'audio/mpeg' })
-
-export const fetchSession = async (id: string): Promise<File> => new File([await (await request(`/sessions/${id}`)).blob()], `${id}.json`)
-
-/** Saves a song's session; `newPass` keeps the file of an earlier pass aside. */
-export const putSession = async (id: string, file: LabSessionFile, newPass: boolean): Promise<void> => {
-  await request(`/sessions/${id}${newPass ? '?new' : ''}`, { method: 'PUT', body: serializeSessionFile(file) })
+export const fetchAudio = async (song: SongRef): Promise<File> => {
+  const blob = await (await request(pathTo('audio', song))).blob()
+  return new File([blob], /\.[a-z0-9]{2,5}$/i.test(song.id) ? song.id : `${song.id}.mp3`, { type: blob.type })
 }
 
-/** The next song without a session after `from`, wrapping round; -1 when every song has one. */
-export const nextUnsaved = (songs: readonly QueueSong[], from: number): number => {
-  const later = songs.findIndex(({ saved }, i) => i > from && !saved)
-  return later >= 0 ? later : songs.findIndex(({ saved }, i) => i !== from && !saved)
+export const fetchSession = async (song: SongRef): Promise<File> => new File([await (await request(pathTo('sessions', song))).blob()], `${song.id}.json`)
+
+/** The session as it is saved: a drop label takes back an answer that there are none. */
+export const settled = ({ noDrops, ...session }: LabSessionFile): LabSessionFile =>
+  (noDrops && !session.labels.some(({ kind }) => kind === 'drop') ? { ...session, noDrops } : session)
+
+export const statusOf = ({ labels, noDrops }: LabSessionFile): SongStatus => (noDrops ? 'noDrops' : labels.length > 0 ? 'labelled' : 'skipped')
+
+/** Saves a song's session over the one before. */
+export const putSession = async (song: SongRef, file: LabSessionFile): Promise<void> => {
+  await request(pathTo('sessions', song), { method: 'PUT', body: serializeSessionFile(settled(file)) })
+}
+
+/** The next song still to do after `from`, wrapping round; -1 when every other one is done. */
+export const nextToDo = (songs: readonly QueueSong[], from: number): number => {
+  const later = songs.findIndex(({ done }, i) => i > from && !done)
+  return later >= 0 ? later : songs.findIndex(({ done }, i) => i !== from && !done)
 }
 
 const isSeconds = (value: unknown): value is number[] => Array.isArray(value) && value.every((entry) => typeof entry === 'number')
@@ -62,8 +90,8 @@ export const parseMarks = (data: unknown): SongMarks | null => {
 
 export type SongResults = { lookahead: SongMarks | null; realtime: SongMarks | null; expert: SongMarks | null }
 
-export const fetchResults = async (id: string): Promise<SongResults> => {
-  const data: unknown = await (await request(`/results/${id}`)).json()
+export const fetchResults = async (song: SongRef): Promise<SongResults> => {
+  const data: unknown = await (await request(pathTo('results', song))).json()
   if (typeof data !== 'object' || data === null || !('lookahead' in data && 'realtime' in data && 'expert' in data)) throw new Error('The results file is not valid.')
   return { lookahead: parseMarks(data.lookahead), realtime: parseMarks(data.realtime), expert: parseMarks(data.expert) }
 }

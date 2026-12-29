@@ -179,10 +179,13 @@ still a buildup), and the exported section log carries its ticks from before Rec
 your own labels. For labelling a list of songs by ear, the lab can load them one after another from local folders:
 
 ```sh
-LAB_SONGS=ids.json LAB_AUDIO=mp3s LAB_SESSIONS=out pnpm lab
+LAB_LISTS=lists.json pnpm lab
 ```
 
-`ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`, and each song is saved as `out/<id>.json`. Blind is then on from the
+`lists.json` is a list of `{ name, songs, audio, sessions, results, recheck }`: `songs` is a JSON file with track ids in order, whose audio is
+`<id>.mp3` in the `audio` folder; without it the list is every audio file in that folder. Each song is saved in `sessions` as `<id>.json`.
+**No drops, next song** saves that answer (`noDrops`), which a song saved without labels does not give (it may have been skipped); a list
+with `recheck` counts those skipped ones as still to do. Blind is then on from the
 start and nothing is recorded: the whole song is a timeline under the HUDs, to scan and label anywhere. Drag it (or the seek bar) and the
 song plays in pieces as you go; Space plays, the arrows step a frame (Shift: 10 s), the label keys label where the song is, labels can be dragged, nudged and
 deleted, and Ctrl+Z takes back any change (on the review page too). The live result is worked out on its own: opening a song runs it whole through the live analysis in a worker (`analyseTrack`: the
@@ -193,7 +196,7 @@ jumped around. A save waits for it.
 lab as usual (Open track, Record).
 
 **Review against models** keeps the labels made by ear in the file (`earLabels`), then opens the review page with every source in a lane of
-its own and a checkbox each: yours, the live tracker's, and with `LAB_RESULTS` set to a JSON file by track id (`realtime`, `lookahead` and
+its own and a checkbox each: yours, the live tracker's, and with `results` naming a JSON file by track id (`realtime`, `lookahead` and
 `expert`, in `label-ahead.py`'s shape) those too. A table counts how many of your drops (within 1 s), buildups and breakdowns (sharing half
 the time they cover) each lines up with, on your labels as they stand. The labels can be finished there as in the lab. `labels` may follow
 what you see from there; `earLabels` never does, so score against those.

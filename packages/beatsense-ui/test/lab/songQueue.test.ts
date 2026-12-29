@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { readResults, saveSession } from '../../lab/queue/songQueuePlugin'
-import { nextUnsaved, parseMarks } from '../../lab/queue/songQueueApi'
+import { readResults, saveSession, sessionStatus, songIds } from '../../lab/queue/songQueuePlugin'
+import { nextToDo, parseMarks } from '../../lab/queue/songQueueApi'
 import { compareMarks, labelMarks } from '../../lab/recording/songMarks'
 import { labelKindFor, type Label } from '../../lab/recording/labels'
 
@@ -47,10 +47,25 @@ it('counts how your labels line up with another source', () => {
   })
 })
 
-it('goes to the next song without a session, wrapping round', () => {
-  const songs = [false, true, false].map((saved, i) => ({ id: String(i), saved }))
-  expect([nextUnsaved(songs, -1), nextUnsaved(songs, 0), nextUnsaved(songs, 2)]).toEqual([0, 2, 0])
-  expect(nextUnsaved([{ id: '0', saved: false }], 0)).toBe(-1)
+it('goes to the next song still to do, wrapping round', () => {
+  const songs = [false, true, false].map((done, i) => ({ id: String(i), status: 'new' as const, done }))
+  expect([nextToDo(songs, -1), nextToDo(songs, 0), nextToDo(songs, 2)]).toEqual([0, 2, 0])
+  expect(nextToDo(songs.slice(0, 1), 0)).toBe(-1)
+})
+
+it('lists a folder of audio by file name, and tells a skipped song from one with no drops', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'song-queue-'))
+  const files = ['b song.flac', 'A - Song.mp3', 'cover.jpg']
+  files.forEach((file) => writeFileSync(join(folder, file), ''))
+  expect(songIds({ name: 'Mine', audio: folder, sessions: folder })).toEqual(['A - Song.mp3', 'b song.flac'])
+  const path = join(folder, 's.json')
+  expect(sessionStatus(path)).toBe('new')
+  const said = [{ labels: [] }, { labels: [], noDrops: true }, { labels: [{ id: 1, kind: 'intro', t: 0 }] }].map((session, i) => {
+    writeFileSync(join(folder, `${i}.json`), JSON.stringify(session))
+    return sessionStatus(join(folder, `${i}.json`))
+  })
+  expect(said).toEqual(['skipped', 'noDrops', 'labelled'])
+  rmSync(folder, { recursive: true, force: true })
 })
 
 it('ends the running section with its own key', () => {

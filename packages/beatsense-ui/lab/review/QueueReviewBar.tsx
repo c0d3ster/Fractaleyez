@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react'
 
 import { LocalPlayer } from '../player/localPlayer'
 import { useSongKeys } from '../player/useSongKeys'
-import { fetchAudio } from '../queue/songQueueApi'
+import { fetchAudio, type SongRef } from '../queue/songQueueApi'
 import type { LabelAction } from '../recording/labels'
 import { formatTime } from '../recording/timeline'
 
 const REFRESH_MS = 50
 
 type QueueReviewBarProps = {
-  id: string
+  song: SongRef
   /** Whether the models' results show. */
   revealed: boolean
   onReveal: () => void
@@ -24,7 +24,7 @@ type QueueReviewBarProps = {
 }
 
 /** On the review page of a queue song: its player (Space plays and pauses), the label keys at the playhead, and the models' results. */
-export const QueueReviewBar = ({ id, revealed, onReveal, onAdd, positionMs, onPosition, onPlayer, arrowsSeek, onSaveAndClose }: QueueReviewBarProps): React.ReactElement => {
+export const QueueReviewBar = ({ song, revealed, onReveal, onAdd, positionMs, onPosition, onPlayer, arrowsSeek, onSaveAndClose }: QueueReviewBarProps): React.ReactElement => {
   const [player, setPlayer] = useState<LocalPlayer | null>(null)
   const [playing, setPlaying] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,7 +34,7 @@ export const QueueReviewBar = ({ id, revealed, onReveal, onAdd, positionMs, onPo
     // Only to the speakers: nothing listens to it here, so its clock is the context's own.
     const next = new LocalPlayer(context, { speakers: context.destination, analysis: context.destination, onMode: (): void => undefined }, (seconds) => seconds * 1000)
     let current = true
-    fetchAudio(id).then(next.load).then(() => {
+    fetchAudio(song).then(next.load).then(() => {
       if (!current) return
       setError(next.state().error)
       if (!next.state().file) return
@@ -48,7 +48,7 @@ export const QueueReviewBar = ({ id, revealed, onReveal, onAdd, positionMs, onPo
       setPlayer(null)
       context.close().catch(() => undefined)
     }
-  }, [id, onPosition, onPlayer])
+  }, [song, onPosition, onPlayer])
 
   useEffect(() => {
     if (!player) return undefined
