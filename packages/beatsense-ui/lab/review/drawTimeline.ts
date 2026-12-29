@@ -3,6 +3,7 @@ import { ONSET_BANDS, type DrumKind, type FrameReading } from 'beatsense'
 import { bandColor, RISER_COLOR, SECTION_COLORS, SWEEP_COLOR } from '../colors'
 import { LABEL_INFO, type Label } from '../recording/labels'
 import type { DrumDetection } from '../recording/sessionFile'
+import type { SongMarks } from '../recording/songMarks'
 import { columnRanges, formatTime, timeTicks, timeToX, type BeatMark, type ColumnRange, type SectionRun, type View } from '../recording/timeline'
 
 // Draws a session on the review canvas: one lane per HUD timeline (the sections, the five band levels, the beats, the drum model's hits,
@@ -11,9 +12,9 @@ import { columnRanges, formatTime, timeTicks, timeToX, type BeatMark, type Colum
 /** Room on the left for the lane names, CSS px. */
 export const GUTTER_PX = 72
 
-type LaneKind = 'labels' | 'section' | 'level' | 'beats' | 'drum' | 'bpm' | 'riser' | 'sweep' | 'axis'
+type LaneKind = 'labels' | 'section' | 'source' | 'level' | 'beats' | 'drum' | 'bpm' | 'riser' | 'sweep' | 'axis'
 
-type Lane = { kind: LaneKind; name: string; height: number; band?: number; drum?: DrumKind }
+type Lane = { kind: LaneKind; name: string; height: number; band?: number; drum?: DrumKind; marks?: SongMarks }
 
 const LANES: Lane[] = [
   { kind: 'labels', name: 'Labels', height: 22 },
@@ -30,7 +31,16 @@ const LANES: Lane[] = [
 
 const LANE_GAP_PX = 3
 
-export const TIMELINE_HEIGHT = LANES.reduce((sum, { height }) => sum + height + LANE_GAP_PX, 0)
+const SOURCE_LANE_PX = 30
+
+/** Every lane, or with sources to compare, one for each under the labels and the band levels, without the rest. */
+const lanesOf = ({ sources }: TimelineData): Lane[] => {
+  if (!sources) return LANES
+  const [labels, ...rest] = LANES.filter(({ kind }) => kind === 'labels' || kind === 'level' || kind === 'axis')
+  return [labels!, ...sources.map(({ name, marks }): Lane => ({ kind: 'source', name, height: SOURCE_LANE_PX, marks })), ...rest]
+}
+
+export const timelineHeight = (data: TimelineData): number => lanesOf(data).reduce((sum, { height }) => sum + height + LANE_GAP_PX, 0)
 
 const DRUM_COLORS: Record<DrumKind, string> = {
   kick: LABEL_INFO.kick.color,
@@ -48,6 +58,8 @@ export type TimelineData = {
   drumHits: readonly DrumDetection[]
   levelPeaks: readonly number[]
   bpmRange: { min: number; max: number }
+  /** What each source says about the song, to compare. */
+  sources?: ReadonlyArray<{ name: string; marks: SongMarks }>
 }
 
 export type DrawState = {
@@ -58,6 +70,8 @@ export type DrawState = {
   selectedId: number | null
   /** The pointer's time, for the cursor line. */
   cursorMs: number | null
+  /** Where the song is playing, or null without a player. */
+  playheadMs?: number | null
 }
 
 // The capture hop: two samples further apart than this (plus a pixel) have a gap between them (no tempo yet), so no line joins them.
@@ -96,18 +110,33 @@ const drawSeries = (
 
 const unit = (v: number): number => Math.min(1, Math.max(0, v))
 
-/** Draws everything at `width` by TIMELINE_HEIGHT CSS px; the context is already scaled for the device pixel ratio. */
-export const drawTimeline = (ctx: CanvasRenderingContext2D, width: number, data: TimelineData, { view, labels, selectedId, cursorMs, tagSuffix }: DrawState): void => {
+/** Draws everything at `width` by timelineHeight(data) CSS px; the context is already scaled for the device pixel ratio. */
+export const drawTimeline = (ctx: CanvasRenderingContext2D, width: number, data: TimelineData, { view, labels, selectedId, cursorMs, playheadMs = null, tagSuffix }: DrawState): void => {
+  const lanes = lanesOf(data)
+  const totalHeight = timelineHeight(data)
   const plotWidth = Math.max(1, width - GUTTER_PX)
   const toX = (t: number): number => GUTTER_PX + timeToX(t, view, plotWidth)
   const visible = (t: number): boolean => t >= view.startMs && t <= view.endMs
   const msPerPx = (view.endMs - view.startMs) / plotWidth
-  ctx.clearRect(0, 0, width, TIMELINE_HEIGHT)
+  ctx.clearRect(0, 0, width, totalHeight)
   ctx.font = '11px system-ui, sans-serif'
   ctx.textBaseline = 'middle'
 
+  const drawRuns = (runs: readonly SectionRun[], y: number, height: number): void => runs.forEach(({ section, startMs, endMs }) => {
+    if (endMs < view.startMs || startMs > view.endMs) return
+    const x0 = Math.max(GUTTER_PX, toX(startMs))
+    const x1 = Math.min(width, toX(endMs))
+    ctx.fillStyle = SECTION_COLORS[section]
+    ctx.fillRect(x0, y, x1 - x0, height)
+    // A source's drop has its own tag where it hits.
+    if (x1 - x0 > 44 && !(data.sources && section === 'drop')) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
+      ctx.fillText(section, x0 + 4, y + height / 2)
+    }
+  })
+
   let top = 0
-  LANES.forEach((lane) => {
+  lanes.forEach((lane) => {
     const { kind, name, height } = lane
     if (kind !== 'axis' && kind !== 'labels') {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.03)'
@@ -118,16 +147,19 @@ export const drawTimeline = (ctx: CanvasRenderingContext2D, width: number, data:
     ctx.fillText(name, 4, top + height / 2)
 
     if (kind === 'section') {
-      data.runs.forEach(({ section, startMs, endMs }) => {
-        if (endMs < view.startMs || startMs > view.endMs) return
-        const x0 = Math.max(GUTTER_PX, toX(startMs))
-        const x1 = Math.min(width, toX(endMs))
-        ctx.fillStyle = SECTION_COLORS[section]
-        ctx.fillRect(x0, top, x1 - x0, height)
-        if (x1 - x0 > 44) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
-          ctx.fillText(section, x0 + 4, top + height / 2)
-        }
+      drawRuns(data.runs, top, height)
+    } else if (kind === 'source' && lane.marks) {
+      drawRuns(lane.marks.runs, top, height)
+      // The models and the experts mark where a drop hits, not how long it lasts.
+      lane.marks.dropMs.filter(visible).forEach((t) => {
+        const x = Math.round(toX(t))
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(x - 2, top, 4, height)
+        ctx.fillStyle = LABEL_INFO.drop.color
+        ctx.fillRect(x - 1, top, 3, height)
+        ctx.fillRect(x, top, 32, 13)
+        ctx.fillStyle = '#111'
+        ctx.fillText('drop', x + 5, top + 7)
       })
     } else if (kind === 'level' && lane.band !== undefined) {
       const band = lane.band
@@ -175,7 +207,7 @@ export const drawTimeline = (ctx: CanvasRenderingContext2D, width: number, data:
 
   // The labels on top of every lane: a line, its tag in the label lane, the selected one brighter and wider, and drawn last, so it shows
   // on top of any label on the same spot.
-  const plotBottom = TIMELINE_HEIGHT - LANES[LANES.length - 1]!.height - LANE_GAP_PX
+  const plotBottom = totalHeight - lanes[lanes.length - 1]!.height - LANE_GAP_PX
   ctx.textAlign = 'left'
   const ordered = selectedId === null ? labels : [...labels.filter(({ id }) => id !== selectedId), ...labels.filter(({ id }) => id === selectedId)]
   ordered.forEach(({ id, kind, t }) => {
@@ -198,6 +230,11 @@ export const drawTimeline = (ctx: CanvasRenderingContext2D, width: number, data:
     }
   })
   ctx.globalAlpha = 1
+
+  if (playheadMs !== null && visible(playheadMs)) {
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(Math.round(toX(playheadMs)) - 1, 0, 2, plotBottom)
+  }
 
   if (cursorMs !== null && visible(cursorMs)) {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.35)'

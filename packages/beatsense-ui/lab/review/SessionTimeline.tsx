@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { labelsNear, nextLabelAt, stepLabel, type TimeBounds } from '../recording/labelEdits'
 import type { Label } from '../recording/labels'
 import { panView, xToTime, zoomViewAt, type View } from '../recording/timeline'
-import { drawTimeline, GUTTER_PX, TIMELINE_HEIGHT, type TimelineData } from './drawTimeline'
+import { drawTimeline, GUTTER_PX, timelineHeight, type TimelineData } from './drawTimeline'
 
 // How close to a label's line a press picks it up, CSS px.
 const PICK_PX = 6
@@ -37,6 +37,9 @@ type SessionTimelineProps = {
   onMove: (id: number, t: number) => void
   /** Text after a label's tag (its pass number, on a song of several passes). */
   tagSuffix?: (id: number) => string
+  /** Where the song plays, and a click on empty space moving it there. */
+  playheadMs?: number | null
+  onSeek?: (t: number) => void
 }
 
 /**
@@ -44,7 +47,7 @@ type SessionTimelineProps = {
  * clears the selection; again on the selected one, the next label on the same spot) and a double-click shows the whole session. Focused,
  * [ and ] select the label before or after the selected one.
  */
-export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, selectedId, onSelect, onMove, tagSuffix }: SessionTimelineProps): React.ReactElement => {
+export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, selectedId, onSelect, onMove, tagSuffix, playheadMs = null, onSeek }: SessionTimelineProps): React.ReactElement => {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const dragRef = useRef<Drag | null>(null)
@@ -92,14 +95,14 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
       const ratio = window.devicePixelRatio || 1
       // Only on a change: setting the size clears the canvas and its state, which a pointer move need not pay for.
       const w = Math.round(width * ratio)
-      const h = Math.round(TIMELINE_HEIGHT * ratio)
+      const h = Math.round(timelineHeight(data) * ratio)
       if (canvas.width !== w) canvas.width = w
       if (canvas.height !== h) canvas.height = h
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      drawTimeline(ctx, width, data, { view, labels, selectedId, cursorMs, tagSuffix })
+      drawTimeline(ctx, width, data, { view, labels, selectedId, cursorMs, playheadMs, tagSuffix })
     })
     return (): void => cancelAnimationFrame(frame)
-  }, [width, data, view, labels, selectedId, cursorMs, tagSuffix])
+  }, [width, data, view, labels, selectedId, cursorMs, playheadMs, tagSuffix])
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>): void => {
     if (event.button !== 0) return
@@ -136,9 +139,10 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
     onViewChange(panView(startView, -((event.clientX - startX) / plotWidth) * (startView.endMs - startView.startMs), bounds))
   }
 
-  const handlePointerUp = (): void => {
+  const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>): void => {
     const drag = dragRef.current
     dragRef.current = null
+    if (drag?.mode === 'pan' && Math.abs(event.clientX - drag.startX) < DRAG_PX) onSeek?.(timeAt(event.clientX))
     if (drag?.mode === 'label' && !drag.moved && drag.cycleTo !== null) onSelect(drag.cycleTo)
   }
 
@@ -164,7 +168,7 @@ export const SessionTimeline = ({ data, bounds, view, onViewChange, labels, sele
         ref={canvasRef}
         tabIndex={0}
         aria-label='Session timeline. [ and ] select the previous and next label, the arrows nudge it, Delete removes it.'
-        style={{ width: '100%', height: TIMELINE_HEIGHT, cursor, touchAction: 'none' }}
+        style={{ width: '100%', height: timelineHeight(data), cursor, touchAction: 'none' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

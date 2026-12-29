@@ -2,17 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ONSET_BANDS } from 'beatsense'
 
 import { downloadJson } from '../download'
-import { fetchSession, putSession } from '../queue/songQueueApi'
+import { fetchResults, fetchSession, putSession, type SongResults } from '../queue/songQueueApi'
 import { deleteLabel, moveLabel, nudgeLabel, type TimeBounds } from '../recording/labelEdits'
-import { LABEL_INFO, LABEL_KINDS, type Label } from '../recording/labels'
+import { LABEL_INFO, LABEL_KINDS, labelKindFor, sortLabels, type Label, type LabelAction } from '../recording/labels'
 import { AGREE_MS, agreementByKind, groupLabels } from '../recording/mergeLabels'
 import { checkSession, editedFileName, parseJson, serializeSessionFile, type LabSessionFile } from '../recording/sessionFile'
 import {
-  addPass, fromViewId, labelBounds, parseLabFile, passOrigin, placePass, removePass, serializeSongFile, setPassLabels, setPassOffset,
+  addPass, fromViewId, labelBounds, parseLabFile, passOrigin, passSlices, placePass, removePass, serializeSongFile, setPassLabels, setPassOffset,
   songBounds, songFileName, songFrames, songLabels, songOrigin, type LabSongFile, type SongLabel, type SongPass,
 } from '../recording/songFile'
+import { labelMarks, runMarks } from '../recording/songMarks'
 import { beatMarks, formatTime, levelPeaks, sectionRuns, type View } from '../recording/timeline'
 import type { TimelineData } from './drawTimeline'
+import { QueueReviewBar } from './QueueReviewBar'
+import { SOURCE_NAMES, SourceTable, type Source, type SourceKey } from './SourceTable'
 import { PassList } from './PassList'
 import { SessionTimeline } from './SessionTimeline'
 
@@ -51,10 +54,6 @@ const timelineData = (first: SongPass): TimelineData => {
   }
 }
 
-/** The timelines without what the models made of the sound: the band levels stay. */
-const blindData = (data: TimelineData): TimelineData =>
-  ({ ...data, runs: [], beats: [], drumHits: [], frames: data.frames.map((frame) => ({ ...frame, bpm: null, riser: 0, sweep: 0 })) })
-
 const alignedPass = (song: LabSongFile, session: LabSessionFile, name: string): LabSongFile =>
   addPass(song, { name, ...placePass(song.passes[0]!, session), session })
 
@@ -73,22 +72,44 @@ export const ReviewPage = (): React.ReactElement => {
   const [view, setView] = useState<View>({ startMs: 0, endMs: 1 })
   const [error, setError] = useState<string | null>(null)
   const [edited, setEdited] = useState(false)
+  const [results, setResults] = useState<SongResults | null>(null)
+  const [hidden, setHidden] = useState<ReadonlySet<SourceKey>>(new Set())
+  const [playheadMs, setPlayheadMs] = useState<number | null>(null)
 
   const reference = song?.passes[0]?.session ?? null
   // The model's lanes come from the first pass alone, so they are worked out again only when it changes (not on every label edit).
   const firstPass = song?.passes[0] ?? null
+  // A queue song shows the models' results only once its labels by ear are kept (see handleReveal).
+  const revealed = firstPass?.session.earLabels !== undefined
   const data = useMemo(() => {
     if (!firstPass) return null
-    return QUEUE_SONG === null ? timelineData(firstPass) : blindData(timelineData(firstPass))
+    return timelineData(firstPass)
   }, [firstPass])
   const bounds = useMemo(() => (song ? songBounds(song) : { startMs: 0, endMs: 1 }), [song])
   const labels = useMemo(() => (song ? songLabels(song, shown) : []), [song, shown])
+  // Yours alone until the models' results may show: the sources take the place of the model's lanes for a queue song.
+  const sources = useMemo((): Source[] => {
+    const yours: Source = { key: 'yours', marks: labelMarks(labels, bounds.endMs) }
+    if (!revealed || !data) return [yours]
+    return [
+      yours,
+      { key: 'live', marks: runMarks(data.runs) },
+      ...(results?.lookahead ? [{ key: 'lookahead', marks: results.lookahead } as const] : []),
+      ...(results?.expert ? [{ key: 'expert', marks: results.expert } as const] : []),
+    ]
+  }, [labels, bounds, revealed, data, results])
+  const shownData = useMemo(() => {
+    if (!data || QUEUE_SONG === null) return data
+    return { ...data, sources: sources.filter(({ key }) => !hidden.has(key)).map(({ key, marks }) => ({ name: SOURCE_NAMES[key], marks })) }
+  }, [data, sources, hidden])
   const groups = useMemo(() => groupLabels(labels), [labels])
   const agreement = useMemo(() => agreementByKind(groups, labels), [groups, labels])
   const multiPass = (song?.passes.length ?? 0) > 1
 
   // The song as last set, for a file read that finishes later: a pass is added to the newest song, not to the one when its read began.
   const songRef = useRef<LabSongFile | null>(null)
+  // The queue song's player, for a click on the timeline.
+  const seekRef = useRef<((t: number) => void) | null>(null)
   // Counts opens: a read that finishes after a newer open began is dropped, so an older file never replaces a newer one (nor is a pass
   // added to the song that replaced the one it was dropped on).
   const openCount = useRef(0)
@@ -128,6 +149,11 @@ export const ReviewPage = (): React.ReactElement => {
     openedRef.current = true
     fetchSession(QUEUE_SONG).then(open).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
   }, [open])
+
+  useEffect(() => {
+    if (QUEUE_SONG === null || !revealed) return
+    fetchResults(QUEUE_SONG).then(setResults).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }, [revealed])
 
   const addPassFile = useCallback(async (picked: File): Promise<void> => {
     if (!songRef.current) return
@@ -181,6 +207,34 @@ export const ReviewPage = (): React.ReactElement => {
     editPass(id, (passLabels, label, reach) => moveLabel(passLabels, label.labelId, label.passT + (t - label.t), reach))
   }, [editPass])
 
+  /** A label key at the playhead, on the first pass: what it would have added there while recording. */
+  const handleAdd = useCallback((action: LabelAction): void => {
+    const pass = song?.passes[0]
+    if (!song || !pass || playheadMs === null) return
+    const slice = passSlices(pass).find(({ fromMs, toMs, offsetMs }) => playheadMs >= fromMs + offsetMs && playheadMs < toMs + offsetMs)
+    if (!slice) {
+      setError('This part of the song was not recorded, so it cannot be labelled.')
+      return
+    }
+    setError(null)
+    const { labels: own, earLabels = [] } = pass.session
+    const t = playheadMs - slice.offsetMs
+    const kind = labelKindFor(action, sortLabels(own).filter((label) => label.t <= t))
+    const id = Math.max(0, ...own.map((label) => label.id), ...earLabels.map((label) => label.id)) + 1
+    update(setPassLabels(song, 0, [...own, { id, kind, t }]))
+  }, [song, playheadMs, update])
+
+  /** Keeps the labels made by ear in the file, saves it, and shows the models' results from then on. */
+  const handleReveal = (): void => {
+    const pass = song?.passes[0]
+    if (QUEUE_SONG === null || !song || !pass) return
+    const session: LabSessionFile = { ...pass.session, earLabels: pass.session.labels }
+    putSession(QUEUE_SONG, session, false).then(() => {
+      update({ ...song, passes: [{ ...pass, session }, ...song.passes.slice(1)] })
+      setEdited(false)
+    }).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }
+
   const handleDelete = useCallback((): void => {
     if (selectedId === null) return
     editPass(selectedId, (passLabels, label) => deleteLabel(passLabels, label.labelId))
@@ -214,6 +268,12 @@ export const ReviewPage = (): React.ReactElement => {
     window.addEventListener('beforeunload', handleBeforeUnload)
     return (): void => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [edited])
+
+  const handleToggleSource = (key: SourceKey): void => {
+    const next = new Set(hidden)
+    if (!next.delete(key)) next.add(key)
+    setHidden(next)
+  }
 
   const handleToggle = (passIndex: number): void => {
     const next = new Set(shown)
@@ -315,7 +375,7 @@ export const ReviewPage = (): React.ReactElement => {
           {error && <span className='lab-status-error'>{error}</span>}
         </p>
       </header>
-      {song && data && (
+      {song && shownData && (
         <main className='review-main'>
           {multiPass && (
             <PassList song={song} shown={shown} onToggle={handleToggle} onNudge={handleNudgePass} onRealign={handleRealign} onRemove={handleRemovePass} />
@@ -337,8 +397,12 @@ export const ReviewPage = (): React.ReactElement => {
               )
             })}
           </div>
+          {QUEUE_SONG !== null && !multiPass && (
+            <QueueReviewBar id={QUEUE_SONG} revealed={revealed} onReveal={handleReveal} onAdd={handleAdd} positionMs={playheadMs} onPosition={setPlayheadMs} seekRef={seekRef} />
+          )}
+          {revealed && <SourceTable sources={sources} hidden={hidden} onToggle={handleToggleSource} />}
           <SessionTimeline
-            data={data}
+            data={shownData}
             bounds={bounds}
             view={view}
             onViewChange={setView}
@@ -347,6 +411,8 @@ export const ReviewPage = (): React.ReactElement => {
             onSelect={setSelectedId}
             onMove={handleMove}
             tagSuffix={tagSuffix}
+            playheadMs={playheadMs}
+            onSeek={(t): void => seekRef.current?.(t)}
           />
           <p className='review-selected'>
             {selected ? (
