@@ -2,7 +2,15 @@ import React from 'react'
 
 import { compareMarks, DROP_MATCH_MS, SPAN_MATCH_SHARE, type MarkMatch, type SongMarks } from '../recording/songMarks'
 
-export const SOURCE_NAMES = { yours: 'Yours', live: 'Live', realtime: 'Realtime', lookahead: 'Lookahead', expert: 'Expert' } as const
+export const SOURCE_NAMES = { yours: 'Yours', live: 'Realtime now', realtime: 'Realtime file', lookahead: 'Lookahead', expert: 'Expert' } as const
+
+const SOURCE_TITLES: Record<keyof typeof SOURCE_NAMES, string> = {
+  yours: 'Your labels as they stand now. The ones you made by ear are kept beside them.',
+  live: 'The real-time model in the repo now, run over the song when you opened it. It was trained on the expert-labelled songs, so it may have learned this one.',
+  realtime: 'The real-time results that came in the results file.',
+  lookahead: 'The model that hears the whole song first, from the results file.',
+  expert: 'The dataset\'s expert labels.',
+}
 
 export type SourceKey = keyof typeof SOURCE_NAMES
 
@@ -36,7 +44,7 @@ export const SourceTable = ({ sources, hidden, onToggle }: SourceTableProps): Re
           return (
             <tr key={key}>
               <th scope='row'>
-                <label>
+                <label title={SOURCE_TITLES[key]}>
                   <input type='checkbox' checked={!hidden.has(key)} onChange={(): void => onToggle(key)} /> {SOURCE_NAMES[key]}
                 </label>
               </th>
