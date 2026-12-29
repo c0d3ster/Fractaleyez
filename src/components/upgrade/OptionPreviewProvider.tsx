@@ -1,15 +1,18 @@
 import React, { useCallback, useContext, useEffect, useMemo } from 'react'
 import './premiumOutline.css'
 import type { AppConfig } from '../../config/configDefaults'
-import { isFreeOption, type OptionGroup } from '../../config/freeOptions.config'
+import type { OptionGroup } from '../../config/freeOptions.config'
 import { premiumOptionReason } from '../../config/plans.config'
 import { presetLoadCount } from '../../config/presetLoads'
+import { useTourUnlocked } from '../../tour/tourUnlock'
 import { useConfigContext } from '../config/context/ConfigProvider'
 import { OPTION_PICKER_ATTRIBUTE } from '../presets/lockAround'
 import { PremiumTrialModal } from '../presets/PremiumTrialModal'
 import { previewLock } from '../presets/previewLock'
 import { usePremiumTrial } from '../presets/usePremiumTrial'
+import { optionAccess, type OptionAccessInput } from './optionAccess'
 import { type OptionPick, pickOption } from './optionPick'
+import { TourMark } from './TourMark'
 import { useUpgrade } from './UpgradeProvider'
 
 export type OptionPreviewContextValue = {
@@ -54,13 +57,18 @@ export const OptionPreviewBridge = ({ value, children }: { value: OptionPreviewC
   </OptionPreviewContext.Provider>
 )
 
-const useHasAllOptions = (): boolean => useConfigContext().entitlements?.features.allOptions === true
+const useAccessInput = (): OptionAccessInput => {
+  const { entitlements } = useConfigContext()
+  const tourUnlocked = useTourUnlocked()
+  return useMemo(() => ({ entitlements, tourUnlocked }), [entitlements, tourUnlocked])
+}
 
 /** Runs the previews of premium options (types, later elements and effects) for every picker. */
 export const OptionPreviewProvider = ({ children }: { children: React.ReactNode }): React.ReactElement => {
   const { snapshotConfig, revertConfig } = useConfigContext()
   const { requestUpgrade } = useUpgrade()
-  const hasAll = useHasAllOptions()
+  const access = useAccessInput()
+  const hasAll = access.entitlements?.features.allOptions === true
   const { trial, modalVisible, name } = usePremiumTrial({ snapshotConfig, revertConfig, loadCount: presetLoadCount })
 
   // The plan arrived (or was upgraded) during a preview: the option is theirs, so it stays.
@@ -69,8 +77,8 @@ export const OptionPreviewProvider = ({ children }: { children: React.ReactNode 
   }, [hasAll, trial])
 
   const pick = useCallback((picked: OptionPick<AppConfig>): void => {
-    pickOption(picked, { hasAll, getConfig: () => window.config, trial, lock: previewLock, requestUpgrade })
-  }, [hasAll, trial, requestUpgrade])
+    pickOption(picked, { access, getConfig: () => window.config, trial, lock: previewLock, requestUpgrade })
+  }, [access, trial, requestUpgrade])
 
   const promptFor = modalVisible ? name : null
   const value = useMemo(() => ({ pick, promptFor, dismiss: trial.dismiss }), [pick, promptFor, trial])
@@ -78,10 +86,12 @@ export const OptionPreviewProvider = ({ children }: { children: React.ReactNode 
 }
 
 export type OptionLock = {
-  /** The plan doesn't include the option. */
+  /** Neither the plan nor the first tour has the option open. */
   isLocked: (option: number | string) => boolean
   /** The rainbow outline for a locked option's button, to append to its class. Size it with premiumOutline.css's variables. */
   lockClass: (option: number | string) => string
+  /** The third eye for an option the first tour has open, to put in its button (which needs a position). Null for any other. */
+  mark: (option: number | string) => React.ReactElement | null
   /** The option's description, saying so when it is locked. */
   describe: (option: number | string, text: string) => string
   pick: (pick: Omit<OptionPick<AppConfig>, 'group'>) => void
@@ -91,16 +101,17 @@ export type OptionLock = {
 
 /** What a picker or a set of chips needs to lock the options of `group` that the plan doesn't include. */
 export const useOptionLock = (group: OptionGroup): OptionLock => {
-  const hasAll = useHasAllOptions()
+  const access = useAccessInput()
   const { pick } = useOptionPreview()
   return useMemo(() => {
-    const isLocked = (option: number | string): boolean => !hasAll && !isFreeOption(group, option)
+    const isLocked = (option: number | string): boolean => optionAccess(group, option, access) === 'locked'
     return {
       isLocked,
       lockClass: (option) => (isLocked(option) ? ' premium-outline' : ''),
+      mark: (option) => (optionAccess(group, option, access) === 'marked' ? <TourMark /> : null),
       describe: (option, text) => (isLocked(option) ? `${text} ✦ Comes with Lucid and Third Eye; pick it for a preview.` : text),
       pick: (picked) => pick({ ...picked, group }),
       pickerProps: { [OPTION_PICKER_ATTRIBUTE]: group },
     }
-  }, [hasAll, group, pick])
+  }, [access, group, pick])
 }

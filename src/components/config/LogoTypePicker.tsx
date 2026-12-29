@@ -135,7 +135,7 @@ type TypeButtonProps = {
 
 const TypeButton = ({ type, label, description, selected, image, edge, knobs, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
-  const { lockClass, describe } = useOptionLock('logoType')
+  const { lockClass, mark, describe } = useOptionLock('logoType')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ready = useAfterStartup()
   useEffect(() => {
@@ -152,6 +152,7 @@ const TypeButton = ({ type, label, description, selected, image, edge, knobs, on
     >
       <canvas ref={canvasRef} className='fractal-type__thumb logo-type__thumb' width={THUMB_W} height={THUMB_H} />
       <span className='fractal-type__label'>{label}</span>
+      {mark(type)}
     </button>
   )
 }

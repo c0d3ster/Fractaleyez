@@ -4,6 +4,7 @@ import type { LayerType } from '../config/configDefaults'
 import { TOUR_TAKEN_KEY, TourController } from './tourController'
 import type { TourEvent } from './tourEvents'
 import { TOUR_STEPS, type TourStepId } from './tourSteps'
+import { TourUnlock } from './tourUnlock'
 
 const makeStorage = (): Pick<Storage, 'getItem' | 'setItem'> & { values: Map<string, string> } => {
   const values = new Map<string, string>()
@@ -12,7 +13,8 @@ const makeStorage = (): Pick<Storage, 'getItem' | 'setItem'> & { values: Map<str
 
 const setup = (storage: Pick<Storage, 'getItem' | 'setItem'> | null = makeStorage()) => {
   const on = new Set<LayerType>()
-  const tour = new TourController({ storage, isLayerOn: (layer) => on.has(layer) })
+  const unlock = new TourUnlock()
+  const tour = new TourController({ storage, isLayerOn: (layer) => on.has(layer), unlock })
   const stepId = (): TourStepId => tour.getSnapshot().step.id
   /** Goes to a step with Next. */
   const goTo = (id: TourStepId): void => {
@@ -23,7 +25,7 @@ const setup = (storage: Pick<Storage, 'getItem' | 'setItem'> | null = makeStorag
     events.forEach(tour.handle)
     return tour.getSnapshot().isStepDone
   }
-  return { tour, on, stepId, goTo, isDoneAfter }
+  return { tour, unlock, on, stepId, goTo, isDoneAfter }
 }
 
 describe('TourController', () => {
@@ -133,6 +135,53 @@ describe('the first tour', () => {
       tour.restart()
       expect(tour.getSnapshot().isFirstTour).toBe(false)
     })
+  })
+})
+
+describe('the Types\' unlock', () => {
+  it('lasts from the start of the first tour through the save step', () => {
+    const { tour, unlock, stepId } = setup()
+    expect(unlock.isUnlocked()).toBe(false)
+    tour.restart()
+    while (stepId() !== 'save') {
+      expect(unlock.isUnlocked()).toBe(true)
+      tour.next()
+    }
+    expect(unlock.isUnlocked()).toBe(true)
+    tour.next()
+    expect(tour.getSnapshot().status).toBe('done')
+    expect(unlock.isUnlocked()).toBe(false)
+  })
+
+  it('ends on Skip tour, and never starts when the tour is turned down', () => {
+    const { tour, unlock, goTo } = setup()
+    goTo('orbit')
+    tour.skip()
+    expect(unlock.isUnlocked()).toBe(false)
+    const declined = setup()
+    declined.tour.skip()
+    expect(declined.unlock.isUnlocked()).toBe(false)
+  })
+
+  it('does not come with a replay, on this page or after a reload', () => {
+    const storage = makeStorage()
+    const { tour, unlock } = setup(storage)
+    tour.restart()
+    tour.restart()
+    expect(unlock.isUnlocked()).toBe(false)
+    const reloaded = setup(storage)
+    expect(reloaded.unlock.isUnlocked()).toBe(false)
+    reloaded.tour.restart()
+    expect(reloaded.unlock.isUnlocked()).toBe(false)
+  })
+
+  it('is already set when the tour\'s own subscribers hear of the start', () => {
+    const { tour, unlock } = setup()
+    const seen: boolean[] = []
+    tour.subscribe(() => seen.push(unlock.isUnlocked()))
+    tour.restart()
+    tour.skip()
+    expect(seen).toEqual([true, false])
   })
 })
 

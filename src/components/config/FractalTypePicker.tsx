@@ -30,7 +30,7 @@ type TypeButtonProps = {
 
 const TypeButton = ({ family, index, selected, slot, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
-  const { lockClass, describe } = useOptionLock('fractalType')
+  const { lockClass, mark, describe } = useOptionLock('fractalType')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The picture waits until startup has settled (it is in a closed category then anyway); the button shows without it until then.
   const ready = useAfterStartup()
@@ -69,6 +69,7 @@ const TypeButton = ({ family, index, selected, slot, onPick }: TypeButtonProps):
     >
       <canvas ref={canvasRef} className='fractal-type__thumb' width={THUMB_W} height={THUMB_H} />
       <span className='fractal-type__label'>{family.label}</span>
+      {mark(index)}
     </button>
   )
 }
