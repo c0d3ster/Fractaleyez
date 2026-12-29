@@ -37,7 +37,18 @@
   pointer-events: auto;
 }
 
+.eye-guide__bubble > .speech-bubble {
+  transition: opacity 0.4s ease;
+}
+
+/* Only the opacity eases: the buttons can take the focus as soon as it shows. */
+.eye-guide__bubble--hushed > .speech-bubble {
+  opacity: 0;
+  visibility: hidden;
+}
+
 .eye-guide__float,
+.eye-guide__pose,
 .eye-guide__lid,
 .eye-glyph {
   display: block;
@@ -106,6 +117,14 @@
   right: -6px;
   border-top: 1px solid #3A3A3A;
   border-right: 1px solid #3A3A3A;
+}
+
+.speech-bubble__tail--top {
+  top: -1px;
+  left: 50%;
+  margin-left: -5px;
+  border-top: 1px solid #3A3A3A;
+  border-left: 1px solid #3A3A3A;
 }
 
 .speech-bubble__head {

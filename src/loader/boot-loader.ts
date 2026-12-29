@@ -3,6 +3,8 @@ import './loader.css'
 import { cameraSource } from '../visualization/camera-source'
 import { startupTimeline } from '../visualization/perf/startup'
 import { peopleRegions, type PeopleSourceKind, type RegionsHold, type RegionsState } from '../visualization/person-mask'
+import { HandOff } from './hand-off'
+import { type EyeSpot, type HandOffLook, TILT_DEG } from './hand-off-look'
 import { Landing, type LandingActions, type LandingChoice } from './landing'
 import { LoaderProgress } from './progress'
 import { letterLook } from './title-look'
@@ -16,6 +18,8 @@ const DEPTH = 0.1
 const REST_MS = 200
 /** As long as the fade in loader.css, with a little to spare. */
 const FADE_MS = 1000
+/** The eye's perspective in loader.css. */
+const PERSPECTIVE_PX = 1100
 /** With the regions ready (or none to wait for), how long to wait for a layer that is slow to load before showing the visual without it. */
 const LAYERS_WAIT_MS = 8000
 /** A camera that takes longer than this to start is waiting for the viewer's answer. One already allowed is quicker. */
@@ -106,7 +110,8 @@ const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-reduced-
  * nobody is left looking at it.
  *
  * With `landing` it is the landing of a first visit: once loading is over the status line gives way to two choices (landing.ts), and it
- * stays until one is made. The app underneath is inert and gets no keys meanwhile.
+ * stays until one is made. The app underneath is inert and gets no keys meanwhile. The tour's choice turns the eye into the guide
+ * (hand-off.ts), whose welcome (TourWelcome, in the UI chunk) ends the landing.
  */
 export class BootLoader {
   private root: HTMLDivElement | null = null
@@ -117,6 +122,20 @@ export class BootLoader {
   private landing: Landing | null = null
   private readonly landingListeners = new Set<() => void>()
   private readonly progress = new LoaderProgress()
+  /** From "Show me the way" to the guide's welcome. The UI chunk mounts the guide for it. */
+  readonly handOff = new HandOff({
+    isStill: prefersReducedMotion,
+    readAngle: () => this.readAngle(),
+    readEye: () => this.readEye(),
+    draw: (look) => this.drawHandOff(look),
+    uncover: () => this.uncover(),
+    remove: (fades) => this.remove(fades),
+    giveUp: () => {
+      this.dismiss()
+      this.landingActions?.startMicrophone()
+    },
+  })
+  private landingActions: LandingActions | null = null
   private isDone = false
   private isCovered = false
   private frame = 0
@@ -126,7 +145,7 @@ export class BootLoader {
   /** Whether the visual is hidden behind it: what shows meanwhile does not matter, so nothing needs to wait or fade. */
   isCovering = (): boolean => this.isCovered
 
-  /** Whether the landing is up, its loading included. */
+  /** Whether the landing is up, from its loading to the answer to the guide's welcome. */
   isLanding = (): boolean => this.landing !== null && this.landing.getPhase() !== 'leaving'
 
   /** Runs `listener` when the landing goes away, or now when there is none. Returns the unsubscribe. */
@@ -161,14 +180,74 @@ export class BootLoader {
 
   /** Fades it out, whether or not it got to the end. */
   dismiss = (): void => {
-    const { root } = this
-    if (!root || !this.isCovered) return
+    if (!this.root || !this.isCovered) return
+    this.handOff.cancel()
+    this.uncover()
+    this.remove(true)
+    this.endLanding()
+  }
+
+  /** The guide's welcome was answered: it fades out and the app is the visitor's. Returns false when there is none to answer. */
+  endWelcome = (): boolean => {
+    if (!this.handOff.close()) return false
+    this.endLanding()
+    return true
+  }
+
+  /** The visual shows from here on. */
+  private uncover = (): void => {
     this.isCovered = false
     window.cancelAnimationFrame(this.frame)
-    root.classList.add('loader--leaving')
     this.hold?.release()
-    this.endLanding()
+  }
+
+  private remove = (fades: boolean): void => {
+    const { root } = this
+    if (!root) return
+    if (!fades) {
+      root.remove()
+      return
+    }
+    root.classList.add('loader--leaving')
     window.setTimeout(() => root.remove(), FADE_MS)
+  }
+
+  private startHandOff = (): void => {
+    this.root?.classList.add('loader--chosen')
+    this.root?.toggleAttribute('inert', true)
+    this.handOff.start()
+  }
+
+  private find = (selector: string): HTMLElement | null => this.root?.querySelector<HTMLElement>(selector) ?? null
+
+  private readAngle = (): number => {
+    const spin = this.find('.loader__solid')?.getAnimations()[0]
+    return (spin?.effect?.getComputedTiming().progress ?? 0) * 360
+  }
+
+  /** Where the eye's front face shows: nearer than its middle, so larger, and a little lower for its tilt. */
+  private readEye = (): EyeSpot => {
+    const { left, top, width = 0, height = 0 } = this.find('.loader__eye')?.getBoundingClientRect() ?? { left: 0, top: 0 }
+    const depth = (width * DEPTH) / 2
+    const tilt = (TILT_DEG * Math.PI) / 180
+    const scale = PERSPECTIVE_PX / (PERSPECTIVE_PX - depth * Math.cos(tilt))
+    return { x: left + width / 2, y: top + height / 2 - depth * Math.sin(tilt) * scale, width: width * scale }
+  }
+
+  private drawHandOff = ({ spinDeg, titleOpacity, guideOpacity, blackOpacity }: HandOffLook): void => {
+    const title = this.find('.loader__title')
+    const foot = this.find('.loader__foot')
+    const solid = this.find('.loader__solid')
+    if (title) title.style.opacity = String(titleOpacity)
+    if (foot) foot.style.opacity = String(titleOpacity)
+    if (solid) {
+      solid.style.animation = 'none'
+      solid.style.transform = `rotateX(${TILT_DEG}deg) rotateY(${spinDeg}deg)`
+      solid.style.visibility = guideOpacity < 1 ? '' : 'hidden'
+    }
+    if (!this.root) return
+    this.root.style.transition = 'none'
+    this.root.style.opacity = String(blackOpacity)
   }
 
   private draw = (now: number): void => {
@@ -189,7 +268,8 @@ export class BootLoader {
   }
 
   private createLanding = (actions: LandingActions): HTMLDivElement => {
-    const landing = new Landing(actions, this.dismiss)
+    const landing = new Landing(actions, { dismiss: this.dismiss, handOff: this.startHandOff })
+    this.landingActions = actions
     this.landing = landing
     setAppInert(true)
     window.addEventListener('keydown', holdKey, true)

@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { Landing, LandingChoice } from './landing'
+import { Landing } from './landing'
 
 const setup = (overrides: { requestMicrophone?: () => void; markSeen?: () => void } = {}): { landing: Landing; calls: string[] } => {
   const calls: string[] = []
   const landing = new Landing({
     requestMicrophone: overrides.requestMicrophone ?? (() => calls.push('microphone')),
+    startMicrophone: () => calls.push('microphone without a click'),
     markSeen: overrides.markSeen ?? (() => calls.push('seen')),
-  }, () => calls.push('dismiss'))
+  }, { dismiss: () => calls.push('dismiss'), handOff: () => calls.push('hand-off') })
   return { landing, calls }
 }
 
@@ -31,10 +32,22 @@ describe('Landing', () => {
     expect(calls).toEqual([])
   })
 
-  it.each<LandingChoice>(['explore', 'tour'])('%s asks for the microphone first, in the same call, then sets the flag and dismisses', (choice) => {
+  it('hands the tour off without asking for the microphone, and stays up until the welcome is answered', () => {
     const { landing, calls } = setup()
     landing.loaded()
-    landing.choose(choice)
+    landing.choose('tour')
+    landing.choose('tour')
+    landing.choose('explore')
+    expect(calls).toEqual(['seen', 'hand-off'])
+    expect(landing.getPhase()).toBe('guiding')
+    landing.leave()
+    expect(landing.getPhase()).toBe('leaving')
+  })
+
+  it('explore asks for the microphone first, in the same call, then sets the flag and dismisses', () => {
+    const { landing, calls } = setup()
+    landing.loaded()
+    landing.choose('explore')
     expect(calls).toEqual(['microphone', 'seen', 'dismiss'])
     expect(landing.getPhase()).toBe('leaving')
   })

@@ -1,0 +1,27 @@
+/* Under the guide (960) and over everything it covers. Behind the loader's black until that fades, so the visual comes up already dimmed. */
+.tour-welcome__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 955;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+/* Over the loader (2147483646) while its eye turns into the guide's. */
+.tour-welcome--moving .tour-welcome__guide {
+  position: relative;
+  z-index: 2147483647;
+}
+
+/* As long as CLOSING_MS in loader/hand-off.ts. */
+.tour-welcome--closing {
+  position: relative;
+  z-index: 960;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.tour-welcome--closing .eye-guide .eye-guide__bubble,
+.tour-welcome--closing .tour-welcome__scrim {
+  pointer-events: none;
+}
