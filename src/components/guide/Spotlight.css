@@ -1,0 +1,16 @@
+.tour-spotlight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 2px dashed #FFA032;
+  border-radius: 12px;
+  /* Keeps it readable on the sidebar's light panels. */
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  animation: tour-spotlight-in 0.3s ease;
+}
+
+@keyframes tour-spotlight-in {
+  from { opacity: 0; }
+}
