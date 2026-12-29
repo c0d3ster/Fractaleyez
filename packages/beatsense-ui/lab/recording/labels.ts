@@ -3,7 +3,7 @@
 // through moves and deletes on the review page.
 
 export const LABEL_KINDS = [
-  'kick', 'snare', 'clap', 'hat', 'intro', 'buildup', 'buildupEnd', 'drop', 'breakdown', 'outro', 'riserStart', 'riserEnd',
+  'kick', 'snare', 'clap', 'hat', 'intro', 'buildup', 'drop', 'breakdown', 'outro', 'groove', 'riserStart', 'riserEnd',
 ] as const
 
 export type LabelKind = (typeof LABEL_KINDS)[number]
@@ -15,9 +15,9 @@ export type DrumLabelKind = (typeof DRUM_LABEL_KINDS)[number]
 
 /**
  * The song labels, shown under the Section HUD in song order. Intro and outro are the tracker's own calls too, so labelling them shows
- * where it calls an outro mid-song. A buildup label is its start; `buildupEnd` marks where it stops, when that matters (the ear check).
+ * where it calls an outro mid-song. Groove is the steady beat between them, which gives an intro or a drop somewhere to end.
  */
-export const SONG_LABEL_KINDS = ['intro', 'buildup', 'buildupEnd', 'drop', 'breakdown', 'outro'] as const satisfies readonly LabelKind[]
+export const SONG_LABEL_KINDS = ['intro', 'buildup', 'drop', 'breakdown', 'outro', 'groove'] as const satisfies readonly LabelKind[]
 
 export type SongLabelKind = (typeof SONG_LABEL_KINDS)[number]
 
@@ -25,8 +25,7 @@ export type SongLabelKind = (typeof SONG_LABEL_KINDS)[number]
 export type LabelAction = DrumLabelKind | SongLabelKind | 'riser'
 
 /**
- * The hotkeys, all under the left hand: the drums as a block on Q W / A S, the riser on R, the song labels on 1 to 5 in song order, and a buildup's end
- * on E.
+ * The hotkeys, all under the left hand: the drums as a block on Q W / A S, the riser on R, and the song labels on 1 to 5 in song order, with groove on 6.
  * Lower case; shown on the buttons.
  */
 export const ACTION_KEYS: Record<LabelAction, string> = {
@@ -37,10 +36,10 @@ export const ACTION_KEYS: Record<LabelAction, string> = {
   riser: 'r',
   intro: '1',
   buildup: '2',
-  buildupEnd: 'e',
   drop: '3',
   breakdown: '4',
   outro: '5',
+  groove: '6',
 }
 
 export type Label = {
@@ -67,10 +66,10 @@ export const LABEL_INFO: Record<LabelKind, LabelInfo> = {
   hat: { short: 'H', name: 'Hat', color: '#4ecdc4' },
   intro: { short: 'Intro', name: 'Intro', color: '#50bed2' },
   buildup: { short: 'Build', name: 'Buildup', color: '#f4a261' },
-  buildupEnd: { short: '/Build', name: 'Buildup end', color: '#c97b3d' },
   drop: { short: 'Drop', name: 'Drop', color: '#ef476f' },
   breakdown: { short: 'Break', name: 'Breakdown', color: '#6c8ef5' },
   outro: { short: 'Outro', name: 'Outro', color: '#a06ed2' },
+  groove: { short: 'Groove', name: 'Groove', color: '#7bc47f' },
   riserStart: { short: 'Riser', name: 'Riser start', color: '#b388ff' },
   riserEnd: { short: '/Riser', name: 'Riser end', color: '#7e57c2' },
 }
