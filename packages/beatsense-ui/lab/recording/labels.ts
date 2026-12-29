@@ -3,7 +3,7 @@
 // through moves and deletes on the review page.
 
 export const LABEL_KINDS = [
-  'kick', 'snare', 'clap', 'hat', 'intro', 'buildup', 'drop', 'breakdown', 'outro', 'sectionEnd', 'riserStart', 'riserEnd',
+  'kick', 'snare', 'clap', 'hat', 'intro', 'buildup', 'turnaround', 'drop', 'breakdown', 'outro', 'sectionEnd', 'riserStart', 'riserEnd',
 ] as const
 
 export type LabelKind = (typeof LABEL_KINDS)[number]
@@ -18,7 +18,7 @@ export type DrumLabelKind = (typeof DRUM_LABEL_KINDS)[number]
  * where it calls an outro mid-song. A section runs to the next one, or to a `sectionEnd`, after which the
  * song is in none of them (a groove).
  */
-export const SONG_LABEL_KINDS = ['intro', 'buildup', 'drop', 'breakdown', 'outro'] as const satisfies readonly LabelKind[]
+export const SONG_LABEL_KINDS = ['intro', 'buildup', 'turnaround', 'drop', 'breakdown', 'outro'] as const satisfies readonly LabelKind[]
 
 export type SongLabelKind = (typeof SONG_LABEL_KINDS)[number]
 
@@ -26,7 +26,7 @@ export type SongLabelKind = (typeof SONG_LABEL_KINDS)[number]
 export type LabelAction = DrumLabelKind | SongLabelKind | 'riser'
 
 /**
- * The hotkeys, all under the left hand: the drums as a block on Q W / A S, the riser on R, and the song labels on 1 to 5 in song order.
+ * The hotkeys, all under the left hand: the drums as a block on Q W / A S, the riser on R, and the song labels on 1 to 6 in song order.
  * Lower case; shown on the buttons.
  */
 export const ACTION_KEYS: Record<LabelAction, string> = {
@@ -37,9 +37,10 @@ export const ACTION_KEYS: Record<LabelAction, string> = {
   riser: 'r',
   intro: '1',
   buildup: '2',
-  drop: '3',
-  breakdown: '4',
-  outro: '5',
+  turnaround: '3',
+  drop: '4',
+  breakdown: '5',
+  outro: '6',
 }
 
 export type Label = {
@@ -66,6 +67,7 @@ export const LABEL_INFO: Record<LabelKind, LabelInfo> = {
   hat: { short: 'H', name: 'Hat', color: '#4ecdc4' },
   intro: { short: 'Intro', name: 'Intro', color: '#50bed2' },
   buildup: { short: 'Build', name: 'Buildup', color: '#f4a261' },
+  turnaround: { short: 'Turn', name: 'Turnaround', color: '#e9d8a6' },
   drop: { short: 'Drop', name: 'Drop', color: '#ef476f' },
   breakdown: { short: 'Break', name: 'Breakdown', color: '#6c8ef5' },
   outro: { short: 'Outro', name: 'Outro', color: '#a06ed2' },

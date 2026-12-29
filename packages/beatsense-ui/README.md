@@ -155,7 +155,7 @@ still a buildup), and the exported section log carries its ticks from before Rec
   A label is stamped at the audio clock's now (the newest audio delivered, so it lands where the hit was heard plus the reaction time,
   fixed on the review page). The keys: the drums as a block on `Q` kick, `W` snare, `A` clap, `S` hat; `R` riser, which
   starts a riser and ends it on the next press (the file keeps a riser start and a riser end label; the button says which is next); and
-  the song labels on `1` intro, `2` buildup, `3` drop, `4` breakdown, `5` outro, in song order. A section runs until the
+  the song labels on `1` intro, `2` buildup, `3` turnaround, `4` drop, `5` breakdown, `6` outro, in song order. A section runs until the
   next one starts; its own key pressed again ends it with a `sectionEnd` label, for a stretch that is none of them (a groove). Intro and outro are the tracker's own
   calls too, so labelling them shows where it calls an outro mid-song. Held keys, keys with Ctrl, Cmd or Alt, and typing in a field (a
   text box, a select) add nothing; a focused seek bar, file picker or button leaves them on. Backspace (or Undo) removes the newest label,
@@ -183,7 +183,7 @@ EAR_CHECK_SONGS=ids.json EAR_CHECK_AUDIO=mp3s EAR_CHECK_SESSIONS=out pnpm lab   
 ```
 
 `ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`, and each song's session is saved as `out/<id>.json` (a new pass moves
-the old file to `out/replaced`). The keys are the lab's song labels (`1` to `5`). A key starts
+the old file to `out/replaced`). The keys are the lab's song labels (`1` to `6`). A key starts
 its section and ends the one before it, and pressed again it ends its own (a `sectionEnd` label). So a section ends at the next label's
 time, whatever its kind. A song plays once from start to end, straight
 into analysers that start fresh for it, with no pause or seek, so its section log is what the tracker makes of that song live. After the
