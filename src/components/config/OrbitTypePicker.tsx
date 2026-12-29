@@ -5,6 +5,7 @@ import { getOrbitType, knobsAfterSwitch, ORBIT_KNOBS, ORBIT_TYPES, orbitTypesEna
 import { tourEvents } from '../../tour/tourEvents'
 import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
+import { useOptionLock } from '../upgrade/OptionPreviewProvider'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { useInfo } from './info/info'
@@ -71,6 +72,7 @@ type TypeButtonProps = {
 
 const TypeButton = ({ type, index, selected, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
+  const { lockClass, describe } = useOptionLock('orbitType')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // Drawn once startup has settled, like the fractal Type thumbnails.
   const ready = useAfterStartup()
@@ -82,9 +84,9 @@ const TypeButton = ({ type, index, selected, onPick }: TypeButtonProps): React.R
   return (
     <button
       type='button'
-      className={`fractal-type${selected ? ' fractal-type--active' : ''}`}
+      className={`fractal-type${selected ? ' fractal-type--active' : ''}${lockClass(index)}`}
       aria-pressed={selected}
-      {...info(`${type.label}. ${type.description}`)}
+      {...info(describe(index, `${type.label}. ${type.description}`))}
       onClick={() => onPick(index)}
     >
       <canvas ref={canvasRef} className='fractal-type__thumb' width={THUMB_W} height={THUMB_H} />
@@ -105,7 +107,7 @@ const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePi
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.orbit.kind.value))
   // Switching types keeps the knobs that mean the same in both and sets the ones the new type reads differently to its defaults.
-  const handlePick = useCallback((index: number): void => {
+  const switchTo = useCallback((index: number): void => {
     const { orbit } = window.config
     if (index === Math.round(orbit.kind.value)) {
       // Keeping the one it has is a choice too, for the tour.
@@ -121,8 +123,15 @@ const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePi
       if (next[knob] !== knobs[knob]) updateConfigItem('orbit', knob, next[knob])
     })
   }, [updateConfigItem])
+  const { pick, pickerProps } = useOptionLock('orbitType')
+  const handlePick = useCallback((index: number): void => pick({
+    option: index,
+    name: ORBIT_TYPES[index]?.label ?? 'This type',
+    isOn: ({ orbit }) => Math.round(orbit.kind.value) === index,
+    apply: () => switchTo(index),
+  }), [pick, switchTo])
   return (
-    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}${compact ? ' orbit-types--compact' : ''}`} {...tourTarget('types-orbit')}>
+    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}${compact ? ' orbit-types--compact' : ''}`} {...pickerProps} {...tourTarget('types-orbit')}>
       <div className='fractal-types__row' role='group' aria-label='Orbit type'>
         {ORBIT_TYPES.map((each, index) => (
           <TypeButton key={each.key} type={each} index={index} selected={index === current} onPick={handlePick} />

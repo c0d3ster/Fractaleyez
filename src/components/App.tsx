@@ -10,6 +10,7 @@ import { PeopleStatus } from './PeopleStatus'
 import { SoundHint } from './SoundHint'
 import { TourGuide, TourNudge, TourWelcome } from './guide'
 import { TopBar } from './topbar/TopBar'
+import { OptionPreviewProvider } from './upgrade/OptionPreviewProvider'
 import { UpgradeProvider } from './upgrade/UpgradeProvider'
 import { MobileShell } from './mobile'
 import { useMobileShell } from '../utils/useMobileShell'
@@ -37,24 +38,26 @@ const AppInner = (): React.ReactElement => {
 
   return (
     <UpgradeProvider>
-      <div>
-        {/* On a phone the shell's bar and badge replace the sidebar and the top bar, and the pop-out window is not offered. */}
-        {mobileShell ? <MobileShell /> : (
-          <>
-            {configWindowVisible && <Suspense fallback={null}><ConfigWindow onClose={closeConfigWindow} onRenderedChange={setConfigWindowRendered} /></Suspense>}
-            <Sidebar
-              setConfigWindow={toggleConfigWindow}
-              configWindowVisible={configWindowVisible} />
-            <TopBar />
-          </>
-        )}
-        <SoundHint />
-        <TourWelcome />
-        <TourNudge />
-        <TourGuide />
-        {/* The expanded config window shows its own, so the visual stays clear once that is on screen. Until then this one stays. */}
-        {(mobileShell || !configWindowRendered) && <PeopleStatus />}
-      </div>
+      <OptionPreviewProvider>
+        <div>
+          {/* On a phone the shell's bar and badge replace the sidebar and the top bar, and the pop-out window is not offered. */}
+          {mobileShell ? <MobileShell /> : (
+            <>
+              {configWindowVisible && <Suspense fallback={null}><ConfigWindow onClose={closeConfigWindow} onRenderedChange={setConfigWindowRendered} /></Suspense>}
+              <Sidebar
+                setConfigWindow={toggleConfigWindow}
+                configWindowVisible={configWindowVisible} />
+              <TopBar />
+            </>
+          )}
+          <SoundHint />
+          <TourWelcome />
+          <TourNudge />
+          <TourGuide />
+          {/* The expanded config window shows its own, so the visual stays clear once that is on screen. Until then this one stays. */}
+          {(mobileShell || !configWindowRendered) && <PeopleStatus />}
+        </div>
+      </OptionPreviewProvider>
     </UpgradeProvider>
   )
 }

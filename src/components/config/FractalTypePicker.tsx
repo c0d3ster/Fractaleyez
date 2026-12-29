@@ -5,6 +5,7 @@ import { resolveColorState } from '../../config/colorState'
 import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
 import { subscribeUiTick } from '../../utils/uiTicker'
+import { useOptionLock } from '../upgrade/OptionPreviewProvider'
 import { useConfigContext } from './context/ConfigProvider'
 import { useScrollFades } from '../mobile/useScrollFades'
 import { useConfigSelector } from './context/useConfigSelector'
@@ -29,6 +30,7 @@ type TypeButtonProps = {
 
 const TypeButton = ({ family, index, selected, slot, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
+  const { lockClass, describe } = useOptionLock('fractalType')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The picture waits until startup has settled (it is in a closed category then anyway); the button shows without it until then.
   const ready = useAfterStartup()
@@ -59,10 +61,10 @@ const TypeButton = ({ family, index, selected, slot, onPick }: TypeButtonProps):
   return (
     <button
       type='button'
-      className={`fractal-type${selected ? ' fractal-type--active' : ''}`}
+      className={`fractal-type${selected ? ' fractal-type--active' : ''}${lockClass(index)}`}
       style={slot ? { gridRow: slot.row, gridColumn: slot.column } : undefined}
       aria-pressed={selected}
-      {...info(`${family.label} · ${family.mathName}, ${family.formula}. ${family.description}`)}
+      {...info(describe(index, `${family.label} · ${family.mathName}, ${family.formula}. ${family.description}`))}
       onClick={() => onPick(index)}
     >
       <canvas ref={canvasRef} className='fractal-type__thumb' width={THUMB_W} height={THUMB_H} />
@@ -89,7 +91,13 @@ type FractalTypePickerProps = {
 const FractalTypePickerInner = ({ expanded = false, grid = false }: FractalTypePickerProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.fractal.family.value))
-  const handlePick = useCallback((index: number): void => updateConfigItem('fractal', 'family', index), [updateConfigItem])
+  const { pick, pickerProps } = useOptionLock('fractalType')
+  const handlePick = useCallback((index: number): void => pick({
+    option: index,
+    name: FRACTAL_FAMILIES[index]?.label ?? 'This type',
+    isOn: ({ fractal }) => Math.round(fractal.family.value) === index,
+    apply: () => updateConfigItem('fractal', 'family', index),
+  }), [pick, updateConfigItem])
   // Two rows of three show at a time; more Types scroll in from the side, with a fade on the edge that has more past it.
   const rowRef = useRef<HTMLDivElement>(null)
   const fades = useScrollFades(rowRef)
@@ -115,7 +123,7 @@ const FractalTypePickerInner = ({ expanded = false, grid = false }: FractalTypeP
     if (left < row.scrollLeft || left + button.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = left
   }, [current])
   return (
-    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}`} {...tourTarget('types-fractal')}>
+    <div className={`fractal-types${expanded ? ' fractal-types--expanded' : ''}`} {...pickerProps} {...tourTarget('types-fractal')}>
       <div
         ref={rowRef}
         className={`fractal-types__row ${grid ? 'fractal-types__row--grid' : 'fractal-types__row--rows'}`}

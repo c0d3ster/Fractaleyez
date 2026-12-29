@@ -1,0 +1,28 @@
+/* No box of its own until it locks, so the controls lay out as if it weren't there. */
+.option-knobs,
+.option-knobs__body {
+  display: contents;
+}
+
+.option-knobs--locked {
+  --premium-outline-radius: 10px;
+  display: block;
+  cursor: not-allowed;
+}
+
+.option-knobs--locked .option-knobs__body {
+  display: flow-root;
+  opacity: 0.55;
+}
+
+/* A switch that shares its row. */
+.config-checkbox-row > .option-knobs--locked {
+  --premium-outline-radius: 999px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Locked from outside by a preview (lockAround.ts), which dims what it locks: that needs a box. */
+.option-knobs[inert] {
+  display: block;
+}

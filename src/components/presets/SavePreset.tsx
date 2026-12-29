@@ -3,7 +3,8 @@ import { useInfo } from '../config/info/info'
 import { ConfigContext } from '../config/context/ConfigProvider'
 import { PresetSelection } from './Presets'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
-import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumOptionRefusal, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
+import { lockedGroupsIn, lockedOptionsMessage } from '../../config/freeOptions.config'
+import { PREMIUM_OPTION_PREVIEW_MESSAGE, PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumOptionRefusal, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
 import { isNameConflict, normalizePresetName, toLabel } from '../../utils/presetLabel'
 import { tourTarget } from '../../tour/tourTargets'
 import { previewLock } from './previewLock'
@@ -92,9 +93,14 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
       requestUpgrade(limitMessage)
       return
     }
-    // The server would refuse it (premium_preview); no need to ask.
+    // The server would refuse these (premium_preview, premium_option); no need to ask.
     if (previewLock.isLocked()) {
-      requestUpgrade(PREMIUM_PREVIEW_MESSAGE)
+      requestUpgrade(previewLock.getOpenPicker() ? PREMIUM_OPTION_PREVIEW_MESSAGE : PREMIUM_PREVIEW_MESSAGE)
+      return
+    }
+    const lockedGroups = entitlements && !entitlements.features.allOptions ? lockedGroupsIn(window.config) : []
+    if (lockedGroups.length > 0) {
+      requestUpgrade(lockedOptionsMessage(lockedGroups))
       return
     }
     setStatus('saving')
@@ -128,7 +134,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
         setTimeout(() => setStatus('idle'), 3000)
       }
     }
-  }, [savedName, pack, context, onSaved, packReserved, atLimit, limitMessage, requestUpgrade])
+  }, [savedName, pack, context, onSaved, packReserved, atLimit, limitMessage, requestUpgrade, entitlements])
 
   if (!context?.isSignedIn) return null
 

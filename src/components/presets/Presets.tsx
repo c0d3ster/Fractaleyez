@@ -76,11 +76,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   }, [presets])
   const { requestUpgrade } = useUpgrade()
 
-  const { startTrial, cancelTrial, modalVisible, trialPackName, secondsLeft, dismissTrial } = usePremiumTrial({
-    snapshotConfig,
-    revertConfig,
-    retrieveConfigPreset,
-  })
+  const { trial, modalVisible, name: trialPackName, secondsLeft } = usePremiumTrial({ snapshotConfig, revertConfig })
 
   // Marks a preset premium when every pack it is in is premium. This is only a label: it never decides access.
   const isPremiumPreset = useCallback((preset: PresetMeta): boolean => {
@@ -148,18 +144,18 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
     const presetKey = preset.id ?? preset.name
     if (locked) {
       // One preview per preset per day; after that a click goes straight to the upgrade prompt.
-      if (!startTrial(presetKey, locked, event)) {
+      if (!trial.start({ key: presetKey, name: locked, show: () => retrieveConfigPreset(event) })) {
         requestUpgrade(premiumPackReason(resolveUserName(locked, userName)))
         return
       }
       setTrialPresetKey(presetKey)
     } else {
-      cancelTrial()
+      trial.cancel()
       setTrialPresetKey(null)
       void retrieveConfigPreset(event)
     }
     onSelect?.({ name: preset.name, label: preset.label, pack: preset.pack, isOwn: preset.isOwn, isBuiltIn: preset.isBuiltIn })
-  }, [lockingPack, startTrial, cancelTrial, retrieveConfigPreset, onSelect, requestUpgrade, userName])
+  }, [lockingPack, trial, retrieveConfigPreset, onSelect, requestUpgrade, userName])
 
   useEffect(() => {
     // Popped-out config windows render this component into a separate window.open()
@@ -284,10 +280,11 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
       </div>
       {modalVisible && (
         <PremiumTrialModal
-          packName={resolveUserName(trialPackName, userName)}
-          onDismiss={dismissTrial}
+          name={resolveUserName(trialPackName, userName)}
+          perk='unlock this pack and every built-in premium pack, including future ones'
+          onDismiss={trial.dismiss}
           onSubscribe={() => {
-            dismissTrial()
+            trial.dismiss()
             requestUpgrade(premiumPackReason(resolveUserName(trialPackName, userName)))
           }}
         />

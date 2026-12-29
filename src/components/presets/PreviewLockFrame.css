@@ -21,10 +21,16 @@
   --premium-outline-inset: var(--preview-lock-top) -6px -6px;
 }
 
-.preview-lock--on .preview-lock-body {
+/* All of the body, or everything around the picker that stays usable (lockAround.ts). */
+.preview-lock--on .preview-lock-body[inert],
+.preview-lock--on .preview-lock-body [inert] {
   opacity: 0.55;
   pointer-events: none;
   user-select: none;
+}
+
+.preview-lock--on [inert] [inert] {
+  opacity: 1;
 }
 
 .preview-lock-badge {

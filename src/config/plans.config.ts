@@ -103,3 +103,9 @@ export const isPremiumOptionRefusal = (value: unknown): value is PremiumOptionRe
   typeof value === 'object' && value !== null && 'code' in value && value.code === 'premium_option'
 
 export const PREMIUM_PREVIEW_MESSAGE = 'Premium presets are preview only. Lucid and Third Eye include every built-in premium pack, ready to tweak and save.'
+
+/** While a premium option (a type, an element or an effect) is being previewed. */
+export const PREMIUM_OPTION_PREVIEW_MESSAGE = 'This option is preview only. Lucid and Third Eye include every option, ready to tweak and save.'
+
+export const premiumOptionReason = (name: string): string =>
+  `${name} is a premium option. Lucid and Third Eye include every option, ready to tweak and save.`

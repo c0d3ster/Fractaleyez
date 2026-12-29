@@ -75,6 +75,7 @@
   border-radius: 6px;
   cursor: pointer;
   color: #333;
+  --premium-outline-radius: 6px;
 }
 
 .fractal-type--active {
