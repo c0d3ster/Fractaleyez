@@ -94,10 +94,10 @@ Legend: yes = available, locked = visible but disabled with an upgrade prompt.
 Server-side, in the service layer, through `EntitlementService`:
 
 - `PresetService.savePreset`: a new preset counts against `savedPresets`; overwriting an own preset never does. With `sourcePresetId`, refuses 403 `premium_preview` when every pack the source is in fails `canUsePack`.
-- `PresetService.savePreset` also refuses a Guest or Dream save that uses a Lucid option (M5.1).
+- `PresetService.savePreset` also refuses, with 403 `premium_option`, a Dream save that uses a Lucid option (Guests can't save at all), overwrites included. The free list is `FREE_OPTIONS` in `src/config/freeOptions.config.ts`; an option of a layer that is off doesn't count.
 - `UploadService`: each R2 upload is recorded in `Upload` and counted; the one `?kind=avatar` copy of the Clerk photo is free.
 - `PackService.createPack`: counts against `privatePacks` (packs have no visibility until #19, so `publicPacks` is not enforced yet), admin-only for premium or priced packs, sets `origin`.
-- Refusals are 403 with `code: 'quota_exceeded'` or `'premium_preview'`. Admins have no limits.
+- Refusals are 403 with `code: 'quota_exceeded'`, `'premium_preview'` or `'premium_option'`. Admins have no limits.
 - **Downgrade and lapse:** existing content stays and loads, over the limit included; only new content is refused. Nothing is deleted or locked. Purchased packs are unaffected by plan changes.
 
 ## Billing

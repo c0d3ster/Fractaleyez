@@ -3,7 +3,7 @@ import { useInfo } from '../config/info/info'
 import { ConfigContext } from '../config/context/ConfigProvider'
 import { PresetSelection } from './Presets'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
-import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
+import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumOptionRefusal, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
 import { isNameConflict, normalizePresetName, toLabel } from '../../utils/presetLabel'
 import { tourTarget } from '../../tour/tourTargets'
 import { previewLock } from './previewLock'
@@ -118,6 +118,9 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
       } else if (httpStatus === 403 && isPremiumPreviewRefusal(e?.response?.data)) {
         setStatus('idle')
         requestUpgrade(PREMIUM_PREVIEW_MESSAGE)
+      } else if (httpStatus === 403 && isPremiumOptionRefusal(e?.response?.data)) {
+        setStatus('idle')
+        requestUpgrade(e.response.data.error)
       } else {
         const msg = e?.response?.data?.error ?? `Error (${httpStatus ?? 'network'})`
         setErrorMessage(msg)

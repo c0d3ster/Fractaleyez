@@ -4,7 +4,7 @@ import { Entitlements, Usage, hasRoomFor, isQuotaExceeded, nextPlanFor, quotaMes
 const dream: Entitlements = {
   plan: 'free',
   quotas: { savedPresets: 3, particleUploads: 3, privatePacks: 1, publicPacks: 0 },
-  features: { builtInPremiumPacks: false, allPacks: false, customFractalPath: false },
+  features: { builtInPremiumPacks: false, allPacks: false, customFractalPath: false, allOptions: false },
 }
 const usage = (savedPresets: number): Usage => ({ savedPresets, particleUploads: 0, privatePacks: 0, publicPacks: 0 })
 

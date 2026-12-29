@@ -19,6 +19,8 @@ export type Entitlements = {
     /** Every pack, creator packs included (see docs/prd/monetization.md, "Tiers"). */
     allPacks: boolean
     customFractalPath: boolean
+    /** Every type, element and effect, not only the ones in FREE_OPTIONS (src/config/freeOptions.config.ts). */
+    allOptions: boolean
   }
 }
 
@@ -32,22 +34,22 @@ type PlanEntitlements = Omit<Entitlements, 'plan'>
 export const PLAN_ENTITLEMENTS: Record<PlanId, PlanEntitlements> = {
   free: {
     quotas: { savedPresets: 3, particleUploads: 3, privatePacks: 1, publicPacks: 0 },
-    features: { builtInPremiumPacks: false, allPacks: false, customFractalPath: false },
+    features: { builtInPremiumPacks: false, allPacks: false, customFractalPath: false, allOptions: false },
   },
   tier1: {
     quotas: { savedPresets: 15, particleUploads: 15, privatePacks: 3, publicPacks: 3 },
-    features: { builtInPremiumPacks: true, allPacks: false, customFractalPath: true },
+    features: { builtInPremiumPacks: true, allPacks: false, customFractalPath: true, allOptions: true },
   },
   tier2: {
     quotas: { savedPresets: null, particleUploads: null, privatePacks: null, publicPacks: null },
-    features: { builtInPremiumPacks: true, allPacks: true, customFractalPath: true },
+    features: { builtInPremiumPacks: true, allPacks: true, customFractalPath: true, allOptions: true },
   },
 }
 
 // The owner's account makes the built-in content, so it is never held to a plan.
 const ADMIN_ENTITLEMENTS: PlanEntitlements = {
   quotas: { savedPresets: null, particleUploads: null, privatePacks: null, publicPacks: null },
-  features: { builtInPremiumPacks: true, allPacks: true, customFractalPath: true },
+  features: { builtInPremiumPacks: true, allPacks: true, customFractalPath: true, allOptions: true },
 }
 
 type EntitlementOptions = { isAdmin?: boolean }

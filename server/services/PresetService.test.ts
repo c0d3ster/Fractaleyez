@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Types } from 'mongoose'
 import { PresetMeta, PresetNameRow } from '../repositories/PresetRepository.js'
 import { presetRepository } from '../repositories/PresetRepository.js'
@@ -8,6 +8,7 @@ import { IPack } from '../models/Pack.js'
 import { defaultFirst, PresetService, toUpdatedAt } from './PresetService.js'
 import { userRepository } from '../repositories/UserRepository.js'
 import { IUser, PlanId } from '../models/User.js'
+import { FREE_OPTIONS } from '../../src/config/freeOptions.config.js'
 
 // The real EntitlementService runs against these, so the tests cover the quota rules end to end down to the counts.
 vi.mock('../repositories/PresetRepository.js', () => ({
@@ -323,6 +324,64 @@ describe('PresetService#savePreset premium preview', () => {
     inPacks(pack())
     await expect(service.savePreset({ name: 'x', pack: '', config: {}, userId: 'user_1', force: false })).resolves.toBe(saved)
     expect(presetRepository.findById).not.toHaveBeenCalled()
+  })
+})
+
+describe('PresetService#savePreset Lucid options', () => {
+  const service = new PresetService()
+  const saved = { _id: 'p1', name: 'x' } as unknown as IPreset
+  const HOPALONG = { orbit: { kind: 0 } }
+  const GOLDEN = { orbit: { kind: 1 } }
+  const save = (config: Record<string, unknown>, force = false): Promise<IPreset> =>
+    service.savePreset({ name: 'x', pack: '', config, userId: 'user_1', force })
+  const refused = { status: 403, code: 'premium_option' }
+  const freeOrbitTypes = FREE_OPTIONS.orbitType
+
+  beforeEach(() => {
+    vi.mocked(presetRepository.create).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.upsert).mockReset().mockResolvedValue(saved)
+    vi.mocked(presetRepository.countByUserId).mockReset().mockResolvedValue(0)
+    asUser('free')
+  })
+
+  afterEach(() => {
+    FREE_OPTIONS.orbitType = freeOrbitTypes
+  })
+
+  it('refuses a Dream save with Golden, and takes the same one with Hopalong', async () => {
+    await expect(save(GOLDEN)).rejects.toMatchObject(refused)
+    expect(presetRepository.create).not.toHaveBeenCalled()
+    await expect(save(HOPALONG)).resolves.toBe(saved)
+  })
+
+  it('refuses a Dream save with the logo on Spiral, and takes Ring', async () => {
+    await expect(save({ logo: { type: 'spiral' } })).rejects.toMatchObject(refused)
+    await expect(save({ logo: { type: 'ring' } })).resolves.toBe(saved)
+  })
+
+  it('refuses an option missing from the list', async () => {
+    await expect(save({ orbit: { kind: 99 } })).rejects.toMatchObject(refused)
+    await expect(save({ logo: { type: 'brandNew' } })).rejects.toMatchObject(refused)
+  })
+
+  it('takes Golden from Lucid, Third Eye and admins', async () => {
+    asUser('tier1')
+    await expect(save(GOLDEN)).resolves.toBe(saved)
+    asUser('tier2')
+    await expect(save(GOLDEN)).resolves.toBe(saved)
+    asUser('free', true)
+    await expect(save(GOLDEN)).resolves.toBe(saved)
+  })
+
+  it('takes Golden from Dream once it is on the free list', async () => {
+    FREE_OPTIONS.orbitType = [...freeOrbitTypes, 1]
+    await expect(save(GOLDEN)).resolves.toBe(saved)
+  })
+
+  it('refuses overwriting an own preset with a Lucid option too', async () => {
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([row('x', 'user_1')])
+    await expect(save(GOLDEN, true)).rejects.toMatchObject(refused)
+    expect(presetRepository.upsert).not.toHaveBeenCalled()
   })
 })
 

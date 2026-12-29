@@ -47,6 +47,7 @@ export type Entitlements = {
     builtInPremiumPacks: boolean
     allPacks: boolean
     customFractalPath: boolean
+    allOptions: boolean
   }
 }
 
@@ -94,5 +95,11 @@ export type PremiumPreviewRefusal = { error: string; code: 'premium_preview' }
 
 export const isPremiumPreviewRefusal = (value: unknown): value is PremiumPreviewRefusal =>
   typeof value === 'object' && value !== null && (value as { code?: unknown }).code === 'premium_preview'
+
+/** The body of a 403 for a save that uses an option the plan doesn't have (server/services/EntitlementService.ts's PremiumOptionError). */
+export type PremiumOptionRefusal = { error: string; code: 'premium_option' }
+
+export const isPremiumOptionRefusal = (value: unknown): value is PremiumOptionRefusal =>
+  typeof value === 'object' && value !== null && 'code' in value && value.code === 'premium_option'
 
 export const PREMIUM_PREVIEW_MESSAGE = 'Premium presets are preview only. Lucid and Third Eye include every built-in premium pack, ready to tweak and save.'

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express'
 import { presetService, toUpdatedAt } from '../services/PresetService.js'
 import { AuthUnauthorizedError, verifyAuth } from '../auth.js'
-import { isPremiumPreviewError, isQuotaExceededError } from '../services/EntitlementService.js'
+import { isPremiumOptionError, isPremiumPreviewError, isQuotaExceededError } from '../services/EntitlementService.js'
 import { isNameConflictError } from '../services/NameConflictError.js'
 import { normalizePresetName } from '../../src/utils/presetLabel.js'
 
@@ -43,7 +43,7 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
   } catch (err: unknown) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const e = err as any
-    if (isQuotaExceededError(err) || isPremiumPreviewError(err)) {
+    if (isQuotaExceededError(err) || isPremiumPreviewError(err) || isPremiumOptionError(err)) {
       res.status(403).json(err.toJSON())
     } else if (isNameConflictError(err)) {
       res.status(err.status).json(err.toJSON())

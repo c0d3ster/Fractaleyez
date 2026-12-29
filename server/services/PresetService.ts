@@ -166,6 +166,8 @@ export class PresetService {
       throw serviceError('Only admins can create presets that use @user', 403)
     }
     if (sourcePresetId && await this.isPreviewOnly(sourcePresetId, userId, viewer)) throw new PremiumPreviewError()
+    // Overwriting an own preset is checked too: after a downgrade it still loads, but can't be saved again with the option.
+    entitlementService.assertOptionsAllowed(config, viewer)
     // The user's own row of this name, matched by normalized name since older rows can hold inner whitespace runs. Overwriting it is
     // always allowed, even over the limit after a downgrade; only a new preset counts.
     // An exact stored-name row wins over a legacy spelling that merely normalizes to the same name.
