@@ -21,8 +21,8 @@ export const tour = new TourController({
   isLayerOn: (layer) => isTypeOn(window.config.layers, layer),
   readMic: micRequest.getOutcome,
   unlock: tourUnlock,
+  events: tourEvents,
 })
-tourEvents.subscribe(tour.handle)
 
 export const tourLogo = new TourLogo({ getTour: tour.getSnapshot, createUrl: (logo) => URL.createObjectURL(logo) })
 

@@ -1,13 +1,16 @@
 import type { LayerType } from '../config/configDefaults'
-import type { MicOutcome, TourEvent, TourPick } from './tourEvents'
+import type { MicOutcome, TourEvent, TourEvents, TourPick } from './tourEvents'
 import type { TourUnlock } from './tourUnlock'
 import { hasTriedEffects, NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
 
 /** Set once this browser has started a tour. */
 export const TOUR_TAKEN_KEY = 'tourTaken'
 
-/** idle: no tour. active: on a step. skipped: over early, the eye's parting line is up until `dismiss`. done: past the last step. */
-export type TourStatus = 'idle' | 'active' | 'skipped' | 'done'
+/**
+ * idle: no tour. active: on a step. skipped: over early, the eye's parting line is up until `dismiss`. bowOut: past the last step, the eye
+ * says goodbye and goes back into the logo until `finishBowOut`. done: free play after that.
+ */
+export type TourStatus = 'idle' | 'active' | 'skipped' | 'bowOut' | 'done'
 
 export type TourSnapshot = {
   status: TourStatus
@@ -39,6 +42,8 @@ export type TourControllerDeps = {
   readMic?: () => MicOutcome | null
   /** Has every Type open while a first tour is on. */
   unlock?: Pick<TourUnlock, 'set'>
+  /** What the visitor does, listened to only while a step is up. */
+  events?: Pick<TourEvents, 'subscribe'>
   steps?: readonly TourStep[]
 }
 
@@ -51,6 +56,7 @@ export class TourController {
   private readonly listeners = new Set<() => void>()
   private progress: StepProgress = NO_PROGRESS
   private snapshot: TourSnapshot
+  private stopEvents: (() => void) | null = null
 
   constructor(private readonly deps: TourControllerDeps) {
     this.steps = deps.steps ?? TOUR_STEPS
@@ -77,7 +83,7 @@ export class TourController {
     this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour, mic: this.deps.readMic?.() ?? this.snapshot.mic })
   }
 
-  /** The next beat, the next step after the last beat, or the end after the last step. */
+  /** The next beat, the next step after the last beat, or the bow out after the last step. */
   next = (): void => {
     const { status, stepIndex, step, beat } = this.snapshot
     if (status !== 'active') return
@@ -95,6 +101,21 @@ export class TourController {
     if (this.snapshot.status === 'skipped') this.update({ status: 'idle' })
   }
 
+  /**
+   * The look from the save step is in an account. On that step this ends the tour. `bowsOut` is for a sign-up that left the page and came
+   * back to one with no tour on it: the eye still says goodbye there.
+   */
+  finishSave = (bowsOut: boolean): void => {
+    const { status, step } = this.snapshot
+    const isOnSaveStep = status === 'active' && step.id === 'save'
+    if (isOnSaveStep || (bowsOut && (status === 'idle' || status === 'done'))) this.bowOut()
+  }
+
+  /** The eye is back in the logo. */
+  finishBowOut = (): void => {
+    if (this.snapshot.status === 'bowOut') this.update({ status: 'done' })
+  }
+
   handle = (event: TourEvent): void => {
     if (event.type === 'mic' && event.outcome !== this.snapshot.mic) this.update({ mic: event.outcome })
     const { status, step, isStepDone, mic } = this.snapshot
@@ -110,8 +131,11 @@ export class TourController {
 
   private nextStep = (stepIndex: number): void => {
     if (stepIndex + 1 < this.steps.length) this.enterStep(stepIndex + 1)
-    else this.update({ status: 'done' })
+    else this.bowOut()
   }
+
+  /** Nothing of the last step is left behind it. */
+  private bowOut = (): void => this.enterStep(0, { status: 'bowOut' })
 
   private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}): void => {
     this.progress = NO_PROGRESS
@@ -139,7 +163,14 @@ export class TourController {
   private update = (changes: Partial<TourSnapshot>): void => {
     this.snapshot = { ...this.snapshot, ...changes }
     // From the start through the save step: skipping it and getting past its end both leave 'active'.
-    this.deps.unlock?.set(this.snapshot.status === 'active' && this.snapshot.isFirstTour)
+    const isActive = this.snapshot.status === 'active'
+    this.deps.unlock?.set(isActive && this.snapshot.isFirstTour)
+    if (isActive) {
+      this.stopEvents ??= this.deps.events?.subscribe(this.handle) ?? null
+    } else {
+      this.stopEvents?.()
+      this.stopEvents = null
+    }
     ;[...this.listeners].forEach((listener) => listener())
   }
 }

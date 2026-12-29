@@ -13,6 +13,7 @@ import { Spotlight } from './Spotlight'
 import { closeMenu } from '../mobile/menuBus'
 import { closeSidebar } from '../sidebar/sidebarBus'
 import { useMobileShell } from '../../utils/useMobileShell'
+import { useBowOut } from './useBowOut'
 import { useEffectNote } from './useEffectNote'
 import { useSaveStep } from './useSaveStep'
 import { useSetupStep } from './useSetupStep'
@@ -20,11 +21,13 @@ import { useSoundStep } from './useSoundStep'
 import { READ_EFFECT_MS, useStepPlace } from './useStepPlace'
 import { useTourCamera } from './useTourCamera'
 import { useTourLayers } from './useTourLayers'
+import { useVisualUp } from './useVisualUp'
 import './TourGuide.css'
 
 const { handOff } = bootLoader
 
 const FAREWELL = 'As you wish. The visual is yours to wander. Come find me whenever you want a guide.'
+const GOODBYE = 'Your third eye stays open. Come back anytime.'
 /** How long a finished step stays, so what the visitor just did is seen before the next one. */
 const DONE_MS = 1200
 /** The first beat can be heard the moment the eye shows, so its line stays long enough to be read. */
@@ -41,6 +44,7 @@ const skip = (): void => {
 
 const bubbleOf = ({ status, stepIndex, step, beat, isStepDone, isFirstTour }: TourSnapshot, isPhone: boolean): SpeechBubbleProps => {
   if (status === 'skipped') return { line: FAREWELL, primary: { label: 'Got it', onClick: tour.dismiss } }
+  if (status === 'bowOut') return { line: GOODBYE }
   const lines = (isFirstTour ? undefined : step.onReplay?.lines) ?? (isPhone ? step.onPhone?.lines : undefined) ?? step.lines
   const isLastBeat = beat === step.lines.length - 1
   return {
@@ -53,7 +57,7 @@ const bubbleOf = ({ status, stepIndex, step, beat, isStepDone, isFirstTour }: To
   }
 }
 
-/** The tour as the visitor sees it: the eye with the step it is on, or its parting line. */
+/** The tour as the visitor sees it: the eye with the step it is on, its parting line, or its bow out. */
 export const TourGuide = (): React.ReactElement | null => {
   const snapshot = useSyncExternalStore(tour.subscribe, tour.getSnapshot)
   // The welcome's eye goes first.
@@ -64,7 +68,12 @@ export const TourGuide = (): React.ReactElement | null => {
 
   const { status, step, isStepDone, run, picks, lastEffect } = snapshot
   const isActive = status === 'active'
-  const isShown = isActive || status === 'skipped'
+  const isBowOut = status === 'bowOut'
+  const isShown = isActive || status === 'skipped' || isBowOut
+  // After a sign-up that left the page, the save can be done before the visual is there to go back into.
+  const isVisualUp = useVisualUp()
+  const isUp = isShown && isLoaded && welcome === 'off' && (!isBowOut || isVisualUp)
+  const isLeaving = useBowOut(isBowOut && isUp, guideRef)
 
   const isPhone = useMobileShell()
   const { spot, hint, line: placeLine } = useStepPlace(snapshot)
@@ -91,6 +100,7 @@ export const TourGuide = (): React.ReactElement | null => {
       console.error('The eye guide could not load:', error)
       tour.skip()
       tour.dismiss()
+      tour.finishBowOut()
     })
   }, [isShown, isLoaded])
 
@@ -115,10 +125,10 @@ export const TourGuide = (): React.ReactElement | null => {
     return stepAdvance.after(delayMs, tour.next)
   }, [isOnScreen, isStepDone, waits, step, run, hasNote, lastEffect])
 
-  if (!isShown || !isLoaded || welcome !== 'off') return null
+  if (!isUp) return null
   return (
     <>
-      <div className='tour-guide'>
+      <div className={`tour-guide${isLeaving ? ' tour-guide--leaving' : ''}`}>
         {spot && <Spotlight key={spot.target} {...spot.rect} />}
         <Suspense fallback={null}>
           <EyeGuide ref={guideRef} target={spot?.target} bubble={bubble} />

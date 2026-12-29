@@ -5,6 +5,15 @@
   animation: tour-guide-in 0.4s ease;
 }
 
+/* The bow out: the bubble fades (EyeGuide.css has the transition) and leaves the visual to the visitor. */
+.tour-guide--leaving .speech-bubble {
+  opacity: 0;
+}
+
+.tour-guide--leaving .eye-guide--placed .eye-guide__bubble {
+  pointer-events: none;
+}
+
 @keyframes tour-guide-in {
   from { opacity: 0; }
 }

@@ -16,6 +16,8 @@ export type EyeGuideHandle = {
   blink: () => void
   /** Opens from closed to wide. */
   awaken: () => void
+  /** Closes slowly over `ms` and stays closed until `awaken`. With reduced motion it fades out instead. */
+  shut: (ms: number) => void
   /** The eye's middle and width on the page, where it belongs whatever its pose. */
   getSpot: () => EyeSpot
   /** Draws the eye somewhere else, against its own place, without a render; null puts it back. For the hand-off from the loading screen. */
@@ -78,6 +80,7 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
   useImperativeHandle(ref, () => ({
     blink: blinker.blink,
     awaken: blinker.awaken,
+    shut: blinker.shut,
     getSpot: () => {
       const { left, top, width: spotWidth, height: spotHeight } = floatRef.current?.getBoundingClientRect() ?? new DOMRect()
       return { x: left + spotWidth / 2, y: top + spotHeight / 2, width: spotWidth }

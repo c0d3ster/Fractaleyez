@@ -22,7 +22,7 @@ const pending: PendingPreset = { keptAt: 100, name: 'My visual', config: { orbit
 
 describe('parsePendingPreset', () => {
   it('reads back what was kept', () => {
-    const full: PendingPreset = { ...pending, hasLogo: true, sourcePresetId: 'p1', signUpAt: 5, wantsPlans: true }
+    const full: PendingPreset = { ...pending, hasLogo: true, sourcePresetId: 'p1', signUpAt: 5, wantsPlans: true, bowsOut: true }
     expect(parsePendingPreset(JSON.stringify(full))).toEqual(full)
     expect(parsePendingPreset(JSON.stringify(pending))).toEqual(pending)
   })

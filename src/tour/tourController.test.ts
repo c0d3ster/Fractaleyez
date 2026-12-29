@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { LayerType } from '../config/configDefaults'
 import { TOUR_TAKEN_KEY, TourController } from './tourController'
-import type { TourEvent } from './tourEvents'
+import { type TourEvent, TourEvents } from './tourEvents'
 import { TOUR_STEPS, type TourStepId } from './tourSteps'
 import { TourUnlock } from './tourUnlock'
 
@@ -38,7 +38,7 @@ describe('TourController', () => {
     expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 0, beat: 0, isStepDone: false })
   })
 
-  it('goes through every step in order with Next, and is then done', () => {
+  it('goes through every step in order with Next, bows out, and is then done', () => {
     const { tour, stepId } = setup()
     tour.restart()
     const seen: TourStepId[] = []
@@ -48,6 +48,11 @@ describe('TourController', () => {
     }
     expect(seen).toEqual(['sound', 'fractal', 'orbit', 'logo', 'video', 'layers', 'effects', 'steering', 'setup', 'save'])
     expect(seen).toHaveLength(tour.stepCount)
+    expect(tour.getSnapshot()).toMatchObject({ status: 'bowOut', stepIndex: 0, beat: 0, isStepDone: false })
+    tour.next()
+    tour.skip()
+    expect(tour.getSnapshot().status).toBe('bowOut')
+    tour.finishBowOut()
     expect(tour.getSnapshot().status).toBe('done')
   })
 
@@ -109,6 +114,71 @@ describe('TourController', () => {
   })
 })
 
+describe('the bow out', () => {
+  it('ends the save step once the look is saved, whether or not a sign-up asked for it', () => {
+    [true, false].forEach((bowsOut) => {
+      const { tour, goTo } = setup()
+      goTo('save')
+      tour.finishSave(bowsOut)
+      expect(tour.getSnapshot().status).toBe('bowOut')
+    })
+  })
+
+  it('plays without a tour on the page a sign-up came back to, and only for one', () => {
+    const { tour } = setup()
+    tour.finishSave(false)
+    expect(tour.getSnapshot().status).toBe('idle')
+    tour.finishSave(true)
+    expect(tour.getSnapshot()).toMatchObject({ status: 'bowOut', run: 0 })
+  })
+
+  it('does not cut off a tour that is on another step, or the parting line', () => {
+    const { tour, goTo, stepId } = setup()
+    goTo('orbit')
+    tour.finishSave(true)
+    expect(tour.getSnapshot().status).toBe('active')
+    expect(stepId()).toBe('orbit')
+    tour.skip()
+    tour.finishSave(true)
+    expect(tour.getSnapshot().status).toBe('skipped')
+  })
+
+  it('gives way to a tour started again halfway, which its end then leaves alone', () => {
+    const { tour, goTo } = setup()
+    goTo('save')
+    tour.next()
+    tour.restart()
+    tour.finishBowOut()
+    expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 0 })
+  })
+})
+
+describe('what the visitor does', () => {
+  it('is only listened to while a step is up', () => {
+    const stop = vi.fn()
+    const events = new TourEvents()
+    const subscribe = vi.fn((listener: (event: TourEvent) => void) => {
+      const end = events.subscribe(listener)
+      return () => {
+        stop()
+        end()
+      }
+    })
+    const tour = new TourController({ storage: null, isLayerOn: () => true, events: { subscribe } })
+    expect(subscribe).not.toHaveBeenCalled()
+    tour.restart()
+    events.emit({ type: 'beat' })
+    expect(tour.getSnapshot().isStepDone).toBe(true)
+    while (tour.getSnapshot().status === 'active') tour.next()
+    expect(subscribe).toHaveBeenCalledTimes(1)
+    expect(stop).toHaveBeenCalledTimes(1)
+    tour.restart()
+    expect(subscribe).toHaveBeenCalledTimes(2)
+    tour.skip()
+    expect(stop).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('the first tour', () => {
   it('is recorded as it starts, and no later one is the first', () => {
     const storage = makeStorage()
@@ -149,7 +219,7 @@ describe('the Types\' unlock', () => {
     }
     expect(unlock.isUnlocked()).toBe(true)
     tour.next()
-    expect(tour.getSnapshot().status).toBe('done')
+    expect(tour.getSnapshot().status).toBe('bowOut')
     expect(unlock.isUnlocked()).toBe(false)
   })
 

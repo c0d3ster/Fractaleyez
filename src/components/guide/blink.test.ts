@@ -132,6 +132,32 @@ describe('createBlinker', () => {
     expect(clock.pending()).toBe(1)
   })
 
+  it('shuts slowly and stays shut until it awakens', () => {
+    const { clock, last, blinker } = setup()
+    blinker.start()
+    blinker.shut(900)
+    clock.advance(450)
+    expect(last()).toBeCloseTo(0.5)
+    clock.advance(450)
+    expect(last()).toBe(0)
+    blinker.blink()
+    clock.advance(BLINK_MAX_WAIT_MS + BLINK_MS)
+    expect(last()).toBe(0)
+    expect(clock.pending()).toBe(0)
+    blinker.awaken()
+    clock.advance(900)
+    expect(last()).toBe(1)
+    expect(clock.pending()).toBe(1)
+  })
+
+  it('shuts from where a blink has it', () => {
+    const { clock, last, blinker } = setup()
+    blinker.blink()
+    clock.advance(120)
+    blinker.shut(900)
+    expect(last()).toBeCloseTo(0.5)
+  })
+
   it('stops with the eye open and nothing pending', () => {
     const { clock, last, blinker } = setup()
     blinker.start()

@@ -13,8 +13,9 @@ export const TILT_DEG = -8
 /** Up to this far past the front, the eye swings back instead of going around once more. */
 const SWING_BACK_DEG = 30
 
-const share = (elapsed: number, from: number, to: number): number => Math.max(0, Math.min(1, (elapsed - from) / (to - from)))
-const smooth = (t: number): number => t * t * (3 - 2 * t)
+/** How far `elapsed` is from `from` to `to`, 0 to 1. */
+export const share = (elapsed: number, from: number, to: number): number => Math.max(0, Math.min(1, (elapsed - from) / (to - from)))
+export const smooth = (t: number): number => t * t * (3 - 2 * t)
 const mix = (from: number, to: number, t: number): number => from + (to - from) * t
 
 /** An eye on the page: its middle and width, in px. */
