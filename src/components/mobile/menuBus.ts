@@ -9,6 +9,7 @@ type Listener<T> = (value: T) => void
 
 const openMenuListeners = new Set<Listener<string | undefined>>()
 const openAccountListeners = new Set<() => void>()
+const closeMenuListeners = new Set<() => void>()
 const menuOpenListeners = new Set<() => void>()
 
 export type SheetId = 'menu' | 'account'
@@ -28,6 +29,11 @@ export const subscribeOpenMenu = (listener: Listener<string | undefined>): (() =
 export const openAccount = (): void => openAccountListeners.forEach((listener) => listener())
 
 export const subscribeOpenAccount = (listener: () => void): (() => void) => subscribe(openAccountListeners, listener)
+
+/** Asks whichever sheet is open to close. */
+export const closeMenu = (): void => closeMenuListeners.forEach((listener) => listener())
+
+export const subscribeCloseMenu = (listener: () => void): (() => void) => subscribe(closeMenuListeners, listener)
 
 /** Called by a sheet when it opens or closes (the menu sheet by default). */
 export const setMenuOpen = (open: boolean, sheet: SheetId = 'menu'): void => {

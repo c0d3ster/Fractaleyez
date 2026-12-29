@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { logoConfig } from '../../config/logo.config'
 import type { LogoType } from '../../config/configDefaults'
 import { getResolvedSpriteUrl } from '../../utils/spriteCache'
+import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
 import {
   BLOOM_STRIDE,
@@ -190,7 +191,7 @@ export const LogoTypePicker = ({ compact = false }: LogoTypePickerProps): React.
 
   const shown = pages[Math.min(page, pages.length - 1)] ?? []
   return (
-    <div className={`fractal-types logo-types${compact ? ' logo-types--compact' : ''}`}>
+    <div className={`fractal-types logo-types${compact ? ' logo-types--compact' : ''}`} {...tourTarget('types-logo')}>
       <div className='fractal-types__row' role='group' aria-label='Logo type'>
         {shown.map((type) => {
           const index = types.indexOf(type)

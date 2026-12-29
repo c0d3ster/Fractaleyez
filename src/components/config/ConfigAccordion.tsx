@@ -11,6 +11,7 @@ import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import type { OpenCategories } from './useOpenCategories'
 import { UserConfigBody } from './UserConfigBody'
 import { AudioAnalysis } from '../huds/AudioAnalysis'
+import { tourTarget } from '../../tour/tourTargets'
 import { nextIdle } from '../../utils/afterStartup'
 
 type ConfigAccordionProps = OpenCategories & {
@@ -68,7 +69,7 @@ const ConfigAccordionInner = ({ updateConfigItem, openCategories, toggleOpen, op
   return (
     <>
       {GLOBAL_ORDER.slice(0, mounted).map((section) => (
-        <div key={section} className='flow-root' data-config-entry={section}>
+        <div key={section} className='flow-root' data-config-entry={section} {...tourTarget(`section-${section}`)}>
           <div>
             <GlobalSection section={section} onChange={updateConfigItem} isOpen={openCategories.includes(section)} toggleOpen={toggleOpen} />
           </div>

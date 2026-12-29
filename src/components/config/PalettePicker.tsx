@@ -5,6 +5,7 @@ import { connectConfigActions, ConfigContextValue } from './context/ConfigProvid
 import { shallowEqual } from './context/configStore'
 import { useConfigSelector } from './context/useConfigSelector'
 import { AppConfig } from '../../config/configDefaults'
+import { tourTarget } from '../../tour/tourTargets'
 import { colorConfig } from '../../config/color.config'
 import { CUSTOM_PALETTE, PALETTES, RAINBOW_PALETTE } from '../../config/palettes'
 
@@ -93,7 +94,7 @@ const PalettePickerInner = ({ updateColorList, row = false }: PalettePickerProps
 
   if (row) {
     return (
-      <div className='palette-picker palette-picker--row'>
+      <div className='palette-picker palette-picker--row' {...tourTarget('palettes')}>
         <div className='palette-row' role='group' aria-label='Palettes'>
           {choices.map(({ id, label, gradient }) => (
             <button
@@ -115,7 +116,7 @@ const PalettePickerInner = ({ updateColorList, row = false }: PalettePickerProps
   }
 
   return (
-    <div className='palette-picker'>
+    <div className='palette-picker' {...tourTarget('palettes')}>
       <button type='button' className='palette-picker__current' aria-expanded={open} onClick={toggleOpen}>
         <span className='palette-picker__swatch palette-picker__swatch--current' style={{ background: selectedChoice?.gradient }} />
         <span className='palette-picker__current-name'>{selectedChoice?.label}</span>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 
 import { micRequest } from '../../audioanalysis/mic-request'
 import { bootLoader } from '../../loader'
+import { startTour, tour } from '../../tour'
 import { EyeGuide, loadEyeGuide } from './lazyEyeGuide'
 import './TourWelcome.css'
 
@@ -10,18 +11,19 @@ const { handOff } = bootLoader
 
 const WELCOME_EYE_WIDTH = 140
 
-// Skipping lands in free play, and so does Continue until step 1 exists (M3.1 in docs/prd/onboarding.md). Both ask for the microphone in
-// their click: a visitor who skips still gets sound, and step 1 is where the tour asks.
-const enterFreePlay = (): void => {
+// Both answers ask for the microphone in their click: a visitor who skips still gets sound, and step 1 listens for it. Once step 1 has a
+// button of its own to ask with (M3.2 in docs/prd/onboarding.md), Continue leaves it to that.
+const answer = (lead: () => void): void => {
   if (handOff.getPhase() !== 'up') return
   micRequest.request()
   bootLoader.endWelcome()
+  lead()
 }
 
 const WELCOME = {
   line: 'I\'ve opened your third eye. Let me guide you through.',
-  primary: { label: 'Continue', onClick: enterFreePlay, takesFocus: true },
-  onSkip: enterFreePlay,
+  primary: { label: 'Continue', onClick: () => answer(startTour), takesFocus: true },
+  onSkip: () => answer(tour.skip),
 }
 
 /**

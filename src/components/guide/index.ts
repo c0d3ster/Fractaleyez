@@ -1,5 +1,7 @@
 export { EyeGuide, loadEyeGuide } from './lazyEyeGuide'
+export { TourGuide } from './TourGuide'
 export { TourNudge } from './TourNudge'
 export { TourWelcome } from './TourWelcome'
+export { useCanTakeTour } from './useCanTakeTour'
 export type { EyeGuideHandle } from './EyeGuide'
 export type { Count, SpeechBubbleProps } from './SpeechBubble'

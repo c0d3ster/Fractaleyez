@@ -1,8 +1,9 @@
-import React, { Suspense, useCallback, useEffect, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useUser } from '@clerk/clerk-react'
 
 import { isFeatureEnabled } from '../../config/featureFlags'
 import { hasPresetLink } from '../../config/bootPreset'
+import { startTour, tour } from '../../tour'
 import { nextIdle } from '../../utils/afterStartup'
 import { answerAtLoad, markOnboardingSeen } from '../../utils/firstVisit'
 import { startupTimeline } from '../../visualization/perf/startup'
@@ -41,6 +42,8 @@ const useVisualUp = (): boolean => {
   return isUp
 }
 
+const isTouring = (): boolean => tour.getSnapshot().status !== 'idle'
+
 const wakeUp = (guide: EyeGuideHandle | null): void => guide?.awaken()
 
 /** The offer until it is answered. A sheet, a modal or a preview takes it off the screen at once, and it comes back after. */
@@ -52,6 +55,7 @@ const NudgeOffer = ({ onOver }: { onOver: () => void }): React.ReactElement | nu
   const [isLoaded, setIsLoaded] = useState(false)
   const [isDeclined, setIsDeclined] = useState(false)
   const [isClosing, setIsClosing] = useState(false)
+  const hasTour = useSyncExternalStore(tour.subscribe, isTouring)
   const isWanted = canNudge({ isVisualUp, isSignedIn, isPreviewing, isDialogOpen })
 
   useEffect(() => {
@@ -64,6 +68,11 @@ const NudgeOffer = ({ onOver }: { onOver: () => void }): React.ReactElement | nu
     if (isSignedIn) onOver()
   }, [isSignedIn, onOver])
 
+  // Taken, from here or from the account menu.
+  useEffect(() => {
+    if (hasTour) setIsClosing(true)
+  }, [hasTour])
+
   useEffect(() => {
     if (!isClosing) return undefined
     const timer = window.setTimeout(onOver, CLOSING_MS)
@@ -74,12 +83,6 @@ const NudgeOffer = ({ onOver }: { onOver: () => void }): React.ReactElement | nu
   const decline = (declined: boolean): void => {
     setIsDeclined(declined)
     markOnboardingSeen(declined ? 'declined' : 'explore')
-  }
-
-  // Only goes away until the tour exists: M3.1 in docs/prd/onboarding.md starts step 1 here.
-  const startTour = (): void => {
-    markOnboardingSeen('tour')
-    setIsClosing(true)
   }
 
   if (!isWanted || !isLoaded) return null

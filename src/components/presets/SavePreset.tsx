@@ -5,6 +5,7 @@ import { PresetSelection } from './Presets'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
 import { isNameConflict, normalizePresetName, toLabel } from '../../utils/presetLabel'
+import { tourTarget } from '../../tour/tourTargets'
 import { previewLock } from './previewLock'
 
 type SavePresetProps = {
@@ -131,7 +132,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
   const statusMessage = status === 'saved' ? 'Saved!' : status === 'error' ? errorMessage : ''
 
   return (
-    <div className='save-preset-wrapper'>
+    <div className='save-preset-wrapper' {...tourTarget('save')}>
       <div className='save-preset'>
         <input
           ref={packInputRef}

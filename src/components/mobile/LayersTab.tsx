@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import type { LayerId, LayerType } from '../../config/configDefaults'
 import { layerMeta } from '../../config/layerStack'
 import { LAYER_REGISTRY, layerType } from '../../config/layers'
+import { tourTarget } from '../../tour/tourTargets'
 import { useConfigContext } from '../config/context/ConfigProvider'
 import { useConfigSelector } from '../config/context/useConfigSelector'
 import { LayerDragHandle } from '../config/LayerDragHandle'
@@ -45,7 +46,7 @@ const LayerRow = ({ id, position, count, handleProps, revealed, onHold, onRemove
 
   return (
     // A long press would otherwise open the browser's own menu on Android.
-    <div className='menu-layer' data-menu-layer={id} data-revealed={revealed ? '' : undefined} onContextMenu={(event) => event.preventDefault()}>
+    <div className='menu-layer' {...tourTarget(`layer-${type}`)} data-menu-layer={id} data-revealed={revealed ? '' : undefined} onContextMenu={(event) => event.preventDefault()}>
       <div className={`menu-layer-row${enabled ? '' : ' menu-layer-row--off'}`}>
         <LayerHeader
           layerId={id}
@@ -93,7 +94,7 @@ export const LayersTab = ({ onOpen, onAdd }: LayersTabProps): React.ReactElement
   }, [removeLayer])
 
   return (
-    <div className='menu-layers'>
+    <div className='menu-layers' {...tourTarget('layers')}>
       <div className='menu-layers__head'>
         <LayerTotal count={ids.length} />
         {ids.length > 1 && <span className='menu-layers__hint'>front first · drag to reorder</span>}

@@ -91,6 +91,7 @@ const ParticleSpriteHudInner = ({ pickerOnly = false, updateParticleSprites, app
       isTileDisabled={isTileDisabled}
       addBlockedReason={atCapacity ? `Max ${maxN} particles reached` : undefined}
       noun='particle'
+      target='sprites'
     />
   )
   if (pickerOnly) return picker
