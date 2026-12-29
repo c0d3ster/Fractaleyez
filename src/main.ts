@@ -33,6 +33,7 @@ import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
 import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
 import { startWheelZoom } from './input/wheelZoom'
+import { trackEvent } from './tour/analytics'
 import { tourEvents } from './tour/tourEvents'
 import { isFirstVisit, markOnboardingSeen } from './utils/firstVisit'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
@@ -224,10 +225,7 @@ const initWithMicrophone = (): void => {
     resumeDrawing: mobileShell ? resumeDrawing : () => undefined,
     onContextResumed: audioFeed.resetClock,
     setHint: soundHint.set,
-    onMicOutcome: (outcome) => {
-      micRequest.setOutcome(outcome)
-      tourEvents.emit({ type: 'mic', outcome })
-    },
+    onMicOutcome: (answer) => tourEvents.emit({ type: 'mic', outcome: micRequest.setAnswer(answer) }),
     now: () => performance.now(),
   })
   soundHint.setRetry(lifecycle.retry)
@@ -459,7 +457,16 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
     if (source) bootLoader.start({ source, clips: video.clips })
   }
   // A first visit lands on the loading screen, up before the visuals start so they never flash.
-  if (waitsForMicRequest) bootLoader.start({ landing: { requestMicrophone: micRequest.request, startMicrophone: micRequest.startIfWaiting, markSeen: markOnboardingSeen } })
+  if (waitsForMicRequest) {
+    bootLoader.start({
+      landing: {
+        requestMicrophone: () => micRequest.request('landing'),
+        startMicrophone: () => micRequest.startIfWaiting('landing'),
+        markSeen: markOnboardingSeen,
+        track: trackEvent,
+      },
+    })
+  }
   try {
     startVisuals()
   } catch (err: unknown) {

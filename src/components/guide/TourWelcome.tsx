@@ -22,7 +22,7 @@ const WELCOME = {
   primary: { label: 'Continue', onClick: () => answer(startTour), takesFocus: true },
   // Step 1 asks for the microphone. Without it this click does, so a visitor who skips still gets sound.
   onSkip: () => answer(() => {
-    micRequest.request()
+    micRequest.request('landing')
     tour.skip()
   }),
 }

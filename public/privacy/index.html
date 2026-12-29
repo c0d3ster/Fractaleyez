@@ -69,7 +69,7 @@
         <li><strong>Account details</strong>, if you sign in: your account id, display name, email address and profile photo, provided by our sign-in provider Clerk (directly or from the social account you sign in with).</li>
         <li><strong>Settings and content</strong> you save: visualizer settings (such as crossfade time, quality and HUD options), saved presets, packs, and images you upload as particle or logo sprites. If your sign-in account has a profile photo, we make a copy of it as your logo sprite.</li>
         <li><strong>Plan and billing status</strong>: your plan, your Stripe customer and subscription ids, the subscription status, the renewal or end date, and whether it is set to cancel. We do not receive or store your card number.</li>
-        <li><strong>Usage and device data</strong>: anonymous, aggregated page views and basic device and browser information through Vercel Analytics, and standard server logs (such as IP address and request times) kept by our hosting provider. Vercel Analytics is cookieless and privacy-friendly: it sets no cookies, does not track you across sites and does not build a profile of you.</li>
+        <li><strong>Usage and device data</strong>: anonymous, aggregated page views and basic device and browser information through Vercel Analytics, and standard server logs (such as IP address and request times) kept by our hosting provider. Vercel Analytics also counts a few anonymous events from the welcome screen and the guided tour: that the welcome screen was shown and which choice was made, that a tour was started, which steps were reached, completed or skipped, whether the microphone was allowed when we asked, and that an account was created from the tour. They never include your name, your account, your preset names or anything from your microphone or camera. Vercel Analytics is cookieless and privacy-friendly: it sets no cookies, does not track you across sites and does not build a profile of you.</li>
       </ul>
 
       <h2>3. How we use it</h2>
@@ -92,7 +92,7 @@
             <tr><td>Stripe</td><td>Payments, subscriptions, receipts, the billing portal</td><td>Email, name, card and billing details (held by Stripe), subscription history</td></tr>
             <tr><td>MongoDB (Atlas)</td><td>Database</td><td>Display name, settings, plan and billing status, presets and packs</td></tr>
             <tr><td>Cloudflare R2</td><td>Storing and serving uploaded images</td><td>Images you upload and your profile photo copy</td></tr>
-            <tr><td>Vercel</td><td>Hosting, server logs and Vercel Analytics (cookieless)</td><td>Requests, IP address, anonymous page views</td></tr>
+            <tr><td>Vercel</td><td>Hosting, server logs and Vercel Analytics (cookieless)</td><td>Requests, IP address, anonymous page views and tour events</td></tr>
           </tbody>
         </table>
       </div>

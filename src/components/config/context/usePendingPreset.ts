@@ -3,6 +3,7 @@ import axios from 'axios'
 
 import type { StoredConfig } from '../../../config/storedConfig'
 import type { Entitlements, Usage } from '../../../config/plans.config'
+import { trackEvent } from '../../../tour/analytics'
 import { tour, tourLogo } from '../../../tour/tour'
 import { isSigningUp, type PendingPreset, pendingPreset } from '../../../utils/pendingPreset'
 import { tourLogoStore } from '../../../utils/tourLogoStore'
@@ -47,6 +48,8 @@ export type TourSave = {
 type PendingPresetInput = {
   /** Who is signed in, or null. */
   viewerId: string | null
+  /** Whether that account was made by the sign-in that is on now. */
+  isNewAccount: boolean
   getToken: () => Promise<string | null>
   readLook: () => LiveLook
   /** It is in the account now: re-reads the lists and the usage, and loads it. */
@@ -54,14 +57,14 @@ type PendingPresetInput = {
 }
 
 /** The look from the tour on its way to an account (utils/pendingPreset.ts). A sign-in that ends the sign-up it waits for saves it, also after a redirect. */
-export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: PendingPresetInput): TourSave => {
+export const usePendingPreset = ({ viewerId, isNewAccount, getToken, readLook, onSaved }: PendingPresetInput): TourSave => {
   const [isSaving, setIsSaving] = useState(false)
   const [result, setResult] = useState<FlushResult | null>(null)
   const [isPutOff, setIsPutOff] = useState(false)
   // A save outlasts renders, so it reads the latest.
-  const latest = useRef({ viewerId, getToken, readLook, onSaved })
+  const latest = useRef({ viewerId, isNewAccount, getToken, readLook, onSaved })
   useLayoutEffect(() => {
-    latest.current = { viewerId, getToken, readLook, onSaved }
+    latest.current = { viewerId, isNewAccount, getToken, readLook, onSaved }
   })
   // The image as well as in IndexedDB, which the browser may block.
   const keptLogo = useRef<{ keptAt: number; image: Blob } | null>(null)
@@ -116,6 +119,8 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
         store: pendingPreset,
         lock: withLock,
         readAccount: async () => (await axios.get<{ entitlements?: Entitlements; usage?: Usage }>('/api/me', { headers: await authorize(), timeout: TIMEOUT_MS })).data,
+        isNewAccount: () => latest.current.isNewAccount,
+        trackAccount: () => trackEvent({ name: 'Account created from tour' }),
         readLogo: async ({ keptAt }) => (keptLogo.current?.keptAt === keptAt ? keptLogo.current.image : tourLogoStore.read()),
         uploadLogo: async (logo) => {
           const headers = { ...await authorize(), 'Content-Type': logo.type || 'image/png' }

@@ -94,6 +94,10 @@ describe('legal pages', () => {
     expect(pages.privacy).toContain('no cookie\n        banner')
   })
 
+  it('privacy policy mentions the tour events', () => {
+    expect(pages.privacy).toContain('anonymous events from the welcome screen and the guided tour')
+  })
+
   it('are rewritten at their clean URLs on Vercel', () => {
     const vercel = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../vercel.json'), 'utf8')) as {
       rewrites: { source: string; destination: string }[]

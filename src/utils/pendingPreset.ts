@@ -23,6 +23,8 @@ export type PendingPreset = {
   wantsPlans?: boolean
   /** The tour was on its save step: once it is saved the eye bows out, also on the page a sign-up comes back to. */
   bowsOut?: boolean
+  /** The account made for it was reported, so trying the save again doesn't report it twice. */
+  isAccountTracked?: boolean
 }
 
 export type SavedAnswer = { id: string; name: string; updatedAt?: string | null; isOwn?: boolean }
@@ -42,7 +44,7 @@ export const parsePendingPreset = (raw: string | null): PendingPreset | null => 
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!isRecord(parsed)) return null
-    const { keptAt, name, config, tourSave, sourcePresetId, hasLogo, signUpAt, wantsPlans, bowsOut } = parsed
+    const { keptAt, name, config, tourSave, sourcePresetId, hasLogo, signUpAt, wantsPlans, bowsOut, isAccountTracked } = parsed
     if (typeof keptAt !== 'number' || typeof name !== 'string' || !name || !isRecord(config) || tourSave !== true) return null
     return {
       keptAt,
@@ -54,6 +56,7 @@ export const parsePendingPreset = (raw: string | null): PendingPreset | null => 
       ...(typeof signUpAt === 'number' && { signUpAt }),
       ...(wantsPlans === true && { wantsPlans }),
       ...(bowsOut === true && { bowsOut }),
+      ...(isAccountTracked === true && { isAccountTracked }),
     }
   } catch {
     return null

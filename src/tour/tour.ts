@@ -2,6 +2,7 @@ import { micRequest } from '../audioanalysis/mic-request'
 import { closeMenu } from '../components/mobile/menuBus'
 import { isTypeOn } from '../config/layerStack'
 import { markOnboardingSeen } from '../utils/firstVisit'
+import { trackEvent } from './analytics'
 import { TourController } from './tourController'
 import { tourEvents } from './tourEvents'
 import { TourLogo } from './tourLogo'
@@ -22,6 +23,7 @@ export const tour = new TourController({
   readMic: micRequest.getOutcome,
   unlock: tourUnlock,
   events: tourEvents,
+  track: trackEvent,
 })
 
 export const tourLogo = new TourLogo({ getTour: tour.getSnapshot, createUrl: (logo) => URL.createObjectURL(logo) })

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { LayerType } from '../config/configDefaults'
+import type { AnalyticsEvent } from './analytics'
 import { TOUR_TAKEN_KEY, TourController } from './tourController'
 import { type TourEvent, TourEvents } from './tourEvents'
 import { TOUR_STEPS, type TourStepId } from './tourSteps'
@@ -14,7 +15,8 @@ const makeStorage = (): Pick<Storage, 'getItem' | 'setItem'> & { values: Map<str
 const setup = (storage: Pick<Storage, 'getItem' | 'setItem'> | null = makeStorage()) => {
   const on = new Set<LayerType>()
   const unlock = new TourUnlock()
-  const tour = new TourController({ storage, isLayerOn: (layer) => on.has(layer), unlock })
+  const tracked: AnalyticsEvent[] = []
+  const tour = new TourController({ storage, isLayerOn: (layer) => on.has(layer), unlock, track: (event) => tracked.push(event) })
   const stepId = (): TourStepId => tour.getSnapshot().step.id
   /** Goes to a step with Next. */
   const goTo = (id: TourStepId): void => {
@@ -25,7 +27,7 @@ const setup = (storage: Pick<Storage, 'getItem' | 'setItem'> | null = makeStorag
     events.forEach(tour.handle)
     return tour.getSnapshot().isStepDone
   }
-  return { tour, unlock, on, stepId, goTo, isDoneAfter }
+  return { tour, unlock, on, tracked, stepId, goTo, isDoneAfter }
 }
 
 describe('TourController', () => {
@@ -266,6 +268,78 @@ describe('the Types\' unlock', () => {
     tour.restart()
     tour.skip()
     expect(seen).toEqual([true, false])
+  })
+})
+
+describe('what it reports', () => {
+  it('the start, first run or replay, and each step reached', () => {
+    const { tour, tracked } = setup()
+    tour.restart()
+    tour.restart()
+    expect(tracked).toEqual([
+      { name: 'Tour started', run: 'first' },
+      { name: 'Tour step reached', step: 'sound', run: 'first' },
+      { name: 'Tour started', run: 'replay' },
+      { name: 'Tour step reached', step: 'sound', run: 'replay' },
+    ])
+  })
+
+  it('a step completed once, as its task is done', () => {
+    const { tour, tracked, goTo } = setup()
+    goTo('steering')
+    tracked.length = 0
+    tour.handle({ type: 'steer', input: 'mouse' })
+    tour.handle({ type: 'steer', input: 'keys' })
+    tour.next()
+    expect(tracked).toEqual([
+      { name: 'Tour step completed', step: 'steering', run: 'first' },
+      { name: 'Tour step reached', step: 'setup', run: 'first' },
+    ])
+  })
+
+  it('Next as a skip with the task undone, as the end of a step without one, and as Not now on the save step', () => {
+    const { tour, tracked, stepId } = setup()
+    tour.restart()
+    while (tour.getSnapshot().status === 'active') tour.next()
+    expect(stepId()).toBe('sound')
+    const left = tracked.flatMap((event) => {
+      if (event.name === 'Tour step completed') return [`${event.step}: completed`]
+      return event.name === 'Tour step skipped' ? [`${event.step}: ${event.how}`] : []
+    })
+    expect(left).toEqual([
+      'sound: next', 'fractal: next', 'orbit: next', 'logo: next', 'video: next', 'layers: completed',
+      'effects: next', 'steering: next', 'setup: completed', 'save: not now',
+    ])
+  })
+
+  it('Skip tour with its step, or the welcome before the first, but not a guide that never came', () => {
+    const { tour, tracked, goTo } = setup()
+    tour.skip()
+    tour.skip()
+    expect(tracked).toEqual([{ name: 'Tour step skipped', step: 'welcome', how: 'skip tour' }])
+    goTo('orbit')
+    tracked.length = 0
+    tour.skip()
+    expect(tracked).toEqual([{ name: 'Tour step skipped', step: 'orbit', how: 'skip tour', run: 'first' }])
+    tour.restart()
+    tracked.length = 0
+    tour.giveUp()
+    expect(tour.getSnapshot().status).toBe('idle')
+    expect(tracked).toEqual([])
+  })
+
+  it('the save step completed by a save, also on the page a sign-up came back to', () => {
+    const { tour, tracked, goTo } = setup()
+    goTo('save')
+    tracked.length = 0
+    tour.finishSave(true)
+    tour.finishSave(true)
+    expect(tracked).toEqual([{ name: 'Tour step completed', step: 'save', run: 'first' }])
+    const reloaded = setup()
+    reloaded.tour.finishSave(false)
+    expect(reloaded.tracked).toEqual([])
+    reloaded.tour.finishSave(true)
+    expect(reloaded.tracked).toEqual([{ name: 'Tour step completed', step: 'save' }])
   })
 })
 
