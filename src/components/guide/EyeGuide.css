@@ -1,0 +1,207 @@
+/* The tour's guide. Over the bottom sheets (950), under the long-press ring and the confirm modal (1000), the upgrade modal (1001) and
+   Clerk (9999). Only the bubble takes touches. The padding is the safe areas, which useGuidePlacement reads. */
+.eye-guide {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.eye-guide--placed {
+  visibility: visible;
+}
+
+.eye-guide__eye,
+.eye-guide__bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.eye-guide--glides .eye-guide__eye,
+.eye-guide--glides .eye-guide__bubble {
+  transition: transform 0.6s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.eye-guide__bubble {
+  display: flex;
+  box-sizing: border-box;
+}
+
+.eye-guide--placed .eye-guide__bubble {
+  pointer-events: auto;
+}
+
+.eye-guide__float,
+.eye-guide__lid,
+.eye-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.eye-guide__float {
+  animation: eye-guide-float 4s ease-in-out infinite alternate;
+}
+
+.eye-guide .eye-glyph {
+  overflow: visible;
+  filter: drop-shadow(0 0 8px rgba(255, 120, 30, 0.45));
+}
+
+@keyframes eye-guide-float {
+  from { transform: translateY(-3px); }
+  to { transform: translateY(3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eye-guide--glides .eye-guide__eye,
+  .eye-guide--glides .eye-guide__bubble {
+    transition: none;
+  }
+
+  .eye-guide__float {
+    animation: none;
+  }
+}
+
+.speech-bubble {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+  padding: 12px 14px 8px;
+  border: 1px solid #3A3A3A;
+  border-radius: 14px;
+  background: rgba(12, 12, 12, 0.88);
+  color: #EDEDED;
+  font: 400 15px/1.4 Inter, sans-serif;
+}
+
+/* A turned square, half under the bubble's edge, with only its outer two sides drawn. */
+.speech-bubble__tail {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  background: rgb(12, 12, 12);
+  transform: rotate(45deg);
+}
+
+.speech-bubble__tail--left {
+  left: -6px;
+  border-bottom: 1px solid #3A3A3A;
+  border-left: 1px solid #3A3A3A;
+}
+
+.speech-bubble__tail--right {
+  right: -6px;
+  border-top: 1px solid #3A3A3A;
+  border-right: 1px solid #3A3A3A;
+}
+
+.speech-bubble__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #9A9A9A;
+}
+
+.speech-bubble__name {
+  font-weight: 600;
+  color: #FFA032;
+}
+
+.speech-bubble__beat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.speech-bubble__dots {
+  display: flex;
+  gap: 4px;
+}
+
+.speech-bubble__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #555;
+}
+
+.speech-bubble__dot--on {
+  background: #FFA032;
+}
+
+/* The only part that gives way when there is little room. */
+.speech-bubble__line {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.speech-bubble__buttons {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speech-bubble__skip,
+.speech-bubble__primary {
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  font: inherit;
+  font-size: 14px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.speech-bubble__skip,
+.speech-bubble__skip:hover {
+  padding: 0 8px;
+  margin-left: -8px;
+  background: none;
+  color: #A8A8A8;
+}
+
+.speech-bubble__primary,
+.speech-bubble__primary:hover {
+  margin-left: auto;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: #EDEDED;
+  color: #111;
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .speech-bubble__skip:hover {
+    color: #fff;
+  }
+
+  .speech-bubble__primary:hover {
+    background: #fff;
+  }
+}
+
+.speech-bubble__skip:focus-visible,
+.speech-bubble__primary:focus-visible {
+  outline: 2px solid #FFA032;
+  outline-offset: -2px;
+}
