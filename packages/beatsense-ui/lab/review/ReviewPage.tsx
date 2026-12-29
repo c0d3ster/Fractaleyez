@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ONSET_BANDS } from 'beatsense'
 
 import { downloadJson } from '../download'
+import { fetchSession, putSession } from '../queue/songQueueApi'
 import { deleteLabel, moveLabel, nudgeLabel, type TimeBounds } from '../recording/labelEdits'
 import { LABEL_INFO, LABEL_KINDS, type Label } from '../recording/labels'
 import { AGREE_MS, agreementByKind, groupLabels } from '../recording/mergeLabels'
@@ -18,6 +19,9 @@ import { SessionTimeline } from './SessionTimeline'
 // One frame at the capture hop (60 a second): the arrow keys' nudge. With Shift, 100 ms.
 const NUDGE_MS = 1000 / 60
 const NUDGE_SHIFT_MS = 100
+
+// A song of the lab's queue, opened by its id and saved back to its place, without the model's lanes (it is labelled by ear).
+const QUEUE_SONG = new URLSearchParams(window.location.search).get('song')
 
 const DISCARD_EDITS_TEXT = 'The labels have edits that are not exported. Opening another file drops them. Open it anyway?'
 
@@ -47,6 +51,10 @@ const timelineData = (first: SongPass): TimelineData => {
   }
 }
 
+/** The timelines without what the models made of the sound: the band levels stay. */
+const blindData = (data: TimelineData): TimelineData =>
+  ({ ...data, runs: [], beats: [], drumHits: [], frames: data.frames.map((frame) => ({ ...frame, bpm: null, riser: 0, sweep: 0 })) })
+
 const alignedPass = (song: LabSongFile, session: LabSessionFile, name: string): LabSongFile =>
   addPass(song, { name, ...placePass(song.passes[0]!, session), session })
 
@@ -69,7 +77,10 @@ export const ReviewPage = (): React.ReactElement => {
   const reference = song?.passes[0]?.session ?? null
   // The model's lanes come from the first pass alone, so they are worked out again only when it changes (not on every label edit).
   const firstPass = song?.passes[0] ?? null
-  const data = useMemo(() => (firstPass ? timelineData(firstPass) : null), [firstPass])
+  const data = useMemo(() => {
+    if (!firstPass) return null
+    return QUEUE_SONG === null ? timelineData(firstPass) : blindData(timelineData(firstPass))
+  }, [firstPass])
   const bounds = useMemo(() => (song ? songBounds(song) : { startMs: 0, endMs: 1 }), [song])
   const labels = useMemo(() => (song ? songLabels(song, shown) : []), [song, shown])
   const groups = useMemo(() => groupLabels(labels), [labels])
@@ -109,6 +120,14 @@ export const ReviewPage = (): React.ReactElement => {
       setError(`${picked.name}: ${err instanceof Error ? err.message : String(err)}`)
     }
   }, [edited])
+
+  // The queue's song opens by itself, once.
+  const openedRef = useRef(false)
+  useEffect(() => {
+    if (QUEUE_SONG === null || openedRef.current) return
+    openedRef.current = true
+    fetchSession(QUEUE_SONG).then(open).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+  }, [open])
 
   const addPassFile = useCallback(async (picked: File): Promise<void> => {
     if (!songRef.current) return
@@ -225,6 +244,12 @@ export const ReviewPage = (): React.ReactElement => {
 
   const handleExport = (): void => {
     if (!song || !source) return
+    if (QUEUE_SONG !== null && !multiPass && source.name === `${QUEUE_SONG}.json`) {
+      putSession(QUEUE_SONG, song.passes[0]!.session, false)
+        .then(() => setEdited(false))
+        .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      return
+    }
     if (!multiPass && source.session) downloadJson(serializeSessionFile(song.passes[0]!.session), editedFileName(source.name))
     else downloadJson(serializeSongFile(song), songFileName(song.title))
     setEdited(false)
@@ -266,7 +291,7 @@ export const ReviewPage = (): React.ReactElement => {
             />
           </label>
           <button type='button' className='lab-button' onClick={handleExport} disabled={!song}>
-            {!multiPass && source?.session ? 'Export session' : 'Export song'}{edited ? ' *' : ''}
+            {QUEUE_SONG !== null && !multiPass ? 'Save' : !multiPass && source?.session ? 'Export session' : 'Export song'}{edited ? ' *' : ''}
           </button>
           <a className='lab-link' href='./'>Lab</a>
         </div>

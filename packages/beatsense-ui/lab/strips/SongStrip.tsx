@@ -10,14 +10,16 @@ type SongStripProps = {
   session: LabSession
   /** The Section HUD's view, ms, so the strip shows the same window. */
   windowMs: number
+  /** Your labels alone, without the model's sections and riser. */
+  blind: boolean
 }
 
 /** Under the Section HUD, over its window: the model's sections and riser score, and while recording your song labels and risers on them. */
-export const SongStrip = ({ session, windowMs }: SongStripProps): React.ReactElement => {
+export const SongStrip = ({ session, windowMs, blind }: SongStripProps): React.ReactElement => {
   const draw = useCallback((ctx: CanvasRenderingContext2D, width: number): void => {
     // Before the analysis starts, the empty lanes (so the layout does not jump when it does).
-    drawSongStrip(ctx, width, session.stripSnapshot(windowMs) ?? EMPTY_SNAPSHOT, windowMs)
-  }, [session, windowMs])
+    drawSongStrip(ctx, width, session.stripSnapshot(windowMs, blind) ?? EMPTY_SNAPSHOT, windowMs)
+  }, [session, windowMs, blind])
   const { wrapperRef, canvasRef } = useStripCanvas(session.ticker, SONG_STRIP_HEIGHT, draw)
   return (
     <div className='lab-strip'>

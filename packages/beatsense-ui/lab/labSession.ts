@@ -9,7 +9,7 @@ import { loadDrumThresholds, saveDrumThresholds } from './drumThresholdStore'
 import { FrameRate } from './frameRate'
 import { PageFrames } from './pageFrames'
 import { RollingStats, type PerfReading } from './perfStats'
-import { isRiserOpen, labelKindFor, type Label, type LabelAction, type LabelKind } from './recording/labels'
+import { isRiserOpen, labelKindFor, openSection, type Label, type LabelAction, type LabelKind, type SongLabelKind } from './recording/labels'
 import { tallySession, type SessionTally } from './recording/liveView'
 import { RecentHistory } from './recording/recentHistory'
 import { LocalPlayer, type PlayerMode } from './player/localPlayer'
@@ -43,6 +43,8 @@ export type RecordingStatus = {
   durationMs: number
   frames: number
   labelCounts: Record<LabelKind, number>
+  /** The song section running (its key ends it), or null. */
+  runningSection: SongLabelKind | null
   /** Whether a riser is open (the riser button and R end it next). */
   riserOpen: boolean
   /** The newest label added, for the bar's feedback. */
@@ -159,11 +161,8 @@ export class LabSession {
     return this.pageFrames.stop
   }
 
-  /**
-   * Opens the audio and starts the analysis; without the microphone, only what the player feeds it directly is heard. Never rejects: a failure shows in `status().error`, and calling it
-   * again retries.
-   */
-  start = async ({ microphone: useMicrophone = true }: { microphone?: boolean } = {}): Promise<void> => {
+  /** Opens the audio and starts the analysis. Never rejects: a failure shows in `status().error`, and calling it again retries. */
+  start = async (): Promise<void> => {
     if (this.phase === 'starting' || this.phase === 'running') return
     this.phase = 'starting'
     this.error = null
@@ -177,15 +176,6 @@ export class LabSession {
       this.capture = capture
       stage = 'worklet'
       await capture.start()
-      if (!useMicrophone) {
-        // Silence that never stops, so the worklet keeps measuring frames while nothing plays.
-        const silence = context.createConstantSource()
-        silence.offset.value = 0
-        silence.start()
-        this.run(context, capture, silence)
-        this.phase = 'running'
-        return
-      }
       stage = 'microphone'
       this.mic = 'asking'
       const microphone = await capture.connectMicrophone()
@@ -286,7 +276,7 @@ export class LabSession {
 
   /**
    * Records the loaded track from its start through analysers that have heard nothing before it, so what they call in one song never
-   * hangs on the song before (the ear check). Record and playAndRecord keep the running ones. Waits for the section model first (rejects
+   * hangs on the song before (the song queue). Record and playAndRecord keep the running ones. Waits for the section model first (rejects
    * if it can't load), or the song would start on a tracker without one.
    */
   recordTrackFresh = async (): Promise<void> => {
@@ -296,9 +286,6 @@ export class LabSession {
     this.startRecording()
     this.player.play(0)
   }
-
-  /** The labels so far (live, not a copy). */
-  getLabels = (): readonly Label[] => this.recorder.getLabels()
 
   getPlayer = (): LocalPlayer | null => this.player
 
@@ -339,6 +326,7 @@ export class LabSession {
     durationMs: this.recorder.durationMs(),
     frames: this.recorder.frameCount(),
     labelCounts: this.recorder.labelCounts(),
+    runningSection: openSection(this.recorder.getLabels()),
     riserOpen: isRiserOpen(this.recorder.getLabels()),
     lastLabel: this.lastLabel,
     file: this.file,
@@ -346,16 +334,17 @@ export class LabSession {
 
   /**
    * What the strips draw over the last `windowMs`: the model's output always (once the analysis runs), and your labels while recording.
-   * Null before the analysis starts. The frames are a new list of the window; the labels and hits are read in place.
+   * Null before the analysis starts. The frames are a new list of the window; the labels and hits are read in place. `blind` leaves out
+   * the model's output.
    */
-  stripSnapshot = (windowMs: number): StripSnapshot | null => {
+  stripSnapshot = (windowMs: number, blind: boolean = false): StripSnapshot | null => {
     if (!this.clock) return null
     const nowMs = this.clock.now()
     return {
       nowMs,
       session: this.recorder.isRecording() ? { startMs: this.recorder.getStartMs(), labels: this.recorder.getLabels() } : null,
-      drumHits: this.history.getDrumHits(),
-      frames: this.history.framesSince(nowMs - windowMs),
+      drumHits: blind ? [] : this.history.getDrumHits(),
+      frames: blind ? [] : this.history.framesSince(nowMs - windowMs),
     }
   }
 
@@ -363,7 +352,7 @@ export class LabSession {
   tally = (): SessionTally | null =>
     this.recorder.getPhase() === 'idle' ? null : tallySession(this.recorder.getLabels(), this.recorder.getDrumHits())
 
-  private run = (context: AudioContext, capture: AudioSource, microphone: AudioNode): void => {
+  private run = (context: AudioContext, capture: AudioSource, microphone: MediaStreamAudioSourceNode): void => {
     const clock = new AudioClock()
     this.clock = clock
     let analysis = this.openAnalysis(clock)

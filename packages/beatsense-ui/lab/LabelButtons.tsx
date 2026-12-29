@@ -14,7 +14,7 @@ type LabelButtonsProps = {
 type ButtonFace = { text: string; color: string; count: number; title: string; active?: boolean }
 
 /** A label's button, or the riser's, which starts a riser or ends the open one and says which it does next. */
-const face = (action: LabelAction, { labelCounts, riserOpen }: RecordingStatus): ButtonFace => {
+const face = (action: LabelAction, { labelCounts, riserOpen, runningSection }: RecordingStatus): ButtonFace => {
   const key = ACTION_KEYS[action].toUpperCase()
   if (action === 'riser') {
     return {
@@ -26,7 +26,8 @@ const face = (action: LabelAction, { labelCounts, riserOpen }: RecordingStatus):
     }
   }
   const { name, color } = LABEL_INFO[action]
-  return { text: name, color, count: labelCounts[action], title: `Add a ${name.toLowerCase()} label (key ${key})` }
+  const active = action === runningSection
+  return { text: name, color, count: labelCounts[action], title: active ? `End the ${name.toLowerCase()} (key ${key})` : `Add a ${name.toLowerCase()} label (key ${key})`, active }
 }
 
 /** A row of label buttons, each with its hotkey and its count so far; live only while recording. */
