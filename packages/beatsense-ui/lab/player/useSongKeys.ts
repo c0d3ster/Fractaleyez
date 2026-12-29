@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { actionForKey, isTyping, isUndoKey, type KeyPress } from '../recording/hotkeys'
+import { actionForKey, isTyping, isUndoKey, isUndoShortcut, type KeyPress } from '../recording/hotkeys'
 import type { LabelAction } from '../recording/labels'
 import type { LocalPlayer } from './localPlayer'
 
@@ -14,7 +14,7 @@ type SongKeys = {
   onAdd: (action: LabelAction, songMs: number) => void
   /** Whether the arrows skip through the song (with a label selected they nudge it instead, which the page does). */
   arrowsSeek: boolean
-  /** Backspace. */
+  /** Ctrl+Z, and Backspace while no label is selected (with one, the page deletes it). */
   onUndo?: () => void
 }
 
@@ -29,6 +29,11 @@ export const useSongKeys = ({ player, onAdd, arrowsSeek, onUndo }: SongKeys): vo
         targetTag: target instanceof HTMLElement ? target.tagName : undefined,
         targetType: target instanceof HTMLInputElement ? target.type : undefined,
       }
+      if (onUndo && isUndoShortcut(press)) {
+        event.preventDefault()
+        onUndo()
+        return
+      }
       if (ctrlKey || metaKey || altKey || isTyping(press)) return
       if (key === ' ') {
         event.preventDefault()
@@ -36,7 +41,7 @@ export const useSongKeys = ({ player, onAdd, arrowsSeek, onUndo }: SongKeys): vo
       } else if (arrowsSeek && (key === 'ArrowLeft' || key === 'ArrowRight')) {
         event.preventDefault()
         player.seek(player.positionMs() + (key === 'ArrowLeft' ? -1 : 1) * (shiftKey ? SKIP_SHIFT_MS : SKIP_MS))
-      } else if (onUndo && isUndoKey(press)) {
+      } else if (onUndo && arrowsSeek && isUndoKey(press)) {
         event.preventDefault()
         onUndo()
       } else {

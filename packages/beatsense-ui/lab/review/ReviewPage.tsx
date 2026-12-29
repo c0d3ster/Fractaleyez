@@ -5,6 +5,7 @@ import { downloadJson } from '../download'
 import { openQueueSong } from '../queue/openQueueSong'
 import type { LocalPlayer } from '../player/localPlayer'
 import { fetchResults, putSession, type SongResults } from '../queue/songQueueApi'
+import { isUndoShortcut } from '../recording/hotkeys'
 import { deleteLabel, moveLabel, nudgeLabel, type TimeBounds } from '../recording/labelEdits'
 import { LABEL_INFO, LABEL_KINDS, labelKindFor, sortLabels, type Label, type LabelAction } from '../recording/labels'
 import { AGREE_MS, agreementByKind, groupLabels } from '../recording/mergeLabels'
@@ -15,6 +16,7 @@ import {
 } from '../recording/songFile'
 import { labelMarks, runMarks } from '../recording/songMarks'
 import { beatMarks, formatTime, levelPeaks, panView, sectionRuns, type View } from '../recording/timeline'
+import { UndoHistory } from '../recording/undoHistory'
 import type { TimelineData } from './drawTimeline'
 import { QueueReviewBar } from './QueueReviewBar'
 import { SOURCE_NAMES, SourceTable, type Source, type SourceKey } from './SourceTable'
@@ -117,6 +119,8 @@ export const ReviewPage = (): React.ReactElement => {
 
   // The song as last set, for a file read that finishes later: a pass is added to the newest song, not to the one when its read began.
   const songRef = useRef<LabSongFile | null>(null)
+  // The labels of a pass before each edit.
+  const [history] = useState(() => new UndoHistory<{ passIndex: number; labels: Label[] }>())
   // Set once saved and on the way to the next song, so leaving does not ask about edits.
   const leavingRef = useRef(false)
   // Counts opens: a read that finishes after a newer open began is dropped, so an older file never replaces a newer one (nor is a pass
@@ -137,6 +141,7 @@ export const ReviewPage = (): React.ReactElement => {
       if (request !== openCount.current) return
       const next = parseLabFile(text, picked.name)
       const { startMs, endMs } = songBounds(next)
+      history.clear()
       songRef.current = next
       setSong(next)
       setSource({ name: picked.name, session: next.passes.length === 1 && !/\.song\.json$/i.test(picked.name) })
@@ -149,7 +154,7 @@ export const ReviewPage = (): React.ReactElement => {
       if (request !== openCount.current) return
       setError(`${picked.name}: ${err instanceof Error ? err.message : String(err)}`)
     }
-  }, [edited])
+  }, [edited, history])
 
   // The queue's song opens by itself, once.
   const openedRef = useRef(false)
@@ -232,17 +237,18 @@ export const ReviewPage = (): React.ReactElement => {
    * Applies an edit to the labels of a label's pass, on that pass's own clock, with where the label may go: its slice of the pass (one
    * stretch between seeks, one turn of a loop), so a move or nudge cannot carry it across a seek or a wrap.
    */
-  const editPass = useCallback((id: number, change: (passLabels: Label[], label: SongLabel, reach: TimeBounds) => Label[]): void => {
+  const editPass = useCallback((id: number, change: (passLabels: Label[], label: SongLabel, reach: TimeBounds) => Label[], joinAs?: string): void => {
     if (!song) return
     const label = labels.find((candidate) => candidate.id === id)
     const pass = label ? song.passes[label.passIndex] : undefined
     if (!label || !pass) return
+    history.push({ passIndex: label.passIndex, labels: pass.session.labels }, joinAs)
     update(setPassLabels(song, label.passIndex, change(pass.session.labels, label, labelBounds(pass, label.passT))))
-  }, [song, labels, update])
+  }, [song, labels, update, history])
 
   // A move is by how far it went on song time, which within one slice is the same distance on the pass's clock.
   const handleMove = useCallback((id: number, t: number): void => {
-    editPass(id, (passLabels, label, reach) => moveLabel(passLabels, label.labelId, label.passT + (t - label.t), reach))
+    editPass(id, (passLabels, label, reach) => moveLabel(passLabels, label.labelId, label.passT + (t - label.t), reach), `move ${id}`)
   }, [editPass])
 
   /** A label key at the playhead, on the first pass: what it would have added there while recording. */
@@ -261,8 +267,32 @@ export const ReviewPage = (): React.ReactElement => {
     const t = songMs - slice.offsetMs
     const kind = labelKindFor(action, sortLabels(own).filter((label) => label.t <= t))
     const id = Math.max(0, ...own.map((label) => label.id), ...earLabels.map((label) => label.id)) + 1
+    history.push({ passIndex: 0, labels: own })
     update(setPassLabels(current, 0, [...own, { id, kind, t }]))
-  }, [update])
+  }, [update, history])
+
+  const handleUndo = useCallback((): void => {
+    const before = history.undo()
+    if (!before || !songRef.current?.passes[before.passIndex]) return
+    update(setPassLabels(songRef.current, before.passIndex, before.labels))
+    setSelectedId(null)
+  }, [history, update])
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent): void => {
+      const { key, ctrlKey, metaKey, altKey, repeat, target } = event
+      const press = {
+        key, ctrlKey, metaKey, altKey, repeat,
+        targetTag: target instanceof HTMLElement ? target.tagName : undefined,
+        targetType: target instanceof HTMLInputElement ? target.type : undefined,
+      }
+      if (!isUndoShortcut(press)) return
+      event.preventDefault()
+      handleUndo()
+    }
+    window.addEventListener('keydown', handleKey)
+    return (): void => window.removeEventListener('keydown', handleKey)
+  }, [handleUndo])
 
   // The playhead, with a zoomed view turning the page as it plays past the edge.
   const playheadRef = useRef<number | null>(null)
@@ -315,7 +345,7 @@ export const ReviewPage = (): React.ReactElement => {
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault()
         const step = (event.shiftKey ? NUDGE_SHIFT_MS : NUDGE_MS) * (event.key === 'ArrowLeft' ? -1 : 1)
-        editPass(selectedId, (passLabels, label, reach) => nudgeLabel(passLabels, label.labelId, step, reach))
+        editPass(selectedId, (passLabels, label, reach) => nudgeLabel(passLabels, label.labelId, step, reach), `move ${selectedId}`)
       } else if (event.key === 'Escape') {
         setSelectedId(null)
       }
@@ -362,6 +392,8 @@ export const ReviewPage = (): React.ReactElement => {
   const handleRemovePass = (passIndex: number): void => {
     if (!song) return
     const next = removePass(song, passIndex)
+    // The passes after it have moved up, so the history no longer names the right ones.
+    history.clear()
     update(next)
     setShown(allPasses(next))
     setSelectedId(null)
@@ -417,6 +449,9 @@ export const ReviewPage = (): React.ReactElement => {
           </label>
           <button type='button' className='lab-button' onClick={handleExport} disabled={!song}>
             {QUEUE_SONG !== null && !multiPass ? 'Save' : !multiPass && source?.session ? 'Export session' : 'Export song'}{edited ? ' *' : ''}
+          </button>
+          <button type='button' className='lab-button' onClick={handleUndo} disabled={history.size() === 0} title='Take back the last change to a label'>
+            Undo <kbd>Ctrl Z</kbd>
           </button>
           <a className='lab-link' href='./'>Lab</a>
         </div>
