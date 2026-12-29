@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import { bubbleWidth, isOnScreen, type Placement, placeOnDesktop, placeOnPhone, type Rect, samePlacement, type Size } from './placement'
+import { bubbleWidth, centeredBubbleWidth, isOnScreen, placeAtCenter, type Placement, placeOnDesktop, placeOnPhone, type Rect, samePlacement, type Size } from './placement'
 
 const OPEN_SHEET = '.bottom-sheet[data-bottom-sheet=\'open\']'
 const DOCK = '.mobile-bar'
@@ -38,6 +38,7 @@ type GuidePlacementInput = {
   eye: Size
   target: string | undefined
   phone: boolean
+  centered: boolean
   hasBubble: boolean
 }
 
@@ -47,27 +48,31 @@ export type GuidePlacement = { placement: Placement; bubbleWidth: number }
  * Measures the page and places the guide, again whenever something it depends on moves: the window, the visual viewport, a scroll
  * (the sidebar's), the dock or a sheet, a target that mounts late, a slide that ends, or the bubble's own size. Null until the first measure.
  */
-export const useGuidePlacement = ({ layerRef, bubbleRef, eye: { width, height }, target, phone, hasBubble }: GuidePlacementInput): GuidePlacement | null => {
+export const useGuidePlacement = ({ layerRef, bubbleRef, eye: { width, height }, target, phone, centered, hasBubble }: GuidePlacementInput): GuidePlacement | null => {
   const [placed, setPlaced] = useState<GuidePlacement | null>(null)
+
+  const place = (viewport: Rect, bubble: Size | null): Placement => {
+    const eye = { width, height }
+    if (centered) return placeAtCenter({ viewport, eye, bubble })
+    if (!phone) return placeOnDesktop({ viewport, eye, bubble, target: findTarget(target, viewport) })
+    return placeOnPhone({
+      viewport,
+      eye,
+      bubble,
+      sheetTop: restingTop(OPEN_SHEET),
+      dockTop: restingTop(DOCK),
+      obstacles: Array.from(document.querySelectorAll(PHONE_OBSTACLES), (element) => toRect(element.getBoundingClientRect())),
+    })
+  }
 
   const measure = (): void => {
     const layer = layerRef.current
     if (!layer) return
     const viewport = readViewport(layer)
-    const eye = { width, height }
     const bubbleElement = bubbleRef.current
-    const nextWidth = bubbleWidth(viewport, width, phone)
+    const nextWidth = centered ? centeredBubbleWidth(viewport) : bubbleWidth(viewport, width, phone)
     const bubble = hasBubble && bubbleElement ? { width: nextWidth, height: bubbleElement.offsetHeight } : null
-    const placement = phone
-      ? placeOnPhone({
-        viewport,
-        eye,
-        bubble,
-        sheetTop: restingTop(OPEN_SHEET),
-        dockTop: restingTop(DOCK),
-        obstacles: Array.from(document.querySelectorAll(PHONE_OBSTACLES), (element) => toRect(element.getBoundingClientRect())),
-      })
-      : placeOnDesktop({ viewport, eye, bubble, target: findTarget(target, viewport) })
+    const placement = place(viewport, bubble)
     setPlaced((last) => last && last.bubbleWidth === nextWidth && samePlacement(last.placement, placement) ? last : { placement, bubbleWidth: nextWidth })
   }
 
@@ -75,7 +80,7 @@ export const useGuidePlacement = ({ layerRef, bubbleRef, eye: { width, height },
   useLayoutEffect(() => {
     measureRef.current = measure
   })
-  useLayoutEffect(() => measureRef.current(), [width, height, target, phone, hasBubble])
+  useLayoutEffect(() => measureRef.current(), [width, height, target, phone, centered, hasBubble])
 
   useEffect(() => {
     let request: number | null = null

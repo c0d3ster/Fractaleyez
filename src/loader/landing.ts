@@ -1,17 +1,22 @@
 // The landing's state, kept free of the DOM so it can be tested: a first visit's loading screen, which stays once loading is over and
 // waits for a choice.
 
-/** loading: the title is still drawing together. landing: the choices are up, for as long as it takes. leaving: one was made (or the loader was dismissed). */
-export type LandingPhase = 'loading' | 'landing' | 'leaving'
+/** loading: the title is still drawing together. landing: the choices are up, for as long as it takes. guiding: the tour was chosen, up to the answer to the guide's welcome. leaving: over (or the loader was dismissed). */
+export type LandingPhase = 'loading' | 'landing' | 'guiding' | 'leaving'
 /** tour: "Show me the way". explore: "Explore the visualizer". */
 export type LandingChoice = 'tour' | 'explore'
 
 export type LandingActions = {
-  /** Asks for the microphone. Runs first and synchronously, so it counts as the click. */
+  /** Asks for the microphone. Runs first and synchronously, so it counts as the click. The tour asks later, from the guide's welcome. */
   requestMicrophone: () => void
+  /** Asks for it without a click, for a tour whose guide never came. */
+  startMicrophone: () => void
   /** Remembers that the landing was answered, so the next visit skips it. */
   markSeen: () => void
 }
+
+/** Where a choice leads: free play, or the eye guide. */
+export type LandingExits = { dismiss: () => void; handOff: () => void }
 
 const attempt = (action: () => void): void => {
   try {
@@ -24,7 +29,7 @@ const attempt = (action: () => void): void => {
 export class Landing {
   private phase: LandingPhase = 'loading'
 
-  constructor(private readonly actions: LandingActions, private readonly dismiss: () => void) {}
+  constructor(private readonly actions: LandingActions, private readonly exits: LandingExits) {}
 
   getPhase = (): LandingPhase => this.phase
 
@@ -33,16 +38,18 @@ export class Landing {
     if (this.phase === 'loading') this.phase = 'landing'
   }
 
-  /** A click on a choice. Only the first counts, and it always dismisses, whatever fails on the way. The tour does what Explore does until its hand-off exists (M2.2 in docs/prd/onboarding.md). */
-  choose = (_choice: LandingChoice): void => {
+  /** A click on a choice. Only the first counts, and it always leads on, whatever fails on the way. */
+  choose = (choice: LandingChoice): void => {
     if (this.phase !== 'landing') return
-    this.phase = 'leaving'
-    attempt(this.actions.requestMicrophone)
+    const isTour = choice === 'tour'
+    this.phase = isTour ? 'guiding' : 'leaving'
+    if (!isTour) attempt(this.actions.requestMicrophone)
     attempt(this.actions.markSeen)
-    this.dismiss()
+    if (isTour) this.exits.handOff()
+    else this.exits.dismiss()
   }
 
-  /** The loader was dismissed without a choice (no WebGL). */
+  /** The guide's welcome was answered, or the loader was dismissed without a choice (no WebGL). */
   leave = (): void => {
     this.phase = 'leaving'
   }

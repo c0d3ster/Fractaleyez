@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 
+import type { EyePose, EyeSpot } from '../../loader'
 import { useMobileShell } from '../../utils/useMobileShell'
 import { createBlinker } from './blink'
 import { EYE_ASPECT } from './eyeGeometry'
@@ -15,6 +16,10 @@ export type EyeGuideHandle = {
   blink: () => void
   /** Opens from closed to wide. */
   awaken: () => void
+  /** The eye's middle and width on the page, where it belongs whatever its pose. */
+  getSpot: () => EyeSpot
+  /** Draws the eye somewhere else, against its own place, without a render; null puts it back. For the hand-off from the loading screen. */
+  setPose: (pose: EyePose | null) => void
 }
 
 type EyeGuideProps = {
@@ -22,6 +27,10 @@ type EyeGuideProps = {
   target?: string
   /** What it says; the eye is alone without it. */
   bubble?: SpeechBubbleProps
+  /** Holds the bubble back: it has its place already, so the eye doesn't move when it fades in. */
+  hushed?: boolean
+  /** In the middle of the screen, the bubble under the eye, instead of beside a target or over the dock. */
+  centered?: boolean
   /** The eye's width in px, when it is not the size it has during the steps. */
   size?: number
 }
@@ -34,13 +43,15 @@ const SCROLL_FOLLOW_MS = 200
 const translate = ({ x, y }: { x: number; y: number }): string => `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
 
 /** The tour's guide: the eye logo, floating and blinking, with a speech bubble, beside whatever a step points at. */
-export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bubble, size }, ref): React.ReactElement => {
+export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bubble, hushed = false, centered = false, size }, ref): React.ReactElement => {
   const phone = useMobileShell()
   const reduced = useReducedMotion()
   const width = size ?? (phone ? PHONE_EYE_WIDTH : EYE_WIDTH)
   const height = width * EYE_ASPECT
   const layerRef = useRef<HTMLDivElement>(null)
   const bubbleRef = useRef<HTMLDivElement>(null)
+  const floatRef = useRef<HTMLDivElement>(null)
+  const poseRef = useRef<HTMLDivElement>(null)
   const lidRef = useRef<HTMLDivElement>(null)
   const glyphRef = useRef<EyeGlyphHandle>(null)
   const openRef = useRef(1)
@@ -64,9 +75,22 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
     blinker.start()
     return blinker.stop
   }, [blinker])
-  useImperativeHandle(ref, () => ({ blink: blinker.blink, awaken: blinker.awaken }), [blinker])
+  useImperativeHandle(ref, () => ({
+    blink: blinker.blink,
+    awaken: blinker.awaken,
+    getSpot: () => {
+      const { left, top, width: spotWidth, height: spotHeight } = floatRef.current?.getBoundingClientRect() ?? new DOMRect()
+      return { x: left + spotWidth / 2, y: top + spotHeight / 2, width: spotWidth }
+    },
+    setPose: (pose) => {
+      if (!poseRef.current) return
+      const { style } = poseRef.current
+      style.transform = pose ? `translate(${pose.x}px, ${pose.y}px) scale(${pose.scale}) perspective(1100px) rotateX(${pose.tiltDeg}deg)` : ''
+      style.opacity = pose ? String(pose.opacity) : ''
+    },
+  }), [blinker])
 
-  const placed = useGuidePlacement({ layerRef, bubbleRef, eye: { width, height }, target, phone, hasBubble: bubble !== undefined })
+  const placed = useGuidePlacement({ layerRef, bubbleRef, eye: { width, height }, target, phone, centered, hasBubble: bubble !== undefined })
   const placement = placed?.placement ?? null
 
   // It appears where it belongs, and glides only from there on.
@@ -100,19 +124,21 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
   return (
     <div ref={layerRef} className={`eye-guide${isPlaced ? ' eye-guide--placed' : ''}${glides ? ' eye-guide--glides' : ''}`} data-eye-guide>
       <div className='eye-guide__eye' style={{ width, height, transform: placement ? translate(placement.eye) : undefined }}>
-        <div className='eye-guide__float'>
-          <div ref={lidRef} className='eye-guide__lid'>
-            <EyeGlyph ref={glyphRef} />
+        <div ref={floatRef} className='eye-guide__float'>
+          <div ref={poseRef} className='eye-guide__pose'>
+            <div ref={lidRef} className='eye-guide__lid'>
+              <EyeGlyph ref={glyphRef} />
+            </div>
           </div>
         </div>
       </div>
       {bubble && (
         <div
           ref={bubbleRef}
-          className='eye-guide__bubble'
+          className={`eye-guide__bubble${hushed ? ' eye-guide__bubble--hushed' : ''}`}
           style={{ width: placed?.bubbleWidth, maxHeight: placement?.bubble?.maxHeight, transform: placement?.bubble ? translate(placement.bubble) : undefined }}
         >
-          <SpeechBubble {...bubble} tail={placement?.bubble?.tail} />
+          <SpeechBubble {...bubble} hushed={hushed} tail={placement?.bubble?.tail} />
         </div>
       )}
     </div>

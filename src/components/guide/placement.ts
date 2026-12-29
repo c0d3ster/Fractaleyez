@@ -1,7 +1,7 @@
 import type { Rect } from '../mobile/shellChrome'
 
 // Where the eye and its bubble go, from measured rects, kept free of the DOM so it can be tested. Everything is in px from the page's top
-// left. The eye is always beside the bubble, so the tail is on the bubble's left or right.
+// left. The eye is beside the bubble, so the tail is on the bubble's left or right, except at the welcome, where it is over it.
 
 export type { Rect }
 export type Point = { x: number; y: number }
@@ -11,7 +11,7 @@ export type BubblePlace = Point & {
   /** The room there is; a longer line scrolls inside. */
   maxHeight: number
   /** The side the eye is on, and how far down that side the tail points at it. */
-  tail: { side: 'left' | 'right'; y: number }
+  tail: { side: 'left' | 'right'; y: number } | { side: 'top' }
 }
 
 export type Placement = { eye: Point; bubble: BubblePlace | null }
@@ -40,6 +40,24 @@ export const bubbleWidth = (viewport: Rect, eyeWidth: number, phone: boolean): n
   const margin = phone ? PHONE_MARGIN_PX : DESKTOP_MARGIN_PX
   const room = viewport.right - viewport.left - margin * 2 - eyeWidth - TAIL_GAP_PX
   return Math.max(0, Math.min(phone ? PHONE_BUBBLE_WIDTH : BUBBLE_WIDTH, room))
+}
+
+/** The same with the eye over the bubble instead of beside it. */
+export const centeredBubbleWidth = (viewport: Rect): number =>
+  Math.max(0, Math.min(BUBBLE_WIDTH, viewport.right - viewport.left - DESKTOP_MARGIN_PX * 2))
+
+/** In the middle of the screen, the bubble under the eye: the welcome, on every device. */
+export const placeAtCenter = ({ viewport, eye, bubble }: Omit<DesktopInput, 'target'>): Placement => {
+  const top = viewport.top + DESKTOP_MARGIN_PX
+  const room = Math.max(0, viewport.bottom - DESKTOP_MARGIN_PX - top)
+  const middle = (viewport.left + viewport.right) / 2
+  const maxHeight = Math.max(0, room - eye.height - TAIL_GAP_PX)
+  const height = eye.height + (bubble ? TAIL_GAP_PX + Math.min(bubble.height, maxHeight) : 0)
+  const y = top + Math.max(0, (room - height) / 2)
+  return {
+    eye: { x: middle - eye.width / 2, y },
+    bubble: bubble && { x: middle - bubble.width / 2, y: y + eye.height + TAIL_GAP_PX, maxHeight, tail: { side: 'top' } },
+  }
 }
 
 /** Whether any of `rect` can be seen: a closed sidebar's controls are still in the page, off its edge. */

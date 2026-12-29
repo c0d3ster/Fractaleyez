@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  bubbleWidth, DESKTOP_MARGIN_PX, DOCK_NOTE_ROOM_PX, isHop, isOnScreen, MIN_BUBBLE_HEIGHT_PX, PHONE_MARGIN_PX, type Placement, placeOnDesktop, placeOnPhone,
+  bubbleWidth, centeredBubbleWidth, DESKTOP_MARGIN_PX, DOCK_NOTE_ROOM_PX, isHop, isOnScreen, MIN_BUBBLE_HEIGHT_PX, PHONE_MARGIN_PX, placeAtCenter, type Placement, placeOnDesktop, placeOnPhone,
   type Rect, type Size, TAIL_GAP_PX,
 } from './placement'
 
@@ -25,6 +25,33 @@ describe('bubbleWidth', () => {
 
   it('shrinks to fit a 320px phone', () => {
     expect(bubbleWidth(screen(320, 568), 48, true)).toBe(320 - 8 - 48 - TAIL_GAP_PX - 8)
+  })
+})
+
+describe('placeAtCenter', () => {
+  const eye = { width: 140, height: 91 }
+
+  it.each([
+    ['desktop', screen(1440, 900)],
+    ['phone', screen(390, 844)],
+    ['small phone', screen(320, 568)],
+    ['phone on its side', screen(667, 320)],
+  ])('centers the eye with the bubble under it: %s', (_name, viewport) => {
+    const bubble = { width: centeredBubbleWidth(viewport), height: 130 }
+    const placement = placeAtCenter({ viewport, eye, bubble })
+    const [eyeBox, bubbleBox] = [eyeRect(placement, eye), bubbleRect(placement, bubble)]
+    expect((eyeBox.left + eyeBox.right) / 2).toBe(viewport.right / 2)
+    expect((bubbleBox.left + bubbleBox.right) / 2).toBe(viewport.right / 2)
+    expect(eyeBox.top).toBeCloseTo(viewport.bottom - bubbleBox.bottom)
+    expect(bubbleBox.top - eyeBox.bottom).toBe(TAIL_GAP_PX)
+    expect(inside(eyeBox, viewport) && inside(bubbleBox, viewport)).toBe(true)
+    expect(placement.bubble?.tail).toEqual({ side: 'top' })
+  })
+
+  it('lets a long line scroll rather than leave the screen', () => {
+    const viewport = screen(667, 320)
+    const bubble = { width: 330, height: 900 }
+    expect(inside(bubbleRect(placeAtCenter({ viewport, eye, bubble }), bubble), viewport)).toBe(true)
   })
 })
 
@@ -77,7 +104,7 @@ describe('placeOnDesktop', () => {
     const placement = placeOnDesktop({ viewport, eye, bubble, target: { left: 0, top: 0, right: 500, bottom: 20 } })
     expect(placement.eye.y).toBe(DESKTOP_MARGIN_PX)
     expect(placement.bubble?.y).toBe(DESKTOP_MARGIN_PX)
-    expect(placement.bubble?.tail.y).toBe(20)
+    expect(placement.bubble?.tail).toEqual({ side: 'left', y: 20 })
   })
 
   it('takes the bottom middle for a missing or off-screen target', () => {

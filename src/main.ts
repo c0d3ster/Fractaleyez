@@ -454,7 +454,7 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
     if (source) bootLoader.start({ source, clips: video.clips })
   }
   // A first visit lands on the loading screen, up before the visuals start so they never flash.
-  if (waitsForMicRequest) bootLoader.start({ landing: { requestMicrophone: micRequest.request, markSeen: markOnboardingSeen } })
+  if (waitsForMicRequest) bootLoader.start({ landing: { requestMicrophone: micRequest.request, startMicrophone: micRequest.startIfWaiting, markSeen: markOnboardingSeen } })
   try {
     startVisuals()
   } catch (err: unknown) {

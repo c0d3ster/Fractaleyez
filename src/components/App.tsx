@@ -7,6 +7,7 @@ import { afterStartup } from '../utils/afterStartup'
 import { Sidebar } from './sidebar/Sidebar'
 import { PeopleStatus } from './PeopleStatus'
 import { SoundHint } from './SoundHint'
+import { TourWelcome } from './guide'
 import { TopBar } from './topbar/TopBar'
 import { UpgradeProvider } from './upgrade/UpgradeProvider'
 import { MobileShell } from './mobile'
@@ -45,6 +46,7 @@ const AppInner = (): React.ReactElement => {
           </>
         )}
         <SoundHint />
+        <TourWelcome />
         {/* The expanded config window shows its own, so the visual stays clear once that is on screen. Until then this one stays. */}
         {(mobileShell || !configWindowRendered) && <PeopleStatus />}
       </div>
