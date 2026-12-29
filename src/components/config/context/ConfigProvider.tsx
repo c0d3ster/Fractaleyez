@@ -5,6 +5,8 @@ import { configStore, presetBaselineStore } from './useConfigSelector'
 import { peopleRegions, type RegionsHold } from '../../../visualization/person-mask'
 import { peopleSourceKind, usesPeopleMask } from '../../../visualization/layers/plan'
 import { layerUndoStore } from './layerUndoStore'
+import { clipEvent, itemEvent, layerEvents } from '../../../tour/configEvents'
+import { type TourEvent, tourEvents } from '../../../tour/tourEvents'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
 
@@ -133,6 +135,17 @@ const SECTION_LAYER: Partial<Record<ConfigSectionKey, LayerType>> = { fractal: '
 
 /** The clips the video layer should be playing: none while it is off or not in the stack. */
 const effectiveClips = ({ layers, video }: AppConfig): string[] => (isTypeOn(layers, 'video') ? video.clips : [])
+
+/** Has the video layer start or stop its clips when a whole look replaced the one with `before`. */
+const tellVideoLayer = (before: readonly string[], after: readonly string[]): void => {
+  if (before.length === after.length && before.every((clip, index) => clip === after[index])) return
+  window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: after } }))
+}
+
+/** Tells the tour what the visitor did, when it is something the tour follows. */
+const tellTour = (event: TourEvent | null): void => {
+  if (event) tourEvents.emit(event)
+}
 
 /** Aims the logo's zoom at a point of its image. */
 const withLogoFocus = (cfg: AppConfig, { x, y }: FocusPoint): AppConfig => ({
@@ -687,6 +700,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = final
       return final
     })
+    tellTour(itemEvent(category, item, parsedValue))
   }, [])
 
   /** The root Auto switch: every area on or every area off. */
@@ -699,6 +713,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [])
 
   const updateParticleSprites = useCallback(async (sprites: string[]) => {
+    const before = window.config.particle.sprites.value
     const { sprites_MIN: spritesMin, sprites_MAX: spritesMax } = particleConfig
     const deduped = [...new Set(sprites)].slice(0, spritesMax)
     let next = deduped
@@ -724,6 +739,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = n
       return n
     })
+    // Taking one out is not a pick.
+    if (next.some((sprite) => !before.includes(sprite))) tellTour({ type: 'pick', pick: 'sprite' })
   }, [])
 
   const updateColorList = useCallback((item: 'palette' | 'customStops', values: string[]) => {
@@ -732,6 +749,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = n
       return n
     })
+    if (item === 'palette') tellTour({ type: 'pick', pick: 'palette' })
   }, [])
 
   const updateLogoSprite = useCallback(async (sprite: string) => {
@@ -747,6 +765,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = n
       return n
     })
+    tellTour({ type: 'pick', pick: 'logo' })
   }, [])
 
   const applyUserReference = useCallback(async (slot: UserReferenceSlot): Promise<void> => {
@@ -782,8 +801,11 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const next: AppConfig = { ...prev, layers }
     window.config = next
     setConfig(next)
-    if (isTypeOn(prev.layers, 'video') === isTypeOn(layers, 'video')) return
-    window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: effectiveClips(next) } }))
+    if (isTypeOn(prev.layers, 'video') !== isTypeOn(layers, 'video')) {
+      window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: effectiveClips(next) } }))
+    }
+    // Every switch comes through here: the hotkeys, the dock, the headers, adding, removing and Undo.
+    layerEvents(prev.layers, layers).forEach(tellTour)
   }, [])
 
   const addLayer = useCallback((type: LayerType): boolean => {
@@ -879,6 +901,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = withClips(window.config)
       return withClips(queued)
     })
+    tellTour(clipEvent(prev.video.clips, clips))
     // Only (re)create or tear down the video element when clips go on/off, and only while the video layer is
     // enabled (a disabled layer has no element). Dispatching on every checkbox change would restart playback.
     if (!isTypeOn(prev.layers, 'video')) return
@@ -901,7 +924,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const prev = window.config
     if (prev.video.clips.some(isLiveClip)) {
       const restored = clipsBeforeLiveRef.current.length ? clipsBeforeLiveRef.current : configDefaults.video.clips
-      updateVideoClips([...restored])
+      // Also how a camera that is blocked turns itself back off: the clips coming back are nobody's pick.
+      tourEvents.mute(() => updateVideoClips([...restored]))
       return
     }
     clipsBeforeLiveRef.current = prev.video.clips
@@ -918,6 +942,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     window.config = next
     setConfig(next)
     window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: next.video.clips } }))
+    layerEvents(prev.layers, next.layers).forEach(tellTour)
+    tellTour(clipEvent(prev.video.clips, next.video.clips))
   }, [updateVideoClips])
 
   // Bridge for main.ts's C hotkey.
@@ -1022,13 +1048,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.
     window.clearJuliaShape?.()
     applyPresetStart(start)
-    const nextClips = effectiveClips(next)
-    const sameClips =
-      prevClips.length === nextClips.length &&
-      prevClips.every((c, i) => c === nextClips[i])
-    if (!sameClips) {
-      window.dispatchEvent(new CustomEvent('videoClipsRestored', { detail: { clips: nextClips } }))
-    }
+    tellVideoLayer(prevClips, effectiveClips(next))
   }, [])
 
   const retrieveConfigPreset = useCallback(async (event: PresetRetrieveEvent): Promise<void> => {
@@ -1091,8 +1111,10 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     // A preset still loading must not land on what is put back.
     overtakePresetLoad()
     layerUndoStore.clear()
+    const prevClips = effectiveClips(window.config)
     setConfig(snapshot)
     window.config = snapshot
+    tellVideoLayer(prevClips, effectiveClips(snapshot))
     countPresetLoad()
     // The preview moved the camera and both bearings, which the config does not hold.
     applyPresetStart(start)
@@ -1106,7 +1128,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const resetConfigItem = useCallback((category: ConfigSectionKey, item: string) => {
     const baseItem = Object.entries<ConfigItem>(presetBaselineStore.get()[category]).find(([key]) => key === item)?.[1]
     if (!baseItem || Array.isArray(baseItem.value)) return
-    updateConfigItem(category, item, baseItem.value)
+    const { value } = baseItem
+    tourEvents.mute(() => updateConfigItem(category, item, value))
   }, [updateConfigItem])
 
   // Bridge for the mobile shell's double-tap reset (input/touchController.ts), which lives outside the React tree.
@@ -1146,7 +1169,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
   const resetVideoClips = useCallback(() => {
     const baseline = presetBaselineStore.get()
-    updateVideoClips(baseline.video.clips)
+    tourEvents.mute(() => updateVideoClips(baseline.video.clips))
     // Video's second section, the people effects, goes back with its clips. As a value, like the layer's look below, which would replace a
     // change still queued.
     const withPeople: AppConfig = { ...window.config, people: baseline.people }

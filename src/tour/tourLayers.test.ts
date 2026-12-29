@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest'
+
+import { type AppConfig, configDefaults, type LayerType } from '../config/configDefaults'
+import { isTypeOn, setEnabledInStack } from '../config/layerStack'
+import { toStoredConfig } from '../config/storedConfig'
+import { DIMMED, TourDimming } from './tourDimming'
+import { TourController } from './tourController'
+import { type TourEvent, TourEvents } from './tourEvents'
+import { TourLayers } from './tourLayers'
+import { TOUR_STEPS, type TourStepId } from './tourSteps'
+
+const TYPES: readonly LayerType[] = ['fractal', 'orbit', 'logo', 'video']
+
+const fresh = (): AppConfig => structuredClone(configDefaults)
+
+/** A tour over a config of its own, wired as in the app. */
+const setup = ({ isSignedIn = false, isPhone = false, config = fresh() }: { isSignedIn?: boolean; isPhone?: boolean; config?: AppConfig } = {}) => {
+  let live = config
+  const events = new TourEvents()
+  const heard: TourEvent[] = []
+  events.subscribe((event) => heard.push(event))
+  const dimming = new TourDimming()
+  const tour = new TourController({ storage: null, isLayerOn: (layer) => isTypeOn(live.layers, layer) })
+  const set = (layer: LayerType, on: boolean): void => {
+    live = { ...live, layers: setEnabledInStack(live.layers, layer, on) }
+    events.emit({ type: 'layer', layer, on })
+  }
+  const layers = new TourLayers<AppConfig>({
+    getLayers: () => live.layers,
+    setLayerEnabled: (id, on) => set(id as LayerType, on),
+    saveLook: () => (isSignedIn ? live : null),
+    restoreLook: (look) => { live = look },
+    turnsLayersOn: () => isPhone,
+  }, dimming, events)
+  tour.subscribe(() => layers.follow(tour.getSnapshot()))
+  return {
+    tour,
+    heard,
+    set,
+    load: (next: AppConfig): void => { live = next },
+    getConfig: (): AppConfig => live,
+    on: (): LayerType[] => TYPES.filter((layer) => isTypeOn(live.layers, layer)),
+    goTo: (id: TourStepId): void => { while (tour.getSnapshot().step.id !== id) tour.next() },
+    /** What each layer that is on is multiplied by in the picture. */
+    dims: (): Partial<Record<LayerType, number>> => {
+      const drawn = dimming.apply(live.layers)
+      return Object.fromEntries(TYPES.filter((layer) => isTypeOn(live.layers, layer))
+        .map((layer) => [layer, drawn[layer].opacity.value / live.layers.meta[layer].opacity.value]))
+    },
+  }
+}
+
+describe('the tour\'s layers', () => {
+  it('starts with the logo alone, without passing for the visitor', () => {
+    const { tour, on, heard } = setup()
+    tour.restart()
+    expect(on()).toEqual(['logo'])
+    expect(heard).toEqual([])
+  })
+
+  it('brings the logo in when the look had none', () => {
+    const { tour, on, set } = setup()
+    set('logo', false)
+    tour.restart()
+    expect(on()).toEqual(['logo'])
+  })
+
+  it('leaves a step\'s layer to the visitor on desktop and turns it on on a phone', () => {
+    const desktop = setup()
+    desktop.tour.restart()
+    desktop.goTo('fractal')
+    expect(desktop.on()).toEqual(['logo'])
+    const phone = setup({ isPhone: true })
+    phone.tour.restart()
+    phone.goTo('orbit')
+    expect(phone.on()).toEqual(['fractal', 'orbit', 'logo'])
+  })
+
+  it('leaves a layer the visitor turned off again off', () => {
+    const { tour, on, goTo, set } = setup({ isPhone: true })
+    tour.restart()
+    goTo('layers')
+    set('fractal', false)
+    tour.next()
+    expect(on()).toEqual(['orbit', 'logo', 'video'])
+  })
+
+  it('keeps a guest\'s layers on a skip', () => {
+    const { tour, on, goTo, set } = setup()
+    tour.restart()
+    goTo('fractal')
+    set('fractal', true)
+    tour.skip()
+    expect(on()).toEqual(['fractal', 'logo'])
+  })
+
+  it('gives somebody signed in their own look back on a skip, also after a restart halfway', () => {
+    const config = fresh()
+    const { tour, getConfig, goTo } = setup({ isSignedIn: true, config })
+    tour.restart()
+    goTo('orbit')
+    tour.restart()
+    tour.skip()
+    expect(getConfig()).toBe(config)
+  })
+
+  it('keeps what somebody signed in made once the tour is over', () => {
+    const { tour, on } = setup({ isSignedIn: true })
+    tour.restart()
+    while (tour.getSnapshot().status === 'active') tour.next()
+    expect(tour.getSnapshot().status).toBe('done')
+    expect(on()).toEqual(['logo'])
+  })
+})
+
+describe('the tour\'s dimming', () => {
+  const ALL = { fractal: 1, orbit: 1, logo: 1, video: 1 }
+
+  it.each(TOUR_STEPS.map(({ id, layer }) => [id, layer] as const))('%s: only a layer step dims, everything but its layer', (id, layer) => {
+    const { tour, dims, goTo, set } = setup()
+    tour.restart()
+    goTo(id)
+    TYPES.forEach((type) => set(type, true))
+    const dimmed = Object.fromEntries(TYPES.map((type) => [type, type === layer ? 1 : DIMMED]))
+    const expected: Record<string, number> = layer ? dimmed : ALL
+    TYPES.forEach((type) => expect(dims()[type]).toBeCloseTo(expected[type] ?? NaN))
+  })
+
+  it('waits for the step\'s layer, and follows whatever is on after a preset load', () => {
+    const { tour, dims, goTo, set, load } = setup()
+    tour.restart()
+    goTo('fractal')
+    expect(dims()).toEqual({ logo: 1 })
+    set('fractal', true)
+    expect(dims().logo).toBeCloseTo(DIMMED)
+    expect(dims().fractal).toBe(1)
+    load(fresh())
+    expect(dims().video).toBeCloseTo(DIMMED)
+    expect(dims().fractal).toBe(1)
+    expect(tour.getSnapshot().step.id).toBe('fractal')
+  })
+
+  it('is gone after a skip', () => {
+    const { tour, dims, goTo, set } = setup()
+    tour.restart()
+    goTo('orbit')
+    set('orbit', true)
+    tour.skip()
+    expect(dims()).toEqual({ orbit: 1, logo: 1 })
+  })
+
+  it('never reaches the config, what would be saved, or the baseline', () => {
+    const config = fresh()
+    const baseline = config
+    const untouched = structuredClone(config)
+    const { tour, dims, goTo, set, getConfig } = setup({ config })
+    tour.restart()
+    goTo('video')
+    TYPES.forEach((type) => set(type, true))
+    const before = getConfig()
+    const stored = structuredClone(toStoredConfig(before))
+    expect(dims().logo).toBeCloseTo(DIMMED)
+    expect(getConfig()).toBe(before)
+    expect(toStoredConfig(getConfig())).toEqual(stored)
+    expect(toStoredConfig(getConfig())).toEqual(toStoredConfig(untouched))
+    expect(baseline).toEqual(untouched)
+  })
+
+  it('builds the dimmed layers once for as long as nothing changes, since it runs every frame', () => {
+    const { layers } = fresh()
+    const dimming = new TourDimming()
+    expect(dimming.apply(layers)).toBe(layers.meta)
+    dimming.setFocus('fractal')
+    const first = dimming.apply(layers)
+    expect(dimming.apply(layers)).toBe(first)
+    expect(dimming.apply({ ...layers })).not.toBe(first)
+  })
+})

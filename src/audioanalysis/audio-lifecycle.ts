@@ -4,6 +4,8 @@
 // browser's permission changes; a locked phone or a background tab pauses the drawing and picks the sound back up on return.
 // On a first visit nothing is asked at load: until `request` runs from a click (or `start`), no path connects, resumes the context or shows a hint.
 
+import type { MicOutcome } from '../tour/tourEvents'
+
 /** The sound hint: tap to start the sound, sound blocked in the browser settings, or nothing (shown as text, then a mute icon; see sound-hint.ts). */
 export type SoundHint = 'tap' | 'blocked' | null
 
@@ -35,6 +37,8 @@ export type AudioLifecycleDeps<Mic extends LifecycleMic> = {
   /** The context is running again after a stop: the audio clock stood still meanwhile. */
   onContextResumed: () => void
   setHint: (hint: SoundHint) => void
+  /** How each request for the microphone ended. */
+  onMicOutcome?: (outcome: MicOutcome) => void
   /** A clock in ms. Where given, a request made from a tap that is refused faster than a person can answer a prompt
    * (QUICK_DENIAL_MS) reads as blocked: the browser answered for them (Safari keeps a denial for the page, Chrome's block). */
   now?: () => number
@@ -231,11 +235,13 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
         })
         this.publish()
         this.settle(true)
+        this.deps.onMicOutcome?.('granted')
       }).catch((error: unknown) => {
         console.error('Microphone routing failed:', error)
         this.mic = 'unavailable'
         this.settle(false)
         this.publish()
+        this.deps.onMicOutcome?.('unavailable')
       })
     }, (error: unknown) => {
       const name = errorName(error)
@@ -244,6 +250,7 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
         this.settle(false)
         console.error('Microphone failed:', error)
         this.publish()
+        this.deps.onMicOutcome?.('unavailable')
         return
       }
       // Denied: blocked in the settings when the Permissions API says so, or cannot tell, or when a tap's request was refused with no
@@ -253,10 +260,12 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
         this.blocked = quick || permission === null || permission.state === 'denied'
         this.settle(false)
         this.publish()
+        this.deps.onMicOutcome?.('denied')
       }, () => {
         this.blocked = true
         this.settle(false)
         this.publish()
+        this.deps.onMicOutcome?.('denied')
       })
     })
     this.publish()

@@ -4,6 +4,7 @@
 // window.updateConfigItem, at most once per animation frame, so the config UI and presets stay in sync.
 
 import type { SliderItem } from '../config/configDefaults'
+import { tourEvents } from '../tour/tourEvents'
 import { applyDelta, GestureKind, isDoubleTap, isTap, Point, PointerTrack, readGesture, TwoFingerKind } from './touchGestures'
 
 export type ActiveGestureKind = 'steer' | Exclude<TwoFingerKind, 'none'> | 'reset'
@@ -80,7 +81,10 @@ const cancelWrite = (): void => {
 }
 
 const pointOf = (event: PointerEvent): Point => ({ x: event.clientX, y: event.clientY })
-const steer = (point: Point): void => window.steerCameraTo?.({ clientX: point.x, clientY: point.y })
+const steer = (point: Point): void => {
+  window.steerCameraTo?.({ clientX: point.x, clientY: point.y })
+  tourEvents.emit({ type: 'steer', input: 'touch' })
+}
 
 /** Forgets the one-finger press in progress, so its release does not steer. A long-press (opening the menu) calls this. */
 export const cancelPendingTap = (): void => {
@@ -186,6 +190,7 @@ const onPointerMove = (event: PointerEvent): void => {
   const range: SliderItem = window.config.user[item]
   const value = applyDelta(startValues[item], reading.delta, range)
   publish({ kind: reading.kind, value })
+  tourEvents.emit({ type: 'steer', input: 'touch' })
   if (value !== window.config.user[item].value || pendingWrite) scheduleWrite(item, value)
 }
 

@@ -33,6 +33,7 @@ import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
 import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
 import { startWheelZoom } from './input/wheelZoom'
+import { tourEvents } from './tour/tourEvents'
 import { isFirstVisit, markOnboardingSeen } from './utils/firstVisit'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
@@ -223,6 +224,7 @@ const initWithMicrophone = (): void => {
     resumeDrawing: mobileShell ? resumeDrawing : () => undefined,
     onContextResumed: audioFeed.resetClock,
     setHint: soundHint.set,
+    onMicOutcome: (outcome) => tourEvents.emit({ type: 'mic', outcome }),
     now: () => performance.now(),
   })
   soundHint.setRetry(lifecycle.retry)
