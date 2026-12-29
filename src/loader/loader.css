@@ -78,6 +78,190 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The landing: the status line and the choices share a place, the choices unseen until loading is over. */
+.loader--first {
+  --eye: min(46vw, 36vh, 340px);
+  box-sizing: border-box;
+  padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+
+.loader__foot {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+
+.loader__foot > * {
+  grid-area: 1 / 1;
+}
+
+.loader__landing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  font: 15px/1.5 Inter, system-ui, sans-serif;
+  text-align: center;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.loader--landing .loader__landing {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity .6s ease;
+}
+
+.loader--landing .loader__status {
+  visibility: hidden;
+}
+
+.loader__tagline,
+.loader__note {
+  margin: 0;
+}
+
+.loader__tagline {
+  max-width: 32em;
+  color: #e4e4e4;
+  font-size: 18px;
+  text-wrap: balance;
+}
+
+.loader__choices {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin: 26px 0 14px;
+}
+
+.loader__choice {
+  box-sizing: border-box;
+  min-height: 50px;
+  padding: 12px 28px;
+  border: 1px solid #fff;
+  border-radius: 999px;
+  font: 600 16px/1.4 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+
+.loader__choice--main {
+  background: #fff;
+  color: #0a0a0a;
+}
+
+.loader__choice--other {
+  border-color: rgba(255, 255, 255, .4);
+  background: transparent;
+  color: #fff;
+}
+
+.loader__choice--main:hover {
+  background: #dcdcdc;
+}
+
+.loader__choice--other:hover {
+  border-color: #fff;
+  background: rgba(255, 255, 255, .1);
+}
+
+.loader__choice:focus-visible {
+  outline: 3px solid #ff8a4c;
+  outline-offset: 3px;
+}
+
+.loader__note {
+  color: #a8a8a8;
+  font-size: 14px;
+}
+
+.loader__note--music {
+  position: absolute;
+  right: 0;
+  bottom: max(32px, env(safe-area-inset-bottom));
+  left: 0;
+}
+
+.loader__note--phone {
+  display: none;
+}
+
+/* Phones held upright (and windows as narrow): the title and eye in the room above, the buttons full width at the bottom. */
+@media (max-width: 640px) and (min-height: 501px) {
+  .loader--first {
+    --eye: min(66vw, 36vh);
+  }
+
+  .loader__foot {
+    margin-top: auto;
+  }
+
+  .loader--first .loader__title {
+    margin-top: auto;
+  }
+
+  .loader__tagline {
+    font-size: 16px;
+  }
+
+  .loader__choices {
+    flex-direction: column;
+    align-self: stretch;
+    gap: 12px;
+    margin: 22px 0 16px;
+  }
+
+  .loader__note--tour,
+  .loader__note--music {
+    display: none;
+  }
+
+  .loader__note--phone {
+    display: block;
+  }
+}
+
+/* Phones on their side: everything smaller, the buttons side by side. */
+@media (max-height: 500px) {
+  .loader--first {
+    --eye: min(46vw, 34vh);
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+
+  .loader--first .loader__title {
+    font-size: clamp(17px, min(5.6vw, 8vh), 40px);
+  }
+
+  .loader__tagline {
+    max-width: none;
+    font-size: 14px;
+  }
+
+  .loader__choices {
+    gap: 12px;
+    margin: 12px 0 8px;
+  }
+
+  .loader__choice {
+    min-height: 44px;
+    padding: 8px 20px;
+    font-size: 15px;
+  }
+
+  .loader__note--tour,
+  .loader__note--music {
+    display: none;
+  }
+
+  .loader__note--phone {
+    display: block;
+    font-size: 13px;
+  }
+}
+
 @keyframes loader-spin {
   from { transform: rotateX(-8deg) rotateY(0deg); }
   to { transform: rotateX(-8deg) rotateY(360deg); }
