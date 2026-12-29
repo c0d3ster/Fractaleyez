@@ -4,23 +4,15 @@ import { ConfigContext } from '../config/context/ConfigProvider'
 import { PresetSelection } from './Presets'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { lockedGroupsIn, lockedOptionsMessage } from '../../config/freeOptions.config'
-import { PREMIUM_OPTION_PREVIEW_MESSAGE, PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumOptionRefusal, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
-import { isNameConflict, normalizePresetName, toLabel } from '../../utils/presetLabel'
+import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumOptionRefusal, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
+import { isNameConflict, normalizePresetName } from '../../utils/presetLabel'
 import { tourTarget } from '../../tour/tourTargets'
-import { previewLock } from './previewLock'
+import { freeName } from './freeName'
+import { previewLock, previewLockMessage } from './previewLock'
 
 type SavePresetProps = {
   prefill?: PresetSelection | null
   onSaved?: () => void
-}
-
-/** `base` with the smallest number from 2 up that no listed preset reads as. */
-const freeName = (base: string, presets: { name: string }[]): string => {
-  const taken = new Set(presets.map(p => toLabel(p.name)))
-  for (let n = 2; ; n++) {
-    const candidate = `${base} ${n}`
-    if (!taken.has(toLabel(candidate))) return candidate
-  }
 }
 
 export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactElement | null => {
@@ -95,10 +87,11 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
     }
     // The server would refuse these (premium_preview, premium_option); no need to ask.
     if (previewLock.isLocked()) {
-      requestUpgrade(previewLock.getOpenPicker() ? PREMIUM_OPTION_PREVIEW_MESSAGE : PREMIUM_PREVIEW_MESSAGE)
+      requestUpgrade(previewLockMessage())
       return
     }
-    const lockedGroups = entitlements && !entitlements.features.allOptions ? lockedGroupsIn(window.config) : []
+    // An overwrite is left to the server: the preset from the tour keeps the premium options it has.
+    const lockedGroups = !isOverwrite && entitlements && !entitlements.features.allOptions ? lockedGroupsIn(window.config) : []
     if (lockedGroups.length > 0) {
       requestUpgrade(lockedOptionsMessage(lockedGroups))
       return
@@ -134,7 +127,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
         setTimeout(() => setStatus('idle'), 3000)
       }
     }
-  }, [savedName, pack, context, onSaved, packReserved, atLimit, limitMessage, requestUpgrade, entitlements])
+  }, [savedName, pack, context, onSaved, packReserved, atLimit, limitMessage, requestUpgrade, entitlements, isOverwrite])
 
   if (!context?.isSignedIn) return null
 

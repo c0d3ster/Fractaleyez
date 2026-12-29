@@ -242,5 +242,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
     lines: ['The best way to run me: menu on a second screen, the visual whole on the big one.'],
     menu: () => ({ target: 'popout', wayBack: [] }),
   },
-  { id: 'save', name: 'Save', lines: ['Save the visual your third eye made.'] },
+  // Its name field and buttons are the guide's (useSaveStep.tsx).
+  { id: 'save', name: 'Save', lines: ['Save the visual your third eye made.'], closesSheet: true },
 ]

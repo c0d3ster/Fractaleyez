@@ -1,4 +1,5 @@
 export { EyeGuide, loadEyeGuide } from './lazyEyeGuide'
+export { PendingPresetOffer } from './PendingPresetOffer'
 export { TourGuide } from './TourGuide'
 export { TourNudge } from './TourNudge'
 export { TourWelcome } from './TourWelcome'

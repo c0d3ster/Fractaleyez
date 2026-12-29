@@ -50,15 +50,21 @@ export const isFreeOption = (group: OptionGroup, value: unknown): boolean => {
   return FREE_OPTIONS[group].some((free) => free === option)
 }
 
+export type LockedOption = { group: OptionGroup; option: unknown }
+
 /**
- * The groups in which a stored preset config uses an option that is not free. A layer that is off uses none, and a missing value loads as
- * the default, which is always free.
+ * The options a stored preset config uses that are not free. A layer that is off uses none, and a missing value loads as the default, which
+ * is always free.
  */
-export const lockedGroupsIn = (config: Record<string, unknown>): OptionGroup[] => {
+export const lockedOptionsIn = (config: Record<string, unknown>): LockedOption[] => {
   const meta = isRecord(config.layers) ? config.layers.meta : undefined
-  return GROUP_SOURCES.filter(({ group, layer, item }) => {
-    if (readItem(isRecord(meta) ? meta[layer] : undefined, 'enabled') === false) return false
+  return GROUP_SOURCES.flatMap(({ group, layer, item }) => {
+    if (readItem(isRecord(meta) ? meta[layer] : undefined, 'enabled') === false) return []
     const value = readItem(config[layer], item)
-    return value !== undefined && value !== null && !isFreeOption(group, value)
-  }).map(({ group }) => group)
+    if (value === undefined || value === null || isFreeOption(group, value)) return []
+    return [{ group, option: typeof value === 'number' ? Math.round(value) : value }]
+  })
 }
+
+/** The groups those options are in. */
+export const lockedGroupsIn = (config: Record<string, unknown>): OptionGroup[] => lockedOptionsIn(config).map(({ group }) => group)

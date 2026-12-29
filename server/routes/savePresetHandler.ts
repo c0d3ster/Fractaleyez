@@ -20,7 +20,7 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
   }
 
   const body = req.body && typeof req.body === 'object' ? req.body : {}
-  const { name: rawName, pack, config, force: forceRaw, sourcePresetId } = body as Record<string, unknown>
+  const { name: rawName, pack, config, force: forceRaw, sourcePresetId, tourSave } = body as Record<string, unknown>
   const name = typeof rawName === 'string' ? normalizePresetName(rawName) : ''
   if (!name) {
     res.status(400).json({ error: 'name is required' })
@@ -37,6 +37,7 @@ export const savePresetHandler = async (req: Request, res: Response): Promise<vo
       userId,
       force,
       sourcePresetId: typeof sourcePresetId === 'string' && sourcePresetId ? sourcePresetId : undefined,
+      tourSave: tourSave === true,
     })
     // An admin's save can be a built-in preset (no owner), which the client lists as built-in, not as the admin's own.
     res.status(200).json({ id: preset._id, name: preset.name, updatedAt: toUpdatedAt(preset.updatedAt), isOwn: preset.userId === userId })

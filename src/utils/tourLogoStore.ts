@@ -1,4 +1,4 @@
-// The logo a visitor without an account uploaded on the tour, in IndexedDB: an image is too big for localStorage.
+// The logo uploaded on the tour that belongs to the pending preset (pendingPreset.ts), in IndexedDB: an image is too big for localStorage.
 
 const DB_NAME = 'fractaleyez-tour'
 const STORE = 'files'

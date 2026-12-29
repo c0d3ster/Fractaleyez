@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { OptionGroup } from '../../config/freeOptions.config'
+import { PREMIUM_OPTION_PREVIEW_MESSAGE, PREMIUM_PREVIEW_MESSAGE } from '../../config/plans.config'
 
 type Listener = () => void
 
@@ -53,6 +54,9 @@ export class PreviewLock {
 }
 
 export const previewLock = new PreviewLock()
+
+/** Why the look can't be saved while a preview runs. */
+export const previewLockMessage = (): string => (previewLock.getOpenPicker() ? PREMIUM_OPTION_PREVIEW_MESSAGE : PREMIUM_PREVIEW_MESSAGE)
 
 export const useOpenPicker = (): OptionGroup | null => useSyncExternalStore(previewLock.subscribe, previewLock.getOpenPicker)
 

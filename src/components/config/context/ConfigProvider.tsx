@@ -10,7 +10,7 @@ import { type TourEvent, tourEvents } from '../../../tour/tourEvents'
 import axios from 'axios'
 import { useAuth, useUser } from '@clerk/clerk-react'
 
-import { toStoredConfig } from '../../../config/storedConfig'
+import { type StoredConfig, toStoredConfig } from '../../../config/storedConfig'
 import { logoHeading, userHeading } from '../../../config/heading'
 import { countPresetLoad, isKeepingPresetLoad } from '../../../config/presetLoads'
 import { applyPresetStart, currentStart } from '../../../config/presetStart'
@@ -25,6 +25,8 @@ import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, rest
 import { particleConfig } from '../../../config/particle.config'
 import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { tourLogo } from '../../../tour/tour'
+import { type LiveLook, type TourSave, usePendingPreset } from './usePendingPreset'
+import type { SavedAnswer } from './flushPendingPreset'
 import { getResolvedSpriteUrl, keepSprite, warmSpriteCache } from '../../../utils/spriteCache'
 import {
   mergeUserSettings,
@@ -246,6 +248,8 @@ export type ConfigContextValue = {
   /** Restore the video clip list to the active preset's loaded clips (video is not a plain config section). */
   resetVideoClips: () => void
   savePreset: (name: string, pack: string, force?: boolean) => Promise<void>
+  /** The look from the end of the tour, on its way to an account. */
+  tourSave: TourSave
   isSignedIn: boolean
   /** `isSignedIn`, but until Clerk has loaded, whether its cookie says somebody is. */
   isMaybeSignedIn: boolean
@@ -336,6 +340,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   const [usage, setUsage] = useState<Usage | null>(null)
   // Bumped to re-read the account (plan, quotas, usage) and the pack list, whose entitlement follows the plan.
   const [accountVersion, refreshAccount] = useReducer((n: number) => n + 1, 0)
+  // Bumped to re-read the preset list, for a preset saved while the first read of a new account was out.
+  const [presetsVersion, refreshPresets] = useReducer((n: number) => n + 1, 0)
   const userContext: UserReferenceContext = { logoParticle: userSettings?.logoParticle, displayName }
   // What `@user` looks like for this viewer with no preset fallback; preset list thumbnails use it.
   const userSprite = useMemo(
@@ -395,7 +401,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       () => cancelled,
     )
     return () => { cancelled = true }
-  }, [getToken, isLoaded, viewerId])
+  }, [getToken, isLoaded, viewerId, presetsVersion])
 
   useEffect(() => {
     if (!isLoaded) return undefined
@@ -1248,15 +1254,37 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     })
   }, [userContext.logoParticle, userContext.displayName])
 
+  /** The live config as a preset stores it, with where the camera and both bearings are. */
+  const storeLive = useCallback(
+    (): StoredConfig => toStoredConfig(withUserReference(window.config), window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle),
+    [withUserReference],
+  )
+
+  const readLook = useCallback((): LiveLook => ({
+    config: storeLive(),
+    logo: window.config.logo.sprite.value[0],
+    sourcePresetId: activePresetIdRef.current ?? undefined,
+  }), [storeLive])
+
+  const showTourSave = useCallback(async ({ id, name, updatedAt = null }: SavedAnswer, saved: Record<string, unknown>): Promise<void> => {
+    // What was just saved is current, so it loads without a request.
+    writeCachedPresetBody(id, { config: saved, updatedAt })
+    refreshPresets()
+    refreshAccount()
+    await retrieveConfigPreset({ currentTarget: { dataset: { name, id } } })
+  }, [retrieveConfigPreset])
+
+  const tourSave = usePendingPreset({ viewerId, getToken, readLook, onSaved: showTourSave })
+
   const savePreset = useCallback(async (name: string, pack: string, force?: boolean) => {
     // The live config, read when saving, so this callback does not change (and re-render everything that holds it) with every config change.
     const live = window.config
     // A logo from the tour only has an address on this page, so a preset with it would lose it.
-    if (live.logo.sprite.value.some((logo) => logo === tourLogo.getUrl())) {
+    if (live.logo.sprite.value.some((logo) => tourLogo.getImage(logo) !== null)) {
       throw Object.assign(new Error('The tour logo is not uploaded'), { response: { status: 400, data: { error: 'The logo from the tour is only on this device. Upload it under Logo, or pick another, then save.' } } })
     }
     // All read before the first wait, so a preset loaded meanwhile can't mix into what is saved.
-    const storedConfig = toStoredConfig(withUserReference(live), window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle)
+    const storedConfig = storeLive()
     const sourcePresetId = activePresetIdRef.current ?? undefined
     const token = await getToken()
     if (!token) throw Object.assign(new Error('Not authenticated'), { response: { status: 401, data: { error: 'Not authenticated — try signing out and back in' } } })
@@ -1299,7 +1327,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       presets: next.flatMap(({ id, name: presetName, pack: presetPack, packs: presetPacks, sprite: presetSprite, isOwn, updatedAt: presetUpdatedAt, outline }) =>
         id ? [{ id, name: presetName, pack: presetPack, packs: presetPacks, sprite: presetSprite, isOwn, updatedAt: presetUpdatedAt ?? null, outline }] : []),
     })
-  }, [getToken, withUserReference, viewerId])
+  }, [getToken, storeLive, viewerId])
 
   const contextValue = useMemo<ConfigContextValue>(() => ({
     updateConfigItem,
@@ -1328,6 +1356,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     resetConfigSection,
     resetVideoClips,
     savePreset,
+    tourSave,
     isSignedIn: isSignedIn ?? false,
     isMaybeSignedIn: isLoaded ? isSignedIn === true : isSignedInCookie(document.cookie),
     currentUserId: user?.id ?? null,
@@ -1345,7 +1374,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }), [
     updateConfigItem, setAllAuto, updateVideoClips, toggleLiveVideo, updateParticleSprites, updateLogoSprite, applyUserReference, releaseUserReference, userReferenceStandIn,
     updateColorList, addLayer, removeLayer, undoRemoveLayer, setLayerEnabled, setLayerOpacity, setLayerBlendMode, setLayerRegion, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
-    resetConfigSection, resetVideoClips, savePreset, isLoaded, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
+    resetConfigSection, resetVideoClips, savePreset, tourSave, isLoaded, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
     displayName, updateUserSettings, entitlements, usage,
   ])
 

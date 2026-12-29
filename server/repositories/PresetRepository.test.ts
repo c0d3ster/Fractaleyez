@@ -1,8 +1,11 @@
 import { MongoMemoryServer } from 'mongodb-memory-server'
 import mongoose from 'mongoose'
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
-import { presetRepository } from './PresetRepository.js'
+import { isTourSaveTakenError, presetRepository, UpsertData } from './PresetRepository.js'
 import { Preset } from '../models/Preset.js'
+import { DELETED_USER_ID } from '../models/User.js'
+import { configDefaults } from '../../src/config/configDefaults.js'
+import { toStoredConfig } from '../../src/config/storedConfig.js'
 
 // connectDB() short-circuits on this cache (see UserRepository.test.ts).
 const globalForMongoose = globalThis as unknown as {
@@ -67,5 +70,44 @@ describe('PresetRepository preset outlines', () => {
     const { _id } = await Preset.create({ name: 'linked', sprite: 's.png', userId: 'someone', config: { fractal: { family: 2, tour: 50 } } })
     const [found] = await presetRepository.findByIds([_id])
     expect(found?.config).toEqual({ fractal: { family: 2, tour: 50 } })
+  })
+})
+
+describe('PresetRepository tour saves', () => {
+  const tourSave = (name: string, userId: string): UpsertData => ({ name, userId, sprite: 's.png', config: { orbit: { kind: 1 } }, tourSave: true })
+
+  beforeAll(async () => {
+    await Preset.init()
+  })
+
+  it('takes one per account, and says a second apart from a taken name', async () => {
+    await presetRepository.create(tourSave('first', 'user_1'))
+    await presetRepository.create(tourSave('first', 'user_2'))
+    const second = await presetRepository.create(tourSave('second', 'user_1')).catch((err: unknown) => err)
+    expect(isTourSaveTakenError(second)).toBe(true)
+    const sameName = await presetRepository.create({ name: 'first', userId: 'user_1', sprite: 's.png', config: {} }).catch((err: unknown) => err)
+    expect(sameName).toMatchObject({ code: 11000 })
+    expect(isTourSaveTakenError(sameName)).toBe(false)
+  })
+
+  it('leaves any number of other presets to the account', async () => {
+    const plain = { userId: 'user_1', sprite: 's.png', config: {} }
+    await presetRepository.create({ ...plain, name: 'a' })
+    await presetRepository.create({ ...plain, name: 'b' })
+    expect(await presetRepository.findTourSave('user_1')).toBeNull()
+  })
+
+  it('finds it with its config as it was sent, still flagged after an overwrite', async () => {
+    const config: Record<string, unknown> = JSON.parse(JSON.stringify(toStoredConfig(configDefaults)))
+    await presetRepository.create({ ...tourSave('first', 'user_1'), config })
+    expect((await presetRepository.findTourSave('user_1'))?.config).toStrictEqual(config)
+    await presetRepository.upsert({ name: 'first', userId: 'user_1', sprite: 's.png', config: {} })
+    expect((await presetRepository.findTourSave('user_1'))?.name).toBe('first')
+  })
+
+  it('gives the flag up when its owner is gone, so those of several can be kept', async () => {
+    for (const userId of ['user_1', 'user_2']) await presetRepository.markOwnerDeleted(await presetRepository.create(tourSave('first', userId)))
+    expect(await Preset.countDocuments({ userId: DELETED_USER_ID })).toBe(2)
+    expect(await presetRepository.findTourSave(DELETED_USER_ID)).toBeNull()
   })
 })
