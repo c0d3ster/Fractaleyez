@@ -182,16 +182,18 @@ your own labels. For labelling a list of songs by ear, the lab can load them one
 LAB_SONGS=ids.json LAB_AUDIO=mp3s LAB_SESSIONS=out pnpm lab
 ```
 
-`ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`. Blind is then on from the start, the player is set to Direct, and Play &
-record starts each song from its beginning on analysers that have heard nothing before it. Stop saves the session as `out/<id>.json` (a new
-pass moves the old file to `out/replaced`), **Next song** stops, saves and loads the next one without a session, and Review opens the saved
-session to finish its labels: play the song (Space; click the timeline to seek), add a label at the playhead with its key, move or delete
-them, and Save. It opens blind; **Show models & expert** first keeps the labels made by ear in the file
-(`earLabels`), then shows every source in a lane of its own, with a checkbox each: yours, the live tracker's, and with `LAB_RESULTS` set to a
-JSON file by track id (`realtime`, `lookahead` and `expert`, in `label-ahead.py`'s shape) the live tracker's run offline, the look-ahead model's and the experts'. A table counts how
-many of your drops (within 1 s), buildups and breakdowns (sharing half the time they cover) each lines up with, on your labels as they
-stand. `labels` may follow what you see from there; `earLabels` never does, so score against those. A seek while recording is heard by the section tracker as well, so a
-section log is the live result for a song only when it played straight through.
+`ids.json` is a list of track ids in order, `mp3s` holds `<id>.mp3`, and each song is saved as `out/<id>.json`. Blind is then on from the
+start and nothing is recorded: the whole song is a timeline under the HUDs, to scan and label anywhere. Drag it (or the seek bar) and the
+song plays in pieces as you go; Space plays, the arrows skip, the label keys label where the song is, and labels can be dragged, nudged and
+deleted. The live result is worked out on its own: opening a song runs it whole through the live analysis in a worker (`analyseTrack`: the
+worklet's measuring and the analysers, faster than playing it), so its section log heard the song once, straight through, however you
+jumped around. A save waits for it.
+
+**Review against models** keeps the labels made by ear in the file (`earLabels`), then opens the review page with every source in a lane of
+its own and a checkbox each: yours, the live tracker's, and with `LAB_RESULTS` set to a JSON file by track id (`realtime`, `lookahead` and
+`expert`, in `label-ahead.py`'s shape) those too. A table counts how many of your drops (within 1 s), buildups and breakdowns (sharing half
+the time they cover) each lines up with, on your labels as they stand. The labels can be finished there as in the lab. `labels` may follow
+what you see from there; `earLabels` never does, so score against those.
 
 ### The file player
 

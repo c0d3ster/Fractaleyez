@@ -1,45 +1,34 @@
-import React, { useEffect, useRef } from 'react'
+import React from 'react'
 
 import type { LabPhase } from '../labSession'
-import type { LabSessionFile } from '../recording/sessionFile'
-import type { RecordingControls } from '../useRecording'
-import { nextUnsaved, type QueueSong } from './songQueueApi'
+import { nextUnsaved } from './songQueueApi'
+import type { QueueLabels } from './useQueueLabels'
 import type { SongQueue } from './useSongQueue'
 
-type QueueBarProps = {
-  songs: readonly QueueSong[]
-  queue: Omit<SongQueue, 'songs'>
-  recording: RecordingControls
-  phase: LabPhase
-}
+type QueueBarProps = { queue: SongQueue; labelling: QueueLabels; phase: LabPhase }
 
-/** The song queue's row over the player: which song, how many are saved, and Next song. A stopped recording is saved by itself. */
-export const QueueBar = ({ songs, queue, recording, phase }: QueueBarProps): React.ReactElement => {
-  const { index, error, pick, save } = queue
-  const { status: { file }, recording: isRecording, toggle } = recording
-  const savedRef = useRef<LabSessionFile | null>(null)
-  // Next song while recording: move on once the stopped session is saved.
-  const moveOnRef = useRef(false)
+/** The song queue's row over the player: which song, how many are saved, on to the review against the models, and the next song. */
+export const QueueBar = ({ queue, labelling, phase }: QueueBarProps): React.ReactElement => {
+  const { songs, index, id, pick } = queue
+  const { save, saving, analysing, edited } = labelling
+  const saved = songs[index]?.saved ?? false
+  const error = queue.error ?? labelling.error
 
-  useEffect(() => {
-    if (!file || savedRef.current === file) return
-    savedRef.current = file
-    const moveOn = moveOnRef.current
-    moveOnRef.current = false
-    save(file).then(() => {
-      const next = nextUnsaved(songs, index)
-      if (moveOn && next >= 0) pick(next)
-    }).catch(() => undefined)
-  }, [file, save, songs, index, pick])
+  const handleReview = (): void => {
+    // Opened in the click, or the browser would block it as a pop-up; it goes to the song once that is saved.
+    const page = window.open('', `review-${id}`)
+    save(true).then(() => {
+      if (page) page.location.href = new URL(`./review.html?song=${id}`, window.location.href).href
+    }).catch(() => page?.close())
+  }
 
   const handleNext = (): void => {
-    if (isRecording) {
-      moveOnRef.current = true
-      toggle()
-      return
+    const move = (): void => {
+      const next = nextUnsaved(songs, index)
+      if (next >= 0) pick(next)
     }
-    const next = nextUnsaved(songs, index)
-    if (next >= 0) pick(next)
+    if (saved && !edited) move()
+    else save(false).then(move).catch(() => undefined)
   }
 
   return (
@@ -47,17 +36,25 @@ export const QueueBar = ({ songs, queue, recording, phase }: QueueBarProps): Rea
       <select
         aria-label='Song'
         value={index}
-        disabled={isRecording}
+        disabled={saving}
         onChange={(event): void => {
           // Off the select, or it would take the label keys.
           event.target.blur()
+          if (edited && !window.confirm('Your labels on this song are not saved. Leave it anyway?')) return
           pick(Number(event.target.value))
         }}
       >
-        {songs.map(({ id, saved }, i) => <option key={id} value={i}>{i + 1}. {id}{saved ? ' (saved)' : ''}</option>)}
+        {songs.map((song, i) => <option key={song.id} value={i}>{i + 1}. {song.id}{song.saved ? ' (saved)' : ''}</option>)}
       </select>
-      <button type='button' className='lab-button' disabled={phase !== 'running'} onClick={handleNext}>{isRecording ? 'Save & next song' : 'Next song'}</button>
-      <span><b>{songs.filter(({ saved }) => saved).length}</b> of {songs.length} saved</span>
+      <button type='button' className='lab-button' disabled={phase !== 'running' || saving} onClick={handleReview} title='Keeps your labels as made by ear, then shows them beside the models and the experts'>
+        Review against models
+      </button>
+      <button type='button' className='lab-button' disabled={phase !== 'running' || saving} onClick={handleNext}>
+        {saved && !edited ? 'Next song' : 'Save & next song'}
+      </button>
+      <span><b>{songs.filter((song) => song.saved).length}</b> of {songs.length} saved</span>
+      {saving && analysing && <span role='status'>Saves as soon as beatsense is through the song...</span>}
+      {!saving && analysing && <span className='lab-record-last'>beatsense is going through the song in the background</span>}
       {error && <span className='lab-status-error' role='alert'>{error}</span>}
     </div>
   )

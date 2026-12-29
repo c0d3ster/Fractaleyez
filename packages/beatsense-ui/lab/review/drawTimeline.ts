@@ -33,10 +33,10 @@ const LANE_GAP_PX = 3
 
 const SOURCE_LANE_PX = 30
 
-/** Every lane, or with sources to compare, one for each under the labels and the band levels, without the rest. */
-const lanesOf = ({ sources }: TimelineData): Lane[] => {
+/** Every lane, or with sources to compare, one for each under the labels and the band levels, without the rest (nor the levels, with no frames). */
+const lanesOf = ({ sources, frames }: TimelineData): Lane[] => {
   if (!sources) return LANES
-  const [labels, ...rest] = LANES.filter(({ kind }) => kind === 'labels' || kind === 'level' || kind === 'axis')
+  const [labels, ...rest] = LANES.filter(({ kind }) => kind === 'labels' || (kind === 'level' && frames.length > 0) || kind === 'axis')
   return [labels!, ...sources.map(({ name, marks }): Lane => ({ kind: 'source', name, height: SOURCE_LANE_PX, marks })), ...rest]
 }
 

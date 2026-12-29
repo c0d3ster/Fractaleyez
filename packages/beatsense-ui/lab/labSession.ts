@@ -132,8 +132,6 @@ export class LabSession {
   private readonly history = new RecentHistory()
   /** The lab's file player, once the analysis runs (it plays into the same audio context). */
   private player: LocalPlayer | null = null
-  /** Swaps in new analysers (recordTrackFresh), once the analysis runs. */
-  private reopenAnalysis: (() => void) | null = null
   /**
    * The audio context's time minus the analysis clock, ms: the lowest seen as frames arrive (the delivery delay can only add to it), so the
    * player can log its changes on the frames' clock. A constant error left in it is what a pass's correction absorbs.
@@ -274,19 +272,6 @@ export class LabSession {
     this.player.play()
   }
 
-  /**
-   * Records the loaded track from its start through analysers that have heard nothing before it, so what they call in one song never
-   * hangs on the song before (the song queue). Record and playAndRecord keep the running ones. Waits for the section model first (rejects
-   * if it can't load), or the song would start on a tracker without one.
-   */
-  recordTrackFresh = async (): Promise<void> => {
-    if (!this.player?.state().file || this.recorder.isRecording()) return
-    this.reopenAnalysis?.()
-    await this.host?.analysers.sectionModelReady
-    this.startRecording()
-    this.player.play(0)
-  }
-
   getPlayer = (): LocalPlayer | null => this.player
 
   /**
@@ -355,17 +340,13 @@ export class LabSession {
   private run = (context: AudioContext, capture: AudioSource, microphone: MediaStreamAudioSourceNode): void => {
     const clock = new AudioClock()
     this.clock = clock
-    let analysis = this.openAnalysis(clock)
-    this.reopenAnalysis = (): void => {
-      analysis = this.openAnalysis(clock)
-    }
+    const { host, snareRoll } = this.openAnalysis(clock)
+    const { drumHits, tempoTracker } = host.analysers
     // In effect from the first frame (the audio clock starts at the first frame's time, at or after 0).
-    this.thresholdLog.push(0, analysis.host.analysers.drumHits.getThresholds())
+    this.thresholdLog.push(0, drumHits.getThresholds())
     // Every frame the worklet measures goes to the analysis, whatever the display is doing; the riser and sweep are always shown here, so
     // the frames always carry the spectrum (the AudioSource and AnalysisHost default).
     capture.onFrame((frame) => {
-      const { host, snareRoll } = analysis
-      const { drumHits, tempoTracker } = host.analysers
       const started = performance.now()
       const reading = host.push(frame)
       const { t } = reading
@@ -393,7 +374,7 @@ export class LabSession {
   /** An audio context time (seconds) on the analysis clock (ms). */
   private analysisMs = (seconds: number): number => seconds * 1000 - (Number.isFinite(this.contextLagMs) ? this.contextLagMs : 0)
 
-  /** New analysers that have heard nothing, read by the HUDs from here on. */
+  /** The analysers, and what the HUDs read of them. */
   private openAnalysis = (clock: AudioClock): { host: AnalysisHost; snareRoll: RollReader } => {
     const host = new AnalysisHost()
     const snareRoll = new RollReader()
