@@ -48,8 +48,8 @@ export const restFade = (visibility: ControlsVisibility): 'touch' | 'hide' | nul
 }
 
 export type IdleFade = {
-  /** A touch: not idle, and the countdown starts again. */
-  touch: () => void
+  /** A touch: not idle, and the countdown starts again (`delayMs` long, when given). */
+  touch: (delayMs?: number) => void
   /** Idle now, with no countdown (Limited and None at rest). */
   hide: () => void
   isIdle: () => boolean
@@ -86,9 +86,9 @@ export const createIdleFade = (schedule: Schedule = defaultSchedule, ms = CONTRO
   if (!startIdle) arm(firstMs)
 
   return {
-    touch: () => {
+    touch: (delayMs) => {
       set(false)
-      arm()
+      arm(delayMs)
     },
     hide: () => {
       cancel?.()

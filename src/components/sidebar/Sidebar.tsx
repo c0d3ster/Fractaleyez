@@ -9,6 +9,7 @@ import { LayerUndoBar } from '../config/LayerUndoBar'
 import { watchCopyShortcut } from '../config/copyConfig'
 import { useOpenCategories } from '../config/useOpenCategories'
 import { readHotkey } from '../../config/hotkeys'
+import { bootLoader } from '../../loader'
 import { afterStartup, useAfterStartup } from '../../utils/afterStartup'
 import { SLIDE_OUT_MS, shouldRenderConfigBody, canParkConfigBody } from './configBodyParking'
 
@@ -70,9 +71,11 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
     setConfigWindow()
   }, [setConfigWindow, configWindowVisible])
 
-  useEffect(() => {
+  // Counted from when the landing goes away on a first visit, so the tab is still there when people arrive.
+  useEffect(() => bootLoader.afterLanding(() => {
+    showTab()
     hideTabDelayed(5000)
-  }, [hideTabDelayed])
+  }), [showTab, hideTabDelayed])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {

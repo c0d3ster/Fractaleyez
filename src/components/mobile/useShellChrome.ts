@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
+import { bootLoader } from '../../loader'
 import { getGesture, subscribeGesture } from '../../input/touchController'
 import { useGestureInfoActive } from './gestureReadoutStore'
 import { badgeState, barState, type BadgeState, type BarState, createIdleFade, FIRST_FADE_MS, restFade, wakeTouch } from './shellChrome'
@@ -30,6 +31,8 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
     return benchMs ? createIdleFade(undefined, benchMs, benchMs, startIdle) : createIdleFade(undefined, CONTROLS_FADE_MS, FIRST_FADE_MS, startIdle)
   })
   // The badge's corner wakes them only where the badge shows at rest (Full); in Limited and None only the bar's strip does.
+  const visibilityRef = useRef(visibility)
+  visibilityRef.current = visibility
   const badgeWakes = useRef(visibility.restsShown)
   badgeWakes.current = visibility.restsShown
   const idle = useSyncExternalStore(fade.subscribe, fade.isIdle, fade.isIdle)
@@ -48,6 +51,8 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
       event.stopImmediatePropagation()
     }
     const down = (event: PointerEvent): void => {
+      // The landing's buttons sit where the dock is underneath: a tap there is theirs, not a wake tap.
+      if (bootLoader.isLanding()) return
       // The hint's text is not the dock: it neither wakes nor keeps them up, and is never swallowed. The mute icon sits in the dock.
       if (onSoundHint(event.target) && !onChrome(event.target)) return
       const bar = document.querySelector('.mobile-bar')
@@ -115,6 +120,14 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
     if (rest === 'touch') fade.touch()
     else if (rest === 'hide') fade.hide()
   }, [fade, rest])
+
+  // The first countdown runs out behind the landing, so it starts again when that goes away.
+  useEffect(() => {
+    if (!bootLoader.isLanding()) return undefined
+    return bootLoader.afterLanding(() => {
+      if (restFade(visibilityRef.current) === 'touch') fade.touch(FIRST_FADE_MS)
+    })
+  }, [fade])
 
   const inputs = { visibility, idle, gestureActive: gesture, infoActive }
   return { bar: barState(inputs), badge: badgeState(inputs) }

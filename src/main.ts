@@ -33,7 +33,7 @@ import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
 import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
 import { startWheelZoom } from './input/wheelZoom'
-import { isFirstVisit } from './utils/firstVisit'
+import { isFirstVisit, markOnboardingSeen } from './utils/firstVisit'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
@@ -451,13 +451,17 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
     // Without WebGPU only the clips with saved outlines have people, and with Video off there is nobody to find, so there is nothing to wait for.
     const { layers, video, people } = preset.config
     const source = canShowPeople(video.clips) && usesPeopleMask(layers, people) ? peopleSourceKind(layers, video.clips) : null
-    if (source) bootLoader.start(source, video.clips)
+    if (source) bootLoader.start({ source, clips: video.clips })
   }
+  // A first visit lands on the loading screen, up before the visuals start so they never flash.
+  if (waitsForMicRequest) bootLoader.start({ landing: { requestMicrophone: micRequest.request, markSeen: markOnboardingSeen } })
   try {
     startVisuals()
   } catch (err: unknown) {
     console.error('The visuals could not start:', err)
     bootLoader.dismiss()
+    // With no landing left to click, a first visit's microphone is asked for as at any other load.
+    micRequest.startIfWaiting()
     return
   }
   // After the draw loop starts, so a page that loads hidden pauses it.
