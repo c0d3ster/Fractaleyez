@@ -38,9 +38,9 @@ const skip = (): void => {
   closeSidebar()
 }
 
-const bubbleOf = ({ status, stepIndex, step, beat, isStepDone }: TourSnapshot, isPhone: boolean): SpeechBubbleProps => {
+const bubbleOf = ({ status, stepIndex, step, beat, isStepDone, isFirstTour }: TourSnapshot, isPhone: boolean): SpeechBubbleProps => {
   if (status === 'skipped') return { line: FAREWELL, primary: { label: 'Got it', onClick: tour.dismiss } }
-  const lines = (isPhone ? step.onPhone?.lines : undefined) ?? step.lines
+  const lines = (isFirstTour ? undefined : step.onReplay?.lines) ?? (isPhone ? step.onPhone?.lines : undefined) ?? step.lines
   const isLastBeat = beat === step.lines.length - 1
   return {
     name: step.name,

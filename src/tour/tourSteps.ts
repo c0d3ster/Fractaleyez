@@ -110,6 +110,8 @@ export type TourStep = {
   hint?: string
   /** What differs on a phone. As many lines as `lines`. */
   onPhone?: Partial<Pick<TourStep, 'lines' | 'hint'>>
+  /** What a replay says instead, on every device. As many lines as `lines`. */
+  onReplay?: Pick<TourStep, 'lines'>
   /** Where in the menu it is, for a step without a `layer`. */
   menu?: (input: MenuInput) => StepMenu
   /** Closes the phone's menu sheet as it starts: an open one pauses the gestures. */
@@ -170,6 +172,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
     ...layerStep('fractal', (state) => isPicked(state, ['shape'])),
     name: 'Fractal',
     lines: ['Every Type is open to you for now. Try one that calls to you.'],
+    // Only the first tour opens them.
+    onReplay: { lines: ['Each Type is a world of its own. Try one that calls to you.'] },
     places: [
       { target: 'types-fractal', subTabs: { sheet: 'type' }, until: 'fractalType', flag: 'fractalTypes' },
       { target: 'shapes', subTabs: { sheet: 'shape' } },

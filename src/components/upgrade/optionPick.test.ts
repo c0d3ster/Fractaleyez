@@ -13,7 +13,8 @@ const GOLDEN = 1
 /** A page: the live config, its lock and the options' preview. */
 const setUp = (start: Partial<Config> = {}) => {
   let config: Config = { orbit: HOPALONG, radius: 3, logo: 'single', chips: [], ...start }
-  let hasAll = false
+  let allOptions = false
+  let tourUnlocked = false
   let loads = 0
   const previewed = new Set<string>()
   const lock = new PreviewLock()
@@ -30,13 +31,15 @@ const setUp = (start: Partial<Config> = {}) => {
     recordPreview: (key: string): void => { previewed.add(key) },
   }
   const trial = new PreviewTrial<Look>({ ...deps, loadCount: () => loads })
-  const pickDeps = () => ({ hasAll, getConfig: () => config, trial, lock, requestUpgrade })
+  const pickDeps = () => ({ access: { entitlements: { features: { allOptions } }, tourUnlocked }, getConfig: () => config, trial, lock, requestUpgrade })
   return {
     lock, trial, requestUpgrade,
     /** The preset list's own preview, on the same lock. */
     presetTrial: new PreviewTrial<Look>(deps),
     config: () => config,
-    subscribePlan: () => { hasAll = true },
+    subscribePlan: () => { allOptions = true },
+    setTour: (on: boolean) => { tourUnlocked = on },
+    previewed,
     loadPreset: (next: Partial<Config>) => { config = { ...config, ...next }; loads++ },
     pickOrbit: (orbit: number) => pickOption({
       group: 'orbitType', option: orbit, name: 'Golden', isOn: (c: Config) => c.orbit === orbit, apply: () => { config = { ...config, orbit, radius: 9 } },
@@ -157,6 +160,34 @@ describe('picking one of a list', () => {
     page.pickOrbit(GOLDEN)
     expect(page.config().orbit).toBe(GOLDEN)
     expect(page.lock.isLocked()).toBe(false)
+  })
+})
+
+describe('during the first tour', () => {
+  it('sets a premium type with no preview, no record and no lock', async () => {
+    const page = setUp()
+    page.setTour(true)
+    page.pickOrbit(GOLDEN)
+    page.pickLogo('tree')
+    await runOut()
+    expect(page.config()).toMatchObject({ orbit: GOLDEN, logo: 'tree' })
+    expect(page.trial.getLook()).toBeNull()
+    expect(page.trial.getState().modalVisible).toBe(false)
+    expect(page.lock.isLocked()).toBe(false)
+    expect(page.previewed.size).toBe(0)
+    expect(page.requestUpgrade).not.toHaveBeenCalled()
+  })
+
+  it('leaves the type in use once it ends, and previews the others again', () => {
+    const page = setUp()
+    page.setTour(true)
+    page.pickLogo('tree')
+    page.setTour(false)
+    page.pickLogo('tree')
+    expect(page.config().logo).toBe('tree')
+    expect(page.lock.isLocked()).toBe(false)
+    page.pickLogo('edge')
+    expect(page.lock.isLocked()).toBe(true)
   })
 })
 

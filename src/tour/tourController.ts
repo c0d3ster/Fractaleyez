@@ -1,5 +1,6 @@
 import type { LayerType } from '../config/configDefaults'
 import type { MicOutcome, TourEvent, TourPick } from './tourEvents'
+import type { TourUnlock } from './tourUnlock'
 import { hasTriedEffects, NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
 
 /** Set once this browser has started a tour. */
@@ -36,10 +37,15 @@ export type TourControllerDeps = {
   isLayerOn: (layer: LayerType) => boolean
   /** How the last request for the microphone ended, also one from before this was made. */
   readMic?: () => MicOutcome | null
+  /** Has every Type open while a first tour is on. */
+  unlock?: Pick<TourUnlock, 'set'>
   steps?: readonly TourStep[]
 }
 
-/** Where the tour is. It draws nothing and changes no config: the guide (TourGuide) and the layers (TourLayers) follow its snapshot. */
+/**
+ * Where the tour is. It draws nothing and changes no config: the guide (TourGuide) and the layers (TourLayers) follow its snapshot. The one
+ * thing it sets itself is the Types' unlock.
+ */
 export class TourController {
   private readonly steps: readonly TourStep[]
   private readonly listeners = new Set<() => void>()
@@ -132,6 +138,8 @@ export class TourController {
 
   private update = (changes: Partial<TourSnapshot>): void => {
     this.snapshot = { ...this.snapshot, ...changes }
+    // From the start through the save step: skipping it and getting past its end both leave 'active'.
+    this.deps.unlock?.set(this.snapshot.status === 'active' && this.snapshot.isFirstTour)
     ;[...this.listeners].forEach((listener) => listener())
   }
 }

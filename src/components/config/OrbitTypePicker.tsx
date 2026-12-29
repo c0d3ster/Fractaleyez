@@ -72,7 +72,7 @@ type TypeButtonProps = {
 
 const TypeButton = ({ type, index, selected, onPick }: TypeButtonProps): React.ReactElement => {
   const info = useInfo()
-  const { lockClass, describe } = useOptionLock('orbitType')
+  const { lockClass, mark, describe } = useOptionLock('orbitType')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // Drawn once startup has settled, like the fractal Type thumbnails.
   const ready = useAfterStartup()
@@ -91,6 +91,7 @@ const TypeButton = ({ type, index, selected, onPick }: TypeButtonProps): React.R
     >
       <canvas ref={canvasRef} className='fractal-type__thumb' width={THUMB_W} height={THUMB_H} />
       <span className='fractal-type__label'>{type.label}</span>
+      {mark(index)}
     </button>
   )
 }

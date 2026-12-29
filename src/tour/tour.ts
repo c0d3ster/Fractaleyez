@@ -6,6 +6,7 @@ import { tourLogoStore } from '../utils/tourLogoStore'
 import { TourController } from './tourController'
 import { tourEvents } from './tourEvents'
 import { TourLogo } from './tourLogo'
+import { tourUnlock } from './tourUnlock'
 
 const browserStorage = (): Storage | null => {
   try {
@@ -20,6 +21,7 @@ export const tour = new TourController({
   storage: browserStorage(),
   isLayerOn: (layer) => isTypeOn(window.config.layers, layer),
   readMic: micRequest.getOutcome,
+  unlock: tourUnlock,
 })
 tourEvents.subscribe(tour.handle)
 

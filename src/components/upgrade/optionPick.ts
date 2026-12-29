@@ -1,8 +1,9 @@
-import { isFreeOption, type OptionGroup } from '../../config/freeOptions.config'
+import type { OptionGroup } from '../../config/freeOptions.config'
 import { PREMIUM_PREVIEW_MESSAGE, premiumOptionReason } from '../../config/plans.config'
 import type { PreviewLock } from '../presets/previewLock'
 import { optionPreviewKey } from '../presets/previewRecord'
 import type { PreviewTrial } from '../presets/previewTrial'
+import { optionAccess, type OptionAccessInput } from './optionAccess'
 
 /** A click on one option of a picker (one at a time) or of a set of chips (`combines`: each is a switch). */
 export type OptionPick<Config> = {
@@ -19,8 +20,7 @@ export type OptionPick<Config> = {
 }
 
 type OptionPickDeps<Config, Look extends { config: Config }> = {
-  /** The plan includes every option. */
-  hasAll: boolean
+  access: OptionAccessInput
   getConfig: () => Config
   trial: Pick<PreviewTrial<Look>, 'start' | 'dismiss' | 'getLook'>
   lock: Pick<PreviewLock, 'isLocked' | 'getOpenPicker'>
@@ -28,13 +28,13 @@ type OptionPickDeps<Config, Look extends { config: Config }> = {
 }
 
 /**
- * Applies the pick when the plan includes the option or it is already in the look, and otherwise previews it, or opens the upgrade prompt
+ * Applies the pick when the plan or the first tour has the option open or it is already in the look, and otherwise previews it, or opens the upgrade prompt
  * when it was previewed today. While a preview runs, only its own picker takes picks: another premium option previews next, and anything
  * else puts the look from before the preview back first.
  */
 export const pickOption = <Config, Look extends { config: Config }>(pick: OptionPick<Config>, deps: OptionPickDeps<Config, Look>): void => {
   const { group, option, name, combines = false, isOn, apply } = pick
-  const { hasAll, getConfig, trial, lock, requestUpgrade } = deps
+  const { access, getConfig, trial, lock, requestUpgrade } = deps
   const before = trial.getLook()
   if (lock.isLocked() && (before === null || lock.getOpenPicker() !== group)) {
     requestUpgrade(PREMIUM_PREVIEW_MESSAGE)
@@ -42,7 +42,7 @@ export const pickOption = <Config, Look extends { config: Config }>(pick: Option
   }
 
   const wasOn = isOn(getConfig())
-  const isPreview = !hasAll && !isFreeOption(group, option) && !wasOn && !(before && isOn(before.config))
+  const isPreview = optionAccess(group, option, access) === 'locked' && !wasOn && !(before && isOn(before.config))
   if (isPreview) {
     if (!trial.start({ key: optionPreviewKey(group, option), name, show: apply, openPicker: group })) requestUpgrade(premiumOptionReason(name))
     return
