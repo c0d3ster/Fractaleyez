@@ -26,6 +26,14 @@ const readViewport = (layer: HTMLElement): Rect => {
 /** Where a fixed element rests: offsetTop leaves out transforms, so it is right from the first frame of a slide, or with the dock slid away. */
 const restingTop = (selector: string): number | null => document.querySelector<HTMLElement>(selector)?.offsetTop ?? null
 
+/** The bubble's height at this width with nothing capping it: what the cap or the screen cuts off is what its line scrolls. */
+const readBubbleHeight = (bubble: HTMLElement, width: number): number => {
+  bubble.style.width = `${width}px`
+  const line = bubble.querySelector('.speech-bubble__line')
+  // Lifting the cap to measure would lose the line's scroll position.
+  return bubble.offsetHeight + (line ? line.scrollHeight - line.clientHeight : 0)
+}
+
 const findTarget = (target: string | undefined, viewport: Rect): Rect | null => {
   if (!target) return null
   const rects = Array.from(document.querySelectorAll(`[data-tour="${CSS.escape(target)}"]`), (element) => toRect(element.getBoundingClientRect()))
@@ -71,7 +79,7 @@ export const useGuidePlacement = ({ layerRef, bubbleRef, eye: { width, height },
     const viewport = readViewport(layer)
     const bubbleElement = bubbleRef.current
     const nextWidth = centered ? centeredBubbleWidth(viewport) : bubbleWidth(viewport, width, phone)
-    const bubble = hasBubble && bubbleElement ? { width: nextWidth, height: bubbleElement.offsetHeight } : null
+    const bubble = hasBubble && bubbleElement ? { width: nextWidth, height: readBubbleHeight(bubbleElement, nextWidth) } : null
     const placement = place(viewport, bubble)
     setPlaced((last) => last && last.bubbleWidth === nextWidth && samePlacement(last.placement, placement) ? last : { placement, bubbleWidth: nextWidth })
   }
