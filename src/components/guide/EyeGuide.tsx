@@ -93,6 +93,18 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
   const placed = useGuidePlacement({ layerRef, bubbleRef, eye: { width, height }, target, phone, centered, hasBubble: bubble !== undefined })
   const placement = placed?.placement ?? null
 
+  // A bubble that comes later mounts in the corner, so it too glides only once it has been placed.
+  const [bubbleGlides, setBubbleGlides] = useState(false)
+  const isBubblePlaced = Boolean(placement?.bubble)
+  useEffect(() => {
+    if (!isBubblePlaced) return undefined
+    const request = requestAnimationFrame(() => setBubbleGlides(true))
+    return () => {
+      cancelAnimationFrame(request)
+      setBubbleGlides(false)
+    }
+  }, [isBubblePlaced])
+
   // It appears where it belongs, and glides only from there on.
   const [glides, setGlides] = useState(false)
   const isPlaced = placement !== null
@@ -135,7 +147,7 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
       {bubble && (
         <div
           ref={bubbleRef}
-          className={`eye-guide__bubble${hushed ? ' eye-guide__bubble--hushed' : ''}`}
+          className={`eye-guide__bubble${bubbleGlides ? ' eye-guide__bubble--glides' : ''}${hushed ? ' eye-guide__bubble--hushed' : ''}`}
           style={{ width: placed?.bubbleWidth, maxHeight: placement?.bubble?.maxHeight, transform: placement?.bubble ? translate(placement.bubble) : undefined }}
         >
           <SpeechBubble {...bubble} hushed={hushed} tail={placement?.bubble?.tail} />

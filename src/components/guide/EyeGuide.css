@@ -24,7 +24,7 @@
 }
 
 .eye-guide--glides .eye-guide__eye,
-.eye-guide--glides .eye-guide__bubble {
+.eye-guide--glides .eye-guide__bubble--glides {
   transition: transform 0.6s cubic-bezier(0.3, 0, 0.2, 1);
 }
 
