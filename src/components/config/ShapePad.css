@@ -73,6 +73,14 @@
   --premium-outline-inset: -1px;
 }
 
+/* In the pill it goes before the word, where the lock's star is, instead of in the corner. */
+.shape-mode-option .tour-mark {
+  position: static;
+  width: 10px;
+  height: 10px;
+  margin-right: 3px;
+}
+
 @media (hover: hover) {
   :where(html:not([data-input='touch'])) .shape-mode-option:not(.shape-mode-option--active):hover {
     border-color: #0a8f78;

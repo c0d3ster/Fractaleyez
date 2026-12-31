@@ -28,7 +28,7 @@ type OptionPickDeps<Config, Look extends { config: Config }> = {
 }
 
 /**
- * Applies the pick when the plan or the first tour has the option open or it is already in the look, and otherwise previews it, or opens the upgrade prompt
+ * Applies the pick when the plan or a tour has the option open or it is already in the look, and otherwise previews it, or opens the upgrade prompt
  * when it was previewed today. While a preview runs, only its own picker takes picks: another premium option previews next, and anything
  * else puts the look from before the preview back first.
  */

@@ -224,8 +224,8 @@ describe('the first tour', () => {
   })
 })
 
-describe('the Types\' unlock', () => {
-  it('lasts from the start of the first tour through the save step', () => {
+describe('the premium options\' unlock', () => {
+  it('lasts from the start of the tour through the save step', () => {
     const { tour, unlock, stepId } = setup()
     expect(unlock.isUnlocked()).toBe(false)
     tour.restart()
@@ -249,15 +249,19 @@ describe('the Types\' unlock', () => {
     expect(declined.unlock.isUnlocked()).toBe(false)
   })
 
-  it('does not come with a replay, on this page or after a reload', () => {
+  it('comes with a replay too, on this page and after a reload, and ends with it', () => {
     const storage = makeStorage()
     const { tour, unlock } = setup(storage)
     tour.restart()
+    tour.skip()
     tour.restart()
-    expect(unlock.isUnlocked()).toBe(false)
+    expect(unlock.isUnlocked()).toBe(true)
     const reloaded = setup(storage)
     expect(reloaded.unlock.isUnlocked()).toBe(false)
     reloaded.tour.restart()
+    expect(reloaded.tour.getSnapshot().isFirstTour).toBe(false)
+    expect(reloaded.unlock.isUnlocked()).toBe(true)
+    reloaded.tour.skip()
     expect(reloaded.unlock.isUnlocked()).toBe(false)
   })
 
