@@ -449,6 +449,17 @@ describe('PresetService#savePreset tour save', () => {
     await expect(save({ orbit: { kind: 1, a: 2 } })).rejects.toMatchObject({ status: 409 })
   })
 
+  it('answers the same save sent twice at once with the preset it made', async () => {
+    const own = row('x', 'user_1')
+    // The second one looked before the first had written, then finds the name taken.
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([own])
+    vi.mocked(presetRepository.create).mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000, keyPattern: { name: 1, userId: 1 } }))
+    const preset = { ...own, config: GOLDEN } as unknown as IPreset
+    vi.mocked(presetRepository.findById).mockResolvedValue(preset)
+    await expect(save(GOLDEN)).resolves.toBe(preset)
+    expect(presetRepository.create).toHaveBeenCalledTimes(1)
+  })
+
   it('lets the tour preset be overwritten while it adds no Lucid option', async () => {
     hasTourPreset(GOLDEN)
     const overwrite = { force: true, tourSave: false }
