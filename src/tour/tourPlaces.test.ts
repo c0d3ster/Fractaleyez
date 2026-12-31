@@ -127,3 +127,21 @@ describe('frontLayerOf', () => {
     expect(frontLayerOf({ ...configDefaults.layers, order: [] })).toBeNull()
   })
 })
+
+describe('a layer that is not in the stack', () => {
+  const step = stepOf('fractal')
+  const place = placeOf(step, picked(), on)
+
+  it.each(['sidebar', 'sheet'] as const)('leads to the list of layers (%s)', (shell) => {
+    if (!place) throw new Error('no place')
+    const trail = trailOf({ layer: 'fractal', place, shell, isLayerOn: false, isInStack: false })
+    expect(trail).toContain('layers')
+    expect(trail.indexOf('layers')).toBeLessThan(trail.indexOf(shell === 'sidebar' ? 'sidebar-tab' : 'menu-layers'))
+  })
+
+  it('is added there, not switched on by an icon', () => {
+    const input = { step, isLayerOn: false, isInStack: false, found: 'layers' } as const
+    expect(hintOf({ ...input, shell: 'sidebar' })).toBe('Press A, or use + Add layer, to turn Fractal on.')
+    expect(hintOf({ ...input, shell: 'sheet' })).toBe('Tap + Add layer to bring Fractal in.')
+  })
+})

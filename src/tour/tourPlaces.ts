@@ -12,34 +12,38 @@ export const placeOf = ({ places = [] }: TourStep, picks: ReadonlySet<TourPick>,
     .filter(({ flag }) => !flag || isEnabled(flag))
     .find(({ until }) => !until || !picks.has(until)) ?? null
 
-type TrailInput = { layer: LayerType; place: StepPlace; shell: TourShell; isLayerOn: boolean }
+type TrailInput = { layer: LayerType; place: StepPlace; shell: TourShell; isLayerOn: boolean; /** Whether the stack lists the layer at all. */ isInStack?: boolean }
 
 /**
  * What to point at for a place, best first: the control, then each step of the way back to it, for a visitor who closed the menu or went
  * somewhere else in it. The first that can be seen is the one.
  */
-export const trailOf = ({ layer, place, shell, isLayerOn }: TrailInput): TourTarget[] => {
+export const trailOf = ({ layer, place, shell, isLayerOn, isInStack = true }: TrailInput): TourTarget[] => {
   const subTab = place.subTabs?.[shell]
   const control: TourTarget[] = isLayerOn ? [place.target, ...(subTab ? [`tab-${layer}-${subTab}` as const] : [])] : [`switch-${layer}`]
+  // A layer that isn't in the stack has no switch or section: the list is where it is added.
+  const list: TourTarget[] = isInStack ? [] : ['layers']
   return shell === 'sidebar'
-    ? [...control, `section-${layer}`, 'sidebar-tab']
-    : [...control, `section-${layer}`, `layer-${layer}`, 'menu-layers', `dock-${layer}`]
+    ? [...control, `section-${layer}`, ...list, 'sidebar-tab']
+    : [...control, `section-${layer}`, `layer-${layer}`, ...list, 'menu-layers', `dock-${layer}`]
 }
 
 type HintInput = {
   step: TourStep
   shell: TourShell
   isLayerOn: boolean
+  isInStack?: boolean
   /** What of the trail is being pointed at. */
   found: TourTarget | null
 }
 
 /** The small line under what the eye says: how to turn the layer on, or how to get back to the step. */
-export const hintOf = ({ step: { layer, hint, places = [] }, shell, isLayerOn, found }: HintInput): string | undefined => {
+export const hintOf = ({ step: { layer, hint, places = [] }, shell, isLayerOn, isInStack = true, found }: HintInput): string | undefined => {
   if (!layer) return hint
   const { label, hotkey } = LAYER_REGISTRY[layer]
   if (found === 'sidebar-tab') return `Open the Menu to go on. This step is under ${label}.`
   if (found === `dock-${layer}`) return `Press and hold the ${label} button to go on.`
+  if (!isLayerOn && !isInStack) return shell === 'sidebar' ? `Press ${hotkey.toUpperCase()}, or use + Add layer, to turn ${label} on.` : `Tap + Add layer to bring ${label} in.`
   if (!isLayerOn) return shell === 'sidebar' ? `Press ${hotkey.toUpperCase()}, or click its icon, to turn ${label} on.` : `Tap its icon to turn ${label} on.`
   const isAtControl = found === null || found.startsWith('tab-') || places.some(({ target }) => target === found)
   return isAtControl ? hint : `This step is under ${label}.`
