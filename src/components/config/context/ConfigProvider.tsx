@@ -276,7 +276,16 @@ export const useConfigContext = (): ConfigContextValue => {
 
 /** Gives a component the context (actions and lists) as props. Config changes do not re-render it: it reads the slice it draws with `useConfigSelector`. */
 /** What a premium preview puts back when it ends: the config, its reset baseline and which preset it came from. */
-export type ConfigSnapshot = { config: AppConfig; baseline: AppConfig; presetId: string | null; start: PresetStart }
+export type ConfigSnapshot = {
+  config: AppConfig
+  baseline: AppConfig
+  presetId: string | null
+  start: PresetStart
+  /** The shape picked on the Shape pad, or null on the fractal's tour. The config does not hold it. */
+  shape: { re: number; im: number } | null
+  /** Which of the config's sprites stand in for `@user`, so a save after the revert still stores the reference. */
+  userReferences: ActiveUserReferences
+}
 
 export const connectConfigActions = <P extends Partial<ConfigContextValue>>(WrappedComponent: React.ComponentType<P>) =>
   (props: Omit<P, keyof ConfigContextValue>): React.ReactElement => {
@@ -1098,14 +1107,20 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     )
   }, [presetList, packList, retrieveConfigPreset])
 
-  const snapshotConfig = useCallback((): ConfigSnapshot => ({
-    config: window.config,
-    baseline: presetBaselineStore.get(),
-    presetId: activePresetIdRef.current,
-    start: currentStart(window.config),
-  }), [])
+  const snapshotConfig = useCallback((): ConfigSnapshot => {
+    const shape = window.getJuliaShape?.()
+    return {
+      config: window.config,
+      baseline: presetBaselineStore.get(),
+      presetId: activePresetIdRef.current,
+      start: currentStart(window.config),
+      shape: shape?.manual ? { re: shape.homeRe, im: shape.homeIm } : null,
+      userReferences: activeUserReferenceRef.current,
+    }
+  }, [])
 
-  const revertConfig = useCallback(({ config: snapshot, baseline, presetId, start }: ConfigSnapshot) => {
+  const revertConfig = useCallback(({ config: snapshot, baseline, presetId, start, shape, userReferences }: ConfigSnapshot) => {
+    activeUserReferenceRef.current = userReferences
     presetBaselineStore.set(baseline)
     activePresetIdRef.current = presetId
     // A preset still loading must not land on what is put back.
@@ -1114,6 +1129,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const prevClips = effectiveClips(window.config)
     setConfig(snapshot)
     window.config = snapshot
+    // After the config is back, so the shape lands in that fractal Type's plane.
+    if (shape) window.setJuliaShape?.(shape.re, shape.im)
+    else window.clearJuliaShape?.()
     tellVideoLayer(prevClips, effectiveClips(snapshot))
     countPresetLoad()
     // The preview moved the camera and both bearings, which the config does not hold.
