@@ -52,7 +52,7 @@ export class FractalLayer implements Layer {
 
   onShown = (): void => this.visualizer.settle()
 
-  // A hidden layer is not updated, so a Switcheroo hop's Tour ghost would stay on the dimmed slider.
+  // A hidden layer is not updated, so a Switcheroo hop's Morph ghost would stay on the dimmed slider.
   onHidden = (): void => {
     this.visualizer.clearTourGhost()
   }

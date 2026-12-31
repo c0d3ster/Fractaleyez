@@ -53,9 +53,9 @@ Blend modes decide how a layer combines with what is behind it. Pick one per lay
 
 ## The Fractal Layer
 
-The Fractal layer shows a Julia set that you fall into forever. The shape of the set comes from a point `c` on the complex plane, and the tour moves `c` along a path through that type's best shapes (for Classic: Airplane, Basilica, Rabbit, Dendrite, Siegel disk and more) so neighboring positions look related.
+The Fractal layer shows a Julia set that you fall into forever. The shape of the set comes from a point `c` on the complex plane, and Morph moves `c` along a path through that type's best shapes (for Classic: Airplane, Basilica, Rabbit, Dendrite, Siegel disk and more) so neighboring positions look related.
 
-- **Type** picks which kind of fractal is drawn (still in development: add `?flags=fractalTypes` to the address to try it). Each has its own tour, shape map and named shapes:
+- **Type** picks which kind of fractal is drawn (still in development: add `?flags=fractalTypes` to the address to try it). Each has its own path of shapes, shape map and named shapes:
   - **Classic**: `z² + c`, mapped by the Mandelbrot set. Spirals, seahorses and lightning.
   - **Triad**: `z³ + c`, three-fold shapes from trefoils to pinwheels.
   - **Quad**: `z⁴ + c`, four-fold crosses, snowflakes and vortices.
@@ -63,10 +63,10 @@ The Fractal layer shows a Julia set that you fall into forever. The shape of the
   - **Bouquet**: the exponential map, `c·eᶻ`. Plumes, feathers and hairs that reach out forever (a "Cantor bouquet").
   - **Ribbon**: the sine map, `c·sin z`. A band of ferns and spiral flowers, repeating left and right forever.
   - **Bubbles**: an Apollonian packing, inversions in mirrors and a circle. Rings of bubbles streaming out of a black hole, with triangle, square and hex cells.
-  - **Tie Dye**: a pleated, dyed cloth, not a formula's set. Rings, a sunburst, spiral arms, a mandala or crumpled blotches. Each comes in four looks: soft or jagged pleats, and evenly dyed or with black where the folds kept the dye out (so the layers behind show through). A pattern's named shape, in the middle of its share of the Tour, is soft with no black; just left of it the pleats sharpen, just right of it the black comes in and then the pleats sharpen. On the Shape pad the middle is soft, left is jagged and right is black.
-  - **Nebula**: a 3D shape, folded one to eight times and lit along each ray, seen from a camera that circles it. A fold or two is a few marbles on black, the middle counts are bubbles and cells, and the most are soft cloud. Up the Shape pad is the fold count, across it the two angles the folds turn by. The Tour goes from 1 fold at the bottom to 8 at the top, and fewer folds are lighter to draw.
-- **Tour** slider walks the path of shapes.
-- **Shape pad** shows the Type's map (the Mandelbrot set for Classic). Drag on it to pick any `c` yourself, and double-click to hand control back to the Tour slider. The Julia set for the point you pick is the one the main view shows, and it is saved with your preset.
+  - **Tie Dye**: a pleated, dyed cloth, not a formula's set. Rings, a sunburst, spiral arms, a mandala or crumpled blotches. Each comes in four looks: soft or jagged pleats, and evenly dyed or with black where the folds kept the dye out (so the layers behind show through). A pattern's named shape, in the middle of its share of the Morph slider, is soft with no black; just left of it the pleats sharpen, just right of it the black comes in and then the pleats sharpen. On the Shape pad the middle is soft, left is jagged and right is black.
+  - **Nebula**: a 3D shape, folded one to eight times and lit along each ray, seen from a camera that circles it. A fold or two is a few marbles on black, the middle counts are bubbles and cells, and the most are soft cloud. Up the Shape pad is the fold count, across it the two angles the folds turn by. Morph goes from 1 fold at the bottom to 8 at the top, and fewer folds are lighter to draw.
+- **Morph** slider morphs the fractal along its path of shapes.
+- **Shape pad** shows the Type's map (the Mandelbrot set for Classic). Drag on it to pick any `c` yourself, and double-click to hand control back to the Morph slider. The Julia set for the point you pick is the one the main view shows, and it is saved with your preset.
 - **Lock Layout** (on by default) turns the view with the fractal's spiral as it zooms, so the dark areas hold their place on screen and the detail swirls out around them. Off, the view dives straight in and the whole layout turns instead.
 - **Scale** (in the User section) zooms the whole view. Low values show the full set, higher values dive in.
 - The zoom loops seamlessly, and the spin and zoom speed follow the music.
@@ -118,7 +118,7 @@ Choose which clips play and how they blend. Enabling, disabling or changing clip
 
 #### Fractal
 
-The Tour slider and the Shape pad, described above.
+The Morph slider and the Shape pad, described above.
 
 #### Orbit
 
@@ -176,6 +176,6 @@ You need `MONGO_URI`, `CLERK_SECRET_KEY` and `CLERK_PUBLISHABLE_KEY` in `.env`. 
 
 ## Credits and Resources
 
-- **The idea behind the fractal layer**: the zoom into a Julia set, with a Mandelbrot inset to choose which Julia set you are looking at, comes from [Mandelbrot Maps by jmaio](https://jmaio.dev/mandelbrot-maps/#/m@-1.2537433,-0.3789756,14248274.52,0/j@0.4364131,-0.6468786,2000,0). Fractaleyez does its own thing with it: an audio-reactive endless dive, a guided tour through famous shapes and layers composited with video, particles and a logo.
+- **The idea behind the fractal layer**: the zoom into a Julia set, with a Mandelbrot inset to choose which Julia set you are looking at, comes from [Mandelbrot Maps by jmaio](https://jmaio.dev/mandelbrot-maps/#/m@-1.2537433,-0.3789756,14248274.52,0/j@0.4364131,-0.6468786,2000,0). Fractaleyez does its own thing with it: an audio-reactive endless dive, a path that morphs through famous shapes and layers composited with video, particles and a logo.
 - **r/fractals** on Reddit, for the inspiration and endless supply of beautiful fractals.
 - Barry Martin's Hopalong Orbits Visualizer by Iacopo Sassarini: http://iacopoapps.appspot.com/hopalongwebgl/

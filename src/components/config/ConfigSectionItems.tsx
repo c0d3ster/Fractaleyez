@@ -50,7 +50,7 @@ const inactiveReason = (name: string, item: string, section: Record<string, Conf
 const SLIDER_DISPLAY_FORMATTERS: Partial<Record<string, (value: number) => string>> = {
   scaleFactor: (value) => `${(value / 1000).toFixed(2)}x`,
   sway: (value) => (value / 100).toFixed(1),
-  // A named shape sets the Tour to its stop exactly, which is rarely a whole step.
+  // A named shape sets Morph to its stop exactly, which is rarely a whole step.
   tour: (value) => String(Math.round(value * 10) / 10),
   trailLength: (value) => `${value} s`,
 }

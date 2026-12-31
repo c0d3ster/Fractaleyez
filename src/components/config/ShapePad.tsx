@@ -58,7 +58,7 @@ const drawOverlay = (canvas: HTMLCanvasElement, family: FractalFamily, shape: Sh
     context.fill()
   })
 
-  // The shape trails its destination at a Speed-based rate (the pointer's spot in manual mode, the Tour
+  // The shape trails its destination at a Speed-based rate (the pointer's spot in manual mode, the Morph
   // slider's spot plus any Switcheroo hop on the tour), so mark where it is headed.
   if (Math.hypot(shape.targetRe - shape.re, shape.targetIm - shape.im) > 0.01) {
     const [targetX, targetY] = toPixel(family, shape.targetRe, shape.targetIm, width, height)
@@ -71,9 +71,9 @@ const drawOverlay = (canvas: HTMLCanvasElement, family: FractalFamily, shape: Sh
     context.stroke()
   }
 
-  // The crosshair is the value a preset stores (the Tour slider's spot, or the point picked in manual mode). While the shape is
+  // The crosshair is the value a preset stores (the Morph slider's spot, or the point picked in manual mode). While the shape is
   // somewhere else, for instance during a Switcheroo hop or the glide back after one, a faded crosshair marks where it is right now,
-  // as the Tour slider shows it with a faded thumb.
+  // as the Morph slider shows it with a faded thumb.
   const color = shape.manual ? '#ff5db1' : '#ffffff'
   const [homeX, homeY] = toPixel(family, shape.homeRe, shape.homeIm, width, height)
   const [nowX, nowY] = toPixel(family, shape.re, shape.im, width, height)
@@ -112,10 +112,10 @@ const drawCrosshair = (context: CanvasRenderingContext2D, x: number, y: number, 
   context.fill()
 }
 
-const MANUAL_UPGRADE_REASON = 'Picking your own fractal shape is a premium feature. Lucid and Third Eye include it. The Tour stays free.'
+const MANUAL_UPGRADE_REASON = 'Picking your own fractal shape is a premium feature. Lucid and Third Eye include it. Morph stays free.'
 
-const HINT = 'Drag to pick a shape. The ring is the shape now, the pink dot where it is heading, and the dashed line the Tour. Double-click to go back to the Tour.'
-const LOCKED_HINT = 'The shape follows the Tour (the dashed line), and the named shapes jump to their stop on it. Picking your own (Manual) comes with Lucid and Third Eye.'
+const HINT = 'Drag to pick a shape. The ring is the shape now, the pink dot where it is heading, and the dashed line the path Morph takes. Double-click to go back to Morph.'
+const LOCKED_HINT = 'The shape follows the path Morph takes (the dashed line), and the named shapes jump to their stop on it. Picking your own (Manual) comes with Lucid and Third Eye.'
 
 type ShapeModeSwitchProps = {
   manual: boolean
@@ -124,11 +124,11 @@ type ShapeModeSwitchProps = {
   onManual: () => void
 }
 
-/** Tour | Manual under the pad's title. Manual shows the premium outline when the plan doesn't include it. */
+/** Morph | Manual under the pad's title. Manual shows the premium outline when the plan doesn't include it. */
 const ShapeModeSwitch = ({ manual, manualLocked, onTour, onManual }: ShapeModeSwitchProps): React.ReactElement => (
   <span className='shape-mode-switch' role='group' aria-label='Shape mode'>
     <button type='button' className={`shape-mode-option${manual ? '' : ' shape-mode-option--active'}`} aria-pressed={!manual} onClick={onTour}>
-      Tour
+      Morph
     </button>
     <button
       type='button'
@@ -145,7 +145,7 @@ const formatCoordinate = (value: number): string => `${value < 0 ? '−' : ''}${
 
 type ShapePadProps = {
   /**
-   * The mobile Fractal page (docs/mobile-design/FractalShape.html): a small pad without a title or readouts, with the Tour | Manual
+   * The mobile Fractal page (docs/mobile-design/FractalShape.html): a small pad without a title or readouts, with the Morph | Manual
    * switch and the named shapes in a column beside it.
    */
   compact?: boolean
@@ -159,7 +159,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   const drawnHueRef = useRef(Number.NaN)
   const drawnColorKeyRef = useRef('')
   const lastRecolorAtRef = useRef(0)
-  // Picking your own shape (drag, Manual) is premium; the Tour, its named shapes and going back to it are open to all. Guests have no entitlements.
+  // Picking your own shape (drag, Manual) is premium; Morph, its named shapes and going back to it are open to all. Guests have no entitlements.
   const { entitlements, updateConfigItem } = useConfigContext()
   const family = getFractalFamily(useConfigSelector((config) => config.fractal.family.value))
   const familyRef = useRef(family)
@@ -187,7 +187,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
     })
   }, [family, ready])
 
-  // Poll the visualizer's current shape on the shared UI tick so the dot follows the Tour slider, glides, and
+  // Poll the visualizer's current shape on the shared UI tick so the dot follows the Morph slider, glides, and
   // Switcheroo hops, the same way the camera pad stays in sync with the real mouse.
   useEffect(() => {
     const tick = (now: number): void => {
@@ -238,7 +238,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
     mainWindow().clearJuliaShape?.()
   }, [])
 
-  // Manual from the Tour holds the shape that is showing; the pad, a chip or a drag then moves it.
+  // Manual from Morph holds the shape that is showing; the pad, a chip or a drag then moves it.
   const handleManual = useCallback((): void => {
     if (manualLocked) {
       requestUpgrade(MANUAL_UPGRADE_REASON)
@@ -248,8 +248,8 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
     if (shape && !shape.manual) mainWindow().setJuliaShape?.(shape.re, shape.im)
   }, [manualLocked, requestUpgrade])
 
-  // A named shape is a stop on the Tour, so picking one moves the Tour slider there and the shape stays on the Tour, where
-  // Switcheroo keeps hopping along the path. Free for everyone; from Manual it hands the shape back to the Tour first.
+  // A named shape is a stop on Morph's path, so picking one moves the Morph slider there and the shape stays on the path, where
+  // Switcheroo keeps hopping along the path. Free for everyone; from Manual it hands the shape back to Morph first.
   const pickNamedShape = useCallback((tourStop: number): void => {
     const { min, max } = mainWindow().config.fractal.tour
     mainWindow().clearJuliaShape?.()

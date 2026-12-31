@@ -193,7 +193,7 @@
   line-height: 1.2;
 }
 
-/* Fractal Shape: the pad (about 140px) beside Tour | Manual and the named shapes in two even columns. */
+/* Fractal Shape: the pad (about 140px) beside Morph | Manual and the named shapes in two even columns. */
 .shape-pad-compact {
   display: flex;
   gap: 12px;

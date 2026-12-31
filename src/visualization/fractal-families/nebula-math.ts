@@ -14,7 +14,7 @@
 import { BUBBLE_START_RADIUS } from './bubbles-math'
 import { clampedSteps, NEBULA_STEPS } from './nebula-steps'
 
-/** The fold count runs from 1 (a few plain spheres) to 8 (soft cloud). The Tour's middle is NEBULA_DEFAULT_FOLDS. */
+/** The fold count runs from 1 (a few plain spheres) to 8 (soft cloud). The tour's middle is NEBULA_DEFAULT_FOLDS. */
 export const NEBULA_MIN_FOLDS = 1
 export const NEBULA_MAX_FOLDS = 8
 export const NEBULA_DEFAULT_FOLDS = 5

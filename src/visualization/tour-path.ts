@@ -20,7 +20,7 @@ export const tourPoint = (tour: FractalFamily['tour'], position: number): Comple
   return { re: spline(p0.re, p1.re, p2.re, p3.re), im: spline(p0.im, p1.im, p2.im, p3.im) }
 }
 
-// The Tour slider runs 0 to 1 evenly along the path, except before a family's explosion (Bouquet's 1/e), where everything changes
+// The Morph slider runs 0 to 1 evenly along the path, except before a family's explosion (Bouquet's 1/e), where everything changes
 // within a sliver of the path. There the slider is stretched so the stretch around the explosion (within the family's window of it)
 // takes `sliderShare` of the slider, all within the first `sliderEnd` of it; from sliderEnd on the slider and the path agree as before.
 
@@ -88,7 +88,7 @@ const lookup = (from: Float64Array, to: Float64Array, value: number): number => 
   return to[low]! + (to[high]! - to[low]!) * k
 }
 
-/** Where on the path (stop units) the Tour slider's fraction (0 to 1) is. */
+/** Where on the path (stop units) the Morph slider's fraction (0 to 1) is. */
 export const sliderToPath = (family: FractalFamily, fraction: number): number => {
   const last = family.tour.length - 1
   const clamped = Math.max(0, Math.min(1, fraction))
@@ -97,7 +97,7 @@ export const sliderToPath = (family: FractalFamily, fraction: number): number =>
   return lookup(warp.slider, warp.path, clamped)
 }
 
-/** The Tour slider's fraction (0 to 1) for a place on the path (stop units). */
+/** The Morph slider's fraction (0 to 1) for a place on the path (stop units). */
 export const pathToSlider = (family: FractalFamily, position: number): number => {
   const last = family.tour.length - 1
   const clamped = Math.max(0, Math.min(last, position))

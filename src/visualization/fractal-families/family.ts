@@ -5,7 +5,7 @@ export type FamousShape = {
   name: string
   re: number
   im: number
-  /** The index in the family's tour of the stop at this shape: picking the chip moves the Tour slider there, so it stays on the Tour. */
+  /** The index in the family's tour of the stop at this shape: picking the chip moves the Morph slider there, so it stays on the tour. */
   tourStop: number
 }
 
@@ -48,7 +48,7 @@ export type FamilyCopies = {
 }
 
 /**
- * A family of Julia sets the fractal layer can draw: a map f(z) with one complex parameter c (the "shape"), which the Tour slider and
+ * A family of Julia sets the fractal layer can draw: a map f(z) with one complex parameter c (the "shape"), which the Morph slider and
  * the shape pad move. Everything the endless zoom needs about the family lives here, so the visualizer and the pad stay generic.
  */
 export type FractalFamily = {
@@ -64,7 +64,7 @@ export type FractalFamily = {
   mathName: string
   /** The map, as text (z² + c), shown with the math name. */
   formula: string
-  /** The Tour slider's path through the parameter plane, as [re, im] stops (interpolated with a spline). */
+  /** The Morph slider's path through the parameter plane, as [re, im] stops (interpolated with a spline). */
   tour: readonly (readonly [number, number])[]
   famousShapes: readonly FamousShape[]
   mapView: MapView
@@ -123,7 +123,7 @@ export type FractalFamily = {
   /**
    * A shape where the picture changes all at once (Bouquet's 1/e, where the black area vanishes and every point escapes). Within about
    * `window` of it the tour slows, by how fast the distance to it shrinks on a log scale, so the change plays out over seconds instead
-   * of a flash. With `slider`, the Tour slider is stretched there too: the part within `window` takes `sliderShare` of the slider, all
+   * of a flash. With `slider`, the Morph slider is stretched there too: the part within `window` takes `sliderShare` of the slider, all
    * within its first `sliderEnd`; past that the slider runs evenly along the path as everywhere else (see tour-path.ts).
    */
   explosion?: { shape: Complex; window: number; slider?: { sliderEnd: number; sliderShare: number } }

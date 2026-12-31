@@ -7,7 +7,7 @@ import { useConfigSelector } from './context/useConfigSelector'
 
 type TypeKnobsProps = { children: React.ReactNode }
 
-/** Controls that shape the fractal's Type (its Tour and the Shape pad, both on that Type's own map): locked with one the plan doesn't include. */
+/** Controls that shape the fractal's Type (Morph and the Shape pad, both on that Type's own map): locked with one the plan doesn't include. */
 export const FractalTypeKnobs = ({ children }: TypeKnobsProps): React.ReactElement => {
   const family = useConfigSelector((config) => config.fractal.family.value)
   return <OptionKnobs group='fractalType' option={family} name={getFractalFamily(family).label}>{children}</OptionKnobs>

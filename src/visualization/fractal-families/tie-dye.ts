@@ -9,10 +9,10 @@ import { dyeShare, patternAt, TIE_DYE_PATTERNS, TIE_DYE_ZOOM, tieDyePixel, trian
 // the cloth stays fully dyed, right of it the black comes in and then the pleats sharpen. The imaginary part picks the pattern by row
 // (0 bullseye, 1 sunburst, 2 spiral, 3 mandala, 4 crumple). Between rows the shader mixes the two patterns.
 const ROWS = TIE_DYE_PATTERNS.length - 1
-// Each pattern has a fifth of the Tour slider (20 of its 100). Over the last 4 on each end it fades into its neighbor.
+// Each pattern has a fifth of the Morph slider (20 of its 100). Over the last 4 on each end it fades into its neighbor.
 const TOUR_FADE = 0.2
 // Across a pattern's share: soft with no black at both ends (where it fades into its neighbors, so no black shows while two patterns
-// mix) and in the middle (its named shape, and the Tour's default for Spiral). Between the fade and the middle it swings out to jagged
+// mix) and in the middle (its named shape, and the tour's default for Spiral). Between the fade and the middle it swings out to jagged
 // with no black on the left and to black on the right, where it passes soft with black on the way out to jagged with black and back.
 const lookAcross = (local: number): number => {
   const span = 0.5 - TOUR_FADE

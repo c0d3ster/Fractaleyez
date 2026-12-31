@@ -126,10 +126,10 @@ describe('the tie dye look across the shape pad', () => {
 })
 
 describe('the tie dye type', () => {
-  // The shape at a Tour slider value, 0 to 100.
+  // The shape at a Morph slider value, 0 to 100.
   const at = (slider: number): readonly [number, number] => tieDyeFamily.tour[slider]!
 
-  it('starts the Tour on the soft spiral, with a soft named shape in the middle of each pattern', () => {
+  it('starts the tour on the soft spiral, with a soft named shape in the middle of each pattern', () => {
     expect(at(50)).toEqual([0, 2])
     expect(tieDyeFamily.famousShapes.map(({ name, re, im, tourStop }) => [name, re, im, tourStop])).toEqual([
       ['Bullseye', 0, 0, 10], ['Sunburst', 0, 1, 30], ['Spiral', 0, 2, 50], ['Mandala', 0, 3, 70], ['Crumple', 0, 4, 90],
@@ -138,7 +138,7 @@ describe('the tie dye type', () => {
     expect(tieDyeFamily.tour).toHaveLength(101)
   })
 
-  it('gives each pattern 20 of the Tour slider: jagged without black left of its middle, black right of it, soft where it meets its neighbors', () => {
+  it('gives each pattern 20 of the Morph slider: jagged without black left of its middle, black right of it, soft where it meets its neighbors', () => {
     // Spiral's share is 40 to 60.
     ;[44, 47, 50, 53, 56].forEach((slider) => expect(at(slider)[1]).toBeCloseTo(2, 9))
     // Left of the middle: the pleats sharpen (most at 47) with no black.

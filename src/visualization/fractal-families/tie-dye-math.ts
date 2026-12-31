@@ -34,7 +34,7 @@ export type TieDyePattern = {
   zigzag: number
 }
 
-/** In tour order: each index is a row of the shape pad and a share of the tour. Spiral is in the middle, where the Tour starts. */
+/** In tour order: each index is a row of the shape pad and a share of the tour. Spiral is in the middle, where the tour starts. */
 export const TIE_DYE_PATTERNS: readonly TieDyePattern[] = [
   { key: 'bullseye', arms: 0, turns: 2, pleats: [30, 62], pleatsRun: 'around', mirror: 0, lift: 0, zigzag: 1 },
   { key: 'sunburst', arms: 2, turns: 0, pleats: [5, 11], pleatsRun: 'outward', mirror: 0, lift: 0, zigzag: 0.6 },

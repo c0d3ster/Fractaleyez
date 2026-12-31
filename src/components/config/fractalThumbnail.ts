@@ -14,7 +14,7 @@ const middleOfTour = ({ tour }: FractalFamily): Complex => {
 
 /**
  * Escape counts for a small picture of the family, framed like the widest Scale: its Julia set at `shape`, or at the middle of its tour
- * (where the Tour slider starts). Painted with drawEscapeCounts, so one set of counts does for any palette.
+ * (where the Morph slider starts). Painted with drawEscapeCounts, so one set of counts does for any palette.
  */
 export const thumbnailCounts = (family: FractalFamily, width: number, height: number, shape: Complex = middleOfTour(family)): Float32Array => {
   const counts = new Float32Array(width * height)

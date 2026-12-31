@@ -54,7 +54,7 @@
   }
 }
 
-/* Where the value actually is right now, when it trails the slider (the fractal's shape gliding along the Tour): a faded copy of the
+/* Where the value actually is right now, when it trails the slider (the fractal's shape gliding along the tour): a faded copy of the
    thumb, with the same travel formula as the ghost, so it disappears under the thumb once they meet. Its number sits after the
    slider's value. The Shape pad marks the same thing the same way: solid for the stored value, faded for where it is now. */
 .slider-current {

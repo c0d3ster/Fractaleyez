@@ -78,7 +78,7 @@ An installation at a festival: a room, dome or wall where the visuals run for ho
 
 - **See yourself in it:** the camera on the video layer, with the dream effects from `video-dream-effects.md`, so people walking up see themselves melt into the fractals. The strongest hook for an exhibit.
 - **Presence:** the camera's motion or the number of people in front of it drives the visuals too (more movement, more energy), alongside the music.
-- **Hands-on station:** a tablet or MIDI controller with a few big, safe controls (fractal Type, Tour, kaleidoscope, a palette), so visitors can play without breaking the show.
+- **Hands-on station:** a tablet or MIDI controller with a few big, safe controls (fractal Type, Morph, kaleidoscope, a palette), so visitors can play without breaking the show.
 - **Phones as controllers, later:** scan a QR code to nudge the shape or palette from your phone, with a shared queue so many people can take turns.
 
 ### Explaining it

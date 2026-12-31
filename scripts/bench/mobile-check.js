@@ -928,7 +928,7 @@ function layerPageScenarios() {
         && lp.headerRow && lp.types === 7 && lp.typeColumns === 4 && mid.picked.config.family !== before.config.family
     },
   }
-  // Shape: the Tour slider on top, the pad about 140px wide beside Tour | Manual, the named shapes two across. A named shape moves the Tour.
+  // Shape: the Morph slider on top, the pad about 140px wide beside Morph | Manual, the named shapes two across. A named shape moves the slider.
   scenarios['page-fractal-shape'] = {
     changes: [],
     prepare: wake,
@@ -941,7 +941,7 @@ function layerPageScenarios() {
     },
     expect: (before, after, mid) => {
       const lp = mid.shown.sheet?.layerPage
-      return fits(mid.shown.sheet) && lp?.subTab === 'shape' && lp.segment === 'shape' && lp.sliderName === 'Tour' && Math.abs(lp.padWidth - 140) <= 2
+      return fits(mid.shown.sheet) && lp?.subTab === 'shape' && lp.segment === 'shape' && lp.sliderName === 'Morph' && Math.abs(lp.padWidth - 140) <= 2
         && lp.chips > 0 && lp.chipColumns === 2 && mid.picked.config.tour !== before.config.tour
     },
   }
@@ -1229,7 +1229,7 @@ function layerPageScenarios() {
     expect: (before, after, mid) => {
       const lp = mid.sheet?.layerPage
       if (lp?.segments.length === 2) return true
-      return fits(mid.sheet) && lp?.subTab === 'shape' && lp.segments.length === 0 && lp.title === 'Fractal' && lp.types === 0 && lp.sliderName === 'Tour'
+      return fits(mid.sheet) && lp?.subTab === 'shape' && lp.segments.length === 0 && lp.title === 'Fractal' && lp.types === 0 && lp.sliderName === 'Morph'
     },
   }
   return scenarios

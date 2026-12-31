@@ -9,11 +9,11 @@ import { CAMERA_DISTANCE, cameraAt, DISTANCE_FAR, DISTANCE_NEAR, frameExposure, 
 // imaginary part is the fold count, 1 to 8. Few folds are a handful of marbles on black, the middle counts bubbles and cells, and the
 // most are soft cloud. Fewer folds also cost less to draw.
 //
-// The tour gives each fold count a share of the Tour slider's 100, fewest at the bottom. One fold looks the same at every angle, so it
+// The tour gives each fold count a share of the Morph slider's 100, fewest at the bottom. One fold looks the same at every angle, so it
 // only has the bottom 3. The other seven share the rest evenly (about 14 each), which puts the middle of 5 folds on the slider's
 // middle. A share holds its whole count through its middle and, over the 2 stops either side of a boundary, the count glides to the
 // neighbor's (the next fold applied partway). Within a share the angles run from the pad's left edge to its middle and back, so they
-// never jump and every share has the middle angles in its middle. The Tour stays out of the pad's right half, where most fold counts
+// never jump and every share has the middle angles in its middle. The tour stays out of the pad's right half, where most fold counts
 // blur into a flat wash.
 const SHARE = 100 / 7
 const SHARE_EDGES = [0, 3, ...Array.from({ length: 7 }, (_, k) => (k + 1) * SHARE)]
