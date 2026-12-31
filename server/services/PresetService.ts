@@ -5,7 +5,7 @@ import { IPreset } from '../models/Preset.js'
 import { entitlementService, PremiumPreviewError, Viewer } from './EntitlementService.js'
 import { canUsePack } from './entitlements.js'
 import { lockedOptionsIn } from '../../src/config/freeOptions.config.js'
-import { NameConflictError } from './NameConflictError.js'
+import { isNameConflictError, NameConflictError } from './NameConflictError.js'
 import { packService, toSlug } from './PackService.js'
 import { isBuiltInPack } from './visibility.js'
 import { normalizePresetName, toLabel } from '../../src/utils/presetLabel.js'
@@ -33,6 +33,9 @@ const serviceError = (message: string, status: number, presetName?: string): Ser
   if (presetName) err.presetName = presetName
   return err
 }
+
+const isNameTakenError = (e: unknown): boolean =>
+  isNameConflictError(e) || (typeof e === 'object' && e !== null && 'status' in e && e.status === 409)
 
 const isDuplicateKeyError = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && 'code' in e && (e as { code: number }).code === 11000
@@ -167,8 +170,9 @@ export class PresetService {
     try {
       return await this.save(params)
     } catch (err) {
-      // Another tour save of the account landed since the check: this one goes by the plan.
-      if (params.tourSave && isTourSaveTakenError(err)) return this.save(params)
+      // Another tour save of the account landed since the check: this one goes by the plan. It can be this same one sent twice at once,
+      // which breaks the name too: the second try finds it saved. A name that really is taken is refused again.
+      if (params.tourSave && (isTourSaveTakenError(err) || isNameTakenError(err))) return this.save(params)
       throw err
     }
   }
