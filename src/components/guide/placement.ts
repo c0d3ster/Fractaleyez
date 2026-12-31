@@ -2,6 +2,7 @@ import type { Rect } from '../mobile/shellChrome'
 
 // Where the eye and its bubble go, from measured rects, kept free of the DOM so it can be tested. Everything is in px from the page's top
 // left. The eye is beside the bubble, so the tail is on the bubble's left or right, except at the welcome, where it is over it.
+// Also how far the menu scrolls to show what the eye points at.
 
 export type { Rect }
 export type Point = { x: number; y: number }
@@ -46,14 +47,14 @@ export const bubbleWidth = (viewport: Rect, eyeWidth: number, phone: boolean): n
 export const centeredBubbleWidth = (viewport: Rect): number =>
   Math.max(0, Math.min(BUBBLE_WIDTH, viewport.right - viewport.left - DESKTOP_MARGIN_PX * 2))
 
-/** In the middle of the screen, the bubble under the eye: the welcome, on every device. */
+/** The eye in the middle of the screen and the bubble under it, both moved up only for a bubble with no room there: the welcome, on every device. */
 export const placeAtCenter = ({ viewport, eye, bubble }: Omit<DesktopInput, 'target'>): Placement => {
   const top = viewport.top + DESKTOP_MARGIN_PX
-  const room = Math.max(0, viewport.bottom - DESKTOP_MARGIN_PX - top)
+  const bottom = viewport.bottom - DESKTOP_MARGIN_PX
   const middle = (viewport.left + viewport.right) / 2
-  const maxHeight = Math.max(0, room - eye.height - TAIL_GAP_PX)
-  const height = eye.height + (bubble ? TAIL_GAP_PX + Math.min(bubble.height, maxHeight) : 0)
-  const y = top + Math.max(0, (room - height) / 2)
+  const maxHeight = Math.max(0, bottom - top - eye.height - TAIL_GAP_PX)
+  const under = bubble ? TAIL_GAP_PX + Math.min(bubble.height, maxHeight) : 0
+  const y = Math.max(top, Math.min((viewport.top + viewport.bottom - eye.height) / 2, bottom - under - eye.height))
   return {
     eye: { x: middle - eye.width / 2, y },
     bubble: bubble && { x: middle - bubble.width / 2, y: y + eye.height + TAIL_GAP_PX, maxHeight, tail: { side: 'top' } },
@@ -77,13 +78,16 @@ export type DesktopInput = {
   eye: Size
   /** The bubble as measured, or null for the eye alone. */
   bubble: Size | null
-  /** What the step points at. Null, or off the screen, puts the guide at the bottom middle. */
+  /** What the step points at. Null, or off the screen, puts the eye at the bottom of the center line. */
   target: Rect | null
 }
 
+/** How far the eye's middle is over the bottom while it points at nothing. A taller bubble reaches up from there, so the eye stays where it is. */
+export const REST_LIFT_PX = 70
+
 /**
  * Beside the target: on its right, else its left, else under or over it, and never past the viewport's edges. With room nowhere, on the
- * side with the most of it or at the bottom middle, whichever covers less of the target.
+ * side with the most of it or on the center line, whichever covers less of the target.
  */
 export const placeOnDesktop = ({ viewport, eye, bubble, target }: DesktopInput): Placement => {
   const left = viewport.left + DESKTOP_MARGIN_PX
@@ -113,8 +117,8 @@ export const placeOnDesktop = ({ viewport, eye, bubble, target }: DesktopInput):
     }
   }
 
-  const bottomMiddle = (): Placement => place((left + right - width) / 2, bottom - height / 2, 'left')
-  if (!target || !isOnScreen(target, viewport)) return bottomMiddle()
+  const atRest = (): Placement => place((left + right - eye.width) / 2, bottom - REST_LIFT_PX, 'left')
+  if (!target || !isOnScreen(target, viewport)) return atRest()
 
   // Only what shows of it counts, so a long section scrolled half away is still pointed at where it can be seen.
   const seen: Rect = {
@@ -137,7 +141,7 @@ export const placeOnDesktop = ({ viewport, eye, bubble, target }: DesktopInput):
   const beside = right - seen.right >= seen.left - left
     ? place(seen.right + TARGET_GAP_PX, middle, 'left')
     : place(seen.left - TARGET_GAP_PX - width, middle, 'right')
-  const below = bottomMiddle()
+  const below = atRest()
   return covered(below) < covered(beside) ? below : beside
 }
 
@@ -172,9 +176,27 @@ export const placeOnPhone = ({ viewport, eye, bubble, sheetTop, dockTop, obstacl
   return { eye: eyePoint, bubble: { x, y, maxHeight, tail: { side: 'left', y: tailY(eyePoint.y + eye.height / 2, y, height) } } }
 }
 
-/** Farther than this in one go is a move to somewhere else, which fades with reduced motion; less is following a scroll. */
+/** Farther than this in one go is a move to somewhere else, which fades with reduced motion. */
 const HOP_PX = 60
 
 export const isHop = (from: Placement, to: Placement): boolean => Math.hypot(to.eye.x - from.eye.x, to.eye.y - from.eye.y) > HOP_PX
 
 export const samePlacement = (a: Placement, b: Placement): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+export type Span = { top: number; bottom: number }
+
+/** How far from the edges of the menu a control has to be to count as in view. */
+export const REVEAL_MARGIN_PX = 24
+
+/**
+ * How far to scroll what shows through `frame` so that a control is properly in view: into the middle, or from its top when it is too tall
+ * for that. 0 when it is in view already.
+ */
+export const revealScroll = (control: Span, frame: Span): number => {
+  const top = frame.top + REVEAL_MARGIN_PX
+  const bottom = frame.bottom - REVEAL_MARGIN_PX
+  const height = control.bottom - control.top
+  if (height > bottom - top) return control.top <= top && control.bottom >= bottom ? 0 : control.top - top
+  if (control.top >= top && control.bottom <= bottom) return 0
+  return control.top - (frame.top + frame.bottom - height) / 2
+}
