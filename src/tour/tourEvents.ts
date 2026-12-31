@@ -4,8 +4,8 @@ import type { EffectSwitchKey } from '../config/effects'
 // What a visitor does, for the tour to follow. Fed where the input arrives (ConfigProvider's actions, the steering, the microphone), in both
 // shells and the pop-out alike. What the app does by itself (a preset load, a reset, the tour's own layer setup) is not in it.
 
-/** shape: a named fractal shape, the Tour slider or the Shape pad. */
-export type TourPick = 'fractalType' | 'shape' | 'orbitType' | 'sprite' | 'logoType' | 'logo' | 'clip' | 'camera' | 'palette'
+/** shape: a named fractal shape. glide: one from the Morph slider or the Shape pad. knob: one of the orbit's five. region: where a layer shows. */
+export type TourPick = 'fractalType' | 'shape' | 'glide' | 'orbitType' | 'sprite' | 'knob' | 'logoType' | 'logo' | 'clip' | 'camera' | 'region' | 'palette'
 /** unavailable: no microphone, or one that can't be opened or routed. */
 export type MicOutcome = 'granted' | 'denied' | 'unavailable'
 export type SteerInput = 'mouse' | 'keys' | 'touch' | 'wheel' | 'pad'

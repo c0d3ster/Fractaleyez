@@ -4,6 +4,8 @@ import './LayerRegionButton.css'
 
 import { AppConfig, LayerId, LayerRegion } from '../../config/configDefaults'
 import { isFeatureEnabled } from '../../config/featureFlags'
+import { layerType } from '../../config/layers'
+import { tourTarget } from '../../tour/tourTargets'
 import { peopleSourceKind } from '../../visualization/layers/plan'
 import { useConfigContext } from './context/ConfigProvider'
 import { presetBaselineStore, useConfigSelector } from './context/useConfigSelector'
@@ -67,6 +69,7 @@ export const LayerRegionButton = ({ layerId, label, region, off = false }: Layer
       type='button'
       className={classNames('layer-region', { 'layer-region--off': off })}
       data-region={region}
+      {...tourTarget(`region-${layerType(layerId)}`)}
       aria-label={[regionButtonLabel(label, region), notice].filter(Boolean).join('. ')}
       {...info(notice ?? regionInfo(region))}
       onClick={click}

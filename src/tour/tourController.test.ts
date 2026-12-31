@@ -58,7 +58,29 @@ describe('TourController', () => {
     expect(tour.getSnapshot().status).toBe('done')
   })
 
-  it('walks the beats of a step before the next step', () => {
+  it('goes to the next step with Next whichever part is up, for parts that are done rather than read', () => {
+    const { tour, goTo, stepId } = setup()
+    ;[0, 1, 2].forEach((beat) => {
+      goTo('fractal')
+      tour.showPart(beat)
+      expect(tour.getSnapshot().beat).toBe(beat)
+      tour.next()
+      expect(stepId()).toBe('orbit')
+      expect(tour.getSnapshot().beat).toBe(0)
+    })
+  })
+
+  it('shows only parts the step has, and only during a tour', () => {
+    const { tour, goTo } = setup()
+    tour.showPart(1)
+    expect(tour.getSnapshot().beat).toBe(0)
+    goTo('fractal')
+    tour.showPart(3)
+    tour.showPart(-1)
+    expect(tour.getSnapshot().beat).toBe(0)
+  })
+
+  it('walks the lines that are only read before the next step', () => {
     const { tour, goTo } = setup()
     goTo('layers')
     expect(tour.getSnapshot().beat).toBe(0)
@@ -106,7 +128,7 @@ describe('TourController', () => {
     tour.restart()
     expect(listener).toHaveBeenCalledTimes(1)
     const before = tour.getSnapshot()
-    tour.handle({ type: 'steer', input: 'mouse' })
+    tour.handle({ type: 'layer', layer: 'orbit', on: true })
     tour.dismiss()
     expect(listener).toHaveBeenCalledTimes(1)
     expect(tour.getSnapshot()).toBe(before)
@@ -365,6 +387,7 @@ describe('when a step is done', () => {
 
   it.each([
     ['fractal', 'shape'],
+    ['fractal', 'glide'],
     ['orbit', 'sprite'],
     ['logo', 'logo'],
     ['video', 'clip'],
@@ -390,11 +413,10 @@ describe('when a step is done', () => {
     // Blocked: the clips are back, and one of them still counts.
     expect(isDoneAfter({ type: 'camera', isLive: false })).toBe(false)
     expect(isDoneAfter({ type: 'camera', isLive: true })).toBe(true)
-    expect(tour.getSnapshot().step.waitsAfter).toEqual(['camera'])
     goTo('video')
     expect(isDoneAfter({ type: 'pick', pick: 'camera' }, { type: 'pick', pick: 'clip' })).toBe(true)
-    // Nothing left to wait for: the clip took the camera's place.
-    expect([...tour.getSnapshot().picks]).toEqual(['clip'])
+    // The clip took the camera's place.
+    expect([...tour.getSnapshot().progress.picks]).toEqual(['clip'])
   })
 
   it('video: an open camera nobody chose is not a pick', () => {
@@ -404,13 +426,20 @@ describe('when a step is done', () => {
     expect(isDoneAfter({ type: 'camera', isLive: true })).toBe(false)
   })
 
-  it('shows what was picked during the step', () => {
-    const { tour, goTo } = setup()
+  it('shows what was picked during the step, also once it is done', () => {
+    const { tour, on, goTo } = setup()
+    on.add('fractal')
     goTo('fractal')
-    tour.handle({ type: 'pick', pick: 'fractalType' })
-    expect([...tour.getSnapshot().picks]).toEqual(['fractalType'])
+    tour.handle({ type: 'pick', pick: 'shape' })
+    const { progress } = tour.getSnapshot()
+    expect([...progress.picks]).toEqual(['shape'])
+    tour.handle({ type: 'pick', pick: 'shape' })
+    expect(tour.getSnapshot().progress).toBe(progress)
+    tour.handle({ type: 'pick', pick: 'glide' })
+    expect(tour.getSnapshot()).toMatchObject({ isStepDone: true, stepIndex: 1 })
+    expect([...tour.getSnapshot().progress.picks]).toEqual(['shape', 'glide'])
     tour.next()
-    expect(tour.getSnapshot().picks.size).toBe(0)
+    expect(tour.getSnapshot().progress.picks.size).toBe(0)
   })
 
   it('knows a microphone that was answered before the tour', () => {
@@ -446,27 +475,29 @@ describe('when a step is done', () => {
     const { tour, goTo } = setup()
     goTo('effects')
     tour.handle({ type: 'effect', effect: 'glow', on: true })
-    const first = tour.getSnapshot().lastEffect
+    const readLast = (): { effect: string } | null => tour.getSnapshot().progress.lastEffect
+    const first = readLast()
     expect(first).toEqual({ effect: 'glow' })
     tour.handle({ type: 'effect', effect: 'glow', on: false })
-    expect(tour.getSnapshot().lastEffect).not.toBe(first)
-    expect(tour.getSnapshot().hasTriedEffects).toBe(false)
+    expect(readLast()).toEqual({ effect: 'glow' })
+    expect(readLast()).not.toBe(first)
     tour.handle({ type: 'pick', pick: 'palette' })
-    expect(tour.getSnapshot().lastEffect).toBeNull()
+    expect(readLast()).toBeNull()
     tour.handle({ type: 'effect', effect: 'cyclone', on: true })
-    expect(tour.getSnapshot()).toMatchObject({ hasTriedEffects: true, isStepDone: true })
+    expect(tour.getSnapshot().isStepDone).toBe(true)
     tour.handle({ type: 'effect', effect: 'shockwave', on: true })
-    expect(tour.getSnapshot()).toMatchObject({ lastEffect: { effect: 'shockwave' }, isStepDone: true })
+    expect(readLast()).toEqual({ effect: 'shockwave' })
+    expect(tour.getSnapshot().isStepDone).toBe(true)
     tour.next()
-    expect(tour.getSnapshot()).toMatchObject({ lastEffect: null, hasTriedEffects: false, isStepDone: false })
+    expect(readLast()).toBeNull()
+    expect(tour.getSnapshot().isStepDone).toBe(false)
   })
 
-  it.each(['mouse', 'keys', 'touch', 'wheel', 'pad'] as const)('steering: on the first input (%s), and it then waits for Next', (input) => {
+  it.each(['mouse', 'keys', 'touch', 'wheel', 'pad'] as const)('steering: on the first input (%s)', (input) => {
     const { tour, goTo, isDoneAfter } = setup()
     goTo('steering')
     expect(tour.getSnapshot().isStepDone).toBe(false)
     expect(isDoneAfter({ type: 'steer', input })).toBe(true)
-    expect(tour.getSnapshot().step).toMatchObject({ id: 'steering', waitsForNext: true })
   })
 
   it('counts only what happens during the step', () => {
@@ -481,5 +512,10 @@ describe('when a step is done', () => {
 
   it('the rest only end with Next', () => {
     expect(TOUR_STEPS.filter(({ isDone }) => !isDone).map(({ id }) => id)).toEqual(['layers', 'setup', 'save'])
+  })
+
+  it('moves on by itself only from the sound and the steering, and has Next all along but on the steering', () => {
+    expect(TOUR_STEPS.filter(({ movesOnAfterMs }) => movesOnAfterMs !== undefined).map(({ id }) => id)).toEqual(['sound', 'steering'])
+    expect(TOUR_STEPS.filter(({ waitsForTask }) => waitsForTask).map(({ id }) => id)).toEqual(['steering'])
   })
 })

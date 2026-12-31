@@ -3,20 +3,23 @@ import { ALL_EFFECT_KEYS } from '../config/effects'
 import { isTypeOn } from '../config/layerStack'
 import { LAYER_REGISTRY } from '../config/layers'
 import { isLiveClip } from '../config/video.config'
+import { ORBIT_KNOBS } from '../visualization/orbit-types'
 import type { TourEvent, TourPick } from './tourEvents'
 
 // Which config changes are something the tour follows. ConfigProvider asks as it makes them.
 
 const PICK_ITEMS: Readonly<Record<string, TourPick>> = {
   'fractal.family': 'fractalType',
-  'fractal.tour': 'shape',
+  // Morph. A named shape moves it too and says so itself (ShapePad).
+  'fractal.tour': 'glide',
   'orbit.kind': 'orbitType',
+  ...Object.fromEntries(ORBIT_KNOBS.map((knob) => [`orbit.${knob}`, 'knob' as const])),
   'logo.type': 'logoType',
 }
 
 const LAYER_TYPES: readonly LayerType[] = Object.values(LAYER_REGISTRY).map(({ key }) => key)
 
-/** One config item set by its control: a Type, a shape or an effect's switch. Null for the rest. */
+/** One config item set by its control: a Type, Morph, an orbit knob or an effect's switch. Null for the rest. */
 export const itemEvent = (category: string, item: string, value: string | boolean | number): TourEvent | null => {
   if (category === 'effects') {
     const effect = ALL_EFFECT_KEYS.find((key) => key === item)

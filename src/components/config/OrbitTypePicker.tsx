@@ -120,9 +120,10 @@ const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePi
     const knobs = Object.fromEntries(ORBIT_KNOBS.map((knob) => [knob, orbit[knob].value])) as OrbitParams
     const next = knobsAfterSwitch(getOrbitType(orbit.kind.value), to, knobs, DEFAULT_KNOB_NAMES)
     updateConfigItem('orbit', 'kind', index)
-    ORBIT_KNOBS.forEach((knob) => {
+    // The Type sets these, not the visitor.
+    tourEvents.mute(() => ORBIT_KNOBS.forEach((knob) => {
       if (next[knob] !== knobs[knob]) updateConfigItem('orbit', knob, next[knob])
-    })
+    }))
   }, [updateConfigItem])
   const { pick, pickerProps } = useOptionLock('orbitType')
   const handlePick = useCallback((index: number): void => pick({

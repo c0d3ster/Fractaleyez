@@ -5,6 +5,7 @@ import { micRequest } from '../../audioanalysis/mic-request'
 import { bootLoader } from '../../loader'
 import { tour, type TourSnapshot } from '../../tour'
 import { stepAdvance } from '../../tour/stepAdvance'
+import { countOf, isTaskDone, type PartOffer } from '../../tour/tourPlaces'
 import { tourEvents } from '../../tour/tourEvents'
 import type { EyeGuideHandle } from './EyeGuide'
 import { EyeGuide, loadEyeGuide } from './lazyEyeGuide'
@@ -12,13 +13,13 @@ import type { SpeechBubbleProps } from './SpeechBubble'
 import { Spotlight } from './Spotlight'
 import { closeMenu } from '../mobile/menuBus'
 import { closeSidebar } from '../sidebar/sidebarBus'
-import { useMobileShell } from '../../utils/useMobileShell'
 import { useBowOut } from './useBowOut'
 import { useEffectNote } from './useEffectNote'
 import { useSaveStep } from './useSaveStep'
 import { useSetupStep } from './useSetupStep'
 import { useSoundStep } from './useSoundStep'
-import { READ_EFFECT_MS, useStepPlace } from './useStepPlace'
+import { useStepPart } from './useStepPart'
+import { useStepPlace } from './useStepPlace'
 import { useTourCamera } from './useTourCamera'
 import { useTourLayers } from './useTourLayers'
 import { useVisualUp } from './useVisualUp'
@@ -28,10 +29,8 @@ const { handOff } = bootLoader
 
 const FAREWELL = 'As you wish. The visual is yours to wander. Come find me whenever you want a guide.'
 const GOODBYE = 'Your third eye stays open. Come back anytime.'
-/** How long a finished step stays, so what the visitor just did is seen before the next one. */
-const DONE_MS = 1200
-/** The first beat can be heard the moment the eye shows, so its line stays long enough to be read. */
-const SOUND_LINE_MS = 3000
+/** Once a step's task is done, on those that wait for Next. */
+const PRAISE = 'Nice. Keep playing, or press Next.'
 
 /** Ends the tour, on the visual. Skipped before the microphone was asked for, this click asks, so there is sound to wander with. */
 const skip = (): void => {
@@ -42,18 +41,18 @@ const skip = (): void => {
   closeSidebar()
 }
 
-const bubbleOf = ({ status, stepIndex, step, beat, isStepDone }: TourSnapshot, isPhone: boolean): SpeechBubbleProps => {
+const bubbleOf = (snapshot: TourSnapshot, offer: PartOffer, said: Pick<SpeechBubbleProps, 'line' | 'hint' | 'note'>): SpeechBubbleProps => {
+  const { status, stepIndex, step, beat, isStepDone } = snapshot
   if (status === 'skipped') return { line: FAREWELL, primary: { label: 'Got it', onClick: tour.dismiss } }
   if (status === 'bowOut') return { line: GOODBYE }
-  const lines = (isPhone ? step.onPhone?.lines : undefined) ?? step.lines
-  const isLastBeat = beat === step.lines.length - 1
+  const isLastPart = beat === step.parts.length - 1
   return {
     name: step.name,
     step: { number: stepIndex + 1, total: tour.stepCount },
-    beat: step.lines.length > 1 ? { number: beat + 1, total: step.lines.length } : undefined,
-    line: lines[beat] ?? lines[0],
-    primary: step.waitsForNext && !isStepDone ? undefined : { label: (isLastBeat ? step.lastLabel : undefined) ?? 'Next', onClick: () => stepAdvance.press(tour.next) },
+    beat: countOf(snapshot, offer),
+    primary: step.waitsForTask && !isStepDone ? undefined : { label: (isLastPart ? step.lastLabel : undefined) ?? 'Next', onClick: () => stepAdvance.press(tour.next) },
     onSkip: skip,
+    ...said,
   }
 }
 
@@ -66,7 +65,7 @@ export const TourGuide = (): React.ReactElement | null => {
   const guideRef = useRef<EyeGuideHandle>(null)
   useTourLayers()
 
-  const { status, step, isStepDone, run, picks, lastEffect } = snapshot
+  const { status, step, beat, isStepDone, run, progress: { picks } } = snapshot
   const isActive = status === 'active'
   const isBowOut = status === 'bowOut'
   const isShown = isActive || status === 'skipped' || isBowOut
@@ -75,19 +74,23 @@ export const TourGuide = (): React.ReactElement | null => {
   const isUp = isShown && isLoaded && welcome === 'off' && (!isBowOut || isVisualUp)
   const isLeaving = useBowOut(isBowOut && isUp, guideRef)
 
-  const isPhone = useMobileShell()
-  const { spot, hint, line: placeLine } = useStepPlace(snapshot)
+  // Nothing is heard or moves on before the visitor can see the eye.
+  const isOnScreen = isActive && isLoaded && welcome === 'off'
+  const offer = useStepPart(snapshot, isOnScreen)
+  const { spot, beside, line, hint, note } = useStepPlace(snapshot)
   const effectNote = useEffectNote(snapshot)
   const setup = useSetupStep(snapshot)
   const sound = useSoundStep(snapshot)
   const save = useSaveStep(snapshot)
   const cameraProblem = useTourCamera(isActive && step.id === 'video')
-  // A description gives way to the next place's line once it was read.
-  const line = effectNote && (effectNote.isFresh || placeLine === undefined) ? effectNote.text : placeLine
+  const isDone = isTaskDone(snapshot)
+  // With the task done there is nothing left to find.
+  const said = isDone && step.movesOnAfterMs === undefined ? { line: PRAISE } : { line, hint, note }
+  // An effect's description gives way to what comes next once it was read.
+  const isTelling = effectNote !== null && (effectNote.isFresh || (beat === 0 && !isDone))
   const bubble: SpeechBubbleProps = {
-    ...bubbleOf(snapshot, isPhone),
-    ...(line !== undefined && { line }),
-    hint: isActive && cameraProblem !== null && picks.has('camera') ? `${cameraProblem}. Pick a clip, or try the camera again.` : hint,
+    ...bubbleOf(snapshot, offer, isTelling ? { ...said, line: effectNote.text } : said),
+    ...(isActive && cameraProblem !== null && picks.has('camera') && { hint: `${cameraProblem}. Pick a clip, or try the camera again.` }),
     ...sound,
     ...setup,
     ...save?.bubble,
@@ -102,8 +105,6 @@ export const TourGuide = (): React.ReactElement | null => {
     })
   }, [isShown, isLoaded])
 
-  // Nothing is heard or moves on before the visitor can see the eye.
-  const isOnScreen = isActive && isLoaded && welcome === 'off'
   useEffect(() => (isActive ? stepAdvance.watch(window) : undefined), [isActive])
 
   const listensForBeat = isOnScreen && step.id === 'sound'
@@ -112,24 +113,21 @@ export const TourGuide = (): React.ReactElement | null => {
     return audioAnalysis.beatMonitor.subscribe(() => tourEvents.emit({ type: 'beat' }))
   }, [listensForBeat])
 
-  const hasNote = effectNote !== null
-  const waits = step.waitsForNext === true || step.waitsAfter?.some((pick) => picks.has(pick)) === true
   useEffect(() => {
-    if (isActive && isStepDone) guideRef.current?.blink()
-  }, [isActive, isStepDone, step, run])
+    if (isActive && isDone) guideRef.current?.blink()
+  }, [isActive, isDone, step, run])
   useEffect(() => {
-    if (!isOnScreen || !isStepDone || waits) return undefined
-    const delayMs = step.id === 'sound' ? SOUND_LINE_MS : hasNote ? READ_EFFECT_MS : DONE_MS
-    return stepAdvance.after(delayMs, tour.next)
-  }, [isOnScreen, isStepDone, waits, step, run, hasNote, lastEffect])
+    if (!isOnScreen || !isStepDone || step.movesOnAfterMs === undefined) return undefined
+    return stepAdvance.after(step.movesOnAfterMs, tour.next)
+  }, [isOnScreen, isStepDone, step, run])
 
   if (!isUp) return null
   return (
     <>
       <div className={`tour-guide${isLeaving ? ' tour-guide--leaving' : ''}`}>
-        {spot && <Spotlight key={spot.target} {...spot.rect} />}
+        {spot?.rect && <Spotlight key={spot.target} {...spot.rect} />}
         <Suspense fallback={null}>
-          <EyeGuide ref={guideRef} target={spot?.target} bubble={bubble} />
+          <EyeGuide ref={guideRef} beside={beside} bubble={bubble} />
         </Suspense>
       </div>
       {save?.sheet}

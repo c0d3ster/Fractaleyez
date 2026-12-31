@@ -19,12 +19,20 @@ export type TourTarget =
   | `tab-${LayerType}-${LayerSubTab}`
   /** A layer's blend picker and region. */
   | `blend-${LayerType}`
+  /** The button that says where a layer shows. */
+  | `region-${LayerType}`
   | `types-${'fractal' | 'orbit' | 'logo'}`
   | 'shapes'
+  /** The Morph slider and the Shape pad. */
+  | 'morph'
   | 'sprites'
+  /** The orbit's five knobs. */
+  | 'knobs'
   | 'logo-images'
   | 'clips'
   | 'camera'
+  /** The User section's pad, which shows where the camera is. */
+  | 'camera-pad'
   | 'effects'
   | 'palettes'
   | 'save'

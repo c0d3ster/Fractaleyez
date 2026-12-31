@@ -1,8 +1,12 @@
 import clipFocus from '../../config/clipFocus.json'
+import { clipOutlinesUrl, isLiveClip } from '../../config/video.config'
 
 type Focus = { rate: number; path: readonly number[] }
 
 const FOCUS: ReadonlyMap<string, Focus> = new Map(Object.entries(clipFocus))
+
+/** Whether somebody may be seen in it: the camera, a built-in clip with somebody in it, or a clip nobody has looked through yet. */
+export const showsPeople = (clip: string): boolean => isLiveClip(clip) || FOCUS.has(clip) || clipOutlinesUrl(clip) === null
 
 /** Where the largest person in a built-in clip is at this time, as a share of its width, smoothed to be followed. Null for a clip with nobody in it. */
 export const focusAt = (clip: string, seconds: number): number | null => {

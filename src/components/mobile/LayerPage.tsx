@@ -105,12 +105,14 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: Lay
 const FractalShape = (): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   return (
-    <FractalTypeKnobs>
-      <div className='sheet-slider'>
-        <ConfigSectionItems name='fractal' only={['tour']} onChange={updateConfigItem} />
-      </div>
-      <ShapePad compact />
-    </FractalTypeKnobs>
+    <div className='layer-page__shape' {...tourTarget('morph')}>
+      <FractalTypeKnobs>
+        <div className='sheet-slider'>
+          <ConfigSectionItems name='fractal' only={['tour']} onChange={updateConfigItem} />
+        </div>
+        <ShapePad compact />
+      </FractalTypeKnobs>
+    </div>
   )
 }
 
@@ -197,7 +199,9 @@ const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | n
     return (
       <>
         <OrbitTypePicker compact />
-        <OrbitTypeKnobs><OneSliderSection {...ONE_SLIDER_SETS.orbitShape} /></OrbitTypeKnobs>
+        <div {...tourTarget('knobs')}>
+          <OrbitTypeKnobs><OneSliderSection {...ONE_SLIDER_SETS.orbitShape} /></OrbitTypeKnobs>
+        </div>
       </>
     )
   case 'logo':

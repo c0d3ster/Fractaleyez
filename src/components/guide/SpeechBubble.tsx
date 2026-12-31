@@ -15,6 +15,8 @@ export type SpeechBubbleProps = {
   line: string
   /** A smaller line under it: how to do what it asks. */
   hint?: string
+  /** One more small line: where what it points at is. */
+  note?: string
   /** The main button, for as long as the step offers one. */
   primary?: { label: string; onClick: () => void; /** Takes the focus when the bubble shows. */ takesFocus?: boolean }
   /** A second button, on a row of its own over the others. */
@@ -30,7 +32,7 @@ export type SpeechBubbleProps = {
 }
 
 /** What the eye says, with its step and buttons. EyeGuide places it and gives it its tail. */
-export const SpeechBubble = ({ name, step, beat, line, hint, primary, secondary, option, form, skipLabel = 'Skip tour', onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
+export const SpeechBubble = ({ name, step, beat, line, hint, note, primary, secondary, option, form, skipLabel = 'Skip tour', onSkip, tail, hushed = false }: SpeechBubbleProps & { tail?: BubblePlace['tail']; hushed?: boolean }): React.ReactElement => {
   const lineId = useId()
   const primaryRef = useRef<HTMLButtonElement>(null)
   const takesFocus = !hushed && primary?.takesFocus === true
@@ -58,6 +60,7 @@ export const SpeechBubble = ({ name, step, beat, line, hint, primary, secondary,
       )}
       <p id={lineId} className='speech-bubble__line' aria-live='polite'>{line}</p>
       {hint && <p className='speech-bubble__hint' aria-live='polite'>{hint}</p>}
+      {note && <p className='speech-bubble__hint speech-bubble__note'>{note}</p>}
       {secondary && <button type='button' className='speech-bubble__secondary' onClick={secondary.onClick}>{secondary.label}</button>}
       {option && (
         <label className='speech-bubble__option'>

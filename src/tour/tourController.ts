@@ -1,8 +1,8 @@
 import type { LayerType } from '../config/configDefaults'
 import type { TrackEvent } from './analytics'
-import type { MicOutcome, TourEvent, TourEvents, TourPick } from './tourEvents'
+import type { MicOutcome, TourEvent, TourEvents } from './tourEvents'
 import type { TourUnlock } from './tourUnlock'
-import { hasTriedEffects, NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
+import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
 
 /** Set once this browser has started a tour. */
 export const TOUR_TAKEN_KEY = 'tourTaken'
@@ -17,14 +17,11 @@ export type TourSnapshot = {
   status: TourStatus
   stepIndex: number
   step: TourStep
-  /** Which of the step's lines it is on. */
+  /** Which of the step's parts it is on. */
   beat: number
   isStepDone: boolean
-  /** What was picked since the step started. */
-  picks: ReadonlySet<TourPick>
-  /** Whether enough effects were tried during the step. */
-  hasTriedEffects: boolean
-  lastEffect: StepProgress['lastEffect']
+  /** What was done since the step started. */
+  progress: StepProgress
   /** The last answer to a microphone request on this page. */
   mic: MicOutcome | null
   /** Counts the starts, so a restart shows even when the step stays the first. */
@@ -57,13 +54,12 @@ export type TourControllerDeps = {
 export class TourController {
   private readonly steps: readonly TourStep[]
   private readonly listeners = new Set<() => void>()
-  private progress: StepProgress = NO_PROGRESS
   private snapshot: TourSnapshot
   private stopEvents: (() => void) | null = null
 
   constructor(private readonly deps: TourControllerDeps) {
     this.steps = deps.steps ?? TOUR_STEPS
-    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks, hasTriedEffects: false, lastEffect: null, mic: null, run: 0, isFirstTour: false }
+    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, progress: NO_PROGRESS, mic: null, run: 0, isFirstTour: false }
   }
 
   get stepCount(): number {
@@ -87,16 +83,22 @@ export class TourController {
     this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour, mic: this.deps.readMic?.() ?? this.snapshot.mic })
   }
 
-  /** The next beat, the next step after the last beat, or the bow out after the last step. */
+  /** The next step, or the bow out after the last one. A part that is only read (the layers step's) goes on to the step's next one first. */
   next = (): void => {
-    const { status, stepIndex, step, beat } = this.snapshot
+    const { status, stepIndex, step: { parts }, beat } = this.snapshot
     if (status !== 'active') return
-    if (beat + 1 < step.lines.length) {
+    if (parts[beat]?.isOver === undefined && beat + 1 < parts.length) {
       this.update({ beat: beat + 1 })
       return
     }
     this.trackLeaving()
     this.nextStep(stepIndex)
+  }
+
+  /** Has the step ask for another of its parts (`wantedBeat`). */
+  showPart = (beat: number): void => {
+    const { status, step: { parts }, beat: current } = this.snapshot
+    if (status === 'active' && beat !== current && beat in parts) this.update({ beat })
   }
 
   /** Ends the tour early, or turns it down before it started (the welcome). */
@@ -139,21 +141,19 @@ export class TourController {
 
   handle = (event: TourEvent): void => {
     if (event.type === 'mic' && event.outcome !== this.snapshot.mic) this.update({ mic: event.outcome })
-    const { status, step, isStepDone, mic } = this.snapshot
-    // A step that is done stays done; another effect is still told about while it is up.
-    if (status !== 'active' || (isStepDone && event.type !== 'effect')) return
-    this.progress = withEvent(this.progress, event)
-    const { picks, lastEffect } = this.progress
-    const isDone = isStepDone || (step.isDone?.({ ...this.progress, mic, isLayerOn: this.deps.isLayerOn }) ?? false)
-    const { snapshot } = this
-    if (isDone === snapshot.isStepDone && picks === snapshot.picks && lastEffect === snapshot.lastEffect) return
-    if (isDone && !isStepDone) this.deps.track?.({ name: 'Tour step completed', step: step.id, run: this.runKind() })
-    this.update({ picks, lastEffect, hasTriedEffects: hasTriedEffects(this.progress), isStepDone: isDone })
+    const { status, step, isStepDone: wasDone, mic } = this.snapshot
+    if (status !== 'active') return
+    const progress = withEvent(this.snapshot.progress, event)
+    // A step that is done stays done.
+    const isStepDone = wasDone || (step.isDone?.({ ...progress, mic, isLayerOn: this.deps.isLayerOn }) ?? false)
+    if (isStepDone === wasDone && progress === this.snapshot.progress) return
+    if (!wasDone && isStepDone) this.deps.track?.({ name: 'Tour step completed', step: step.id, run: this.runKind() })
+    this.update({ progress, isStepDone })
   }
 
   private runKind = (): 'first' | 'replay' => (this.snapshot.isFirstTour ? 'first' : 'replay')
 
-  /** Next on a step's last beat. One that is done was reported as it got done. */
+  /** Next to another step. One that is done was reported as it got done. */
   private trackLeaving = (): void => {
     const { step, isStepDone } = this.snapshot
     if (isStepDone) return
@@ -172,8 +172,7 @@ export class TourController {
   private bowOut = (): void => this.enterStep(0, { status: 'bowOut' })
 
   private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}): void => {
-    this.progress = NO_PROGRESS
-    this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, picks: NO_PROGRESS.picks, hasTriedEffects: false, lastEffect: null })
+    this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, progress: NO_PROGRESS })
     const { status, step } = this.snapshot
     if (status === 'active') this.deps.track?.({ name: 'Tour step reached', step: step.id, run: this.runKind() })
   }

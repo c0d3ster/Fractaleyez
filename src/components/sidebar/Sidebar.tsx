@@ -12,7 +12,7 @@ import { readHotkey } from '../../config/hotkeys'
 import { bootLoader } from '../../loader'
 import { afterStartup, useAfterStartup } from '../../utils/afterStartup'
 import { tourTarget } from '../../tour/tourTargets'
-import { type SidebarSection, subscribeCloseSidebar, subscribeOpenSidebar } from './sidebarBus'
+import { type SidebarSection, subscribeCloseSidebar, subscribeOpenSidebar, subscribeUnfoldSection } from './sidebarBus'
 import { useSectionScroll } from './useSectionScroll'
 import { SLIDE_OUT_MS, shouldRenderConfigBody, canParkConfigBody } from './configBodyParking'
 
@@ -37,7 +37,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
   const [tabVisible, setTabVisible] = useState(true)
   const [prefill, setPrefill] = useState<PresetSelection | null>(null)
   const hideTimerRef = useRef<number | null>(null)
-  const { openCategories, toggleOpen, openCategory, closeCategories } = useOpenCategories(false)
+  const { openCategories, toggleOpen, openCategory, openAlongside, closeCategories } = useOpenCategories(false)
   // During a premium preview the controls are locked, but a section header still opens and closes its section so the config can be looked through.
   const peekSection = useCallback((header: HTMLElement): void => {
     if (header.matches(SUB_TAB)) {
@@ -76,6 +76,7 @@ const SidebarInner = ({ setConfigWindow, configWindowVisible }: SidebarProps): R
     else if (section !== 'presets') openCategory(section)
     scrollToSection(section)
   }), [openCategory, closeCategories, scrollToSection])
+  useEffect(() => subscribeUnfoldSection(openAlongside), [openAlongside])
   // One that was never open stays as it is, without the slide.
   useEffect(() => subscribeCloseSidebar(() => setSidebarVisible((prev) => prev && false)), [])
 

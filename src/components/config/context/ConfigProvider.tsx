@@ -885,6 +885,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
   const setLayerRegion = useCallback((id: LayerId, region: LayerRegion) => {
     changeLayerMeta(id, (layer) => (layer.region === region ? layer : { ...layer, region }))
+    tellTour({ type: 'pick', pick: 'region' })
   }, [changeLayerMeta])
 
   // Bridges for setting a layer's region and opacity from a script (scripts/bench).
