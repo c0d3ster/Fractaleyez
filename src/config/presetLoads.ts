@@ -7,3 +7,17 @@ export const presetLoadCount = (): number => loads
 export const countPresetLoad = (): void => {
   loads += 1
 }
+
+let keeping = false
+
+/** Runs `run` (a revert) so that it leaves a preset which is still loading to arrive, instead of dropping it. */
+export const keepingPresetLoad = (run: () => void): void => {
+  keeping = true
+  try {
+    run()
+  } finally {
+    keeping = false
+  }
+}
+
+export const isKeepingPresetLoad = (): boolean => keeping

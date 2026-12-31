@@ -51,8 +51,11 @@ export class PreviewTrial<Look> {
     return () => { this.listeners.delete(listener) }
   }
 
-  /** The look from before the preview, or null when none is running. It still runs while its prompt is up. */
-  getLook = (): Look | null => this.look
+  /**
+   * The look from before the preview, or null when none is running. It still runs while its prompt is up. Once a preset has loaded over
+   * the preview, that look is gone, and this is the one on screen.
+   */
+  getLook = (): Look | null => (this.look !== null && this.isReplaced() ? this.deps.snapshot() : this.look)
 
   /** False (nothing shown) when it was already previewed today. */
   start = ({ key, name, show, openPicker }: Trial): boolean => {
@@ -62,8 +65,8 @@ export class PreviewTrial<Look> {
     recordPreview(key)
     // First, so another preview has put its look back before this one takes its snapshot.
     lock.take(this.dismiss, openPicker)
-    // The look from before the first preview, kept across back-to-back previews.
-    if (this.look === null) {
+    // The look from before the first preview, kept across back-to-back previews, unless a preset has loaded since.
+    if (this.look === null || this.isReplaced()) {
       this.look = snapshot()
       this.loadsBefore = loadCount?.() ?? 0
     }
