@@ -26,7 +26,12 @@ export const useSoundStep = ({ status, step, run, mic }: TourSnapshot): Partial<
     micRequest.request('tour')
     setAskedRun(run)
   }
-  const goOnButton = goOn && { label: goOn, onClick: tour.next }
+  // Going on without ever asking still leaves the sound hint, to turn sound on later.
+  const leave = (): void => {
+    micRequest.standBy()
+    tour.next()
+  }
+  const goOnButton = goOn && { label: goOn, onClick: leave }
   return {
     ...(line !== undefined && { line }),
     primary: ask ? { label: ask, onClick: askForMic } : goOnButton,

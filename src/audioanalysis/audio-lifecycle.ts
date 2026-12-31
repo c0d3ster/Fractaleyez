@@ -57,6 +57,8 @@ const GESTURE_EVENTS = ['touchend', 'pointerup', 'click', 'keydown']
 const SETTLE_TIMEOUT_MS = 1000
 /** A refusal faster than this came with no prompt shown. */
 const QUICK_DENIAL_MS = 250
+/** Chromium's message for a prompt closed without an answer. No other browser says, and their permission state can't tell either. */
+const DISMISSED_MESSAGE = 'Permission dismissed'
 const GESTURE_OPTIONS: AddEventListenerOptions = { capture: true, passive: true }
 
 // A denied permission fails with NotAllowedError (SecurityError in older WebKit). No microphone, or no getUserMedia at all (a page not
@@ -65,6 +67,7 @@ const DENIED_ERRORS = new Set(['NotAllowedError', 'SecurityError'])
 const UNAVAILABLE_ERRORS = new Set(['NotFoundError', 'OverconstrainedError', 'TypeError'])
 
 const errorName = (error: unknown): string => (typeof error === 'object' && error !== null && 'name' in error ? String(error.name) : '')
+const errorMessage = (error: unknown): string => (typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '')
 
 export class AudioLifecycle<Mic extends LifecycleMic> {
   private mic: MicState = 'none'
@@ -111,7 +114,16 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     return true
   }
 
-  /** Whether the microphone has been asked for, at load or from a click. */
+  /** The visitor went on without sound before the microphone was asked for. Nothing is asked, but the lifecycle starts, so the sound
+   * hint (then its mute icon) shows and a press on it asks. */
+  standBy = (): void => {
+    if (this.started) return
+    this.started = true
+    this.settled = true
+    this.publish()
+  }
+
+  /** Whether the lifecycle has started: asked at load or from a click, or standing by. */
   isStarted = (): boolean => this.started
 
   /** A tap, a click or a key. Resumes the context and opens the microphone in this same call stack, with nothing awaited before either. */
@@ -184,7 +196,8 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
     this.visible = true
     if (this.started) {
       this.resumeContext()
-      if (this.wantsMicrophone()) this.connect()
+      // Never asked (standing by): coming back to the page doesn't prompt either.
+      if (this.mic !== 'none' && this.wantsMicrophone()) this.connect()
     }
     this.deps.resumeDrawing()
     this.publish()
@@ -266,7 +279,8 @@ export class AudioLifecycle<Mic extends LifecycleMic> {
         this.blocked = quick || permission === null || permission.state === 'denied'
         this.settle(false)
         this.publish()
-        this.deps.onMicOutcome?.(this.blocked ? 'denied' : 'dismissed')
+        // Safari's and Firefox's refusal for the page, and a block by the operating system, can read `prompt` or `granted`.
+        this.deps.onMicOutcome?.(!this.blocked && errorMessage(error) === DISMISSED_MESSAGE ? 'dismissed' : 'denied')
       }, () => {
         this.blocked = true
         this.settle(false)

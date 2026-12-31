@@ -5,6 +5,7 @@ import type { MicOutcome } from '../tour/tourEvents'
 export type MicRequester = {
   request: () => boolean
   start: () => boolean
+  standBy: () => void
 }
 
 // The microphone request for code outside main.ts (the plain-DOM loader, the UI chunk). On a first visit the microphone waits for it.
@@ -28,6 +29,10 @@ export const createMicRequest = (track?: (event: AnalyticsEvent) => void) => {
     /** Asks for it without a click, as at load, if nothing has asked yet. */
     startIfWaiting: (source?: MicSource): void => {
       noteAsked(requester?.start() ?? false, source)
+    },
+    /** Offers the microphone without asking for it, if nothing has asked yet. */
+    standBy: (): void => {
+      requester?.standBy()
     },
     /** Set by main.ts as each request ends. Returns the outcome: a dismissed prompt is a denial too, for everything but the report. */
     setAnswer: (answer: MicAnswer): MicOutcome => {
