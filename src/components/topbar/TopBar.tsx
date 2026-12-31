@@ -10,7 +10,8 @@ import { PROFILE_PAGES } from '../settings/profilePages'
 
 const TRIGGER_Y_PX = 100
 const HIDE_AFTER_Y_PX = 120
-const TRIGGER_X_FROM_RIGHT_PX = 200
+/** Wide enough for every button in the bar: a guest has two. */
+const TRIGGER_X_FROM_RIGHT_PX = 320
 
 export const TopBar = (): React.ReactElement => {
   const { isSignedIn, isLoaded } = useUser()
