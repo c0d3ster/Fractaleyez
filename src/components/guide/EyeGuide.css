@@ -167,7 +167,8 @@
 /* The only part that gives way when there is little room. */
 .speech-bubble__line {
   flex: 0 1 auto;
-  min-height: 0;
+  /* One line always shows, or there would be buttons with no question. */
+  min-height: 1.4em;
   margin: 0;
   overflow-y: auto;
   overscroll-behavior: contain;

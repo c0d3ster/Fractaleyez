@@ -152,10 +152,13 @@ export type PhoneInput = Omit<DesktopInput, 'target'> & {
 
 /** At the left, over the open sheet, else over the dock and its note, else at the bottom. */
 export const placeOnPhone = ({ viewport, eye, bubble, sheetTop, dockTop, obstacles }: PhoneInput): Placement => {
-  const shelf = sheetTop ?? (dockTop === null ? viewport.bottom : dockTop - DOCK_NOTE_ROOM_PX)
+  const ceiling = viewport.top + PHONE_MARGIN_PX
+  const overNote = dockTop === null ? viewport.bottom : dockTop - DOCK_NOTE_ROOM_PX
+  // A phone held sideways may not have room for both the bubble and the dock's note, and then the bubble covers the note.
+  const isTight = overNote - PHONE_MARGIN_PX - ceiling < MIN_BUBBLE_HEIGHT_PX
+  const shelf = sheetTop ?? (isTight ? dockTop ?? viewport.bottom : overNote)
   // The keyboard can cover the sheet, so never lower than what can be seen.
   const floor = Math.min(shelf, viewport.bottom) - PHONE_MARGIN_PX
-  const ceiling = viewport.top + PHONE_MARGIN_PX
   const eyePoint: Point = { x: viewport.left + PHONE_MARGIN_PX, y: Math.max(ceiling, floor - eye.height) }
   if (!bubble) return { eye: eyePoint, bubble: null }
 
