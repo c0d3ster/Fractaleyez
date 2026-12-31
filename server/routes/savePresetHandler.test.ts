@@ -97,6 +97,7 @@ describe('savePresetHandler', () => {
     const res = await post({ name: 'mine' })
     expect(res.statusCode).toBe(403)
     expect(res.body).toMatchObject({ code: 'premium_option', error: expect.stringContaining('an orbit type and a logo type') })
+    expect(res.body.error).toContain('Switch to a free one, turn those layers off, or upgrade to save it.')
   })
 
   it('still answers a quota refusal with its details', async () => {
