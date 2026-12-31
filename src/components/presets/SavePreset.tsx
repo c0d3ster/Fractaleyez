@@ -92,7 +92,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
       requestUpgrade(previewLockMessage())
       return
     }
-    // An overwrite is left to the server: the preset from the tour keeps the premium options it has.
+    // An overwrite is left to the server: a preset keeps the premium options it already uses.
     // As it would be stored: a hand-picked fractal shape is not in the live config.
     const lockedGroups = !isOverwrite && entitlements
       ? lockedGroupsIn(toStoredConfig(window.config, currentStart(window.config))).filter((group) => !includesGroup(entitlements.features, group))
