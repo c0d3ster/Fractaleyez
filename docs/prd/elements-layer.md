@@ -62,7 +62,7 @@ The global effects (Glow, Shockwave, Kaleidoscope) run on the composite, so they
 - **Motion.** The cloud comes toward the viewer on Speed and drifts sideways on Wind. Noise looks the same at every size, so the approach loops with no seam: fine detail fades in as the large shapes grow past the screen. At Speed 0 it holds still and only churns slowly.
 - **Knobs.** Intensity is cover, from a few wisps to a full sky. Size is the size of the billows. Reaction is how much the energy thickens it and how bright the beats light it. Wind is the drift. Distortion is the Haze blur.
 - **Parts.** Billows is the cloud itself. Haze is the thin mist between billows and the blur of the layers behind it (the same blur amount in the offset map that frost uses). Glow lights the cloud from inside on a beat, brightest in the thickest cloud, and falls under the flash limit below.
-- **Not this.** The ray-marched cloud picture (the folded 3D shape from the vision bench's load shader) is a fractal Type, not an element: it is a whole picture to fly into, with a Shape pad and a Tour. Clouds here is weather over the show. The two can share the noise code.
+- **Not this.** The ray-marched cloud picture (the folded 3D shape from the vision bench's load shader) is a fractal Type, not an element: it is a whole picture to fly into, with a Shape pad and a Morph slider. Clouds here is weather over the show. The two can share the noise code.
 
 ### Flash safety
 

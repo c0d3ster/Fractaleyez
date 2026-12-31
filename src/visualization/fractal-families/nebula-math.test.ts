@@ -295,7 +295,7 @@ describe('the nebula fold count', () => {
 
 describe('the nebula type', () => {
   const tour = nebulaFamily.tour
-  it('starts the Tour on 5 folds in the middle of the angles, and keeps the whole tour on the pad', () => {
+  it('starts the tour on 5 folds in the middle of the angles, and keeps the whole tour on the pad', () => {
     expect(tour).toHaveLength(101)
     expect(tour[50]![0]).toBeCloseTo(0.5, 9)
     expect(tour[50]![1]).toBe(5)
@@ -310,13 +310,13 @@ describe('the nebula type', () => {
     })
   })
 
-  it('gives each fold count a share of the Tour, fewest at the bottom: 1 fold the bottom 3, the others about 14 each', () => {
+  it('gives each fold count a share of the tour, fewest at the bottom: 1 fold the bottom 3, the others about 14 each', () => {
     expect(tour[0]![1]).toBe(1)
     expect(tour[1]![1]).toBe(1)
     expect(tour[100]![1]).toBe(8)
     // The middle of each share is its whole count.
     ;[[9, 2], [21, 3], [36, 4], [50, 5], [64, 6], [79, 7], [93, 8]].forEach(([stop, folds]) => expect(tour[stop!]![1]).toBe(folds))
-    // The count only ever rises along the Tour, and glides between counts over about 4 stops at each boundary.
+    // The count only ever rises along the tour, and glides between counts over about 4 stops at each boundary.
     tour.slice(1).forEach(([, folds], k) => {
       expect(folds).toBeGreaterThanOrEqual(tour[k]![1])
       expect(folds - tour[k]![1]).toBeLessThan(0.5)
@@ -324,7 +324,7 @@ describe('the nebula type', () => {
     expect(tour.filter(([, folds]) => folds !== Math.round(folds)).length).toBeLessThan(30)
   })
 
-  it('never jumps the angles from one Tour stop to the next, and stays in the left half of the pad', () => {
+  it('never jumps the angles from one Morph stop to the next, and stays in the left half of the pad', () => {
     tour.slice(1).forEach(([across], k) => expect(Math.abs(across - tour[k]![0])).toBeLessThan(0.4))
     tour.forEach(([across]) => {
       expect(across).toBeGreaterThanOrEqual(0)

@@ -8,7 +8,7 @@ const distanceToExplosion = (fraction: number): number => {
   return Math.hypot(c.re - 1 / Math.E, c.im)
 }
 
-describe('Tour slider stretch', () => {
+describe('Morph slider stretch', () => {
   it('leaves Types without an explosion even along the path', () => {
     const qLast = quadraticFamily.tour.length - 1
     expect(sliderToPath(quadraticFamily, 0.37)).toBeCloseTo(0.37 * qLast, 12)

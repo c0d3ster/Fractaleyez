@@ -9,7 +9,7 @@ import type { FixedPointResult } from './koenigs'
 // and almost every position is a connected, detailed shape instead of dust. Near-cusp c values
 // (close to 0.25) are avoided: the fixed point's multiplier approaches 1 there, so the zoom crawls.
 // Every point has a repelling-fixed-point multiplier of at least 1.89. Each named shape below is one of the stops, at its
-// exact c value, so picking it moves the Tour slider there and the shape stays on the Tour.
+// exact c value, so picking it moves the Morph slider there and the shape stays on the tour.
 const TOUR: readonly (readonly [number, number])[] = [
   [-1.7549, 0], [-1.628, 0], [-1.484, 0], [-1.384, 0.012],
   [-1.2647, 0.0283], [-1.1409, 0.025], [-1, 0], [-0.9121, -0.0546],

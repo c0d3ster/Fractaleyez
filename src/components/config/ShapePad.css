@@ -38,7 +38,7 @@
   }
 }
 
-/* The Tour | Manual switch under the pad's title (Pad.css's .pad-label sets the type). */
+/* The Morph | Manual switch under the pad's title (Pad.css's .pad-label sets the type). */
 .shape-mode-switch {
   display: flex;
   justify-content: center;

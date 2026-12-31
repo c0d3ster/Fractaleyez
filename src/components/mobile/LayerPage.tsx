@@ -101,7 +101,7 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: Lay
   )
 }
 
-/** The Tour slider on top, then the Shape pad beside Tour | Manual and the named shapes (FractalShape.html). */
+/** The Morph slider on top, then the Shape pad beside Morph | Manual and the named shapes (FractalShape.html). */
 const FractalShape = (): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   return (

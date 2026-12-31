@@ -257,7 +257,7 @@ export const configDefaults: AppConfig = {
   user: {
     speed: {
       name: 'Speed',
-      description: 'How fast you travel through the orbit layers. It also sets how fast the logo zoom dives and how quickly the fractal shape glides along its tour.',
+      description: 'How fast you travel through the orbit layers. It also sets how fast the logo zoom dives and how quickly the fractal shape morphs.',
       type: 'slider',
       defaultValue: userConfig.speed_DEFAULT,
       value: userConfig.speed_DEFAULT,
@@ -299,8 +299,8 @@ export const configDefaults: AppConfig = {
   },
   fractal: {
     tour: {
-      name: 'Tour',
-      description: 'Where the fractal shape sits along its tour of the Type\'s best shapes. Drag the Shape pad to pick a shape yourself, and double-click it to return to this slider.',
+      name: 'Morph',
+      description: 'Morphs the fractal through the Type\'s best shapes, one into the next. Drag the Shape pad to pick a shape yourself, and double-click it to return to this slider.',
       type: 'slider',
       defaultValue: fractalConfig.tour_DEFAULT,
       value: fractalConfig.tour_DEFAULT,
@@ -310,7 +310,7 @@ export const configDefaults: AppConfig = {
     },
     family: {
       name: 'Type',
-      description: 'Which kind of fractal the layer draws. Each type has its own tour and shape map.',
+      description: 'Which kind of fractal the layer draws. Each type has its own shapes to morph through, and its own shape map.',
       type: 'slider',
       defaultValue: fractalConfig.family_DEFAULT,
       value: fractalConfig.family_DEFAULT,

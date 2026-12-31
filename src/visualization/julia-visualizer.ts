@@ -263,7 +263,7 @@ const massDirection = (family: FractalFamily, c: Complex, fixed: FixedPointResul
   return total > 0 && Math.hypot(sumX, sumY) > 0.05 * total ? Math.atan2(sumY, sumX) : null
 }
 
-// The one place the shape position is read: the Fractal config's Tour slider, as 0 to 1 along the tour.
+// The one place the shape position is read: the Fractal config's Morph slider, as 0 to 1 along the tour.
 const getShapePosition = ({ value, min, max }: SliderItem): number => {
   return Math.max(0, Math.min(1, (value - min) / (max - min)))
 }
@@ -376,8 +376,8 @@ export class JuliaVisualizer {
   private loopOffsetX = 0
   private loopOffsetY = 0
 
-  // Shape source: by default the Tour slider walks the tour; dragging the shape pad (or choosing a
-  // famous shape) switches to a manual point in the c plane until the Tour slider moves again.
+  // Shape source: by default the Morph slider walks the tour; dragging the shape pad (or choosing a
+  // famous shape) switches to a manual point in the c plane until the Morph slider moves again.
   private tourGlider = new ShapeGlider()
   // Whether this Type has drawn a shape yet. The first one is placed at once; later ones are glided to.
   private isShapePlaced = false
@@ -541,7 +541,7 @@ export class JuliaVisualizer {
 
   /**
    * Switches to another fractal family (the Type picker): its shader replaces the current one, and the shape starts over on the new
-   * family's tour at the Tour slider's position, since a point of one family's parameter plane means nothing in another's.
+   * family's tour at the Morph slider's position, since a point of one family's parameter plane means nothing in another's.
    */
   private setFamily(family: FractalFamily): void {
     this.family = family
@@ -813,7 +813,7 @@ export class JuliaVisualizer {
     // The pad may pick a shape while the layer is hidden and not updating, right after a Type change: take the new type first, so the
     // shape lands in its plane and the next update keeps it.
     this.syncFamily()
-    // A pick is newer than a Tour value the next update has not seen (a look put back with its shape), so that must not hand the shape back.
+    // A pick is newer than a Morph value the next update has not seen (a look put back with its shape), so that must not hand the shape back.
     this.lastTourValue = this.sections.fractal.tour.value
     if (!this.manual) {
       const current = tourPoint(this.family.tour, this.tourGlider.position)
@@ -830,7 +830,7 @@ export class JuliaVisualizer {
     this.manualHopIm = 0
   }
 
-  // Hands the shape back to the Tour slider's tour, rejoining it at the nearest point to where we are.
+  // Hands the shape back to the Morph slider's tour, rejoining it at the nearest point to where we are.
   clearShape(): void {
     if (!this.manual) return
     this.manual = false
@@ -851,7 +851,7 @@ export class JuliaVisualizer {
   }
 
   /**
-   * The point picked by hand, or null on the tour. A new Type or Tour value hands the shape back at the next update, which a hidden layer
+   * The point picked by hand, or null on the tour. A new Type or Morph value hands the shape back at the next update, which a hidden layer
    * does not get, so those count here already: the point must not be stored with them.
    */
   getManualShape(): Complex | null {
@@ -864,10 +864,10 @@ export class JuliaVisualizer {
   // current palette hue and saturation so the shape pad can match the visualizer's colors.
   getShape(): JuliaShape {
     const manual = this.getManualShape()
-    // Home is the value a preset stores: the point you picked in manual mode, the Tour slider's own spot on the tour (no hop).
+    // Home is the value a preset stores: the point you picked in manual mode, the Morph slider's own spot on the tour (no hop).
     const home = manual ?? tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition(this.sections.fractal.tour)))
     // The shape trails its target: in manual mode that is where the pointer last put it (plus any
-    // Switcheroo hop), on the tour it is the Tour slider's point plus the hop.
+    // Switcheroo hop), on the tour it is the Morph slider's point plus the hop.
     const target = manual ? { re: manual.re + this.manualHopRe, im: manual.im + this.manualHopIm } : tourPoint(this.family.tour, this.currentTourTarget())
     // Never drawn yet, it starts at home.
     const now = this.hasShape ? { re: this.shapeRe, im: this.shapeIm } : home
@@ -884,7 +884,7 @@ export class JuliaVisualizer {
     }
   }
 
-  // Shows the Tour slider where a Switcheroo hop has the shape headed, beside the slider's own thumb (which stays on the stored value),
+  // Shows the Morph slider where a Switcheroo hop has the shape headed, beside the slider's own thumb (which stays on the stored value),
   // and where the shape actually is while it glides there (slowly near Bouquet's 1/e), to the slider's step. Only on the tour; in manual
   // mode the slider is not what steers the shape.
   private publishTourGhost(): void {
@@ -897,7 +897,7 @@ export class JuliaVisualizer {
     ghostStore.set(TOUR_CURRENT, this.manual || now === Number(tour.value.toFixed(decimals)) ? null : now)
   }
 
-  /** Clears the Tour ghosts while the layer is hidden: `update` stops running then, so nothing else would take them down. */
+  /** Clears the Morph ghosts while the layer is hidden: `update` stops running then, so nothing else would take them down. */
   clearTourGhost(): void {
     ghostStore.set(TOUR_GHOST, null)
     ghostStore.set(TOUR_CURRENT, null)
@@ -1064,7 +1064,7 @@ export class JuliaVisualizer {
     // A fresh beat is the peak crossing the threshold upward; several effects key off it.
     const freshBeat = audioData.beat.fresh
 
-    // Moving the Tour slider hands the shape back to the tour.
+    // Moving the Morph slider hands the shape back to the tour.
     const tourValue = this.sections.fractal.tour.value
     if (this.lastTourValue !== null && tourValue !== this.lastTourValue) this.clearShape()
     this.lastTourValue = tourValue

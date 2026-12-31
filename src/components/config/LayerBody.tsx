@@ -20,7 +20,7 @@ type BodyProps = {
   expanded?: boolean
 }
 
-/** One page, without sub-tabs: the Types, the pad with the path the Tour follows, then the Tour itself. */
+/** One page, without sub-tabs: the Types, the pad with the path Morph follows, then Morph itself. */
 const FractalBody = ({ onChange, expanded }: BodyProps): React.ReactElement => (
   <>
     <FractalTypePicker expanded={expanded} />

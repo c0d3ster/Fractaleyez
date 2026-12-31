@@ -211,7 +211,7 @@ describe('JuliaVisualizer settle', () => {
 })
 
 describe('JuliaVisualizer picked shape', () => {
-  it('keeps a shape picked right after the Tour value changed', () => {
+  it('keeps a shape picked right after the Morph value changed', () => {
     const { viz } = build(0)
     for (let frame = 0; frame < 5; frame++) viz.update(FRAME_MS, quiet)
     const { config } = window
@@ -268,7 +268,7 @@ describe('JuliaVisualizer picked shape', () => {
     expect(viz.getShape().im).toBeCloseTo(PICKED.im, 6)
   })
 
-  it('is no longer the shape once the Type or the Tour value is another, also before the next frame', () => {
+  it('is no longer the shape once the Type or the Morph value is another, also before the next frame', () => {
     const { viz } = build(0)
     viz.update(FRAME_MS, quiet)
     const { config } = window
