@@ -1,5 +1,6 @@
 /* The tour's guide. Over the bottom sheets (950), under the long-press ring and the confirm modal (1000), the upgrade modal (1001) and
-   Clerk (9999). Only the bubble takes touches. The padding is the safe areas, which useGuidePlacement reads. */
+   Clerk (9999), and under the sound hint's text (970), which a small phone has no room to keep clear of. Only the bubble takes
+   touches. The padding is the safe areas, which useGuidePlacement reads. */
 .eye-guide {
   position: fixed;
   inset: 0;

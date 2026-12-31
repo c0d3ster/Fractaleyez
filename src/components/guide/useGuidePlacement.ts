@@ -4,7 +4,7 @@ import { bubbleWidth, isOnScreen, type Placement, placeOnDesktop, placeOnPhone, 
 
 const OPEN_SHEET = '.bottom-sheet[data-bottom-sheet=\'open\']'
 const DOCK = '.mobile-bar'
-const PHONE_OBSTACLES = '.mobile-badge, [data-gesture-readout]'
+const PHONE_OBSTACLES = '.mobile-badge, [data-gesture-readout], .people-status, [data-sound-hint=\'text\']'
 /** The attributes that say the dock or a sheet moved, or that a target came or went. */
 const WATCHED_ATTRIBUTES = ['data-bottom-sheet', 'data-mobile-bar', 'data-tour']
 
