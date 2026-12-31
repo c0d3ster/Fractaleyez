@@ -21,7 +21,7 @@ const OPTION_NOUNS: Record<OptionGroup, string> = {
 
 /** Why a look that uses options from these groups can't be saved. The server's refusal and the client's prompt before it say the same. */
 export const lockedOptionsMessage = (groups: readonly OptionGroup[]): string =>
-  `This look uses ${groups.map((group) => OPTION_NOUNS[group]).join(' and ')} your plan doesn't include. Switch to a free one, or upgrade to save it.`
+  `This look uses ${groups.map((group) => OPTION_NOUNS[group]).join(' and ')} your plan doesn't include. Switch to a free one, turn ${groups.length > 1 ? 'those layers' : 'that layer'} off, or upgrade to save it.`
 
 type GroupSource = {
   group: OptionGroup
