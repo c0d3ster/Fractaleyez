@@ -82,6 +82,8 @@
 .loader--first {
   --eye: min(46vw, 36vh, 340px);
   box-sizing: border-box;
+  /* A pinch here would zoom the page, and the zoom would stay once the landing is gone. */
+  touch-action: none;
   padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
 }
 
@@ -160,11 +162,13 @@
 
 .loader__choice--main:hover {
   background: #dcdcdc;
+  color: #0a0a0a;
 }
 
 .loader__choice--other:hover {
   border-color: #fff;
   background: rgba(255, 255, 255, .1);
+  color: #fff;
 }
 
 .loader__choice:focus-visible {
