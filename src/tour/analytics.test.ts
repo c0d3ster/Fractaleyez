@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { trackEvent } from './analytics'
+import { trackEvent, withoutQuery } from './analytics'
 
 describe('trackEvent', () => {
   afterEach(() => {
@@ -13,9 +13,16 @@ describe('trackEvent', () => {
     trackEvent({ name: 'Landing shown' })
     trackEvent({ name: 'Landing choice', choice: 'tour' })
     expect(page.vaq).toEqual([
+      ['beforeSend', withoutQuery],
       ['event', { name: 'Landing shown', data: {} }],
       ['event', { name: 'Landing choice', data: { choice: 'tour' } }],
     ])
+  })
+
+  it('sends no query string, which can name a preset', () => {
+    const url = 'https://fractaleyez.com/?preset=reddit%2Ffractal-dive&x=1'
+    expect(withoutQuery({ type: 'event', url })).toEqual({ type: 'event', url: 'https://fractaleyez.com/' })
+    expect(withoutQuery({ type: 'pageview', url: `${url}#/sign-up` })).toEqual({ type: 'pageview', url: 'https://fractaleyez.com/#/sign-up' })
   })
 
   it('hands them to the analytics once they are there', () => {
