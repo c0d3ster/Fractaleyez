@@ -6,7 +6,7 @@ import { PeopleStatus } from '../PeopleStatus'
 import { Presets, PresetSelection } from '../presets/Presets'
 import { SavePreset } from '../presets/SavePreset'
 import { ConfigCategory } from './ConfigCategory'
-import { copyStyles } from '../../styles/AppStyleCopier'
+import { mirrorStyles } from '../../styles/AppStyleCopier'
 import { perfProbe } from '../../visualization/perf'
 import { GLOBAL_ORDER, GlobalKey } from '../../config/layers'
 import { ConfigContext, ConfigContextValue, useConfigContext } from './context/ConfigProvider'
@@ -163,6 +163,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
     let externalWindow: Window | null = null
     let stopGuardingDrops: (() => void) | null = null
     let stopWatchingCopy: (() => void) | null = null
+    let stopMirroringStyles: (() => void) | null = null
     let fitTimer: number | undefined
 
     const closeExternalWindow = (): void => externalWindow?.close()
@@ -208,7 +209,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
       stopGuardingDrops = guardFileDrops(externalWindow)
       stopWatchingCopy = watchCopyShortcut(externalWindow.document)
       window.addEventListener('beforeunload', closeExternalWindow)
-      copyStyles(document, externalWindow.document)
+      stopMirroringStyles = mirrorStyles(document, externalWindow.document)
       // The pop-out has its own frames (style, layout, paint) that the page's long-frame list does not include.
       if (perfProbe.isEnabled()) perfProbe.watchWindow('popup', externalWindow)
 
@@ -230,6 +231,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
       externalWindow?.document.removeEventListener('keyup', forwardKey)
       stopGuardingDrops?.()
       stopWatchingCopy?.()
+      stopMirroringStyles?.()
       perfProbe.unwatchWindow('popup')
       reactRootRef.current?.unmount()
       reactRootRef.current = null
