@@ -132,10 +132,9 @@ export class BootLoader {
     remove: (fades) => this.remove(fades),
     giveUp: () => {
       this.dismiss()
-      this.landingActions?.startMicrophone()
+      this.landing?.giveUp()
     },
   })
-  private landingActions: LandingActions | null = null
   private isDone = false
   private isCovered = false
   private frame = 0
@@ -269,7 +268,6 @@ export class BootLoader {
 
   private createLanding = (actions: LandingActions): HTMLDivElement => {
     const landing = new Landing(actions, { dismiss: this.dismiss, handOff: this.startHandOff })
-    this.landingActions = actions
     this.landing = landing
     setAppInert(true)
     window.addEventListener('keydown', holdKey, true)
