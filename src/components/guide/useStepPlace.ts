@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type { AppConfig } from '../../config/configDefaults'
 import { isFeatureEnabled } from '../../config/featureFlags'
-import { isTypeOn } from '../../config/layerStack'
+import { hasType, isTypeOn } from '../../config/layerStack'
 import type { TourSnapshot } from '../../tour'
 import { frontLayerOf, hintOf, menuHintOf, placeOf, trailOf } from '../../tour/tourPlaces'
 import type { MenuPage, StepMenu, StepPlace, TourShell } from '../../tour/tourSteps'
@@ -89,6 +89,7 @@ export const useStepPlace = ({ status, step, beat, run, picks, hasTriedEffects, 
   const { layer } = step
   const isActive = status === 'active' && (layer !== undefined || step.menu !== undefined)
   const isLayerOn = useConfigSelector((config: AppConfig) => layer !== undefined && isTypeOn(config.layers, layer))
+  const isInStack = useConfigSelector((config: AppConfig) => layer !== undefined && hasType(config.layers, layer))
   const stepKey = `${run}-${step.id}-${shell}-${status}`
   const nextPlace = useMemo(() => placeOf(step, picks, isFeatureEnabled), [step, picks])
   // The front layer is read once per beat, so turning it off doesn't open another one's page.
@@ -131,12 +132,13 @@ export const useStepPlace = ({ status, step, beat, run, picks, hasTriedEffects, 
     if (!isActive || !goal) return undefined
     const subTab = place?.subTabs?.[shell]
     if (layer && subTab) showSubTab(layer, subTab)
-    return revealTarget(goal)
-  }, [isActive, stepKey, place, goal, shell, layer])
+    // Without the layer in the stack its control isn't there yet, only the list to add it from.
+    return revealTarget(layer && !isInStack ? 'layers' : goal)
+  }, [isActive, stepKey, place, goal, shell, layer, isLayerOn, isInStack])
 
   const [spot, setSpot] = useState<StepSpot | null>(null)
   const readTrail = (): TourTarget[] => {
-    if (layer && place) return trailOf({ layer, place, shell, isLayerOn })
+    if (layer && place) return trailOf({ layer, place, shell, isLayerOn, isInStack })
     return menu ? [menu.target, ...menu.wayBack] : []
   }
   const measure = (): void => {
@@ -154,7 +156,7 @@ export const useStepPlace = ({ status, step, beat, run, picks, hasTriedEffects, 
   useLayoutEffect(() => {
     measureRef.current = measure
   })
-  useLayoutEffect(() => measureRef.current(), [isActive, place, menu, shell, isLayerOn, isOpening])
+  useLayoutEffect(() => measureRef.current(), [isActive, place, menu, shell, isLayerOn, isInStack, isOpening])
   usePageMoves(measureRef, isActive)
   useEffect(() => {
     if (!isActive) return undefined
@@ -175,7 +177,7 @@ export const useStepPlace = ({ status, step, beat, run, picks, hasTriedEffects, 
   const readHint = (): string | undefined => {
     if (status !== 'active') return undefined
     const own = (shell === 'sheet' ? step.onPhone?.hint : undefined) ?? step.hint
-    if (layer) return hintOf({ step, shell, isLayerOn, found: target })
+    if (layer) return hintOf({ step, shell, isLayerOn, isInStack, found: target })
     return menu ? menuHintOf(menu, own, target) : own
   }
   return { spot, hint: readHint(), line: isActive ? menu?.line : undefined }
