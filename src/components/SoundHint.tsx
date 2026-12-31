@@ -78,9 +78,10 @@ export const SoundHint = (): React.ReactElement | null => {
   return (
     <div
       role='status'
-      className='pointer-events-none fixed inset-x-0 z-[860] flex justify-center px-4 text-center'
+      className='pointer-events-none fixed inset-x-0 z-[970] flex justify-center px-4 text-center'
       style={{ top: 'calc(env(safe-area-inset-top, 0px) + 76px)' }}>
-      <button type='button' data-sound-hint='text' onClick={soundHint.press} style={TEXT_STYLE}>
+      {/* Keyed so that a new text is a new node, which the tour's guide sees and measures again. */}
+      <button key={hint} type='button' data-sound-hint='text' onClick={soundHint.press} style={TEXT_STYLE}>
         {text}
       </button>
     </div>
