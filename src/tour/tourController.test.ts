@@ -143,6 +143,20 @@ describe('the bow out', () => {
     expect(tour.getSnapshot().status).toBe('skipped')
   })
 
+  it('says no second goodbye for a save that lands after the save step was left', () => {
+    const { tour, goTo } = setup()
+    goTo('save')
+    tour.next()
+    tour.finishBowOut()
+    tour.finishSave(true)
+    expect(tour.getSnapshot().status).toBe('done')
+    tour.restart()
+    tour.skip()
+    tour.dismiss()
+    tour.finishSave(true)
+    expect(tour.getSnapshot().status).toBe('idle')
+  })
+
   it('gives way to a tour started again halfway, which its end then leaves alone', () => {
     const { tour, goTo } = setup()
     goTo('save')

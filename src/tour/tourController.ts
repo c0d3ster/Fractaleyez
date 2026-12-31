@@ -103,12 +103,13 @@ export class TourController {
 
   /**
    * The look from the save step is in an account. On that step this ends the tour. `bowsOut` is for a sign-up that left the page and came
-   * back to one with no tour on it: the eye still says goodbye there.
+   * back to one with no tour on it: the eye still says goodbye there. A page that ran a tour has had its ending, so a save that lands later
+   * says no second goodbye.
    */
   finishSave = (bowsOut: boolean): void => {
-    const { status, step } = this.snapshot
+    const { status, step, run } = this.snapshot
     const isOnSaveStep = status === 'active' && step.id === 'save'
-    if (isOnSaveStep || (bowsOut && (status === 'idle' || status === 'done'))) this.bowOut()
+    if (isOnSaveStep || (bowsOut && status === 'idle' && run === 0)) this.bowOut()
   }
 
   /** The eye is back in the logo. */

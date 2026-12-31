@@ -132,11 +132,12 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
         },
       }, awaited)
       if (latest.current.viewerId !== viewer) return
-      if (next.status === 'saved') {
-        tour.finishSave(next.pending.bowsOut === true)
-        await latest.current.onSaved(next.saved, next.pending.config)
-      }
+      if (next.status === 'saved') tour.finishSave(next.pending.bowsOut === true)
+      // Before the load, which can fail or take long: what waits for the result (the plans) doesn't depend on it.
       setResult(next)
+      if (next.status !== 'saved') return
+      await latest.current.onSaved(next.saved, next.pending.config)
+        .catch((error: unknown) => console.error('Could not load the preset saved from the tour:', error))
     } finally {
       setIsSaving(false)
     }
