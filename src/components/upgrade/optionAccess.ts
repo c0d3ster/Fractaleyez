@@ -1,17 +1,17 @@
 import { includesGroup, isFreeOption, type OptionFeatures, type OptionGroup } from '../../config/freeOptions.config'
 
-/** locked: previews, then prompts. marked: open for now, during the first tour. open: free, or in the plan. */
+/** locked: previews, then prompts. marked: open for now, during a tour. open: free, or in the plan. */
 export type OptionAccess = 'locked' | 'marked' | 'open'
 
-/** Who is asking: their plan (null for a guest, or until it has loaded), whether they are signed in and whether their first tour is on. */
+/** Who is asking: their plan (null for a guest, or until it has loaded), whether they are signed in and whether a tour is on. */
 export type OptionAccessInput = {
   entitlements: { features: OptionFeatures } | null
   tourUnlocked: boolean
   isSignedIn: boolean
 }
 
-/** What the first tour opens. A new group stays locked during it unless it is added here. */
-const TOUR_GROUPS: readonly OptionGroup[] = ['fractalType', 'orbitType', 'logoType']
+/** What a tour opens. A new group stays locked during it unless it is added here. */
+const TOUR_GROUPS: readonly OptionGroup[] = ['fractalType', 'orbitType', 'logoType', 'fractalShape']
 
 /** The one rule for whether an option can be used. The server has its own for saves, which the tour doesn't change. */
 export const optionAccess = (group: OptionGroup, option: number | string, { entitlements, tourUnlocked, isSignedIn }: OptionAccessInput): OptionAccess => {

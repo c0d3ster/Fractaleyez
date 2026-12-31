@@ -41,7 +41,7 @@ export type TourControllerDeps = {
   isLayerOn: (layer: LayerType) => boolean
   /** How the last request for the microphone ended, also one from before this was made. */
   readMic?: () => MicOutcome | null
-  /** Has every Type open while a first tour is on. */
+  /** Has every premium option open while a tour is on. */
   unlock?: Pick<TourUnlock, 'set'>
   /** What the visitor does, listened to only while a step is up. */
   events?: Pick<TourEvents, 'subscribe'>
@@ -52,7 +52,7 @@ export type TourControllerDeps = {
 
 /**
  * Where the tour is. It draws nothing and changes no config: the guide (TourGuide) and the layers (TourLayers) follow its snapshot. The one
- * thing it sets itself is the Types' unlock.
+ * thing it sets itself is the premium options' unlock.
  */
 export class TourController {
   private readonly steps: readonly TourStep[]
@@ -200,7 +200,7 @@ export class TourController {
     this.snapshot = { ...this.snapshot, ...changes }
     // From the start through the save step: skipping it and getting past its end both leave 'active'.
     const isActive = this.snapshot.status === 'active'
-    this.deps.unlock?.set(isActive && this.snapshot.isFirstTour)
+    this.deps.unlock?.set(isActive)
     if (isActive) {
       this.stopEvents ??= this.deps.events?.subscribe(this.handle) ?? null
     } else {

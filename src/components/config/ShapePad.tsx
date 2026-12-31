@@ -10,9 +10,11 @@ import { useAfterStartup } from '../../utils/afterStartup'
 import { subscribeUiTick } from '../../utils/uiTicker'
 import { colorConfig } from '../../config/color.config'
 import { resolveColorState } from '../../config/colorState'
+import { MANUAL_SHAPE } from '../../config/freeOptions.config'
 import { MIN_RECOLOR_HUE_STEP, MIN_RECOLOR_INTERVAL_MS, drawEscapeCounts } from './escapeMapColors'
 import { useConfigContext } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
+import { useOptionLock } from '../upgrade/OptionPreviewProvider'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { prewarmEscapeMaps, requestEscapeMap } from './escapeMapCache'
 
@@ -120,12 +122,14 @@ const LOCKED_HINT = 'The shape follows the path Morph takes (the dashed line), a
 type ShapeModeSwitchProps = {
   manual: boolean
   manualLocked: boolean
+  /** The third eye while a tour has Manual open. */
+  manualMark: React.ReactElement | null
   onTour: () => void
   onManual: () => void
 }
 
-/** Morph | Manual under the pad's title. Manual shows the premium outline when the plan doesn't include it. */
-const ShapeModeSwitch = ({ manual, manualLocked, onTour, onManual }: ShapeModeSwitchProps): React.ReactElement => (
+/** Morph | Manual under the pad's title. Manual shows the premium outline when the plan doesn't include it, or the third eye while a tour has it open. */
+const ShapeModeSwitch = ({ manual, manualLocked, manualMark, onTour, onManual }: ShapeModeSwitchProps): React.ReactElement => (
   <span className='shape-mode-switch' role='group' aria-label='Shape mode'>
     <button type='button' className={`shape-mode-option${manual ? '' : ' shape-mode-option--active'}`} aria-pressed={!manual} onClick={onTour}>
       Morph
@@ -136,6 +140,7 @@ const ShapeModeSwitch = ({ manual, manualLocked, onTour, onManual }: ShapeModeSw
       aria-pressed={manual}
       onClick={onManual}
     >
+      {manualMark}
       {manualLocked ? '✦ ' : ''}Manual
     </button>
   </span>
@@ -159,12 +164,13 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   const drawnHueRef = useRef(Number.NaN)
   const drawnColorKeyRef = useRef('')
   const lastRecolorAtRef = useRef(0)
-  // Picking your own shape (drag, Manual) is premium; Morph, its named shapes and going back to it are open to all. Guests have no entitlements.
-  const { entitlements, updateConfigItem } = useConfigContext()
+  // Picking your own shape (drag, Manual) is premium; Morph, its named shapes and going back to it are open to all.
+  const { isLocked, mark } = useOptionLock('fractalShape')
+  const manualLocked = isLocked(MANUAL_SHAPE)
+  const { updateConfigItem } = useConfigContext()
   const family = getFractalFamily(useConfigSelector((config) => config.fractal.family.value))
   const familyRef = useRef(family)
   familyRef.current = family
-  const manualLocked = entitlements?.features.customFractalPath !== true
   const { requestUpgrade } = useUpgrade()
   const [readout, setReadout] = useState<ShapeReadout>({ re: -0.75, im: 0, manual: false, hue: 0, saturation: colorConfig.saturation_DEFAULT, targetRe: -0.75, targetIm: 0, homeRe: -0.75, homeIm: 0 })
 
@@ -256,7 +262,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
     updateConfigItem('fractal', 'tour', min + pathToSlider(family, tourStop) * (max - min))
   }, [family, updateConfigItem])
 
-  const modeSwitch = <ShapeModeSwitch manual={readout.manual} manualLocked={manualLocked} onTour={handleReset} onManual={handleManual} />
+  const modeSwitch = <ShapeModeSwitch manual={readout.manual} manualLocked={manualLocked} manualMark={mark(MANUAL_SHAPE)} onTour={handleReset} onManual={handleManual} />
   const chips = (
     <div className='shape-pad-chips' {...tourTarget('shapes')}>
       {family.famousShapes.map(({ name, tourStop }) => (

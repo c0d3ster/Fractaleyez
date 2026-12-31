@@ -163,7 +163,7 @@ describe('picking one of a list', () => {
   })
 })
 
-describe('during the first tour', () => {
+describe('during a tour', () => {
   it('sets a premium type with no preview, no record and no lock', async () => {
     const page = setUp()
     page.setTour(true)

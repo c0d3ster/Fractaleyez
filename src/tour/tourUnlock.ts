@@ -3,8 +3,9 @@ import { useSyncExternalStore } from 'react'
 type Listener = () => void
 
 /**
- * Whether the visitor's first tour has every Type open. A store outside React, like `previewLock`, because the tour sets it and the pickers
- * and locks in the sidebar, the pop-out and the phone's pages read it. Only in memory, so a reload ends it along with the tour.
+ * Whether a tour has the premium options open: every Type, and the Shape pad's Manual. Premium packs stay locked. A store outside React,
+ * like `previewLock`, because the tour sets it and the pickers and locks in the sidebar, the pop-out and the phone's pages read it. Only in
+ * memory, so a reload ends it along with the tour.
  */
 export class TourUnlock {
   private unlocked = false

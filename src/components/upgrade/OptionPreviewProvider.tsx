@@ -86,11 +86,11 @@ export const OptionPreviewProvider = ({ children }: { children: React.ReactNode 
 }
 
 export type OptionLock = {
-  /** Neither the plan nor the first tour has the option open. */
+  /** Neither the plan nor a tour has the option open. */
   isLocked: (option: number | string) => boolean
   /** The rainbow outline for a locked option's button, to append to its class. Size it with premiumOutline.css's variables. */
   lockClass: (option: number | string) => string
-  /** The third eye for an option the first tour has open, to put in its button (which needs a position). Null for any other. */
+  /** The third eye for an option a tour has open, to put in its button (which needs a position). Null for any other. */
   mark: (option: number | string) => React.ReactElement | null
   /** The option's description, saying so when it is locked. */
   describe: (option: number | string, text: string) => string

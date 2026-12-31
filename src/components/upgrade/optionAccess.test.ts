@@ -7,11 +7,11 @@ const GUEST = null
 const DREAM = { features: { allOptions: false, customFractalPath: false } }
 const LUCID = { features: { allOptions: true, customFractalPath: true } }
 
-const PREMIUM: [OptionGroup, number | string][] = [['fractalType', 1], ['orbitType', 1], ['logoType', 'tree']]
+const PREMIUM: [OptionGroup, number | string][] = [['fractalType', 1], ['orbitType', 1], ['logoType', 'tree'], ['fractalShape', MANUAL_SHAPE]]
 const FREE: [OptionGroup, number | string][] = [['fractalType', 0], ['orbitType', 0], ['logoType', 'ring']]
 
 describe('optionAccess', () => {
-  it.each(PREMIUM)('%s %s: locked for a guest and on Dream, and marked while their first tour is on', (group, option) => {
+  it.each(PREMIUM)('%s %s: locked for a guest and on Dream, and marked while a tour is on', (group, option) => {
     for (const [entitlements, isSignedIn] of [[GUEST, false], [DREAM, true]] as const) {
       expect(optionAccess(group, option, { entitlements, tourUnlocked: false, isSignedIn })).toBe('locked')
       expect(optionAccess(group, option, { entitlements, tourUnlocked: true, isSignedIn })).toBe('marked')
