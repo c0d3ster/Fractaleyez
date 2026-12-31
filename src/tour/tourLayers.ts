@@ -30,6 +30,8 @@ export type TourLayersHost<Look> = {
   turnsLayersOn: () => boolean
   /** Switches every effect off, in the live config like the layers. */
   clearEffects: () => void
+  /** Turns Sway all the way up, so steering is easy to see. Part of the look from then on, and of what a skip gives back. */
+  raiseSway: () => void
   /** Runs `then` now, or once a premium preview has put back its own look, which would undo anything written before that. */
   afterPreview: (then: () => void) => void
 }
@@ -65,6 +67,8 @@ export class TourLayers<Look> {
       // Started over halfway, the look to come back to is still the one from before the tour.
       this.look ??= this.host.saveLook()
       this.showOnly(FIRST_LAYER)
+      // After the layers: a change of theirs would drop it while it is still queued.
+      this.events.mute(this.host.raiseSway)
     }
     const { layer, clearsEffects } = step
     const turnsOn = layer !== undefined && this.host.turnsLayersOn() ? layer : null

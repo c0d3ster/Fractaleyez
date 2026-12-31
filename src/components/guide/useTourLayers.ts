@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { ALL_EFFECT_KEYS } from '../../config/effects'
+import { userConfig } from '../../config/user.config'
 import { tour, TourLayers } from '../../tour'
 import { tourDimming } from '../../tour/tourDimming'
 import { tourEvents } from '../../tour/tourEvents'
@@ -36,6 +37,7 @@ export const useTourLayers = (): void => {
       // A guest keeps what the tour turned on. Somebody with an account was in the middle of a look of their own.
       saveLook: () => (latest.current.isSignedIn ? latest.current.snapshotConfig() : null),
       restoreLook: (look) => afterPreview(() => latest.current.revertConfig(look)),
+      raiseSway: () => latest.current.updateConfigItem('user', 'sway', userConfig.sway_MAX),
       turnsLayersOn: isMobileShell,
       afterPreview,
       clearEffects: () => {

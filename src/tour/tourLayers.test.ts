@@ -5,6 +5,7 @@ import { ALL_EFFECT_KEYS } from '../config/effects'
 import { isTypeOn, setEnabledInStack } from '../config/layerStack'
 import { readPreset } from '../config/loadedPreset'
 import { toStoredConfig } from '../config/storedConfig'
+import { userConfig } from '../config/user.config'
 import { DIMMED, TourDimming } from './tourDimming'
 import { TourController } from './tourController'
 import { type TourEvent, TourEvents } from './tourEvents'
@@ -42,6 +43,10 @@ const setup = ({ isSignedIn = false, isPhone = false, config = fresh() }: { isSi
         events.emit({ type: 'effect', effect, on: false })
       })
     },
+    raiseSway: () => {
+      live = { ...live, user: { ...live.user, sway: { ...live.user.sway, value: live.user.sway.max } } }
+      events.emit({ type: 'steer', input: 'pad' })
+    },
   }, dimming, events)
   tour.subscribe(() => layers.follow(tour.getSnapshot()))
   return {
@@ -78,6 +83,27 @@ describe('the tour\'s layers', () => {
     tour.restart()
     expect(on()).toEqual(['logo'])
     expect(heard).toEqual([])
+  })
+
+  it('turns Sway all the way up as it starts, in the look itself, without passing for the visitor', () => {
+    const { tour, getConfig, goTo, heard } = setup()
+    const swayOf = (): number => getConfig().user.sway.value
+    expect(swayOf()).toBeLessThan(userConfig.sway_MAX)
+    tour.restart()
+    goTo('save')
+    expect(swayOf()).toBe(userConfig.sway_MAX)
+    expect(heard).toEqual([])
+    tour.next()
+    expect(swayOf()).toBe(userConfig.sway_MAX)
+    expect(toStoredConfig(getConfig()).user).toMatchObject({ sway: userConfig.sway_MAX })
+  })
+
+  it('gives somebody signed in their own Sway back on a skip', () => {
+    const { tour, getConfig } = setup({ isSignedIn: true })
+    tour.restart()
+    expect(getConfig().user.sway.value).toBe(userConfig.sway_MAX)
+    tour.skip()
+    expect(getConfig().user.sway.value).toBe(userConfig.sway_DEFAULT)
   })
 
   it('brings the logo in when the look had none', () => {
@@ -250,7 +276,9 @@ describe('the tour\'s dimming', () => {
     expect(dims().logo).toBeCloseTo(DIMMED)
     expect(getConfig()).toBe(before)
     expect(toStoredConfig(getConfig())).toEqual(stored)
-    expect(toStoredConfig(getConfig())).toEqual(toStoredConfig(untouched))
+    // All but the Sway the tour starts with.
+    const { user } = untouched
+    expect(toStoredConfig(getConfig())).toEqual(toStoredConfig({ ...untouched, user: { ...user, sway: { ...user.sway, value: userConfig.sway_MAX } } }))
     expect(baseline).toEqual(untouched)
   })
 
