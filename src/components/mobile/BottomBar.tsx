@@ -140,6 +140,7 @@ const selectEffects = (config: AppConfig): BarEffects => ({
   switcheroo: config.effects.switcheroo.value === true,
   colorShift: config.effects.colorShift.value === true,
   shockwave: config.effects.shockwave.value === true,
+  rgbShift: config.effects.rgbShift.value === true,
   glow: config.effects.glow.value === true,
   kaleidoscope: config.effects.kaleidoscope.value === true,
 })
@@ -150,6 +151,7 @@ const selectEffectNames = (config: AppConfig): Record<EffectSwitchKey, string> =
   switcheroo: config.effects.switcheroo.name,
   colorShift: config.effects.colorShift.name,
   shockwave: config.effects.shockwave.name,
+  rgbShift: config.effects.rgbShift.name,
   glow: config.effects.glow.name,
   kaleidoscope: config.effects.kaleidoscope.name,
 })

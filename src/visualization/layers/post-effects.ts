@@ -9,6 +9,7 @@ import { KaleidoscopeEffect } from './kaleidoscope-effect'
 import type { DrawBehind } from './outline-pass'
 import { OutlineFrame, OutlineSettings, PersonOutlines } from './person-outlines'
 import { usesOutlines } from './plan'
+import { RgbShift } from './rgb-shift'
 import { autoMode } from '../../automode'
 import { audioAnalysis } from '../../audio'
 
@@ -47,7 +48,7 @@ export type OutlineInput = {
 }
 
 /**
- * Bloom and shockwave, run once over the compositor's output (not per layer) and drawn to the screen. The people's outline effects
+ * Bloom, shockwave and RGB Shift, run once over the compositor's output (not per layer) and drawn to the screen. The people's outline effects
  * (PersonOutlines) are a pass of their own between the two, there only while one of them is on.
  */
 export class PostEffects {
@@ -72,6 +73,8 @@ export class PostEffects {
   // The logo's, the same effects around its shape, in a pass of their own after the people's.
   private logoOutlines: PersonOutlines | null = null
   private readonly bufferSize = new THREE.Vector2()
+  // RGB Shift, a pass after the other effects that draws only while it is on or fading out.
+  private readonly rgbShift: RgbShift
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -105,6 +108,8 @@ export class PostEffects {
     this.plainPass.enabled = false
     this.composer.addPass(this.glowPass)
     this.composer.addPass(this.plainPass)
+    this.rgbShift = new RgbShift(renderer)
+    this.composer.addPass(this.rgbShift.pass)
     timePass(compositePass, 'post.composite')
     timePass(this.glowPass, 'post.effects')
     timePass(this.plainPass, 'post.effects')
@@ -236,7 +241,13 @@ export class PostEffects {
     // Outlines are drawn by the composer, so a frame that has one cannot take the short way to the screen.
     const drawPeopleOutlines = this.stepOutlines(deltaMs, audio, outlines)
     const drawOutlines = this.stepLogoOutlines(deltaMs, audio, logoOutlines) || drawPeopleOutlines
-    if (drawGlow === null || (!drawGlow && this.isIdle() && !drawOutlines)) this.drawCompositeDirect()
+    const { x: bufferWidth, y: bufferHeight } = this.renderer.getDrawingBufferSize(this.bufferSize)
+    const drawRgbShift = this.rgbShift.step(deltaMs, window.config.effects.rgbShift.value, audio.beat.value * audio.beat.energy, bufferWidth / Math.max(1, bufferHeight))
+    // The last pass that draws is the one that draws to the screen.
+    this.glowPass.renderToScreen = !drawRgbShift
+    this.plainPass.renderToScreen = !drawRgbShift
+    this.rgbShift.pass.renderToScreen = drawRgbShift
+    if (drawGlow === null || (!drawGlow && this.isIdle() && !drawOutlines && !drawRgbShift)) this.drawCompositeDirect()
     else this.composer.render(deltaTime)
   }
 
@@ -286,17 +297,20 @@ export class PostEffects {
     return compiling
   }
 
-  /** Compiles the effect pass for the Glow setting not compiled yet, the one in use first; resolves false once both are ready. */
+  /** Compiles the effect pass for the Glow setting not compiled yet, the one in use first, then RGB Shift's pass; resolves false once all are ready. */
   warmNext = async (): Promise<boolean> => {
     const glow = window.config.effects.glow.value
     const next = [glow, !glow].find((withGlow) => !this.compiledGlow.has(withGlow))
-    if (next === undefined) return false
+    if (next === undefined) {
+      if (!this.rgbShift.hasCompiled()) await this.rgbShift.compile()
+      return false
+    }
     try {
       await this.compile(next)
     } catch {
       return false
     }
-    return this.compiledGlow.size < 2
+    return true
   }
 
   /** The glow's blur runs at this fraction of the screen size. */
@@ -313,6 +327,7 @@ export class PostEffects {
     this.outlines = null
     this.logoOutlines?.dispose()
     this.logoOutlines = null
+    this.rgbShift.dispose()
     this.composer.dispose()
     this.compileQuad.dispose()
   }

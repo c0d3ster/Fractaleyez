@@ -82,6 +82,7 @@ export type EffectsConfigSection = {
   colorShift: CheckboxItem
   glow: CheckboxItem
   shockwave: CheckboxItem
+  rgbShift: CheckboxItem
   kaleidoscope: CheckboxItem
   kaleidoscopeSource: SliderItem // 0 to 1 across the screen: where the slice every strip of the straight mirrors shows is taken from; picked by clicking the dial, not a slider
   kaleidoscopeMode: SliderItem // 0 radial, 1 horizontal mirror, 2 vertical mirror; picked with the three buttons above the kaleidoscope chip, not a slider
@@ -354,6 +355,7 @@ export const configDefaults: AppConfig = {
     colorShift: { name: 'Color Shift', type: 'checkbox', defaultValue: visualizerConfig.colorShift, value: visualizerConfig.colorShift },
     glow: { name: 'Glow', type: 'checkbox', defaultValue: visualizerConfig.glow, value: visualizerConfig.glow },
     shockwave: { name: 'Shockwave', type: 'checkbox', defaultValue: visualizerConfig.shockwave, value: visualizerConfig.shockwave },
+    rgbShift: { name: 'RGB Shift', type: 'checkbox', defaultValue: visualizerConfig.rgbShift, value: visualizerConfig.rgbShift },
     kaleidoscope: { name: 'Kaleidoscope', type: 'checkbox', defaultValue: visualizerConfig.kaleidoscope, value: visualizerConfig.kaleidoscope },
     kaleidoscopeSource: { name: 'Kaleidoscope Source', type: 'slider', defaultValue: visualizerConfig.kaleidoscopeSource_DEFAULT, value: visualizerConfig.kaleidoscopeSource_DEFAULT, min: visualizerConfig.kaleidoscopeSource_MIN, max: visualizerConfig.kaleidoscopeSource_MAX, step: visualizerConfig.kaleidoscopeSource_STEP_SIZE },
     kaleidoscopeMode: { name: 'Kaleidoscope Mode', type: 'slider', defaultValue: visualizerConfig.kaleidoscopeMode_DEFAULT, value: visualizerConfig.kaleidoscopeMode_DEFAULT, min: visualizerConfig.kaleidoscopeMode_MIN, max: visualizerConfig.kaleidoscopeMode_MAX, step: visualizerConfig.kaleidoscopeMode_STEP_SIZE },

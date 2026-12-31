@@ -34,6 +34,7 @@ const DESCRIPTIONS: Readonly<Record<EffectKey, string>> = {
   colorShift: 'On each beat, the colors are re-rolled.',
   glow: 'Bloom swells with the energy of each beat.',
   shockwave: 'A ring bursts out from the center on a loud beat.',
+  rgbShift: 'Red, green and blue pull apart in three slowly turning directions, further on each beat.',
 }
 
 const KALEIDOSCOPE_DESCRIPTION = 'Mirrors the picture around the center. Drag the dial to choose how many mirrors.'

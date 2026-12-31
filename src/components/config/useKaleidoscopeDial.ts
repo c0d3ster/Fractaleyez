@@ -69,12 +69,12 @@ export const useKaleidoscopeDial = (active: boolean, onChange: ChangeItem, reset
   const color = view?.color
 
   const dialEffects = useMemo<MotionEffects | null>(
-    () => (effects ? { cyclone: effects.cyclone.value, wobWob: effects.wobWob.value, switcheroo: effects.switcheroo.value, colorShift: effects.colorShift.value, shockwave: effects.shockwave.value, glow: effects.glow.value } : null),
-    [effects?.cyclone.value, effects?.wobWob.value, effects?.switcheroo.value, effects?.colorShift.value, effects?.shockwave.value, effects?.glow.value],
+    () => (effects ? { cyclone: effects.cyclone.value, wobWob: effects.wobWob.value, switcheroo: effects.switcheroo.value, colorShift: effects.colorShift.value, shockwave: effects.shockwave.value, rgbShift: effects.rgbShift.value, glow: effects.glow.value } : null),
+    [effects?.cyclone.value, effects?.wobWob.value, effects?.switcheroo.value, effects?.colorShift.value, effects?.shockwave.value, effects?.rgbShift.value, effects?.glow.value],
   )
   const dialEffectLabels = useMemo<Readonly<Record<EffectKey, string>> | null>(
-    () => (effects ? { cyclone: effects.cyclone.name, wobWob: effects.wobWob.name, switcheroo: effects.switcheroo.name, colorShift: effects.colorShift.name, shockwave: effects.shockwave.name, glow: effects.glow.name } : null),
-    [effects?.cyclone.name, effects?.wobWob.name, effects?.switcheroo.name, effects?.colorShift.name, effects?.shockwave.name, effects?.glow.name],
+    () => (effects ? { cyclone: effects.cyclone.name, wobWob: effects.wobWob.name, switcheroo: effects.switcheroo.name, colorShift: effects.colorShift.name, shockwave: effects.shockwave.name, rgbShift: effects.rgbShift.name, glow: effects.glow.name } : null),
+    [effects?.cyclone.name, effects?.wobWob.name, effects?.switcheroo.name, effects?.colorShift.name, effects?.shockwave.name, effects?.rgbShift.name, effects?.glow.name],
   )
   // Cached by its inputs, so the same palette comes back while the colors are unchanged.
   const palette = color ? resolveColorState(color) : null

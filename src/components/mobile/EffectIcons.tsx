@@ -38,6 +38,14 @@ const PATHS: Readonly<Record<EffectSwitchKey, React.ReactElement>> = {
       <circle cx='12' cy='12' r='10.5' strokeDasharray='3 3' />
     </>
   ),
+  // Three copies of one square, each a step off from the last.
+  rgbShift: (
+    <>
+      <rect x='3' y='3' width='12' height='12' rx='2' />
+      <path d='M17.5 6.5a2 2 0 0 1 1 1.7V16.5a2 2 0 0 1-2 2H8.2a2 2 0 0 1-1.7-1' />
+      <path d='M20.5 9.5a2 2 0 0 1 1 1.7v8.3a2 2 0 0 1-2 2h-8.3a2 2 0 0 1-1.7-1' />
+    </>
+  ),
   // A hexagon with three diagonals.
   kaleidoscope: (
     <>

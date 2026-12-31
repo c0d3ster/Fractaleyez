@@ -23,7 +23,7 @@ Fractaleyez generates its picture from math instead:
 - **Click or drag** on the visual to steer your path of travel, and **scroll** to zoom (Scale).
 - **1 to 9** load the first nine presets of the open pack.
 - **A / Z / G / V** toggle the Fractal, Orbit, Logo and Video layers.
-- **Q W E R T Y U** toggle the effects, in the order the Effects section lists them: Kaleidoscope, Wob Wob, Switcheroo, Color Shift, Glow, Cyclone and Shockwave.
+- **Q W E R T Y U I** toggle the effects, in the order the Effects section lists them: Kaleidoscope, Wob Wob, Switcheroo, Color Shift, Glow, Cyclone, Shockwave and RGB Shift.
 - **C** switches the Video layer between the live camera and the clips (and turns the layer on if it was off).
 - **M** opens and closes the expanded config window, and **N** opens and closes the sidebar.
 - **Ctrl+C** (Cmd+C on a Mac) copies the current config as preset JSON and logs it to the console, like the copy button in the expanded config. Selected text and text fields still copy as usual.
@@ -108,6 +108,7 @@ Preconfigured effects that change how the visuals respond to a beat. They can af
 | Glow | Scales the bloom post-processing effect proportionally to audio peak energy, making the entire scene glow brighter on louder sounds. It also makes the Logo glow. |
 | Cyclone | Splits particle layers into groups that rotate in alternating directions, creating a cyclone-like spin rather than uniform rotation. |
 | Shockwave | Triggers a radial shockwave post-processing effect from the center of the scene whenever the audio peak exceeds a high threshold. |
+| RGB Shift | Pulls red, green and blue a little apart in three slowly turning directions, further toward the edges of the screen and on each beat. |
 
 **Auto** hands the kaleidoscope to the song: mirrors build up through a buildup, land big on a drop (with one shockwave as they land) and go away in a groove or a break, switching on the beat. Changing the kaleidoscope yourself turns Auto off.
 

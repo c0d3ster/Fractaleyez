@@ -74,7 +74,7 @@
 
 .mobile-bar__button {
   position: relative;
-  /* Up to 44px, shrinking evenly so a row of seven effects fits a 320px-wide phone. */
+  /* Up to 44px, shrinking evenly so a row of eight effects fits a 320px-wide phone. */
   flex: 0 1 44px;
   min-width: 0;
   display: flex;

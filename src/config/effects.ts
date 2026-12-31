@@ -1,4 +1,4 @@
-/** Every effect with its hotkey, in the order the Effects section, the mobile dock and the keys Q to U share. The kaleidoscope leads. */
+/** Every effect with its hotkey, in the order the Effects section, the mobile dock and the keys Q to I share. The kaleidoscope leads. */
 export const EFFECTS = [
   { key: 'kaleidoscope', hotkey: 'q' },
   { key: 'wobWob', hotkey: 'w' },
@@ -7,6 +7,7 @@ export const EFFECTS = [
   { key: 'glow', hotkey: 't' },
   { key: 'cyclone', hotkey: 'y' },
   { key: 'shockwave', hotkey: 'u' },
+  { key: 'rgbShift', hotkey: 'i' },
 ] as const
 
 export type EffectSwitchKey = (typeof EFFECTS)[number]['key']

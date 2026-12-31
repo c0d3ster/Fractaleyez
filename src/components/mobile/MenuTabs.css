@@ -88,7 +88,7 @@
   color: #fff;
 }
 
-/* Every effect, six to a row: today's seven take two rows, which fit the sheet with the dial and Auto. */
+/* Every effect, six to a row: today's eight take two rows, which fit the sheet with the dial and Auto. */
 .mobile-effects__grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

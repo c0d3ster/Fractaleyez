@@ -3,17 +3,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { BEAT_DRIVEN, pulsingEffects, whileMotionAllowed } from './effectPulse'
 import type { MotionEffects } from './useGalaxyMotion'
 
-const ALL: MotionEffects = { cyclone: true, wobWob: true, switcheroo: true, colorShift: true, shockwave: true, glow: true }
-const KEYS = ['cyclone', 'wobWob', 'switcheroo', 'colorShift', 'glow', 'shockwave'] as const
+const ALL: MotionEffects = { cyclone: true, wobWob: true, switcheroo: true, colorShift: true, shockwave: true, rgbShift: true, glow: true }
+const KEYS = ['cyclone', 'wobWob', 'switcheroo', 'colorShift', 'glow', 'shockwave', 'rgbShift'] as const
 
 describe('pulsingEffects', () => {
   it('flashes every beat-driven effect that is on, never Cyclone', () => {
-    expect(pulsingEffects(ALL, KEYS)).toEqual(['wobWob', 'switcheroo', 'colorShift', 'glow', 'shockwave'])
+    expect(pulsingEffects(ALL, KEYS)).toEqual(['wobWob', 'switcheroo', 'colorShift', 'glow', 'shockwave', 'rgbShift'])
     expect(BEAT_DRIVEN.has('cyclone')).toBe(false)
   })
 
   it('skips effects that are off', () => {
-    expect(pulsingEffects({ ...ALL, glow: false, wobWob: false }, KEYS)).toEqual(['switcheroo', 'colorShift', 'shockwave'])
+    expect(pulsingEffects({ ...ALL, glow: false, wobWob: false }, KEYS)).toEqual(['switcheroo', 'colorShift', 'shockwave', 'rgbShift'])
   })
 
   it('keeps the order of the keys given', () => {

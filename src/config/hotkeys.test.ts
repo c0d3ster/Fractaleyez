@@ -26,9 +26,9 @@ describe('hotkeys', () => {
     expect(press('c')).toEqual({ type: 'camera' })
   })
 
-  it('runs Q to U through the effects in the order the Effects section lists them', () => {
-    expect([...'qwertyu'].map((key) => press(key))).toEqual(ALL_EFFECT_KEYS.map((effect) => ({ type: 'effect', effect })))
-    expect(ALL_EFFECT_KEYS).toEqual(['kaleidoscope', 'wobWob', 'switcheroo', 'colorShift', 'glow', 'cyclone', 'shockwave'])
+  it('runs Q to I through the effects in the order the Effects section lists them', () => {
+    expect([...'qwertyui'].map((key) => press(key))).toEqual(ALL_EFFECT_KEYS.map((effect) => ({ type: 'effect', effect })))
+    expect(ALL_EFFECT_KEYS).toEqual(['kaleidoscope', 'wobWob', 'switcheroo', 'colorShift', 'glow', 'cyclone', 'shockwave', 'rgbShift'])
     expect(EFFECT_KEYS).toEqual(ALL_EFFECT_KEYS.slice(1))
   })
 
