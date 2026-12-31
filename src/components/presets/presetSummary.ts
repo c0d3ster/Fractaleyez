@@ -35,7 +35,7 @@ export const toOutline = (stored: Outline): Outline => {
     video: pick(stored.video, ['clips']),
     user: pick(stored.user, ['speed', 'rotationSpeed']),
     color: pick(stored.color, ['palette', 'saturation', 'paletteHardEdge', 'customStops', 'rangeStart', 'rangeEnd', 'paletteReverse', 'paletteCycles', 'palettePhase']),
-    effects: pick(stored.effects, ['kaleidoscope', 'kaleidoscopeCount', 'shockwave', 'glow', 'cyclone', 'wobWob', 'switcheroo', 'colorShift']),
+    effects: pick(stored.effects, ['kaleidoscope', 'kaleidoscopeCount', 'shockwave', 'rgbShift', 'glow', 'cyclone', 'wobWob', 'switcheroo', 'colorShift']),
   }
   return Object.fromEntries(Object.entries(sections).filter(([, value]) => value !== undefined))
 }
@@ -163,6 +163,7 @@ const colorsOf = (palette: string | undefined, saturation: number, hardEdge: boo
 // The effects that are on, most telling first; only the first few are named, so the line stays two lines.
 const EFFECT_WORDS = [
   ['shockwave', 'shockwaves on drops'],
+  ['rgbShift', 'split colors'],
   ['glow', 'glowing'],
   ['cyclone', 'swirling'],
   ['switcheroo', 'shape-shifting'],

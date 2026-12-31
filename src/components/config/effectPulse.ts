@@ -6,7 +6,7 @@ import type { MotionEffects } from './useGalaxyMotion'
 // element itself. Both run off the main thread, which a brightness filter does not.
 
 // Cyclone just turns, so it only lights up; the rest act on a beat, so they flash with it.
-export const BEAT_DRIVEN: ReadonlySet<EffectKey> = new Set<EffectKey>(['wobWob', 'switcheroo', 'colorShift', 'glow', 'shockwave'])
+export const BEAT_DRIVEN: ReadonlySet<EffectKey> = new Set<EffectKey>(['wobWob', 'switcheroo', 'colorShift', 'glow', 'shockwave', 'rgbShift'])
 
 /** The effects whose switch flashes on a beat: those that are on and act on a beat. */
 export const pulsingEffects = (effects: MotionEffects, keys: readonly EffectKey[]): EffectKey[] =>

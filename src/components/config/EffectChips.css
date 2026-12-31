@@ -52,10 +52,10 @@
   }
 }
 
-/* How the six chips lay out, by the room they have:
-   - narrow (the pop-out column): two equal columns, three rows;
+/* How the seven chips lay out, by the room they have (the last row holds one chip):
+   - narrow (the pop-out column): two equal columns, four rows;
    - too narrow even for that, in a sidebar on a small screen: one chip per row;
-   - room for it (anything wider): three equal columns, two even rows;
+   - room for it (anything wider): three equal columns, three rows;
    - a phone: one chip per row (see the end of this file).
    Equal columns keep the gaps lined up from row to row. */
 .effect-chips {

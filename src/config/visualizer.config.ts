@@ -5,6 +5,7 @@ export const visualizerConfig = {
   colorShift: true,
   glow: true,
   shockwave: false,
+  rgbShift: false,
 
   kaleidoscope: false,
   kaleidoscopeCount_MIN: 2,

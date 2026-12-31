@@ -9,7 +9,7 @@ describe('Effects tab', () => {
     ALL_EFFECT_KEYS.forEach((key) => expect(configDefaults.effects[key].type, key).toBe('checkbox'))
   })
 
-  it('wraps six to a row, so today the seven effects take two rows', () => {
+  it('wraps six to a row, so today the eight effects take two rows', () => {
     expect(EFFECTS_PER_ROW).toBe(6)
     expect(Math.ceil(ALL_EFFECT_KEYS.length / EFFECTS_PER_ROW)).toBe(2)
   })
