@@ -28,7 +28,7 @@ export const DESKTOP_MARGIN_PX = 16
 const TARGET_GAP_PX = 14
 /** The room kept over the dock for its on/off note and mute button (MobileShell.css: 42px, 10px up). Kept even while neither shows, so the eye doesn't hop when one does. */
 export const DOCK_NOTE_ROOM_PX = 52
-/** The bubble's name, a line and its buttons. With less room than this it may cover the badge or the readout instead. */
+/** The bubble's name, a line and its buttons. With less room than this it may cover the obstacles instead. */
 export const MIN_BUBBLE_HEIGHT_PX = 130
 /** Keeps the tail off the bubble's round corners. */
 const TAIL_INSET_PX = 20
@@ -47,6 +47,9 @@ export const isOnScreen = (rect: Rect, viewport: Rect): boolean =>
   Math.min(rect.right, viewport.right) > Math.max(rect.left, viewport.left)
   && Math.min(rect.bottom, viewport.bottom) > Math.max(rect.top, viewport.top)
 
+const overlapArea = (a: Rect, b: Rect): number =>
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+
 const tailY = (eyeMiddle: number, bubbleTop: number, bubbleHeight: number): number =>
   clamp(eyeMiddle - bubbleTop, Math.min(TAIL_INSET_PX, bubbleHeight / 2), Math.max(bubbleHeight - TAIL_INSET_PX, bubbleHeight / 2))
 
@@ -60,7 +63,10 @@ export type DesktopInput = {
   target: Rect | null
 }
 
-/** Beside the target: on its right, else its left, else under or over it, and never past the viewport's edges. */
+/**
+ * Beside the target: on its right, else its left, else under or over it, and never past the viewport's edges. With room nowhere, on the
+ * side with the most of it or at the bottom middle, whichever covers less of the target.
+ */
 export const placeOnDesktop = ({ viewport, eye, bubble, target }: DesktopInput): Placement => {
   const left = viewport.left + DESKTOP_MARGIN_PX
   const top = viewport.top + DESKTOP_MARGIN_PX
@@ -89,7 +95,8 @@ export const placeOnDesktop = ({ viewport, eye, bubble, target }: DesktopInput):
     }
   }
 
-  if (!target || !isOnScreen(target, viewport)) return place((left + right - width) / 2, bottom - height / 2, 'left')
+  const bottomMiddle = (): Placement => place((left + right - width) / 2, bottom - height / 2, 'left')
+  if (!target || !isOnScreen(target, viewport)) return bottomMiddle()
 
   // Only what shows of it counts, so a long section scrolled half away is still pointed at where it can be seen.
   const seen: Rect = {
@@ -103,7 +110,17 @@ export const placeOnDesktop = ({ viewport, eye, bubble, target }: DesktopInput):
   if (seen.left - TARGET_GAP_PX - width >= left) return place(seen.left - TARGET_GAP_PX - width, middle, 'right')
   const under = seen.bottom + TARGET_GAP_PX
   if (under + height <= bottom) return place(seen.left, under + height / 2, 'left')
-  return place(seen.left, seen.top - TARGET_GAP_PX - height / 2, 'left')
+  if (seen.top - TARGET_GAP_PX - height >= top) return place(seen.left, seen.top - TARGET_GAP_PX - height / 2, 'left')
+
+  // What takes the target's clicks is the bubble, or the eye when it is alone.
+  const covered = ({ eye: at, bubble: placed }: Placement): number => overlapArea(seen, placed && bubble
+    ? { left: placed.x, top: placed.y, right: placed.x + bubble.width, bottom: placed.y + bubbleHeight }
+    : { left: at.x, top: at.y, right: at.x + eye.width, bottom: at.y + eye.height })
+  const beside = right - seen.right >= seen.left - left
+    ? place(seen.right + TARGET_GAP_PX, middle, 'left')
+    : place(seen.left - TARGET_GAP_PX - width, middle, 'right')
+  const below = bottomMiddle()
+  return covered(below) < covered(beside) ? below : beside
 }
 
 export type PhoneInput = Omit<DesktopInput, 'target'> & {
@@ -111,7 +128,7 @@ export type PhoneInput = Omit<DesktopInput, 'target'> & {
   sheetTop: number | null
   /** The top of the dock where it rests, also while it is faded or slid away for a gesture (it comes back there), or null without one. */
   dockTop: number | null
-  /** What the bubble stays under: the badge and the gesture readout. */
+  /** What the bubble stays under: the badge, the gesture readout, the camera's status and the sound hint's text. */
   obstacles: readonly Rect[]
 }
 

@@ -63,6 +63,16 @@ describe('placeOnDesktop', () => {
     expect(overlap(bubbleRect(placement, bubble), target)).toBe(false)
   })
 
+  it('keeps the bubble off a target in a narrow window with room nowhere', () => {
+    const narrow = screen(700, 600)
+    const size = { width: 330, height: 160 }
+    const target = { left: 0, top: 40, right: 320, bottom: 560 }
+    const placement = placeOnDesktop({ viewport: narrow, eye, bubble: size, target })
+    expect(inside(eyeRect(placement, eye), narrow)).toBe(true)
+    expect(inside(bubbleRect(placement, size), narrow)).toBe(true)
+    expect(overlap(bubbleRect(placement, size), target)).toBe(false)
+  })
+
   it('points the tail at an eye held at the edge', () => {
     const placement = placeOnDesktop({ viewport, eye, bubble, target: { left: 0, top: 0, right: 500, bottom: 20 } })
     expect(placement.eye.y).toBe(DESKTOP_MARGIN_PX)
