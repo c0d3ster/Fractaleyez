@@ -78,10 +78,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The landing's black, which thins to a veil once the visual behind it is complete. */
+.loader__black {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #000;
+  transition: opacity 1.8s ease;
+}
+
+.loader--veiled .loader__black {
+  opacity: .76;
+}
+
+#root {
+  transition: opacity .6s ease;
+}
+
+.landing-up #root {
+  opacity: 0;
+  transition: none;
+}
+
 /* The landing: the status line and the choices share a place, the choices unseen until loading is over. */
 .loader--first {
   --eye: min(46vw, 36vh, 340px);
   box-sizing: border-box;
+  background: none;
   /* A pinch here would zoom the page, and the zoom would stay once the landing is gone. */
   touch-action: none;
   padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
@@ -183,7 +206,7 @@
 }
 
 .loader__note {
-  color: #a8a8a8;
+  color: #bdbdbd;
   font-size: 14px;
 }
 

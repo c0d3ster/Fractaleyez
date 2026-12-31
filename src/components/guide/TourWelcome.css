@@ -1,9 +1,30 @@
-/* Under the guide (960) and over everything it covers. Behind the loader's black until that fades, so the visual comes up already dimmed. */
+/* Under the guide (960) and over everything it covers. The hand-off brings it in in step with the fade of the loader's black or veil
+   (`--welcome-dim`, boot-loader.ts), so the visual only ever gets brighter on its way to how it stays behind the welcome. */
 .tour-welcome__scrim {
   position: fixed;
   inset: 0;
   z-index: 955;
   background: rgba(0, 0, 0, 0.55);
+  opacity: var(--welcome-dim, 1);
+}
+
+.tour-welcome--waiting .tour-welcome__scrim {
+  opacity: 0;
+}
+
+/* There the loader only fades (loader.css), and this with it. */
+@media (prefers-reduced-motion: reduce) {
+  .tour-welcome__scrim {
+    animation: tour-welcome-dim 0.9s ease;
+  }
+
+  .tour-welcome--waiting .tour-welcome__scrim {
+    animation: none;
+  }
+}
+
+@keyframes tour-welcome-dim {
+  from { opacity: 0; }
 }
 
 /* Over the loader (2147483646) while its eye turns into the guide's. */

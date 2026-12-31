@@ -89,8 +89,20 @@ const createLandingContent = (choose: (choice: LandingChoice) => void): HTMLDivE
 // still work, being the browser's own.
 const holdKey = (event: KeyboardEvent): void => event.stopPropagation()
 
+/** How far the welcome's own dimming of the visual is in, 0 to 1 (TourWelcome.css); null once it is all in. */
+const setWelcomeDim = (amount: number | null): void => {
+  const { style } = document.documentElement
+  if (amount === null) style.removeProperty('--welcome-dim')
+  else style.setProperty('--welcome-dim', String(amount))
+}
+
 const setAppInert = (isInert: boolean): void => {
   document.getElementById('root')?.toggleAttribute('inert', isInert)
+}
+
+/** The app's own controls would show through the landing with the visual (loader.css). */
+const setAppHidden = (isHidden: boolean): void => {
+  document.documentElement.classList.toggle('landing-up', isHidden)
 }
 
 export type BootLoaderOptions = {
@@ -110,7 +122,8 @@ const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-reduced-
  * nobody is left looking at it.
  *
  * With `landing` it is the landing of a first visit: once loading is over the status line gives way to two choices (landing.ts), and it
- * stays until one is made. The app underneath is inert and gets no keys meanwhile. The tour's choice turns the eye into the guide
+ * stays until one is made. Its black thins to a dark veil as soon as the look is complete, so the visual moves behind the choices; without
+ * one (no WebGL, a slow clip) it stays black. The app underneath is hidden, inert and gets no keys meanwhile. The tour's choice turns the eye into the guide
  * (hand-off.ts), whose welcome (TourWelcome, in the UI chunk) ends the landing.
  */
 export class BootLoader {
@@ -137,12 +150,13 @@ export class BootLoader {
   })
   private isDone = false
   private isCovered = false
+  private isVeiled = false
   private frame = 0
   private lastFrameAt = 0
   private cameraWaitMs = 0
 
-  /** Whether the visual is hidden behind it: what shows meanwhile does not matter, so nothing needs to wait or fade. */
-  isCovering = (): boolean => this.isCovered
+  /** Whether the visual is hidden behind it: what shows meanwhile does not matter, so nothing needs to wait or fade. Behind the veil it shows. */
+  isCovering = (): boolean => this.isCovered && !this.isVeiled
 
   /** Whether the landing is up, from its loading to the answer to the guide's welcome. */
   isLanding = (): boolean => this.landing !== null && this.landing.getPhase() !== 'leaving'
@@ -166,6 +180,11 @@ export class BootLoader {
     this.root.setAttribute('role', 'progressbar')
     this.root.setAttribute('aria-label', 'Loading Fractaleyez')
     this.isCovered = true
+    if (landing) {
+      // Behind everything else in it, and a sheet of its own, so the hand-off can fade the whole screen from whatever it is at.
+      this.root.prepend(element('loader__black'))
+      void startupTimeline.reached('meaningful').then(this.veil)
+    }
     this.lastFrameAt = performance.now()
     this.draw(this.lastFrameAt)
     document.body.appendChild(this.root)
@@ -193,15 +212,24 @@ export class BootLoader {
     return true
   }
 
+  /** The landing's black thins, and the visual shows dimly through it. */
+  private veil = (): void => {
+    if (!this.isCovered) return
+    this.isVeiled = true
+    this.root?.classList.add('loader--veiled')
+  }
+
   /** The visual shows from here on. */
   private uncover = (): void => {
     this.isCovered = false
+    setAppHidden(false)
     window.cancelAnimationFrame(this.frame)
     this.hold?.release()
   }
 
   private remove = (fades: boolean): void => {
     const { root } = this
+    setWelcomeDim(null)
     if (!root) return
     if (!fades) {
       root.remove()
@@ -244,6 +272,7 @@ export class BootLoader {
       solid.style.transform = `rotateX(${TILT_DEG}deg) rotateY(${spinDeg}deg)`
       solid.style.visibility = guideOpacity < 1 ? '' : 'hidden'
     }
+    setWelcomeDim(1 - blackOpacity)
     if (!this.root) return
     this.root.style.transition = 'none'
     this.root.style.opacity = String(blackOpacity)
@@ -270,6 +299,7 @@ export class BootLoader {
     const landing = new Landing(actions, { dismiss: this.dismiss, handOff: this.startHandOff })
     this.landing = landing
     setAppInert(true)
+    setAppHidden(true)
     window.addEventListener('keydown', holdKey, true)
     // The choices take their room from the start, unseen, so the title and eye do not move when they show.
     return element('loader__foot', this.status, createLandingContent(landing.choose))

@@ -33,6 +33,7 @@ First-time visitors on desktop and phones, arriving from a Reddit post, an ad or
 ## The landing
 
 - The landing is the loading screen already in `src/loader/` (`BootLoader`): black, "FRACTALEYEZ" in Michroma drawing into focus as the progress bar, the eye logo spinning as a 3D solid with its orange glow, and the status line. Today it only shows for a shared link to a preset with a people region; it shows on every first visit too, with the visual loading behind it.
+- Once every layer is in, the black thins to a dark veil (76%), so the visual moves dimly behind the title, the eye and the choices, drifting on silence. The app's own UI stays hidden until a choice is made, which brightens the visual. A visual that is slow or can't start leaves the landing black.
 - When loading finishes, the status line gives way to the tagline, "Show me the way" (the tour) and "Explore the visualizer", plus a line about playing music nearby.
 - Explore fades the loader out as it does now (about 900ms) and lands in free play.
 - The tour hands off to the eye guide: the spin stops with the eye facing the viewer while the title fades (0 to 700ms), then the eye blinks and shrinks to guide size as the visual fades in (700 to 1300ms), and says its first line.
