@@ -25,6 +25,11 @@
   pointer-events: all;
 }
 
+/* A faded button must not take a click meant for the visual. */
+.topbar-fade-out > * {
+  pointer-events: none;
+}
+
 .topbar-fade-in {
   opacity: 1;
   animation: topbar-fade-in .3s;
