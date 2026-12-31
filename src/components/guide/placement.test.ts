@@ -162,6 +162,13 @@ describe('placeOnPhone', () => {
     expect(rect.bottom - rect.top).toBeGreaterThanOrEqual(MIN_BUBBLE_HEIGHT_PX)
   })
 
+  it('covers the dock\'s note on a phone held sideways, to fit the offer', () => {
+    const size = { width: 262, height: 137 }
+    const placement = placeOnPhone({ ...base, viewport: screen(667, 320), bubble: size, dockTop: 178 })
+    expect(placement.bubble?.maxHeight).toBeGreaterThanOrEqual(size.height)
+    expect(bubbleRect(placement, size).bottom).toBe(178 - PHONE_MARGIN_PX)
+  })
+
   it('covers the badge rather than lose its buttons when there is no room', () => {
     const placement = placeOnPhone({ ...base, sheetTop: 160 })
     expect(placement.bubble?.maxHeight).toBe(160 - PHONE_MARGIN_PX * 2)
