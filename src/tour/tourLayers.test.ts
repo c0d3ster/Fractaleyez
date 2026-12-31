@@ -7,7 +7,7 @@ import { toStoredConfig } from '../config/storedConfig'
 import { DIMMED, TourDimming } from './tourDimming'
 import { TourController } from './tourController'
 import { type TourEvent, TourEvents } from './tourEvents'
-import { TourLayers } from './tourLayers'
+import { lookBack, TourLayers } from './tourLayers'
 import { TOUR_STEPS, type TourStepId } from './tourSteps'
 
 const TYPES: readonly LayerType[] = ['fractal', 'orbit', 'logo', 'video']
@@ -151,6 +151,17 @@ describe('the tour\'s layers', () => {
     tour.restart()
     tour.skip()
     expect(getConfig()).toBe(config)
+  })
+
+  it('gives somebody signed in their own look back when they leave the save step unsaved, once', () => {
+    const config = fresh()
+    const { tour, getConfig, goTo } = setup({ isSignedIn: true, config })
+    tour.restart()
+    goTo('save')
+    lookBack.ask()
+    tour.next()
+    expect(getConfig()).toBe(config)
+    expect(lookBack.isAsked).toBe(false)
   })
 
   it('keeps what somebody signed in made once the tour is over', () => {

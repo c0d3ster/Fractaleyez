@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useClerk } from '@clerk/clerk-react'
 
-import { tour, type TourSnapshot } from '../../tour'
+import { lookBack, tour, type TourSnapshot } from '../../tour'
 import { pendingPreset } from '../../utils/pendingPreset'
 import { toLabel } from '../../utils/presetLabel'
 import { useMobileShell } from '../../utils/useMobileShell'
@@ -12,6 +12,7 @@ import { freeName } from '../presets/freeName'
 import { previewLock, previewLockMessage } from '../presets/previewLock'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
 import { SaveForm } from './SaveForm'
+import { isRetry, oneAtATime } from './saveStepRules'
 import type { SpeechBubbleProps } from './SpeechBubble'
 
 const DEFAULT_NAME = 'My visual'
@@ -32,6 +33,11 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
   const isHere = status === 'active' && step.id === 'save'
   const [isSheetOpen, setIsSheetOpen] = useState(true)
   const isSheetUp = isHere && isPhone && isSheetOpen
+  // From the press on: `tourSave.isSaving` only starts once the look is kept.
+  const [isBusy, setIsBusy] = useState(false)
+  const [guard] = useState(() => oneAtATime(setIsBusy))
+  /** The tour's run that kept the pending look, so a later one reads its own. */
+  const keptRun = useRef<number | null>(null)
 
   useEffect(() => {
     if (!isHere) return undefined
@@ -62,20 +68,32 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
     requestUpgrade(previewLockMessage())
     return true
   }
-  const save = async (name: string): Promise<void> => {
+  const keep = async (name: string, options: { isSigningUp: boolean; wantsPlans?: boolean }): Promise<void> => {
+    await tourSave.keep(name, options)
+    keptRun.current = run
+  }
+  const save = (name: string): Promise<void> => guard(async () => {
     if (isBlocked()) return
-    await tourSave.keep(name, { isSigningUp: !isSignedIn })
+    if (isSignedIn && keptRun.current === run && isRetry(tourSave.result) && pendingPreset.read()) {
+      await tourSave.save(name)
+      return
+    }
+    await keep(name, { isSigningUp: !isSignedIn })
     if (isSignedIn) await tourSave.save()
     else clerk.openSignUp()
-  }
-  const showPlans = async (name: string): Promise<void> => {
+  })
+  const showPlans = (name: string): Promise<void> => guard(async () => {
     if (isBlocked()) return
-    await tourSave.keep(name, { isSigningUp: !isSignedIn, wantsPlans: !isSignedIn })
+    await keep(name, { isSigningUp: !isSignedIn, wantsPlans: !isSignedIn })
     if (isSignedIn) requestUpgrade(THIRD_EYE_REASON)
     else clerk.openSignIn()
-  }
+  })
   const leave = (): void => {
-    if (isSignedIn) tourSave.putOff()
+    if (isSignedIn) {
+      tourSave.putOff()
+      // Not saved, so their own look comes back, as on a skip.
+      lookBack.ask()
+    }
     tour.next()
   }
 
@@ -87,7 +105,7 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
       initialName={isTaken ? freeName(DEFAULT_NAME, presets) : DEFAULT_NAME}
       saveLabel={isSignedIn ? 'Save' : 'Create account and save'}
       leaveLabel='Not now'
-      isSaving={isSaving}
+      isSaving={isSaving || isBusy}
       problem={result && 'message' in result ? result.message : undefined}
       onSave={(name) => void save(name)}
       onLeave={leave}
