@@ -28,6 +28,8 @@ type EyeGuideProps = {
 
 /** With reduced motion, how long the guide takes to fade in at a new place. */
 const HOP_FADE_MS = 300
+/** A move this soon after a scroll is the guide following its target, not going somewhere else. */
+const SCROLL_FOLLOW_MS = 200
 
 const translate = ({ x, y }: { x: number; y: number }): string => `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
 
@@ -76,11 +78,22 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
     return () => cancelAnimationFrame(request)
   }, [isPlaced])
 
-  const lastPlacement = useRef<Placement | null>(null)
+  const scrolledAt = useRef(-Infinity)
+  useEffect(() => {
+    const onScroll = (): void => {
+      scrolledAt.current = performance.now()
+    }
+    const passive = { capture: true, passive: true }
+    document.addEventListener('scroll', onScroll, passive)
+    return () => document.removeEventListener('scroll', onScroll, passive)
+  }, [])
+  const lastPlaced = useRef<{ placement: Placement | null; target?: string }>({ placement: null })
   useLayoutEffect(() => {
-    const last = lastPlacement.current
-    lastPlacement.current = placement
+    const { placement: last, target: lastTarget } = lastPlaced.current
+    lastPlaced.current = { placement, target }
     if (!reduced || !last || !placement || !isHop(last, placement)) return
+    // A wheel notch moves the target farther than a hop, and fading then would flicker.
+    if (target === lastTarget && performance.now() - scrolledAt.current < SCROLL_FOLLOW_MS) return
     layerRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: HOP_FADE_MS, easing: 'ease-out' })
   }, [placement, reduced])
 
