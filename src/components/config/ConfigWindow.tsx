@@ -13,6 +13,7 @@ import { ConfigContext, ConfigContextValue, useConfigContext } from './context/C
 import { guardFileDrops } from '../../utils/fileDropGuard'
 import { isTypingTarget } from '../../utils/typingTarget'
 import { pickPopoutScreen } from './popoutScreen'
+import { stepAdvance } from '../../tour/stepAdvance'
 import { UserConfigBody } from './UserConfigBody'
 import { LayerColumns } from './LayerColumns'
 import { CopyConfigButton } from './CopyConfigButton'
@@ -164,6 +165,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
     let stopGuardingDrops: (() => void) | null = null
     let stopWatchingCopy: (() => void) | null = null
     let stopMirroringStyles: (() => void) | null = null
+    let stopWatchingPresses: (() => void) | null = null
     let fitTimer: number | undefined
 
     const closeExternalWindow = (): void => externalWindow?.close()
@@ -208,6 +210,8 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
       externalWindow.document.addEventListener('keyup', forwardKey)
       stopGuardingDrops = guardFileDrops(externalWindow)
       stopWatchingCopy = watchCopyShortcut(externalWindow.document)
+      // The tour doesn't move on under a control that is being dragged here.
+      stopWatchingPresses = stepAdvance.watch(externalWindow)
       window.addEventListener('beforeunload', closeExternalWindow)
       stopMirroringStyles = mirrorStyles(document, externalWindow.document)
       // The pop-out has its own frames (style, layout, paint) that the page's long-frame list does not include.
@@ -232,6 +236,7 @@ const ConfigWindowInner = ({ onClose, onRenderedChange }: ConfigWindowProps): nu
       stopGuardingDrops?.()
       stopWatchingCopy?.()
       stopMirroringStyles?.()
+      stopWatchingPresses?.()
       perfProbe.unwatchWindow('popup')
       reactRootRef.current?.unmount()
       reactRootRef.current = null

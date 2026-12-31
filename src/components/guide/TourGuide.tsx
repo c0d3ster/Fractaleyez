@@ -4,6 +4,7 @@ import { audioAnalysis } from '../../audio'
 import { micRequest } from '../../audioanalysis/mic-request'
 import { bootLoader } from '../../loader'
 import { tour, type TourSnapshot } from '../../tour'
+import { stepAdvance } from '../../tour/stepAdvance'
 import { tourEvents } from '../../tour/tourEvents'
 import type { EyeGuideHandle } from './EyeGuide'
 import { EyeGuide, loadEyeGuide } from './lazyEyeGuide'
@@ -25,6 +26,8 @@ const { handOff } = bootLoader
 const FAREWELL = 'As you wish. The visual is yours to wander. Come find me whenever you want a guide.'
 /** How long a finished step stays, so what the visitor just did is seen before the next one. */
 const DONE_MS = 1200
+/** The first beat can be heard the moment the eye shows, so its line stays long enough to be read. */
+const SOUND_LINE_MS = 3000
 
 /** Ends the tour, on the visual. Skipped before the microphone was asked for, this click asks, so there is sound to wander with. */
 const skip = (): void => {
@@ -44,7 +47,7 @@ const bubbleOf = ({ status, stepIndex, step, beat, isStepDone }: TourSnapshot, i
     step: { number: stepIndex + 1, total: tour.stepCount },
     beat: step.lines.length > 1 ? { number: beat + 1, total: step.lines.length } : undefined,
     line: lines[beat] ?? lines[0],
-    primary: step.waitsForNext && !isStepDone ? undefined : { label: (isLastBeat ? step.lastLabel : undefined) ?? 'Next', onClick: tour.next },
+    primary: step.waitsForNext && !isStepDone ? undefined : { label: (isLastBeat ? step.lastLabel : undefined) ?? 'Next', onClick: () => stepAdvance.press(tour.next) },
     onSkip: skip,
   }
 }
@@ -88,7 +91,11 @@ export const TourGuide = (): React.ReactElement | null => {
     })
   }, [isShown, isLoaded])
 
-  const listensForBeat = isActive && step.id === 'sound'
+  // Nothing is heard or moves on before the visitor can see the eye.
+  const isOnScreen = isActive && isLoaded && welcome === 'off'
+  useEffect(() => (isActive ? stepAdvance.watch(window) : undefined), [isActive])
+
+  const listensForBeat = isOnScreen && step.id === 'sound'
   useEffect(() => {
     if (!listensForBeat) return undefined
     return audioAnalysis.beatMonitor.subscribe(() => tourEvents.emit({ type: 'beat' }))
@@ -100,10 +107,10 @@ export const TourGuide = (): React.ReactElement | null => {
     if (isActive && isStepDone) guideRef.current?.blink()
   }, [isActive, isStepDone, step, run])
   useEffect(() => {
-    if (!isActive || !isStepDone || waits) return undefined
-    const timer = window.setTimeout(tour.next, hasNote ? READ_EFFECT_MS : DONE_MS)
-    return () => window.clearTimeout(timer)
-  }, [isActive, isStepDone, waits, step, run, hasNote, lastEffect])
+    if (!isOnScreen || !isStepDone || waits) return undefined
+    const delayMs = step.id === 'sound' ? SOUND_LINE_MS : hasNote ? READ_EFFECT_MS : DONE_MS
+    return stepAdvance.after(delayMs, tour.next)
+  }, [isOnScreen, isStepDone, waits, step, run, hasNote, lastEffect])
 
   if (!isShown || !isLoaded || welcome !== 'off') return null
   return (
