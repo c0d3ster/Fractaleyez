@@ -7,10 +7,23 @@ import type { TourEvents } from './tourEvents'
 /** The layer the tour starts with: its pulse is the clearest sign that the beat is heard. */
 const FIRST_LAYER: LayerType = 'logo'
 
+/** Asked for by the save step's Not now: the end that follows gives the look back, as a skip does. */
+export const lookBack = {
+  isAsked: false,
+  ask: (): void => {
+    lookBack.isAsked = true
+  },
+  take: (): boolean => {
+    const { isAsked } = lookBack
+    lookBack.isAsked = false
+    return isAsked
+  },
+}
+
 export type TourLayersHost<Look> = {
   getLayers: () => LayersConfigSection
   setLayerEnabled: (id: LayerId, enabled: boolean) => void
-  /** The look to come back to when the tour is skipped, or null when the visitor keeps what they made. */
+  /** The look to come back to when the tour is skipped or left unsaved, or null when the visitor keeps what they made. */
   saveLook: () => Look | null
   restoreLook: (look: Look) => void
   /** Whether the tour switches a step's layer on itself: on a phone, where the press that would is a long one that opens its page. */
@@ -40,7 +53,8 @@ export class TourLayers<Look> {
     if (!this.isActive) {
       const { look } = this
       this.look = null
-      if (status === 'skipped' && look !== null) this.host.restoreLook(look)
+      const isAsked = lookBack.take()
+      if ((status === 'skipped' || isAsked) && look !== null) this.host.restoreLook(look)
       return
     }
     const isStart = run !== this.run
