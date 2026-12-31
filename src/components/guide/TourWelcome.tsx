@@ -9,7 +9,7 @@ import './TourWelcome.css'
 
 const { handOff } = bootLoader
 
-const WELCOME_EYE_WIDTH = 140
+const WELCOME_EYE_WIDTH = 170
 
 const answer = (lead: () => void): void => {
   if (handOff.getPhase() !== 'up') return
