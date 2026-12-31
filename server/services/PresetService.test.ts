@@ -362,6 +362,15 @@ describe('PresetService#savePreset Lucid options', () => {
     await expect(save({ logo: { type: 'ring' } })).resolves.toBe(saved)
   })
 
+  it('refuses a Dream save with a hand-picked fractal shape, and takes it from Lucid', async () => {
+    const picked = { fractal: { family: 0, tour: 50, shapeRe: -0.7, shapeIm: 0.2 } }
+    await expect(save(picked)).rejects.toMatchObject(refused)
+    expect(presetRepository.create).not.toHaveBeenCalled()
+    await expect(save({ ...picked, layers: { meta: { fractal: { enabled: false } } } })).resolves.toBe(saved)
+    asUser('tier1')
+    await expect(save(picked)).resolves.toBe(saved)
+  })
+
   it('refuses an option missing from the list', async () => {
     await expect(save({ orbit: { kind: 99 } })).rejects.toMatchObject(refused)
     await expect(save({ logo: { type: 'brandNew' } })).rejects.toMatchObject(refused)
@@ -416,7 +425,7 @@ describe('PresetService#savePreset tour save', () => {
   })
 
   it('takes a Lucid option from Dream and flags the preset', async () => {
-    await expect(save({ ...GOLDEN, ...SPIRAL })).resolves.toBe(saved)
+    await expect(save({ ...GOLDEN, ...SPIRAL, fractal: { shapeRe: -0.7, shapeIm: 0.2 } })).resolves.toBe(saved)
     expect(presetRepository.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user_1', tourSave: true }))
   })
 

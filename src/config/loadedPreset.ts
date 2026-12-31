@@ -3,8 +3,9 @@ import { AppConfig, ConfigItem, ParticleConfigSection, configDefaults } from './
 import { isTypeOn } from './layerStack'
 import { mergeLayers, presentLayers } from './mergeLayers'
 import { particleConfig } from './particle.config'
-import { StoredCamera, bearingStart, cameraStart } from './storedConfig'
+import { StoredCamera, StoredShape, bearingStart, cameraStart, shapeStart } from './storedConfig'
 import { normalizeClips } from './video.config'
+import { FRACTAL_FAMILIES } from '../visualization/fractal-families'
 
 // Turning a stored preset config into a live one. Kept out of ConfigProvider so the visuals can load a preset before the UI exists
 // (bootPreset.ts) with the same reading the provider uses.
@@ -121,10 +122,10 @@ export const normalizeLoadedPreset = (cfg: Record<string, unknown>): AppConfig =
 }
 
 /**
- * Where the view starts when a preset loads: the camera pad spot, the Rotation bearing and the logo's Spin bearing (radians; null when the
- * preset has no logo). Motion state, so not in the live config.
+ * Where the view starts when a preset loads: the camera pad spot, the Rotation bearing, the logo's Spin bearing (radians; null when the
+ * preset has no logo) and the fractal shape picked by hand (null when it is on the slider's path). None of it is in the live config.
  */
-export type PresetStart = { camera: StoredCamera; bearing: number; logoBearing: number | null }
+export type PresetStart = { camera: StoredCamera; bearing: number; logoBearing: number | null; shape: StoredShape | null }
 
 export type ReadPreset = { config: AppConfig; start: PresetStart }
 
@@ -137,5 +138,8 @@ export const readPreset = (stored: Record<string, unknown>): ReadPreset => {
   const loaded = normalizeLoadedPreset(stored)
   const config = stored.video === undefined && !isTypeOn(loaded.layers, 'video') ? { ...loaded, video: configDefaults.video, people: configDefaults.people } : loaded
   const logoBearing = config.layers.order.includes('logo') ? bearingStart(stored.logo) : null
-  return { config, start: { camera: cameraStart(stored.user, config.user.sway.value), bearing: bearingStart(stored.user), logoBearing } }
+  // A Type this version doesn't know draws as Classic, where its shape would be another one.
+  const family = FRACTAL_FAMILIES[Math.round(config.fractal.family.value)]
+  const shape = family && config.layers.order.includes('fractal') ? shapeStart(stored.fractal, family.mapView) : null
+  return { config, start: { camera: cameraStart(stored.user, config.user.sway.value), bearing: bearingStart(stored.user), logoBearing, shape } }
 }

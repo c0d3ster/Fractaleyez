@@ -10,11 +10,10 @@ import { type TourEvent, tourEvents } from '../../../tour/tourEvents'
 import axios from 'axios'
 import { useAuth, useSession, useUser } from '@clerk/clerk-react'
 
-import { type StoredConfig, toStoredConfig } from '../../../config/storedConfig'
-import { logoHeading, userHeading } from '../../../config/heading'
+import { type StoredConfig, type StoredShape, toStoredConfig } from '../../../config/storedConfig'
 import { countPresetLoad, isKeepingPresetLoad } from '../../../config/presetLoads'
-import { applyPresetStart, currentStart } from '../../../config/presetStart'
-import { bootConfig, bootPresetId } from '../../../config/bootConfig'
+import { applyPresetStart, applyShape, currentStart } from '../../../config/presetStart'
+import { bootConfig, bootPresetId, bootShape } from '../../../config/bootConfig'
 import { isFeatureEnabled } from '../../../config/featureFlags'
 import { isSignedInCookie, markOnboardingSeen } from '../../../utils/firstVisit'
 import { micRequest } from '../../../audioanalysis/mic-request'
@@ -288,10 +287,10 @@ export const useConfigContext = (): ConfigContextValue => {
 export type ConfigSnapshot = {
   config: AppConfig
   baseline: AppConfig
+  /** The baseline's fractal shape picked by hand, which its config does not hold. */
+  baselineShape: StoredShape | null
   presetId: string | null
   start: PresetStart
-  /** The shape picked on the Shape pad, or null on the fractal's tour. The config does not hold it. */
-  shape: { re: number; im: number } | null
   /** Which of the config's sprites stand in for `@user`, so a save after the revert still stores the reference. */
   userReferences: ActiveUserReferences
 }
@@ -331,6 +330,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   // The preset the live config was loaded from (null for the default look). Sent with a save so the server can refuse one from a premium preview.
   // A shared link's preset the visuals already booted on (main.ts) counts as loaded.
   const activePresetIdRef = useRef<string | null>(bootPresetId())
+  // The reset baseline's fractal shape picked by hand, which presetBaselineStore's config does not hold. Null when it is on the slider's path.
+  const baselineShapeRef = useRef<StoredShape | null>(bootShape())
 
   const [presetList, setPresetList] = useState<PresetMeta[]>([])
   const presetListRef = useRef(presetList)
@@ -1055,6 +1056,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     if (overtaken()) return
     activeUserReferenceRef.current = active
     presetBaselineStore.set(next)
+    baselineShapeRef.current = start.shape
     activePresetIdRef.current = id || null
     // The removed layer belonged to the look this one replaces.
     layerUndoStore.clear()
@@ -1064,8 +1066,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     setConfig(next)
     window.config = next
     countPresetLoad()
-    // A shape picked on the Shape pad is not part of a preset, so loading one hands the shape back to its tour.
-    window.clearJuliaShape?.()
     applyPresetStart(start)
     tellVideoLayer(prevClips, effectiveClips(next))
   }, [])
@@ -1118,20 +1118,20 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }, [presetList, packList, retrieveConfigPreset])
 
   const snapshotConfig = useCallback((): ConfigSnapshot => {
-    const shape = window.getJuliaShape?.()
     return {
       config: window.config,
       baseline: presetBaselineStore.get(),
+      baselineShape: baselineShapeRef.current,
       presetId: activePresetIdRef.current,
       start: currentStart(window.config),
-      shape: shape?.manual ? { re: shape.homeRe, im: shape.homeIm } : null,
       userReferences: activeUserReferenceRef.current,
     }
   }, [])
 
-  const revertConfig = useCallback(({ config: snapshot, baseline, presetId, start, shape, userReferences }: ConfigSnapshot) => {
+  const revertConfig = useCallback(({ config: snapshot, baseline, baselineShape, presetId, start, userReferences }: ConfigSnapshot) => {
     activeUserReferenceRef.current = userReferences
     presetBaselineStore.set(baseline)
+    baselineShapeRef.current = baselineShape
     activePresetIdRef.current = presetId
     // A preset still loading must not land on what is put back.
     if (!isKeepingPresetLoad()) overtakePresetLoad()
@@ -1139,12 +1139,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     const prevClips = effectiveClips(window.config)
     setConfig(snapshot)
     window.config = snapshot
-    // After the config is back, so the shape lands in that fractal Type's plane.
-    if (shape) window.setJuliaShape?.(shape.re, shape.im)
-    else window.clearJuliaShape?.()
     tellVideoLayer(prevClips, effectiveClips(snapshot))
     countPresetLoad()
-    // The preview moved the camera and both bearings, which the config does not hold.
+    // The preview moved the camera, both bearings and the fractal's shape, which the config does not hold.
     applyPresetStart(start)
   }, [overtakePresetLoad])
 
@@ -1184,15 +1181,20 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     // committed as values, which would replace a section reset still queued.
     const layer = SECTION_LAYER[category]
     if (layer) restoreLayerLook(layer)
-    setConfig((prev) => {
-      const reset: AppConfig = { ...prev, [category]: baseline[category] }
+    const withReset = (current: AppConfig): AppConfig => {
+      const reset: AppConfig = { ...current, [category]: baseline[category] }
       // Resetting a section puts back the items its Auto area steers, so that area steps back (as changing one of them does).
-      const next = category === 'effects' ? withAutoArea(reset, 'effects', false) : reset
+      return category === 'effects' ? withAutoArea(reset, 'effects', false) : reset
+    }
+    // At once, so the shape below finds the Type it belongs to. State takes it through an updater, so a change still queued is kept.
+    window.config = withReset(window.config)
+    setConfig((prev) => {
+      const next = withReset(prev)
       window.config = next
       return next
     })
-    // A shape picked on the Shape pad is not config: it lasts until the Tour value changes, which a reset to the same value does not do.
-    if (category === 'fractal') window.clearJuliaShape?.()
+    // The baseline's config does not hold the shape picked on the Shape pad.
+    if (category === 'fractal') applyShape(baselineShapeRef.current)
   }, [restoreLayerLook])
 
   const resetVideoClips = useCallback(() => {
@@ -1257,10 +1259,16 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     })
   }, [userContext.logoParticle, userContext.displayName])
 
-  /** The live config as a preset stores it, with where the camera and both bearings are. */
+  /** The live config as a preset stores it, with where the camera, both bearings and a fractal shape picked by hand are. */
   const storeLive = useCallback(
     (keepsUserReference: boolean = true): StoredConfig =>
-      toStoredConfig(keepsUserReference ? withUserReference(window.config) : window.config, window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle),
+      toStoredConfig(keepsUserReference ? withUserReference(window.config) : window.config, currentStart(window.config)),
+    [withUserReference],
+  )
+
+  /** The look alone, to tell whether the visitor has changed it: without where the camera and the bearings have moved to. */
+  const readShown = useCallback(
+    (): string => JSON.stringify(toStoredConfig(withUserReference(window.config), { shape: currentStart(window.config).shape })),
     [withUserReference],
   )
 
@@ -1269,8 +1277,8 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     config: storeLive(isAdmin),
     logo: window.config.logo.sprite.value[0],
     sourcePresetId: activePresetIdRef.current ?? undefined,
-    shown: JSON.stringify(toStoredConfig(withUserReference(window.config))),
-  }), [storeLive, withUserReference, isAdmin])
+    shown: readShown(),
+  }), [storeLive, readShown, isAdmin])
 
   const showTourSave = useCallback(async ({ id, name, updatedAt = null }: SavedAnswer, saved: Record<string, unknown>): Promise<void> => {
     // What was just saved is current, so it loads without a request.
@@ -1278,9 +1286,9 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     refreshPresets()
     refreshAccount()
     // A look changed since stays: the preset is in the list.
-    if (!lookLoad.allows(JSON.stringify(toStoredConfig(withUserReference(window.config))))) return
+    if (!lookLoad.allows(readShown())) return
     await retrieveConfigPreset({ currentTarget: { dataset: { name, id } } })
-  }, [retrieveConfigPreset, withUserReference])
+  }, [retrieveConfigPreset, readShown])
 
   const tourSave = usePendingPreset({ viewerId, isNewAccount: isMadeBySession(user?.createdAt, session?.createdAt), getToken, readLook, onSaved: showTourSave })
 
@@ -1293,6 +1301,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     }
     // All read before the first wait, so a preset loaded meanwhile can't mix into what is saved.
     const storedConfig = storeLive()
+    const { shape } = currentStart(live)
     const sourcePresetId = activePresetIdRef.current ?? undefined
     const token = await getToken()
     if (!token) throw Object.assign(new Error('Not authenticated'), { response: { status: 401, data: { error: 'Not authenticated — try signing out and back in' } } })
@@ -1306,6 +1315,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       headers: { Authorization: `Bearer ${token}` },
     })
     presetBaselineStore.set(live)
+    baselineShapeRef.current = shape
     // The live config is now the viewer's own preset.
     activePresetIdRef.current = data.id
     const sprite = live.particle.sprites.value[0] ?? 'fractaleye.png'

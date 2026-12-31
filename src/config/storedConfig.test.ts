@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { AppConfig, LayerType, configDefaults } from './configDefaults'
 import { DEFAULT_LAYER_ORDER } from './layers'
-import { normalizeLoadedPreset } from './loadedPreset'
+import { normalizeLoadedPreset, readPreset } from './loadedPreset'
 import { mergeLayers, presentLayers } from './mergeLayers'
-import { bearingStart, cameraStart, toStoredConfig } from './storedConfig'
+import { bearingStart, cameraStart, shapeStart, toStoredConfig } from './storedConfig'
 
 // The stack holds exactly the layers given as true, all on.
 const withLayers = (stacked: Record<LayerType, boolean>, bound = configDefaults.user.sway.value): AppConfig => {
@@ -110,31 +110,31 @@ describe('toStoredConfig', () => {
   })
 
   it('stores no camera when it is centered or Sway is 0', () => {
-    expect(toStoredConfig(withLayers(allOff, 200), { x: 0, y: 0 }).user).not.toHaveProperty('cameraX')
-    expect(toStoredConfig(withLayers(allOff, 0), { x: 50, y: 20 }).user).not.toHaveProperty('cameraX')
+    expect(toStoredConfig(withLayers(allOff, 200), { camera: { x: 0, y: 0 } }).user).not.toHaveProperty('cameraX')
+    expect(toStoredConfig(withLayers(allOff, 0), { camera: { x: 50, y: 20 } }).user).not.toHaveProperty('cameraX')
     expect(toStoredConfig(withLayers(allOff, 200)).user).not.toHaveProperty('cameraX')
   })
 
   it('stores an off-center camera inside user, rounded and held within Sway', () => {
-    const { user } = toStoredConfig(withLayers(allOff, 200), { x: 80.6, y: -900 })
+    const { user } = toStoredConfig(withLayers(allOff, 200), { camera: { x: 80.6, y: -900 } })
     expect(user).toMatchObject({ cameraX: 81, cameraY: -200 })
   })
 })
 
 describe('bearing', () => {
   it('stores the bearing in degrees, and none when it points straight up', () => {
-    expect(toStoredConfig(withLayers(allOff), undefined, (110 * Math.PI) / 180).user).toMatchObject({ bearing: 110 })
-    expect(toStoredConfig(withLayers(allOff), undefined, 0).user).not.toHaveProperty('bearing')
-    expect(toStoredConfig(withLayers(allOff), undefined, Math.PI * 2).user).not.toHaveProperty('bearing')
+    expect(toStoredConfig(withLayers(allOff), { bearing: (110 * Math.PI) / 180 }).user).toMatchObject({ bearing: 110 })
+    expect(toStoredConfig(withLayers(allOff), { bearing: 0 }).user).not.toHaveProperty('bearing')
+    expect(toStoredConfig(withLayers(allOff), { bearing: Math.PI * 2 }).user).not.toHaveProperty('bearing')
     expect(toStoredConfig(withLayers(allOff)).user).not.toHaveProperty('bearing')
   })
 
   it('stores the logo its own bearing, only with the logo in the stack', () => {
-    const bearing = (40 * Math.PI) / 180
-    const stored = toStoredConfig(withLayers({ ...allOff, logo: true }), undefined, undefined, bearing)
+    const logoBearing = (40 * Math.PI) / 180
+    const stored = toStoredConfig(withLayers({ ...allOff, logo: true }), { logoBearing })
     expect(stored.logo).toMatchObject({ bearing: 40 })
     expect(stored.user).not.toHaveProperty('bearing')
-    expect(toStoredConfig(withLayers(allOff), undefined, undefined, bearing)).not.toHaveProperty('logo')
+    expect(toStoredConfig(withLayers(allOff), { logoBearing })).not.toHaveProperty('logo')
   })
 
   it('reads it back as radians, 0 when missing or not a number', () => {
@@ -142,6 +142,36 @@ describe('bearing', () => {
     expect(bearingStart({ bearing: -90 })).toBeCloseTo((270 * Math.PI) / 180)
     expect(bearingStart({ bearing: 'a' })).toBe(0)
     expect(bearingStart(undefined)).toBe(0)
+  })
+})
+
+describe('a shape picked by hand', () => {
+  const shape = { re: -0.7436438870371587, im: 0.13182590420531198 }
+  const classic = { reMin: -2.2, reMax: 0.8, imMin: -1, imMax: 1 }
+
+  it('is stored beside the fractal items as it is, and loads back the same', () => {
+    const stored = toStoredConfig(withLayers({ ...allOff, fractal: true }), { shape })
+    expect(stored.fractal).toMatchObject({ tour: configDefaults.fractal.tour.value, shapeRe: shape.re, shapeIm: shape.im })
+    expect(readPreset(JSON.parse(JSON.stringify(stored))).start.shape).toEqual(shape)
+  })
+
+  it('is stored with a fractal that is off, but not without one', () => {
+    const off = withLayers({ ...allOff, fractal: true })
+    off.layers.meta.fractal.enabled.value = false
+    expect(toStoredConfig(off, { shape }).fractal).toMatchObject({ shapeRe: shape.re, shapeIm: shape.im })
+    expect(toStoredConfig(withLayers({ ...allOff, orbit: true }), { shape })).not.toHaveProperty('fractal')
+  })
+
+  it('leaves nothing in a preset on the slider\'s path', () => {
+    const { fractal } = toStoredConfig(withLayers({ ...allOff, fractal: true }), { shape: null })
+    expect(Object.keys(fractal ?? {})).toEqual(Object.keys(configDefaults.fractal))
+  })
+
+  it('is read only as a whole point on the map', () => {
+    expect(shapeStart({ shapeRe: -2.2, shapeIm: 1 }, classic)).toEqual({ re: -2.2, im: 1 })
+    for (const stored of [undefined, null, {}, { shapeRe: 0.1 }, { shapeIm: 0.1 }, { shapeRe: '0.1', shapeIm: 0 }, { shapeRe: NaN, shapeIm: 0 }, { shapeRe: 0, shapeIm: Infinity }, { shapeRe: 0.81, shapeIm: 0 }, { shapeRe: 0, shapeIm: -1.01 }]) {
+      expect(shapeStart(stored, classic)).toBeNull()
+    }
   })
 })
 

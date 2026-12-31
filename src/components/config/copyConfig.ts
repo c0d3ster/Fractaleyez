@@ -1,4 +1,4 @@
-import { logoHeading, userHeading } from '../../config/heading'
+import { currentStart } from '../../config/presetStart'
 import { toStoredConfig } from '../../config/storedConfig'
 import { isTypingTarget } from '../../utils/typingTarget'
 import { previewLock } from '../presets/previewLock'
@@ -18,7 +18,7 @@ export const onConfigCopied = (listener: () => void): (() => void) => {
  * the user is in: a browser refuses a clipboard write from a window without focus, so the pop-out has to use its own clipboard.
  */
 export const copyConfig = (ownerDocument: Document): void => {
-  const json = JSON.stringify(toStoredConfig(window.config, window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle))
+  const json = JSON.stringify(toStoredConfig(window.config, currentStart(window.config)))
   console.info(json)
   ownerDocument.defaultView?.navigator.clipboard?.writeText(json)
     .then(() => listeners.forEach((listener) => listener()))

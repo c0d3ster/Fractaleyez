@@ -3,8 +3,10 @@ import { useInfo } from '../config/info/info'
 import { ConfigContext } from '../config/context/ConfigProvider'
 import { PresetSelection } from './Presets'
 import { useUpgrade } from '../upgrade/UpgradeProvider'
-import { lockedGroupsIn, lockedOptionsMessage } from '../../config/freeOptions.config'
+import { includesGroup, lockedGroupsIn, lockedOptionsMessage } from '../../config/freeOptions.config'
 import { PREMIUM_PREVIEW_MESSAGE, hasRoomFor, isPremiumOptionRefusal, isPremiumPreviewRefusal, isQuotaExceeded, quotaMessage } from '../../config/plans.config'
+import { currentStart } from '../../config/presetStart'
+import { toStoredConfig } from '../../config/storedConfig'
 import { isNameConflict, normalizePresetName } from '../../utils/presetLabel'
 import { tourTarget } from '../../tour/tourTargets'
 import { freeName } from './freeName'
@@ -91,7 +93,10 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
       return
     }
     // An overwrite is left to the server: the preset from the tour keeps the premium options it has.
-    const lockedGroups = !isOverwrite && entitlements && !entitlements.features.allOptions ? lockedGroupsIn(window.config) : []
+    // As it would be stored: a hand-picked fractal shape is not in the live config.
+    const lockedGroups = !isOverwrite && entitlements
+      ? lockedGroupsIn(toStoredConfig(window.config, currentStart(window.config))).filter((group) => !includesGroup(entitlements.features, group))
+      : []
     if (lockedGroups.length > 0) {
       requestUpgrade(lockedOptionsMessage(lockedGroups))
       return

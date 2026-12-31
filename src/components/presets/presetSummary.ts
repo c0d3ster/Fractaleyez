@@ -4,7 +4,8 @@ import { logoConfig } from '../../config/logo.config'
 import { buildColorState } from '../../config/colorState'
 import { lutToCssGradient } from '../../config/paletteLut'
 import { CUSTOM_PALETTE, PALETTE_BY_ID } from '../../config/palettes'
-import { normalizeLoadedPreset } from '../../config/loadedPreset'
+import { normalizeLoadedPreset, readPreset } from '../../config/loadedPreset'
+import type { StoredShape } from '../../config/storedConfig'
 import { isLiveClip } from '../../config/video.config'
 import { clipThumbOf } from '../../utils/clipThumb'
 import { getFractalFamily } from '../../visualization/fractal-families'
@@ -28,7 +29,7 @@ const pick = (section: unknown, keys: readonly string[]): Record<string, unknown
 export const toOutline = (stored: Outline): Outline => {
   const sections: Record<string, Record<string, unknown> | undefined> = {
     layers: isRecord(stored.layers) ? stored.layers : undefined,
-    fractal: pick(stored.fractal, ['family', 'tour']),
+    fractal: pick(stored.fractal, ['family', 'tour', 'shapeRe', 'shapeIm']),
     particle: pick(stored.particle, ['particles', 'particleSize', 'saturation']),
     orbit: pick(stored.orbit, ['kind']),
     logo: pick(stored.logo, ['type', 'zoom', 'sprite', 'size']),
@@ -69,11 +70,13 @@ export const summarizeLayers = (outline: Outline): LayerSummary[] => {
   return [...new Set(on)].map((layer) => ({ layer, detail: detail(layer) }))
 }
 
-/** A small drawing of a preset's fractal Type, at its Tour position and in its colors. */
+/** A small drawing of a preset's fractal Type, at its shape and in its colors. */
 export type FractalPicture = {
   kind: 'fractal'
   family: number
   tour: number
+  /** The shape it was picked at by hand, in place of `tour`. */
+  shape: StoredShape | null
   color: ColorConfigSection
   /** Where the fractal shows. The camera has no picture to show in a list, so a drawn person stands in for it. */
   shows: LayerRegion
@@ -132,7 +135,7 @@ export const presetPicture = (outline: Outline, layers: readonly LayerSummary[])
   // The stored sprite is the preset's first particle.
   if (particleSize > 0 && particleSize >= logoSize) return stored
   if (logoSize > 0 && logoSprite) return { kind: 'sprite', sprite: logoSprite }
-  if (fractalAt !== -1) return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, color, shows, showsRoom: meta.video.region !== 'people', people }
+  if (fractalAt !== -1) return { kind: 'fractal', family: fractal.family.value, tour: fractal.tour.value, shape: readPreset(outline).start.shape, color, shows, showsRoom: meta.video.region !== 'people', people }
   return clipPicture ?? stored
 }
 

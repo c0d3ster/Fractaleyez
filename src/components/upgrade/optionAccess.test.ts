@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { OptionGroup } from '../../config/freeOptions.config'
+import { MANUAL_SHAPE, type OptionGroup } from '../../config/freeOptions.config'
 import { optionAccess } from './optionAccess'
 
 const GUEST = null
-const DREAM = { features: { allOptions: false } }
-const LUCID = { features: { allOptions: true } }
+const DREAM = { features: { allOptions: false, customFractalPath: false } }
+const LUCID = { features: { allOptions: true, customFractalPath: true } }
 
 const PREMIUM: [OptionGroup, number | string][] = [['fractalType', 1], ['orbitType', 1], ['logoType', 'tree']]
 const FREE: [OptionGroup, number | string][] = [['fractalType', 0], ['orbitType', 0], ['logoType', 'ring']]
@@ -24,6 +24,12 @@ describe('optionAccess', () => {
 
   it.each(PREMIUM)('%s %s: open, without a mark during the tour, while a signed-in viewer\'s plan is unknown', (group, option) => {
     for (const tourUnlocked of [false, true]) expect(optionAccess(group, option, { entitlements: null, tourUnlocked, isSignedIn: true })).toBe('open')
+  })
+
+  it('goes by the feature that opens the group: a hand-picked fractal shape has its own', () => {
+    const access = { tourUnlocked: false, isSignedIn: true }
+    expect(optionAccess('fractalShape', MANUAL_SHAPE, { ...access, entitlements: { features: { allOptions: true, customFractalPath: false } } })).toBe('locked')
+    expect(optionAccess('fractalShape', MANUAL_SHAPE, { ...access, entitlements: { features: { allOptions: false, customFractalPath: true } } })).toBe('open')
   })
 
   it.each(FREE)('%s %s: open for everyone, without a mark during the tour', (group, option) => {
