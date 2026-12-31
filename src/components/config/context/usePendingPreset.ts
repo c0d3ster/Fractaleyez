@@ -6,7 +6,10 @@ import type { Entitlements, Usage } from '../../../config/plans.config'
 import { tour, tourLogo } from '../../../tour/tour'
 import { isSigningUp, type PendingPreset, pendingPreset } from '../../../utils/pendingPreset'
 import { tourLogoStore } from '../../../utils/tourLogoStore'
+import { uploadLibrary } from '../../sprites/uploadLibrary'
 import { type FlushResult, flushPendingPreset, type SavedAnswer } from './flushPendingPreset'
+import { lookLoad } from './lookLoad'
+import { singleFlight } from './singleFlight'
 
 const LOCK_NAME = 'fractaleyez-pending-preset'
 /** Long enough for a cold start and an upload. A request that hangs would keep the other tabs waiting. */
@@ -19,7 +22,13 @@ const withLock = async <T,>(run: () => Promise<T>): Promise<T> => {
 }
 
 /** The look to keep: the live config as presets store it, read before anything is waited for. */
-export type LiveLook = { config: StoredConfig; logo: string | undefined; sourcePresetId: string | undefined }
+export type LiveLook = {
+  config: StoredConfig
+  logo: string | undefined
+  sourcePresetId: string | undefined
+  /** The look alone, without the camera's place, to tell whether the visitor has changed it. */
+  shown: string
+}
 
 export type TourSave = {
   isSaving: boolean
@@ -64,10 +73,13 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
   const keptLogo = useRef<{ keptAt: number; image: Blob } | null>(null)
   // Where an image from this page went, so keeping the look again under another name uploads nothing.
   const uploaded = useRef(new WeakMap<Blob, string>())
-  const running = useRef<Promise<void> | null>(null)
+  const [flight] = useState(singleFlight)
+  /** The one this page went to sign up for. */
+  const awaitedHere = useRef<number | null>(null)
 
   const keep = useCallback<TourSave['keep']>(async (name, { isSigningUp: isLeaving = false, wantsPlans = false } = {}) => {
-    const { config, logo, sourcePresetId } = latest.current.readLook()
+    const { config, logo, sourcePresetId, shown } = latest.current.readLook()
+    lookLoad.mark(shown)
     const image = config.logo ? tourLogo.getImage(logo) : null
     const address = image ? uploaded.current.get(image) : undefined
     const hasLogo = image !== null && address === undefined
@@ -83,6 +95,7 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
       ...(wantsPlans && { wantsPlans }),
     }
     keptLogo.current = hasLogo ? { keptAt: now, image } : null
+    awaitedHere.current = isLeaving ? now : null
     setResult(null)
     setIsPutOff(false)
     // Before the preset that needs it. Blocked storage only loses it on a reload.
@@ -99,6 +112,9 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
       if (!token || latest.current.viewerId !== viewer) throw new Error('Not signed in anymore')
       return { Authorization: `Bearer ${token}` }
     }
+    // Also the one this page kept, should another tab have saved it before this one heard of the sign-in.
+    const awaited = pendingPreset.read()?.keptAt ?? awaitedHere.current
+    awaitedHere.current = null
     setIsSaving(true)
     setResult(null)
     try {
@@ -111,6 +127,8 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
           const headers = { ...await authorize(), 'Content-Type': logo.type || 'image/png' }
           const { data } = await axios.post<{ url: string }>('/api/uploadParticle', logo, { headers, timeout: TIMEOUT_MS })
           uploaded.current.set(logo, data.url)
+          // The pickers fetched the uploads before this one, or will have by now.
+          void uploadLibrary.load(viewer, latest.current.getToken, true)
           return data.url
         },
         dropLogo: tourLogoStore.clear,
@@ -118,7 +136,7 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
           const body = { name, pack: '', config, force: false, sourcePresetId, tourSave }
           return (await axios.post<SavedAnswer>('/api/savePreset', body, { headers: await authorize(), timeout: TIMEOUT_MS })).data
         },
-      })
+      }, awaited)
       if (latest.current.viewerId !== viewer) return
       if (next.status === 'saved') {
         finishTour()
@@ -133,11 +151,8 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
   const save = useCallback<TourSave['save']>(async (name) => {
     const pending = pendingPreset.read()
     if (name !== undefined && pending) pendingPreset.update(pending.keptAt, { name })
-    running.current ??= flush().finally(() => {
-      running.current = null
-    })
-    await running.current
-  }, [flush])
+    await flight(latest.current.viewerId, flush)
+  }, [flight, flush])
 
   useEffect(() => {
     setResult(null)
@@ -156,5 +171,26 @@ export const usePendingPreset = ({ viewerId, getToken, readLook, onSaved }: Pend
     void tourLogoStore.clear().catch((error: unknown) => console.error('Could not clear the tour logo:', error))
   }, [])
 
-  return useMemo(() => ({ isSaving, result, isPutOff, keep, save, putOff, discard }), [isSaving, result, isPutOff, keep, save, putOff, discard])
+  /** A save the visitor pressed for, so its preset may load over the look as it is now. */
+  const saveAsked = useCallback<TourSave['save']>(async (name) => {
+    lookLoad.mark(latest.current.readLook().shown)
+    await save(name)
+  }, [save])
+
+  useEffect(() => {
+    const note = (): void => lookLoad.note(() => latest.current.readLook().shown)
+    window.addEventListener('pointerdown', note, true)
+    window.addEventListener('keydown', note, true)
+    return () => {
+      window.removeEventListener('pointerdown', note, true)
+      window.removeEventListener('keydown', note, true)
+    }
+  }, [])
+
+  // Another tab may have saved it already, which leaves nothing pending to start a save here.
+  useEffect(() => {
+    if (viewerId !== null && awaitedHere.current !== null && !pendingPreset.read()) void save()
+  }, [viewerId, save])
+
+  return useMemo(() => ({ isSaving, result, isPutOff, keep, save: saveAsked, putOff, discard }), [isSaving, result, isPutOff, keep, saveAsked, putOff, discard])
 }

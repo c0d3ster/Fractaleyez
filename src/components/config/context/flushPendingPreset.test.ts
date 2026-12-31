@@ -85,10 +85,31 @@ describe('flushPendingPreset', () => {
   it('saves it once across two tabs and a reload', async () => {
     const { deps, elsewhere } = setup(withLogo)
     const results = await Promise.all([flushPendingPreset(deps), flushPendingPreset(elsewhere())])
-    expect(results.map(({ status }) => status)).toEqual(['saved', 'none'])
+    // The tab that had to wait gets the same answer, so it can end its save step and load the preset.
+    expect(results[1]).toEqual(results[0])
+    expect(results[0]).toMatchObject({ status: 'saved', saved: { id: 'p1' } })
     expect(await flushPendingPreset(elsewhere())).toEqual({ status: 'none' })
     expect(deps.save).toHaveBeenCalledTimes(1)
     expect(deps.uploadLogo).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives a tab that hears of the sign-in later the answer for the one it kept, and nothing for another', async () => {
+    const { deps, elsewhere } = setup()
+    const first = await flushPendingPreset(deps)
+    expect(await flushPendingPreset(elsewhere(), pending.keptAt)).toEqual(first)
+    expect(await flushPendingPreset(elsewhere(), pending.keptAt + 1)).toEqual({ status: 'none' })
+  })
+
+  it('says why when the server will always refuse it, and only then', async () => {
+    const { deps, store } = setup()
+    const error = 'Only admins can create presets that use @user'
+    deps.save.mockRejectedValueOnce(refusal(403, { error }))
+    expect(await flushPendingPreset(deps)).toEqual({ status: 'refused', message: error })
+    for (const status of [401, 429, 500]) {
+      deps.save.mockRejectedValueOnce(refusal(status, { error: 'later' }))
+      expect(await flushPendingPreset(deps)).toMatchObject({ status: 'failed' })
+    }
+    expect(store.read()).toEqual(pending)
   })
 
   it('keeps it when the name is taken, and uploads no second logo for the new name', async () => {
