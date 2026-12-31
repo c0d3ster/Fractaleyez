@@ -42,8 +42,9 @@
 
 .save-form__third-eye,
 .save-form__third-eye:hover {
+  position: relative;
   align-self: center;
-  min-height: 44px;
+  min-height: 28px;
   padding: 0 8px;
   border: none;
   background: none;
@@ -52,6 +53,22 @@
   text-decoration: underline;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* As the bubble's own buttons (EyeGuide.css). */
+.mobile-shell .save-form {
+  gap: 14px;
+  padding-bottom: 6px;
+}
+
+.mobile-shell .save-form__third-eye {
+  min-height: 32px;
+}
+
+.mobile-shell .save-form__third-eye::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
 
 .save-form__name:focus-visible,
