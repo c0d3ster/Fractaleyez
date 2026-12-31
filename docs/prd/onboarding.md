@@ -144,7 +144,7 @@ Details:
 
 ### Analytics
 
-- The app already ships `@vercel/analytics`. Log a custom event per step reached, skipped and completed, plus mic granted or denied and account created from the tour. Confirm the Vercel plan includes custom events.
+- The app already ships `@vercel/analytics`. Log a custom event per step reached, skipped and completed, plus mic granted or denied and account created from the tour. The Vercel team is on Pro (since December 2026), which includes them, with up to 32 properties each.
 
 ## Metrics
 
@@ -196,7 +196,7 @@ Status: todo
 Custom events for the funnel.
 Acceptance: an event per step reached, skipped and completed, the landing choice, mic asked with its outcome, and account created from the tour, visible in Vercel Analytics.
 Depends on: M4.1
-Open decision: (deferred) whether the Vercel plan includes custom events (Pro and up); Dakota checks the plan before this is built.
+Decided: the Vercel plan is Pro, which includes custom events.
 
 ## Proposed issues
 
@@ -211,10 +211,10 @@ Open decision: (deferred) whether the Vercel plan includes custom events (Pro an
 - **M3.4 Every premium option unlocked during a tour.** Acceptance: from the start of any tour, replays included, to its save step, the fractal, orbit and logo Type pickers, the Shape pad's Manual and the locks read `entitled || tourUnlocked`, premium Types and Manual show the third-eye mark instead of the lock, and a premium Type or a hand-picked shape can be used with full controls; Skip tour, Not now or a completed save ends the unlock and a premium Type or shape in use keeps playing with its controls locked; premium packs and people effects stay locked; tests for the lock rule. Depends on: M3.3, monetization M5.2.
 - **M4.1 Save step with the pending preset.** Acceptance: step 10 serializes the config with `toStoredConfig` (without the tour's dimming) into a pending preset in localStorage, with an uploaded logo in IndexedDB; after Clerk sign-up, including a redirect sign-up, it calls `/api/me`, uploads the logo to R2, saves through the save-preset route and loads it, exactly once; an abandoned sign-up keeps the pending preset and the eye offers it at the next sign-in, with Save and Discard; the save route accepts one tour save per account with a premium Type for a free account, past the option refusal only (`premium_preview` still applies); a signed-in replay saves directly; the saved preset plays with that Type's controls locked; the Third Eye link writes the pending preset first, then asks a signed-out visitor to sign in and shows the tiers; name conflicts, quota and network failures keep the pending preset; server tests for the allowance. Depends on: M3.4.
 - **M4.2 Bow out and free play.** Acceptance: after Save or Not now the save and menu sheets close, the eye goes through the closing, says the end line for about 3 seconds, closes to a flat line while drifting to the logo, and the line shrinks into it (the screen center when the logo is off), and the visitor lands in free play with the layers they kept; after a redirect sign-up it plays once the save lands; a failed save has no bow out; reduced motion uses a fade. Depends on: M4.1.
-- **M5 Analytics events.** Acceptance: as M5 above, through a typed wrapper around `track` that never affects the tour, with events sent before `<Analytics />` mounts kept, no personal data, and the privacy page updated. Depends on: M4.1. Open decision: (deferred) whether the Vercel plan includes custom events.
+- **M5 Analytics events.** Acceptance: as M5 above, through a typed wrapper around `track` that never affects the tour, with events sent before `<Analytics />` mounts kept, no personal data, and the privacy page updated. Depends on: M4.1. Decided: the Vercel plan is Pro, which includes custom events.
 
 ## Open questions
 
 1. (deferred, measured in launch week) Is 10 steps too long? Cut where people drop off.
 2. (deferred, Dakota) Final copy for every line. The draft lines on the canvas outline ship until replaced.
-3. (deferred, Dakota) Whether the Vercel plan includes custom events (M5).
+3. (answered) Whether the Vercel plan includes custom events (M5): yes, it is Pro.
