@@ -120,6 +120,29 @@ export type ElementsConfigSection = {
 - Only the element on screen compiles at startup. The others go through `background-warm.ts`.
 - Budget: one Elements layer adds under 2 ms of GPU time on the dev laptop at Balanced, two add under 4 ms.
 
+## References
+
+Two outside sources checked on 2026-12-31. Both are for technique only: each element is written as our own shader in the layer's render target.
+
+**Canvas UI** (`canvasui.dev`, repo `DavidHDev/canvas-ui`, MIT with a Commons Clause: fine inside an app, the components themselves may not be resold or redistributed).
+
+| Element | Part | Canvas UI component | What to take from it |
+| --- | --- | --- | --- |
+| Rain | Glass | Droplets | Drops, trails and small static beads drawn entirely in the fragment shader on a grid, with no CPU list. The drop's normal is the refraction offset, which is what our offset map stores |
+| Rain | Splashes | Ripple | Expanding rings that refract |
+| Fire | Flames, Embers, Haze | Blaze | Noise firelight from the bottom edge, embers at several depths, haze as a UV offset. It also has smoke lit from below |
+| Ice | Frost | Frost | Crystal growth from tiling noise, and blur by sampling a lower mip instead of extra taps |
+| Ice, Quake | Cracks | Shatter | Shards offset around a point |
+| Clouds | Billows, Haze | Clouds | Noise layers with a blur of what is behind |
+
+- **Not installable as is.** Every engine opens its own WebGL2 context on its own canvas, and its only picture source is live HTML captured with the html-in-canvas API (Chrome 157 and later, off on Android). Our layers draw in the shared three.js renderer and bend the stack through the offset map, so the package cannot take our layers as its source or write our two targets.
+- **License check before porting any GLSL.** Droplets' rain functions match the Shadertoy shader Heartfelt (BigWings, 2017), which is CC BY-NC-SA and carries no credit in Canvas UI. Do not port that code into a product with paid plans. Write the grid-of-drops method fresh, or ask the author for a commercial license. Check the other engines the same way before copying anything.
+
+**WebGL shader examples** (`webgl-shaders.com`, repo `jagracar/webgl-shader-examples`, LGPL-3.0 in the repo and CC BY-SA on the site, last commit 2019, GLSL 1 with glslify). Each is 30 to 120 lines, so they are read for the idea and rewritten.
+
+- Rain drops: ring ripples on a grid, for Splashes.
+- Fire: a noise flame, for Flames.
+
 ## Milestones
 
 Stacks: `elements-rain: M1 -> M2 -> M3`, `elements-light: M4`, `elements-heat: M5`, `elements-lens: M6 -> M7`, `elements-sky: M8`
@@ -193,3 +216,5 @@ Open decision: none
 ## Open questions
 
 - Clouds is listed as Lucid with the other elements after Rain. Confirm, or make it a second free element.
+- Rain's Glass part: keep the CPU list of up to 300 droplets that merge and slide, or draw the drops in the shader on a grid (see References). The grid costs no CPU and scales with resolution, but its drops never truly merge.
+- Fire: add Smoke as a fourth part (see References), or leave it at three.
