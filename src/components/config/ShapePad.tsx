@@ -232,7 +232,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
       return
     }
     // Not a config item, so ConfigProvider doesn't see it.
-    if (phase === 'start') tourEvents.emit({ type: 'pick', pick: 'shape' })
+    if (phase === 'start') tourEvents.emit({ type: 'pick', pick: 'glide' })
     const { mapView } = family
     mainWindow().setJuliaShape?.(
       mapView.reMin + point.x * (mapView.reMax - mapView.reMin),
@@ -259,7 +259,8 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   const pickNamedShape = useCallback((tourStop: number): void => {
     const { min, max } = mainWindow().config.fractal.tour
     mainWindow().clearJuliaShape?.()
-    updateConfigItem('fractal', 'tour', min + pathToSlider(family, tourStop) * (max - min))
+    tourEvents.mute(() => updateConfigItem('fractal', 'tour', min + pathToSlider(family, tourStop) * (max - min)))
+    tourEvents.emit({ type: 'pick', pick: 'shape' })
   }, [family, updateConfigItem])
 
   const modeSwitch = <ShapeModeSwitch manual={readout.manual} manualLocked={manualLocked} manualMark={mark(MANUAL_SHAPE)} onTour={handleReset} onManual={handleManual} />

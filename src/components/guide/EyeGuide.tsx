@@ -5,7 +5,7 @@ import { useMobileShell } from '../../utils/useMobileShell'
 import { createBlinker } from './blink'
 import { EYE_ASPECT } from './eyeGeometry'
 import { EyeGlyph, type EyeGlyphHandle } from './EyeGlyph'
-import { EYE_WIDTH, isHop, PHONE_EYE_WIDTH, type Placement } from './placement'
+import { EYE_WIDTH, isHop, PHONE_EYE_WIDTH, type Placement, type Rect } from './placement'
 import { SpeechBubble, type SpeechBubbleProps } from './SpeechBubble'
 import { useGuidePlacement } from './useGuidePlacement'
 import { useReducedMotion } from './useReducedMotion'
@@ -25,8 +25,8 @@ export type EyeGuideHandle = {
 }
 
 type EyeGuideProps = {
-  /** The `data-tour` name of what the eye goes beside, on desktop. On phones it keeps to its place over the dock or the open sheet. */
-  target?: string
+  /** What the eye goes beside, on desktop. On phones it keeps to its place over the dock or the open sheet. */
+  beside?: Rect | null
   /** What it says; the eye is alone without it. */
   bubble?: SpeechBubbleProps
   /** Holds the bubble back: it has its place already, so the eye doesn't move when it fades in. */
@@ -39,13 +39,11 @@ type EyeGuideProps = {
 
 /** With reduced motion, how long the guide takes to fade in at a new place. */
 const HOP_FADE_MS = 300
-/** A move this soon after a scroll is the guide following its target, not going somewhere else. */
-const SCROLL_FOLLOW_MS = 200
 
 const translate = ({ x, y }: { x: number; y: number }): string => `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
 
-/** The tour's guide: the eye logo, floating and blinking, with a speech bubble, beside whatever a step points at. */
-export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bubble, hushed = false, centered = false, size }, ref): React.ReactElement => {
+/** The tour's guide: the eye logo, floating and blinking, with a speech bubble, beside what it is pointed at. */
+export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ beside = null, bubble, hushed = false, centered = false, size }, ref): React.ReactElement => {
   const phone = useMobileShell()
   const reduced = useReducedMotion()
   const width = size ?? (phone ? PHONE_EYE_WIDTH : EYE_WIDTH)
@@ -93,7 +91,7 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
     },
   }), [blinker])
 
-  const placed = useGuidePlacement({ layerRef, bubbleRef, eye: { width, height }, target, phone, centered, hasBubble: bubble !== undefined })
+  const placed = useGuidePlacement({ layerRef, bubbleRef, eye: { width, height }, beside, phone, centered, hasBubble: bubble !== undefined })
   const placement = placed?.placement ?? null
 
   // A bubble that comes later mounts in the corner, so it too glides only once it has been placed.
@@ -117,22 +115,11 @@ export const EyeGuide = forwardRef<EyeGuideHandle, EyeGuideProps>(({ target, bub
     return () => cancelAnimationFrame(request)
   }, [isPlaced])
 
-  const scrolledAt = useRef(-Infinity)
-  useEffect(() => {
-    const onScroll = (): void => {
-      scrolledAt.current = performance.now()
-    }
-    const passive = { capture: true, passive: true }
-    document.addEventListener('scroll', onScroll, passive)
-    return () => document.removeEventListener('scroll', onScroll, passive)
-  }, [])
-  const lastPlaced = useRef<{ placement: Placement | null; target?: string }>({ placement: null })
+  const lastPlaced = useRef<Placement | null>(null)
   useLayoutEffect(() => {
-    const { placement: last, target: lastTarget } = lastPlaced.current
-    lastPlaced.current = { placement, target }
+    const last = lastPlaced.current
+    lastPlaced.current = placement
     if (!reduced || !last || !placement || !isHop(last, placement)) return
-    // A wheel notch moves the target farther than a hop, and fading then would flicker.
-    if (target === lastTarget && performance.now() - scrolledAt.current < SCROLL_FOLLOW_MS) return
     layerRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: HOP_FADE_MS, easing: 'ease-out' })
   }, [placement, reduced])
 

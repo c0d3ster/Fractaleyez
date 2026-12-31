@@ -2,7 +2,8 @@
    OrbitParticles.html, OrbitSprites.html, LogoLook.html). The desktop controls are reused and restyled here, scoped under
    .menu-layer-page (or the sheet), so the sidebar and the pop-out stay unchanged. */
 
-.menu-layer-page {
+.menu-layer-page,
+.layer-page__shape {
   display: flex;
   flex-direction: column;
   gap: 12px;

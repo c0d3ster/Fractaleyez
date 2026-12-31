@@ -4,6 +4,7 @@ import { ConfigSectionItems } from './ConfigSectionItems'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { AppConfig } from '../../config/configDefaults'
+import { tourTarget } from '../../tour/tourTargets'
 
 // Same fade as the camera pad when there is no Sway to move through.
 export const SWAY_OFF_OPACITY = 0.25
@@ -20,7 +21,7 @@ const UserConfigBodyInner = ({ updateConfigItem }: UserConfigBodyProps): React.R
   return (
     <>
       <ConfigSectionItems name='user' only={['speed', 'rotationSpeed', 'scaleFactor', 'sway']} onChange={updateConfigItem} />
-      <CameraTouchpad />
+      <div {...tourTarget('camera-pad')}><CameraTouchpad /></div>
       <div style={{ opacity: noSway ? SWAY_OFF_OPACITY : 1, transition: 'opacity 0.2s ease' }}>
         <ConfigSectionItems name='user' only={['reverseLean']} onChange={updateConfigItem} />
       </div>

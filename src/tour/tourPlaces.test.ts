@@ -2,57 +2,151 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults, type LayerType } from '../config/configDefaults'
 import { setEnabledInStack } from '../config/layerStack'
-import { frontLayerOf, hintOf, menuHintOf, placeOf, trailOf } from './tourPlaces'
-import { TOUR_STEPS, type MenuInput, type StepMenu, type TourShell, type TourStep, type TourStepId } from './tourSteps'
-import type { TourPick } from './tourEvents'
+import type { TourSnapshot } from './tourController'
+import { countOf, frontLayerOf, hintOf, isTaskDone, menuHintOf, partOf, textOf, trailOf, wantedBeat } from './tourPlaces'
+import { type MenuInput, NO_PROGRESS, type StepMenu, type StepPart, type StepProgress, TOUR_STEPS, type TourShell, type TourStep, type TourStepId, withEvent, withFlags } from './tourSteps'
+import type { TourEvent, TourPick } from './tourEvents'
 
-const stepOf = (id: TourStepId): TourStep => {
-  const step = TOUR_STEPS.find((each) => each.id === id)
+const stepOf = (id: TourStepId, steps: readonly TourStep[] = TOUR_STEPS): TourStep => {
+  const step = steps.find((each) => each.id === id)
   if (!step) throw new Error(id)
   return step
 }
-const on = (): boolean => true
-const off = (): boolean => false
-const picked = (...picks: TourPick[]): ReadonlySet<TourPick> => new Set(picks)
+const after = (...events: TourEvent[]): StepProgress => events.reduce(withEvent, NO_PROGRESS)
+const picked = (...picks: TourPick[]): StepProgress => after(...picks.map((pick): TourEvent => ({ type: 'pick', pick })))
 
-describe('placeOf', () => {
+type At = Pick<TourSnapshot, 'step' | 'beat' | 'progress' | 'isStepDone'>
+/** A step with its layer on, as far as `progress` got it. */
+const at = (id: TourStepId, beat: number, progress: StepProgress = NO_PROGRESS): At => {
+  const step = stepOf(id)
+  return { step, beat, progress, isStepDone: step.isDone?.({ ...progress, mic: null, isLayerOn: () => true }) ?? false }
+}
+const SOMEBODY = { hasPeople: true }
+const NOBODY = { hasPeople: false }
+
+describe('wantedBeat', () => {
   it.each([
-    ['fractal', 'types-fractal', 'fractalType', 'shapes'],
-    ['orbit', 'types-orbit', 'orbitType', 'sprites'],
-  ] as const)('%s: the Types, then what comes after a Type', (id, first, pick, second) => {
-    expect(placeOf(stepOf(id), picked(), on)?.target).toBe(first)
-    expect(placeOf(stepOf(id), picked(pick), on)?.target).toBe(second)
+    ['fractal', 'fractalType', 'shape', 'glide'],
+    ['orbit', 'orbitType', 'sprite', 'knob'],
+  ] as const)('%s: a Type, what comes after it, then the extra, where it stays', (id, first, second, extra) => {
+    expect(wantedBeat(at(id, 0), NOBODY)).toBe(0)
+    expect(wantedBeat(at(id, 0, picked(first)), NOBODY)).toBe(1)
+    expect(wantedBeat(at(id, 1, picked(first, second)), NOBODY)).toBe(2)
+    expect(wantedBeat(at(id, 2, picked(first, second, extra)), NOBODY)).toBe(2)
   })
 
-  it('goes straight to the second while the Types are not released', () => {
-    expect(placeOf(stepOf('fractal'), picked(), off)?.target).toBe('shapes')
-    expect(placeOf(stepOf('orbit'), picked(), off)?.target).toBe('sprites')
+  it('goes straight to the extra when the task was done out of order', () => {
+    expect(wantedBeat(at('fractal', 0, picked('shape')), NOBODY)).toBe(2)
   })
 
-  it('stays at the only place of the logo and the video, and has none for the sound', () => {
-    expect(placeOf(stepOf('logo'), picked('logo'), on)?.target).toBe('logo-images')
-    expect(placeOf(stepOf('video'), picked('camera'), on)?.target).toBe('clips')
-    expect(placeOf(stepOf('sound'), picked(), on)).toBeNull()
+  it('has no extra to offer for what the visitor did already', () => {
+    expect(wantedBeat(at('fractal', 1, picked('fractalType', 'glide')), NOBODY)).toBe(1)
+    expect(wantedBeat(at('orbit', 1, picked('knob', 'orbitType', 'sprite')), NOBODY)).toBe(1)
+  })
+
+  it('stays at the last part while the task isn\'t done, with the layer off', () => {
+    expect(wantedBeat({ ...at('fractal', 1, picked('fractalType', 'shape')), isStepDone: false }, NOBODY)).toBe(1)
+  })
+
+  it('offers the people only with somebody in the Video, and takes that back when they are gone', () => {
+    expect(wantedBeat(at('video', 0, picked('clip')), NOBODY)).toBe(0)
+    expect(wantedBeat(at('video', 0, picked('clip')), SOMEBODY)).toBe(1)
+    expect(wantedBeat(at('video', 1, picked('clip')), NOBODY)).toBe(0)
+    expect(wantedBeat(at('video', 0), SOMEBODY)).toBe(0)
+  })
+
+  it('effects: two of them before the palettes, whatever comes first', () => {
+    const one = after({ type: 'effect', effect: 'glow', on: true })
+    expect(wantedBeat(at('effects', 0, one), NOBODY)).toBe(0)
+    expect(wantedBeat(at('effects', 0, withEvent(one, { type: 'pick', pick: 'palette' })), NOBODY)).toBe(0)
+    expect(wantedBeat(at('effects', 0, withEvent(one, { type: 'effect', effect: 'cyclone', on: true })), NOBODY)).toBe(1)
+  })
+
+  it('leaves the lines that are only read to Next', () => {
+    expect([0, 1, 2].map((beat) => wantedBeat(at('layers', beat), NOBODY))).toEqual([0, 1, 2])
+  })
+})
+
+describe('isTaskDone', () => {
+  it('is so with the task done, not while the extra is up, and again after it', () => {
+    expect(isTaskDone(at('fractal', 1, picked('fractalType')))).toBe(false)
+    expect(isTaskDone(at('fractal', 1, picked('fractalType', 'shape')))).toBe(true)
+    expect(isTaskDone(at('fractal', 2, picked('fractalType', 'shape')))).toBe(false)
+    expect(isTaskDone(at('fractal', 2, picked('fractalType', 'shape', 'glide')))).toBe(true)
+  })
+})
+
+describe('countOf', () => {
+  it('counts every part, the extra as well, but only one that is on offer', () => {
+    expect(countOf(at('fractal', 1), NOBODY)).toEqual({ number: 2, total: 3 })
+    expect(countOf(at('layers', 2), NOBODY)).toEqual({ number: 3, total: 3 })
+    expect(countOf(at('video', 0), SOMEBODY)).toEqual({ number: 1, total: 2 })
+    expect(countOf(at('video', 0), NOBODY)).toBeUndefined()
+    // Up while it is being taken back.
+    expect(countOf(at('video', 1), NOBODY)).toEqual({ number: 2, total: 2 })
+    expect(countOf(at('logo', 0), NOBODY)).toBeUndefined()
+  })
+})
+
+describe('withFlags', () => {
+  it('leaves out what isn\'t released, and starts at what is left', () => {
+    const steps = withFlags(TOUR_STEPS, () => false)
+    expect(stepOf('fractal', steps).parts.map(({ target }) => target)).toEqual(['shapes', 'morph'])
+    expect(stepOf('orbit', steps).parts.map(({ target }) => target)).toEqual(['sprites', 'knobs'])
+    expect(stepOf('video', steps).parts.map(({ target }) => target)).toEqual(['clips'])
+    expect(withFlags(TOUR_STEPS, () => true)).toEqual(TOUR_STEPS)
+  })
+
+  it('doesn\'t send anybody to a People tab that isn\'t there', () => {
+    const { parts } = stepOf('video', withFlags(TOUR_STEPS, (flag) => flag !== 'peopleEffects'))
+    expect(parts[1]).toMatchObject({ target: 'region-video', hint: undefined })
+  })
+})
+
+describe('textOf', () => {
+  it('has the phone\'s own words where they differ', () => {
+    const { parts: [effects] } = stepOf('effects')
+    expect(textOf({ part: effects, isPhone: false, isLogoOn: true }).line).toContain('Hover one to see')
+    expect(textOf({ part: effects, isPhone: true, isLogoOn: true }).line).toContain('Tap one')
+    const { parts: [steering] } = stepOf('steering')
+    expect(textOf({ part: steering, isPhone: true, isLogoOn: false })).toEqual({
+      line: 'Now you steer. Go where your eye wants to go.',
+      hint: 'Tap or drag to steer. Drag two fingers for speed, pinch to zoom.',
+    })
+  })
+
+  it('mentions the logo only while it is there to drag', () => {
+    const { parts: [part] } = stepOf('steering')
+    ;[true, false].forEach((isPhone) => {
+      expect(textOf({ part, isPhone, isLogoOn: true }).hint).toMatch(/zoom\. You can drag the logo too\.$/)
+      expect(textOf({ part, isPhone, isLogoOn: false }).hint).not.toContain('logo')
+    })
+  })
+
+  it('never says to hear what is there to read', () => {
+    const lines = TOUR_STEPS.flatMap(({ parts }) => parts.map(({ line }) => line))
+    expect(lines.filter((line) => /hover.*hear/i.test(line))).toEqual([])
   })
 })
 
 describe('trailOf', () => {
-  const trail = (id: TourStepId, shell: TourShell, isLayerOn = true, ...picks: TourPick[]): string[] => {
-    const step = stepOf(id)
-    const place = placeOf(step, picked(...picks), on)
-    if (!step.layer || !place) throw new Error(id)
-    return trailOf({ layer: step.layer, place, shell, isLayerOn })
+  const trail = (id: TourStepId, shell: TourShell, isLayerOn = true, beat = 0): string[] => {
+    const { layer } = stepOf(id)
+    if (!layer) throw new Error(id)
+    return trailOf({ layer, part: partOf(at(id, beat)), shell, isLayerOn })
   }
 
   it('leads back through the sidebar', () => {
     expect(trail('fractal', 'sidebar')).toEqual(['types-fractal', 'section-fractal', 'sidebar-tab'])
-    expect(trail('orbit', 'sidebar', true, 'orbitType')).toEqual(['sprites', 'tab-orbit-sprites', 'section-orbit', 'sidebar-tab'])
+    expect(trail('orbit', 'sidebar', true, 1)).toEqual(['sprites', 'tab-orbit-sprites', 'section-orbit', 'sidebar-tab'])
+    expect(trail('orbit', 'sidebar', true, 2)[1]).toBe('tab-orbit-shape')
+    expect(trail('video', 'sidebar', true, 1)).toEqual(['region-video', 'section-video', 'sidebar-tab'])
   })
 
   it('leads back through the menu sheet to the dock', () => {
     expect(trail('fractal', 'sheet')).toEqual(['types-fractal', 'tab-fractal-type', 'section-fractal', 'layer-fractal', 'menu-layers', 'dock-fractal'])
-    expect(trail('fractal', 'sheet', true, 'fractalType').slice(0, 2)).toEqual(['shapes', 'tab-fractal-shape'])
-    expect(trail('orbit', 'sheet', true, 'orbitType').slice(0, 2)).toEqual(['sprites', 'tab-orbit-sprites'])
+    expect(trail('fractal', 'sheet', true, 1).slice(0, 2)).toEqual(['shapes', 'tab-fractal-shape'])
+    expect(trail('orbit', 'sheet', true, 1).slice(0, 2)).toEqual(['sprites', 'tab-orbit-sprites'])
     expect(trail('logo', 'sheet').slice(0, 2)).toEqual(['logo-images', 'tab-logo-image'])
     expect(trail('video', 'sheet').slice(0, 2)).toEqual(['clips', 'tab-video-clips'])
   })
@@ -64,28 +158,35 @@ describe('trailOf', () => {
 })
 
 describe('hintOf', () => {
-  const step = stepOf('fractal')
+  const step = { layer: 'fractal', part: partOf(at('fractal', 0)), hint: undefined } as const
 
   it('says how to turn the layer on', () => {
-    expect(hintOf({ step, shell: 'sidebar', isLayerOn: false, found: 'switch-fractal' })).toBe('Press A, or click its icon, to turn Fractal on.')
-    expect(hintOf({ step, shell: 'sheet', isLayerOn: false, found: 'switch-fractal' })).toContain('Tap its icon')
+    expect(hintOf({ ...step, shell: 'sidebar', isLayerOn: false, found: 'switch-fractal' })).toBe('Press A, or click its icon, to turn Fractal on.')
+    expect(hintOf({ ...step, shell: 'sheet', isLayerOn: false, found: 'switch-fractal' })).toContain('Tap its icon')
   })
 
   it('says the way back from a closed menu, or from elsewhere in it', () => {
-    expect(hintOf({ step, shell: 'sidebar', isLayerOn: true, found: 'sidebar-tab' })).toContain('Open the Menu')
-    expect(hintOf({ step, shell: 'sheet', isLayerOn: true, found: 'dock-fractal' })).toContain('Press and hold')
-    expect(hintOf({ step, shell: 'sheet', isLayerOn: true, found: 'menu-layers' })).toBe('This step is under Fractal.')
+    expect(hintOf({ ...step, shell: 'sidebar', isLayerOn: true, found: 'sidebar-tab' })).toContain('Open the Menu')
+    expect(hintOf({ ...step, shell: 'sheet', isLayerOn: true, found: 'dock-fractal' })).toContain('Press and hold')
+    expect(hintOf({ ...step, shell: 'sheet', isLayerOn: true, found: 'menu-layers' })).toBe('It\'s under Fractal.')
+  })
+
+  it('names the tab the control is under', () => {
+    const shape: StepPart = partOf(at('fractal', 1))
+    expect(hintOf({ ...step, part: shape, shell: 'sheet', isLayerOn: true, found: 'tab-fractal-shape' })).toBe('It\'s under Shape.')
+    expect(hintOf({ ...step, part: shape, shell: 'sheet', isLayerOn: true, found: 'shapes' })).toBeUndefined()
   })
 
   it('leaves it at the step\'s own at the control', () => {
-    expect(hintOf({ step, shell: 'sheet', isLayerOn: true, found: 'types-fractal' })).toBeUndefined()
-    expect(hintOf({ step: stepOf('logo'), shell: 'sidebar', isLayerOn: true, found: 'logo-images' })).toBe('Upload your own under Yours.')
+    expect(hintOf({ ...step, shell: 'sheet', isLayerOn: true, found: 'types-fractal' })).toBeUndefined()
+    const { parts: [part] } = stepOf('logo')
+    expect(hintOf({ layer: 'logo', part, hint: part.hint, shell: 'sidebar', isLayerOn: true, found: 'logo-images' })).toBe('Upload your own under Yours.')
   })
 })
 
 describe('the steps elsewhere in the menu', () => {
   const menuOf = (id: TourStepId, input: Partial<MenuInput>): StepMenu => {
-    const menu = stepOf(id).menu?.({ shell: 'sidebar', beat: 0, hasTriedEffects: false, frontLayer: 'orbit', ...input })
+    const menu = stepOf(id).menu?.({ shell: 'sidebar', beat: 0, frontLayer: 'orbit', ...input })
     if (!menu) throw new Error(id)
     return menu
   }
@@ -100,19 +201,20 @@ describe('the steps elsewhere in the menu', () => {
 
   it.each(['sidebar', 'sheet'] as const)('effects: the effects, then the palettes (%s)', (shell) => {
     expect(menuOf('effects', { shell })).toMatchObject({ page: 'effects', target: 'effects' })
-    expect(menuOf('effects', { shell, hasTriedEffects: true })).toMatchObject({ page: 'color', target: 'palettes' })
+    expect(menuOf('effects', { shell, beat: 1 })).toMatchObject({ page: 'color', target: 'palettes' })
   })
 
   it('says the way back', () => {
     const menu = menuOf('layers', { shell: 'sheet' })
     expect(menuHintOf(menu, undefined, 'dock-menu')).toBe('Open the Menu to go on. This step is under Layers.')
-    expect(menuHintOf(menu, undefined, 'menu-layers')).toBe('This step is under Layers.')
+    expect(menuHintOf(menu, undefined, 'menu-layers')).toBe('It\'s under Layers.')
     expect(menuHintOf(menu, 'own', 'layers')).toBe('own')
     expect(menuHintOf(menu, undefined, null)).toBeUndefined()
   })
 
-  it('has as many lines on a phone', () => {
-    TOUR_STEPS.forEach(({ lines, onPhone }) => expect(onPhone?.lines?.length ?? lines.length).toBe(lines.length))
+  it('steering: the camera pad on desktop, and nothing over a phone\'s visual', () => {
+    expect(menuOf('steering', { shell: 'sidebar' })).toMatchObject({ page: 'user', target: 'camera-pad' })
+    expect(stepOf('steering').menu?.({ shell: 'sheet', beat: 0, frontLayer: 'orbit' })).toBeNull()
   })
 })
 
@@ -129,18 +231,16 @@ describe('frontLayerOf', () => {
 })
 
 describe('a layer that is not in the stack', () => {
-  const step = stepOf('fractal')
-  const place = placeOf(step, picked(), on)
+  const part = partOf(at('fractal', 0))
 
   it.each(['sidebar', 'sheet'] as const)('leads to the list of layers (%s)', (shell) => {
-    if (!place) throw new Error('no place')
-    const trail = trailOf({ layer: 'fractal', place, shell, isLayerOn: false, isInStack: false })
+    const trail = trailOf({ layer: 'fractal', part, shell, isLayerOn: false, isInStack: false })
     expect(trail).toContain('layers')
     expect(trail.indexOf('layers')).toBeLessThan(trail.indexOf(shell === 'sidebar' ? 'sidebar-tab' : 'menu-layers'))
   })
 
   it('is added there, not switched on by an icon', () => {
-    const input = { step, isLayerOn: false, isInStack: false, found: 'layers' } as const
+    const input = { layer: 'fractal', part, hint: undefined, isLayerOn: false, isInStack: false, found: 'layers' } as const
     expect(hintOf({ ...input, shell: 'sidebar' })).toBe('Press A, or use + Add layer, to turn Fractal on.')
     expect(hintOf({ ...input, shell: 'sheet' })).toBe('Tap + Add layer to bring Fractal in.')
   })

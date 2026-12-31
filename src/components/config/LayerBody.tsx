@@ -1,6 +1,7 @@
 import React from 'react'
 
 import type { LayerType } from '../../config/configDefaults'
+import { tourTarget } from '../../tour/tourTargets'
 import { ParticleSpriteHud } from '../huds'
 import { ConfigSectionItems } from './ConfigSectionItems'
 import { ConfigVideoBody } from './ConfigVideoBody'
@@ -24,9 +25,11 @@ type BodyProps = {
 const FractalBody = ({ onChange, expanded }: BodyProps): React.ReactElement => (
   <>
     <FractalTypePicker expanded={expanded} />
-    <FractalTypeKnobs><ConfigSectionItems name='fractal' only={['tour']} onChange={onChange} /></FractalTypeKnobs>
-    <ConfigSectionItems name='fractal' only={['lockLayout']} onChange={onChange} />
-    <FractalTypeKnobs><ShapePad /></FractalTypeKnobs>
+    <div {...tourTarget('morph')}>
+      <FractalTypeKnobs><ConfigSectionItems name='fractal' only={['tour']} onChange={onChange} /></FractalTypeKnobs>
+      <ConfigSectionItems name='fractal' only={['lockLayout']} onChange={onChange} />
+      <FractalTypeKnobs><ShapePad /></FractalTypeKnobs>
+    </div>
   </>
 )
 
@@ -37,7 +40,11 @@ const OrbitBody = ({ onChange, expanded }: BodyProps): React.ReactElement => {
     <>
       <OrbitTypePicker expanded={expanded} />
       <LayerTabs layer='orbit' tabs={tabs} current={current} onPick={setPicked} />
-      {current === 'shape' && <OrbitTypeKnobs><ConfigSectionItems name='orbit' onChange={onChange} /></OrbitTypeKnobs>}
+      {current === 'shape' && (
+        <div {...tourTarget('knobs')}>
+          <OrbitTypeKnobs><ConfigSectionItems name='orbit' onChange={onChange} /></OrbitTypeKnobs>
+        </div>
+      )}
       {current === 'particles' && <ConfigSectionItems name='particle' onChange={onChange} />}
       {current === 'sprites' && <ParticleSpriteHud />}
     </>

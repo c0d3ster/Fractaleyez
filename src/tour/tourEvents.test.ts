@@ -34,9 +34,11 @@ describe('TourEvents', () => {
 })
 
 describe('itemEvent', () => {
-  it('knows the Types, the shapes and the effect switches', () => {
+  it('knows the Types, Morph, the orbit\'s knobs and the effect switches', () => {
     expect(itemEvent('fractal', 'family', 2)).toEqual({ type: 'pick', pick: 'fractalType' })
-    expect(itemEvent('fractal', 'tour', 40)).toEqual({ type: 'pick', pick: 'shape' })
+    // A named shape moves it as well, and says so itself.
+    expect(itemEvent('fractal', 'tour', 40)).toEqual({ type: 'pick', pick: 'glide' })
+    ;['a', 'b', 'c', 'd', 'e'].forEach((knob) => expect(itemEvent('orbit', knob, 3)).toEqual({ type: 'pick', pick: 'knob' }))
     expect(itemEvent('orbit', 'kind', 1)).toEqual({ type: 'pick', pick: 'orbitType' })
     expect(itemEvent('logo', 'type', 'zoom')).toEqual({ type: 'pick', pick: 'logoType' })
     expect(itemEvent('effects', 'glow', true)).toEqual({ type: 'effect', effect: 'glow', on: true })
@@ -46,7 +48,8 @@ describe('itemEvent', () => {
   it('leaves the rest out', () => {
     expect(itemEvent('effects', 'kaleidoscopeCount', 6)).toBeNull()
     expect(itemEvent('user', 'speed', 3)).toBeNull()
-    expect(itemEvent('orbit', 'a', 3)).toBeNull()
+    expect(itemEvent('fractal', 'lockLayout', true)).toBeNull()
+    expect(itemEvent('particle', 'layers', 3)).toBeNull()
   })
 })
 
