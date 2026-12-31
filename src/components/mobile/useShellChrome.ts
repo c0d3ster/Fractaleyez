@@ -3,11 +3,19 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { bootLoader } from '../../loader'
 import { getGesture, subscribeGesture } from '../../input/touchController'
 import { useGestureInfoActive } from './gestureReadoutStore'
-import { badgeState, barState, type BadgeState, type BarState, createIdleFade, FIRST_FADE_MS, restFade, wakeTouch } from './shellChrome'
+import { badgeState, barState, type BadgeState, type BarState, createIdleFade, FIRST_FADE_MS, isDockPointedAt, restFade, wakeTouch } from './shellChrome'
 import { CONTROLS_FADE_MS } from '../../config/mobileControls.config'
 import { useControlsVisibility } from './useControlsVisibility'
 
 const gestureActive = (): boolean => getGesture() !== null
+
+const dockPointedAt = (): boolean => isDockPointedAt(document.documentElement.dataset.tourSpot)
+
+const subscribeTourSpot = (listener: () => void): (() => void) => {
+  const spots = new MutationObserver(listener)
+  spots.observe(document.documentElement, { attributeFilter: ['data-tour-spot'] })
+  return () => spots.disconnect()
+}
 
 /** A press on the sound hint or its mute icon (SoundHint.tsx) is always theirs: never a wake tap, never swallowed. */
 const onSoundHint = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[data-sound-hint]') !== null
@@ -36,6 +44,7 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
   const badgeWakes = useRef(visibility.restsShown)
   badgeWakes.current = visibility.restsShown
   const idle = useSyncExternalStore(fade.subscribe, fade.isIdle, fade.isIdle)
+  const isPointedAt = useSyncExternalStore(subscribeTourSpot, dockPointedAt, dockPointedAt)
 
   // While the dock and badge show, a touch on them restarts the countdown (letting go too, so a long hold is not idle time); a touch
   // on the visual never does, so steering and gestures let them fade. Once they have faded, only a touch where they were brings them
@@ -58,7 +67,8 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
       const bar = document.querySelector('.mobile-bar')
       const badge = document.querySelector('.mobile-badge')
       const what = wakeTouch({
-        idle: fade.isIdle(),
+        // A dock the guide points at shows though it is idle, so a press on it is its own, not a wake tap.
+        idle: fade.isIdle() && !(dockPointedAt() && onChrome(event.target)),
         x: event.clientX,
         y: event.clientY,
         barTop: bar ? bar.getBoundingClientRect().top : null,
@@ -129,6 +139,6 @@ export const useShellChrome = (): { bar: BarState; badge: BadgeState } => {
     })
   }, [fade])
 
-  const inputs = { visibility, idle, gestureActive: gesture, infoActive }
+  const inputs = { visibility, idle, gestureActive: gesture, infoActive, dockPointedAt: isPointedAt }
   return { bar: barState(inputs), badge: badgeState(inputs) }
 }

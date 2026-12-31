@@ -15,16 +15,22 @@ export type ChromeInputs = {
   gestureActive: boolean
   /** Full's one-line gesture description is showing where the bar sits. */
   infoActive: boolean
+  /** The tour's guide points at a dock button (`isDockPointedAt`). */
+  dockPointedAt?: boolean
 }
+
+/** Whether what the tour points at (`data-tour-spot` on the page) is in the dock. */
+export const isDockPointedAt = (tourSpot: string | undefined): boolean => tourSpot?.startsWith('dock-') === true
 
 /** Faded and staying faded: in every mode a gesture never brings the faded dock or badge into view (not even sliding off, which
  * would show the dock for the length of its slide). */
 const restingHidden = ({ visibility, idle }: ChromeInputs): boolean => visibility.fadeWhenIdle && idle
 
 export const barState = (inputs: ChromeInputs): BarState => {
-  const { visibility, gestureActive, infoActive } = inputs
+  const { visibility, gestureActive, infoActive, dockPointedAt = false } = inputs
   if (!visibility.bar) return 'off'
-  if (restingHidden(inputs)) return 'faded'
+  // Pointed at, the faded dock shows again, but not under a gesture or the info line: sliding away would lose the guide's target.
+  if (restingHidden(inputs) && (!dockPointedAt || gestureActive || infoActive)) return 'faded'
   if (gestureActive || infoActive) return 'away'
   return 'shown'
 }
