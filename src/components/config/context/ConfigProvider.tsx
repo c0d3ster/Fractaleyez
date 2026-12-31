@@ -12,7 +12,7 @@ import { useAuth, useUser } from '@clerk/clerk-react'
 
 import { toStoredConfig } from '../../../config/storedConfig'
 import { logoHeading, userHeading } from '../../../config/heading'
-import { countPresetLoad } from '../../../config/presetLoads'
+import { countPresetLoad, isKeepingPresetLoad } from '../../../config/presetLoads'
 import { applyPresetStart, currentStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { isFeatureEnabled } from '../../../config/featureFlags'
@@ -1123,7 +1123,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     presetBaselineStore.set(baseline)
     activePresetIdRef.current = presetId
     // A preset still loading must not land on what is put back.
-    overtakePresetLoad()
+    if (!isKeepingPresetLoad()) overtakePresetLoad()
     layerUndoStore.clear()
     const prevClips = effectiveClips(window.config)
     setConfig(snapshot)

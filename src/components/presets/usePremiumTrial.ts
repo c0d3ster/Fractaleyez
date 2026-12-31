@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type { ConfigSnapshot } from '../config/context/ConfigProvider'
 import { isPreviewedToday, recordPreview } from './previewRecord'
 import { previewLock } from './previewLock'
+import { revertInPlace } from './revertInPlace'
 import { PreviewTrial, type TrialState } from './previewTrial'
 
 type UsePremiumTrialOptions = {
@@ -21,7 +22,12 @@ export const usePremiumTrial = (options: UsePremiumTrialOptions): PremiumTrial =
   const create = useCallback((): PreviewTrial<ConfigSnapshot> => new PreviewTrial<ConfigSnapshot>({
     lock: previewLock,
     snapshot: () => latest.current.snapshotConfig(),
-    revert: (look) => latest.current.revertConfig(look),
+    // A preview with a `loadCount` loads and moves nothing itself (an option's), so its revert leaves the view and a pending load alone.
+    revert: (look) => {
+      const { revertConfig, loadCount } = latest.current
+      if (loadCount) revertInPlace(look, revertConfig)
+      else revertConfig(look)
+    },
     isPreviewedToday: (key) => isPreviewedToday(key),
     recordPreview: (key) => recordPreview(key),
     loadCount: options.loadCount,
