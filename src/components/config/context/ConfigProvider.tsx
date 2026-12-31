@@ -16,7 +16,7 @@ import { countPresetLoad, isKeepingPresetLoad } from '../../../config/presetLoad
 import { applyPresetStart, currentStart } from '../../../config/presetStart'
 import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { isFeatureEnabled } from '../../../config/featureFlags'
-import { markOnboardingSeen } from '../../../utils/firstVisit'
+import { isSignedInCookie, markOnboardingSeen } from '../../../utils/firstVisit'
 import { micRequest } from '../../../audioanalysis/mic-request'
 import { bootLoader } from '../../../loader'
 import { PresetStart, normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
@@ -247,6 +247,8 @@ export type ConfigContextValue = {
   resetVideoClips: () => void
   savePreset: (name: string, pack: string, force?: boolean) => Promise<void>
   isSignedIn: boolean
+  /** `isSignedIn`, but until Clerk has loaded, whether its cookie says somebody is. */
+  isMaybeSignedIn: boolean
   currentUserId: string | null
   getToken: () => Promise<string | null>
   presets: PresetMeta[]
@@ -1327,6 +1329,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     resetVideoClips,
     savePreset,
     isSignedIn: isSignedIn ?? false,
+    isMaybeSignedIn: isLoaded ? isSignedIn === true : isSignedInCookie(document.cookie),
     currentUserId: user?.id ?? null,
     getToken,
     presets: presetList,
@@ -1342,7 +1345,7 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   }), [
     updateConfigItem, setAllAuto, updateVideoClips, toggleLiveVideo, updateParticleSprites, updateLogoSprite, applyUserReference, releaseUserReference, userReferenceStandIn,
     updateColorList, addLayer, removeLayer, undoRemoveLayer, setLayerEnabled, setLayerOpacity, setLayerBlendMode, setLayerRegion, moveLayer, retrieveConfigPreset, snapshotConfig, revertConfig, resetConfig, resetConfigItem,
-    resetConfigSection, resetVideoClips, savePreset, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
+    resetConfigSection, resetVideoClips, savePreset, isLoaded, isSignedIn, user?.id, getToken, presetList, packList, userSettings, isAdmin, userSprite,
     displayName, updateUserSettings, entitlements, usage,
   ])
 

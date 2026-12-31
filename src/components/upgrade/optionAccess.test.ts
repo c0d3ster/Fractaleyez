@@ -12,19 +12,23 @@ const FREE: [OptionGroup, number | string][] = [['fractalType', 0], ['orbitType'
 
 describe('optionAccess', () => {
   it.each(PREMIUM)('%s %s: locked for a guest and on Dream, and marked while their first tour is on', (group, option) => {
-    for (const entitlements of [GUEST, DREAM]) {
-      expect(optionAccess(group, option, { entitlements, tourUnlocked: false })).toBe('locked')
-      expect(optionAccess(group, option, { entitlements, tourUnlocked: true })).toBe('marked')
+    for (const [entitlements, isSignedIn] of [[GUEST, false], [DREAM, true]] as const) {
+      expect(optionAccess(group, option, { entitlements, tourUnlocked: false, isSignedIn })).toBe('locked')
+      expect(optionAccess(group, option, { entitlements, tourUnlocked: true, isSignedIn })).toBe('marked')
     }
   })
 
   it.each(PREMIUM)('%s %s: open on Lucid, without a mark during the tour', (group, option) => {
-    for (const tourUnlocked of [false, true]) expect(optionAccess(group, option, { entitlements: LUCID, tourUnlocked })).toBe('open')
+    for (const tourUnlocked of [false, true]) expect(optionAccess(group, option, { entitlements: LUCID, tourUnlocked, isSignedIn: true })).toBe('open')
+  })
+
+  it.each(PREMIUM)('%s %s: open, without a mark during the tour, while a signed-in viewer\'s plan is unknown', (group, option) => {
+    for (const tourUnlocked of [false, true]) expect(optionAccess(group, option, { entitlements: null, tourUnlocked, isSignedIn: true })).toBe('open')
   })
 
   it.each(FREE)('%s %s: open for everyone, without a mark during the tour', (group, option) => {
     for (const entitlements of [GUEST, DREAM, LUCID]) {
-      for (const tourUnlocked of [false, true]) expect(optionAccess(group, option, { entitlements, tourUnlocked })).toBe('open')
+      for (const tourUnlocked of [false, true]) expect(optionAccess(group, option, { entitlements, tourUnlocked, isSignedIn: entitlements !== GUEST })).toBe('open')
     }
   })
 })
