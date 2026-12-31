@@ -16,6 +16,7 @@ import { bootConfig, bootPresetId } from '../../../config/bootConfig'
 import { isFeatureEnabled } from '../../../config/featureFlags'
 import { markOnboardingSeen } from '../../../utils/firstVisit'
 import { micRequest } from '../../../audioanalysis/mic-request'
+import { bootLoader } from '../../../loader'
 import { PresetStart, normalizeParticleSpritesValue, readPreset } from '../../../config/loadedPreset'
 import { AppConfig, BlendMode, ConfigItem, LayerId, LayerMeta, LayerRegion, LayerType, LayersConfigSection, configDefaults } from '../../../config/configDefaults'
 import { addToStack, isTypeOn, moveInStack, readRemovable, removeFromStack, restoreToStack, setEnabledInStack } from '../../../config/layerStack'
@@ -438,10 +439,12 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
     applyUserSettingsSideEffects({ quality })
   }, [isLoaded, isSignedIn])
 
-  // Signed in after all, though Clerk's cookie did not say so at startup: never a first visit, so the microphone stops waiting for the landing.
+  // Signed in after all, though Clerk's cookie did not say so at startup: never a first visit, so the landing goes and the microphone stops waiting for it.
   useEffect(() => {
     if (!isSignedIn || !isFeatureEnabled('onboarding')) return
     markOnboardingSeen()
+    // Only the landing: a shared preset's loading screen stays until its people are ready.
+    if (bootLoader.isLanding()) bootLoader.dismiss()
     micRequest.startIfWaiting()
   }, [isSignedIn])
 

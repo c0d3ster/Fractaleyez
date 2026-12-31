@@ -110,7 +110,8 @@ const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-reduced-
  */
 export class BootLoader {
   private root: HTMLDivElement | null = null
-  private status = element('loader__status')
+  // Made in start: importing this file must not need a document (tests run in node).
+  private status!: HTMLDivElement
   private letters: HTMLSpanElement[] = []
   private hold: RegionsHold | null = null
   private landing: Landing | null = null
@@ -140,6 +141,7 @@ export class BootLoader {
 
   start = ({ source, clips = [], landing }: BootLoaderOptions): void => {
     if (this.root) return
+    this.status = element('loader__status')
     this.letters = [...TITLE].map(createLetter)
     const eye = element('loader__eye', element('loader__solid', ...Array.from({ length: SLICES }, (_, index) => createSlice(index))))
     this.root = element(landing ? 'loader loader--first' : 'loader', element('loader__title', ...this.letters), eye, landing ? this.createLanding(landing) : this.status)
