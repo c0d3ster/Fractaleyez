@@ -17,7 +17,7 @@ const withOpacity = (meta: LayerMeta, multiplier: number): LayerMeta => ({ ...me
  */
 export class TourDimming {
   private focus: LayerType | null = null
-  private last: { layers: LayersConfigSection; focus: LayerType; meta: LayersConfigSection['meta'] } | null = null
+  private last: { layers: LayersConfigSection; focus: LayerType | null; hidden: LayerType | null; meta: LayersConfigSection['meta'] } | null = null
 
   /** The layer being worked on, or null for every layer at its own opacity. */
   setFocus = (focus: LayerType | null): void => {
@@ -25,18 +25,21 @@ export class TourDimming {
     if (focus === null) this.last = null
   }
 
-  /** `layers.meta` as it should be drawn. Runs every frame, so it only builds a new one when the layers or the focus changed. */
-  apply = (layers: LayersConfigSection): LayersConfigSection['meta'] => {
+  /**
+   * `layers.meta` as it should be drawn, without the `hidden` layer: the logo while the landing and the welcome have an eye of their own.
+   * Runs every frame, so it only builds a new one when something it goes by changed.
+   */
+  apply = (layers: LayersConfigSection, hidden: LayerType | null = null): LayersConfigSection['meta'] => {
     const { focus, last } = this
-    if (focus === null) return layers.meta
-    if (last?.layers === layers && last.focus === focus) return last.meta
+    if (focus === null && hidden === null) return layers.meta
+    if (last?.layers === layers && last.focus === focus && last.hidden === hidden) return last.meta
     const meta = { ...layers.meta }
     layers.order.forEach((id) => {
       const own = meta[id]
-      const multiplier = dimMultiplier(layers, layerType(id), focus)
+      const multiplier = layerType(id) === hidden ? 0 : dimMultiplier(layers, layerType(id), focus)
       if (own && multiplier !== 1 && isLayerOn(layers, id)) meta[id] = withOpacity(own, multiplier)
     })
-    this.last = { layers, focus, meta }
+    this.last = { layers, focus, hidden, meta }
     return meta
   }
 }

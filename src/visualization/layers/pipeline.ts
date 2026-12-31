@@ -381,7 +381,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       // The Color config's palette, saturation, phase and cycles ease over the crossfade time; every layer then draws with the same shown colors.
       stepDisplayedColor(deltaTime)
       applyRamped(ramp.step(deltaTime))
-      if (baseCompiled) compositor.renderLayers(deltaTime, audio, stack.drawOrder, tourDimming.apply(window.config.layers))
+      if (baseCompiled) compositor.renderLayers(deltaTime, audio, stack.drawOrder, tourDimming.apply(window.config.layers, bootLoader.isLanding() ? 'logo' : null))
       perfProbe.begin('camera')
       camera.step(deltaTime)
       perfProbe.end('camera')
