@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef } from 'react'
 
 import { configDefaults } from '../../config/configDefaults'
-import { getOrbitType, knobsAfterSwitch, ORBIT_KNOBS, ORBIT_TYPES, orbitTypesEnabled, type OrbitKnob, type OrbitParams, type OrbitType } from '../../visualization/orbit-types'
+import { getOrbitType, knobsAfterSwitch, ORBIT_KNOBS, ORBIT_TYPES, type OrbitKnob, type OrbitParams, type OrbitType } from '../../visualization/orbit-types'
 import { tourEvents } from '../../tour/tourEvents'
 import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
@@ -104,7 +104,7 @@ type OrbitTypePickerProps = {
 }
 
 /** The orbit layer's Type: one button per orbit type, each with a dot picture of it, at the top of the orbit section like the fractal's. */
-const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePickerProps): React.ReactElement => {
+export const OrbitTypePicker = ({ expanded = false, compact = false }: OrbitTypePickerProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.orbit.kind.value))
   // Switching types keeps the knobs that mean the same in both and sets the ones the new type reads differently to its defaults.
@@ -142,7 +142,3 @@ const OrbitTypePickerInner = ({ expanded = false, compact = false }: OrbitTypePi
     </div>
   )
 }
-
-/** The orbit Type picker, shown only once the orbit types are released (the `orbitTypes` feature flag). */
-export const OrbitTypePicker = (props: OrbitTypePickerProps): React.ReactElement | null =>
-  orbitTypesEnabled() ? <OrbitTypePickerInner {...props} /> : null

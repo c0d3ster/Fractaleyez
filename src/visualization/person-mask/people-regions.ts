@@ -123,8 +123,8 @@ type PeopleRegionsOptions = {
  * Runs the people mask on what the Video layer shows, the live camera or a clip, while a layer uses a region, and only then. The built-in
  * clips have their people found ahead of time (SavedOutlines), so the model runs only for the camera and for a clip without them. The camera is
  * opened for the camera only, never for a clip. Once none does, no picture is looked at any more, and
- * the camera and then the model are let go shortly after. A preset that uses one starts it on load, like a click on a region button, whether or not the `peopleRegions` flag is on: the flag
- * only hides the buttons. The pipeline calls `step` once per drawn frame; the UI follows `subscribe`.
+ * the camera and then the model are let go shortly after. A preset that uses one starts it on load, like a click on a region button. The
+ * pipeline calls `step` once per drawn frame; the UI follows `subscribe`.
  */
 export class PeopleRegions {
   private readonly mask: PeopleFinder

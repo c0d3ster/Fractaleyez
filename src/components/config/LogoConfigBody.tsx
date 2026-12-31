@@ -1,12 +1,13 @@
 import React from 'react'
 import { ConfigSectionItems } from './ConfigSectionItems'
-import { LayerTabs, useLayerSubTabs } from './LayerTabs'
+import { LayerTabs } from './LayerTabs'
 import { LogoOutlineControls } from './LogoOutlineControls'
 import { LogoPad } from './LogoPad'
 import { LogoSpritePicker } from './LogoSpritePicker'
 import { OptionKnobs } from '../upgrade/OptionKnobs'
 import { LogoTypePicker, logoTypeName } from './LogoTypePicker'
 import { usePickedSubTab } from './subTabBus'
+import { resolveSubTab } from './subTabs'
 import { connectConfigActions, ConfigContextValue } from './context/ConfigProvider'
 import { useConfigSelector } from './context/useConfigSelector'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
@@ -48,11 +49,11 @@ export const LogoShapeKnobs = connectConfigActions(({ updateConfigItem }: Action
 
 const LogoConfigBodyInner = ({ updateConfigItem }: ActionsProps): React.ReactElement => {
   const [picked, setPicked] = usePickedSubTab('logo')
-  const { tabs, current: tab } = useLayerSubTabs('logo', picked)
+  const tab = resolveSubTab('logo', picked)
   return (
     <>
       <LogoTypePicker />
-      <LayerTabs layer='logo' tabs={tabs} current={tab} onPick={setPicked} />
+      <LayerTabs layer='logo' current={tab} onPick={setPicked} />
       <div role='tabpanel'>
         {tab === 'image' && (
           <>

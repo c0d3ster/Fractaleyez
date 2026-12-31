@@ -14,8 +14,8 @@ export PLAYWRIGHT_CORE=playwright-core            # module to require (optional 
 python scripts/bench/mkwav.py "$BENCH_DIR/drums.wav"
 ```
 
-The scripts start on a new browser profile, which the app takes for a first visit: with the `onboarding` flag on (always, in a dev build) it
-does not ask for the microphone until a click on the landing. So every script that opens the app seeds the `onboardingSeen` flag first
+The scripts start on a new browser profile, which the app takes for a first visit: it does not ask
+for the microphone until a click on the landing. So every script that opens the app seeds the `onboardingSeen` flag first
 (`seedOnboarding` in `seed-onboarding.js`, called before the first `goto`), and a new script should too. `attach-trace.js` seeds a profile that
 has no flag and reloads it once; the other attach scripts expect a page opened by `debug-launch.js`, which seeds it.
 

@@ -106,7 +106,6 @@ const READ = `(() => ({
           subTab: pageEl.dataset.layerSubtabPage,
           segments: [...el.querySelectorAll('[data-layer-subtab]')].map((node) => node.dataset.layerSubtab),
           segment: el.querySelector('[data-layer-subtab][aria-selected="true"]')?.dataset.layerSubtab ?? null,
-          title: el.querySelector('.sheet-page-title')?.textContent ?? null,
           headerRow: !!pageEl.querySelector('[data-menu-layer-page-row] .layer-header'),
           buttons: [...pageEl.querySelectorAll('[data-one-slider-item]')].map((node) => node.dataset.oneSliderItem),
           selected: pageEl.querySelector('[data-one-slider-item][aria-selected="true"]')?.dataset.oneSliderItem ?? null,
@@ -1053,7 +1052,7 @@ function layerPageScenarios() {
     },
     expect: (before, after, mid) => {
       const lp = mid.shown.sheet?.layerPage
-      return fits(mid.shown.sheet) && lp?.buttons.join() === 'size,spinSpeed,shake' && lp.selected === 'spinSpeed' && lp.sliderName === null
+      return fits(mid.shown.sheet) && lp?.buttons.join() === 'size,spinSpeed,shake,reach' && lp.selected === 'spinSpeed' && lp.sliderName === null
         && lp.dials === 1 && mid.turned.config.logo.spinSpeed !== before.config.logo.spinSpeed && mid.turned.sheet?.state === 'open'
     },
   }
@@ -1084,7 +1083,7 @@ function layerPageScenarios() {
     },
     expect: (before, after, mid) => {
       const lp = mid.shown.sheet?.layerPage
-      return fits(mid.shown.sheet) && lp?.layer === 'video' && lp.segments.length === 0 && lp.title === 'Video' && lp.camera === null && lp.clips > 0
+      return fits(mid.shown.sheet) && lp?.layer === 'video' && lp.segments.join() === 'clips,people' && lp.subTab === 'clips' && lp.camera === null && lp.clips > 0
         && mid.on.config.clips.includes('realtime') && mid.on.sheet.layerPage.camera === 'live'
         && !mid.off.config.clips.includes('realtime') && mid.off.sheet.layerPage.camera === null
     },
@@ -1215,21 +1214,6 @@ function layerPageScenarios() {
     expect: (before, after, mid) => {
       const lp = mid.sheet?.layerPage
       return mid.sheet?.state === 'open' && lp?.layer === 'logo' && lp.subTab === 'motion' && lp.selected === 'shake' && lp.sliderName === 'Shake'
-    },
-  }
-  // Without the fractal Types (a production build without FEATURE_FLAGS=fractalTypes; a dev build turns every flag on) the Fractal
-  // page is Shape alone: the title, no sub-tabs. Skipped (passes) where the flag is on.
-  scenarios['page-fractal-flag-off'] = {
-    changes: [],
-    prepare: wake,
-    run: async (cdp, page) => {
-      await openLayerPage(cdp, page, 'fractal')
-      return snap(cdp, page, 'page-fractal-flag-off')
-    },
-    expect: (before, after, mid) => {
-      const lp = mid.sheet?.layerPage
-      if (lp?.segments.length === 2) return true
-      return fits(mid.sheet) && lp?.subTab === 'shape' && lp.segments.length === 0 && lp.title === 'Fractal' && lp.types === 0 && lp.sliderName === 'Morph'
     },
   }
   return scenarios

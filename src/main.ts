@@ -9,7 +9,6 @@ import { exportSectionLog } from './audioanalysis/section-export'
 import { DEFAULT_DETECTOR_MS, detectorCalibration, estimateLag, LagEstimate, median } from './audioanalysis/lag-estimate'
 import { LagProbe } from './audioanalysis/lag-probe'
 import { nextEffectState } from './config/effectToggle'
-import { isFeatureEnabled } from './config/featureFlags'
 import { readHotkey } from './config/hotkeys'
 import { isLayerOn, isTypeOn } from './config/layerStack'
 import { bootConfig, bootOnLook, bootOnPreset } from './config/bootConfig'
@@ -53,7 +52,7 @@ const [bootLogo] = configDefaults.logo.sprite.value
 if (!isPresetLink && bootLogo !== undefined && configDefaults.layers.meta.logo.enabled.value) prefetchLogo(bootLogo)
 
 // On a first visit the microphone waits for a click (micRequest) instead of being asked for at load.
-const waitsForMicRequest = isFeatureEnabled('onboarding') && isFirstVisit()
+const waitsForMicRequest = isFirstVisit()
 
 // How long a shared link's preset may hold back the first frame: the preset and pack lists, then the preset unless it is cached. Past
 // this the visuals start on the default look and ConfigProvider loads the preset once the UI is up, as it does for one that needs sign-in.

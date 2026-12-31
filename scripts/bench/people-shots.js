@@ -3,7 +3,7 @@
 // one outline walks from side to side over whatever Video shows, so the trails have something to follow on a machine with no model, no
 // WebGPU and no camera. Each shot sets up a look through the same hooks the hotkeys and bench scripts use, lets it run for `--settle` ms
 // and saves the page. The camera shots use Chrome's fake camera. Software GL is fine. Needs the app on BENCH_URL (default
-// http://localhost:3000), as a development build or with the `peopleEffects` flag on.
+// http://localhost:3000).
 const path = require('path')
 const fs = require('fs')
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
@@ -176,7 +176,7 @@ const run = async () => {
     await seedOnboarding(context)
     const page = await context.newPage()
     page.on('pageerror', (e) => console.log(name, 'pageerror', e.message.slice(0, 200)))
-    await page.goto(`${url}/?fakeMask=${shot.mask || 1}&flags=peopleEffects`, { waitUntil: 'load' })
+    await page.goto(`${url}/?fakeMask=${shot.mask || 1}`, { waitUntil: 'load' })
     await page.waitForFunction(() => typeof window.updateConfigItem === 'function' && typeof window.setLayerRegion === 'function', null, { timeout: 60000 })
     // Long enough for what the app fetches on start to settle (the preset lists, which put the default look back when they land).
     await sleep(5000)

@@ -7,12 +7,13 @@ import { ConfigSectionItems } from './ConfigSectionItems'
 import { ConfigVideoBody } from './ConfigVideoBody'
 import type { ConfigContextValue } from './context/ConfigProvider'
 import { FractalTypePicker } from './FractalTypePicker'
-import { LayerTabs, useLayerSubTabs } from './LayerTabs'
+import { LayerTabs } from './LayerTabs'
 import { LogoConfigBody } from './LogoConfigBody'
 import { OrbitTypePicker } from './OrbitTypePicker'
 import { PeopleConfigBody } from './PeopleConfigBody'
 import { ShapePad } from './ShapePad'
 import { usePickedSubTab } from './subTabBus'
+import { resolveSubTab } from './subTabs'
 import { FractalTypeKnobs, OrbitTypeKnobs } from './TypeKnobs'
 
 type BodyProps = {
@@ -35,11 +36,11 @@ const FractalBody = ({ onChange, expanded }: BodyProps): React.ReactElement => (
 
 const OrbitBody = ({ onChange, expanded }: BodyProps): React.ReactElement => {
   const [picked, setPicked] = usePickedSubTab('orbit')
-  const { tabs, current } = useLayerSubTabs('orbit', picked)
+  const current = resolveSubTab('orbit', picked)
   return (
     <>
       <OrbitTypePicker expanded={expanded} />
-      <LayerTabs layer='orbit' tabs={tabs} current={current} onPick={setPicked} />
+      <LayerTabs layer='orbit' current={current} onPick={setPicked} />
       {current === 'shape' && (
         <div {...tourTarget('knobs')}>
           <OrbitTypeKnobs><ConfigSectionItems name='orbit' onChange={onChange} /></OrbitTypeKnobs>
@@ -51,13 +52,13 @@ const OrbitBody = ({ onChange, expanded }: BodyProps): React.ReactElement => {
   )
 }
 
-/** The clips, and beside them the People tab when the layer has it. */
+/** The clips, and beside them the People tab. */
 const VideoBody = (): React.ReactElement => {
   const [picked, setPicked] = usePickedSubTab('video')
-  const { tabs, current } = useLayerSubTabs('video', picked)
+  const current = resolveSubTab('video', picked)
   return (
     <>
-      <LayerTabs layer='video' tabs={tabs} current={current} onPick={setPicked} />
+      <LayerTabs layer='video' current={current} onPick={setPicked} />
       {current === 'people' ? <PeopleConfigBody /> : <ConfigVideoBody />}
     </>
   )

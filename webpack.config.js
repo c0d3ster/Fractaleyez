@@ -177,7 +177,7 @@ const createConfig = (devPort, isServing) => ({
     ]
   },
   plugins: [
-    new webpack.EnvironmentPlugin({ CLERK_PUBLISHABLE_KEY: '', FEATURE_FLAGS: '', R2_PUBLIC_URL: '' }),
+    new webpack.EnvironmentPlugin({ CLERK_PUBLISHABLE_KEY: '', R2_PUBLIC_URL: '' }),
   ],
   // resolves directory to look for modules and resolves extensions
   resolve,

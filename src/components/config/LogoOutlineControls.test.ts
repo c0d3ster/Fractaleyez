@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults } from '../../config/configDefaults'
 import { ONE_SLIDER_SETS } from '../mobile/layerPages'
-import { logoOutlineShown, showsLogoOutlines } from './LogoOutlineControls'
+import { logoOutlineShown } from './LogoOutlineControls'
 import { OUTLINE_KEYS, OutlineKey } from './peopleEffects'
 
 const logoWith = (...on: OutlineKey[]): typeof configDefaults.logo => {
@@ -20,12 +20,6 @@ describe('the logo\'s outline effects', () => {
     const { reach: peopleReach } = configDefaults.people
     expect([reach.min, reach.max, reach.value]).toEqual([peopleReach.min, peopleReach.max, peopleReach.value])
     expect(configDefaults.logo.contoursDirection.value).toBe('out')
-  })
-
-  it('show on the Motion tab with the flag, or in a look that has one on', () => {
-    expect(showsLogoOutlines(false, logoWith())).toBe(false)
-    expect(showsLogoOutlines(true, logoWith())).toBe(true)
-    expect(showsLogoOutlines(false, logoWith('disperse'))).toBe(true)
   })
 
   it('take no room for the Out / In switch and the Reach until an effect reads them', () => {

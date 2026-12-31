@@ -91,7 +91,7 @@ The benchmark's loads on this machine: Light 3.5 ms, Medium 7.3 ms, Heavy 14.0 m
 
 **Not run yet on either laptop.** This repeats the test with the model inside the app (`docs/prd/people-regions.md`, M2.3), on Quality with every layer of the default preset on.
 
-1. Open the app with `?flags=peopleRegions&perf=1`, press C for the camera, pick Quality in Settings and let it settle.
+1. Open the app with `?perf=1`, press C for the camera, pick Quality in Settings and let it settle.
 2. With every region on Everywhere, run the console lines under Repeat it and note `1000 / gap.mean`, the frame rate.
 3. Set Video to People with its region button, wait for "Camera on", and run:
 
@@ -120,7 +120,7 @@ Lag runs from the camera frame reaching the page to the start of the app frame t
 
 **Not run yet.** For the X16 (`docs/prd/people-regions.md`, M3.2).
 
-1. Open the app with `?flags=peopleRegions&perf=1`, press C for the camera, pick Quality in Settings and set Video to People.
+1. Open the app with `?perf=1`, press C for the camera, pick Quality in Settings and set Video to People.
 2. Once "Camera on" shows, reload the page and set Video to People again, so the log starts with the masks.
 3. Note the memory of the tab and of the GPU process in Chrome's Task Manager (Shift+Esc) at 10 and at 120 minutes. The log only sees the page's own JS heap, not the worker's memory or the GPU's.
 4. Keep the tab visible for two hours, with someone in frame now and then, then run:

@@ -3,7 +3,6 @@ import classNames from 'classnames'
 import './LayerRegionButton.css'
 
 import { AppConfig, LayerId, LayerRegion } from '../../config/configDefaults'
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { layerType } from '../../config/layers'
 import { tourTarget } from '../../tour/tourTargets'
 import { peopleSourceKind } from '../../visualization/layers/plan'
@@ -55,7 +54,7 @@ export const LayerRegionButton = ({ layerId, label, region, off = false }: Layer
   const current = useConfigSelector(selectLayers)
   const regions = useSyncExternalStore(peopleRegions.subscribe, peopleRegions.getState)
 
-  if (!showsRegionButton({ flagOn: isFeatureEnabled('peopleRegions'), isVideoOn, current, loaded })) return null
+  if (!showsRegionButton({ isVideoOn, current, loaded })) return null
   // A layer that is off keeps its region but uses nothing, so it has nothing to report.
   const notice = off ? null : regionNotice(region, regions, isVideoOn)
   const click = (): void => {

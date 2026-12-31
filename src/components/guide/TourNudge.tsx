@@ -1,7 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useUser } from '@clerk/clerk-react'
 
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { hasPresetLink } from '../../config/bootPreset'
 import { startTour, tour } from '../../tour'
 import { answerAtLoad, markOnboardingSeen } from '../../utils/firstVisit'
@@ -81,7 +80,6 @@ const NudgeOffer = ({ onOver }: { onOver: () => void }): React.ReactElement | nu
 /** The eye's offer of the tour, on later visits of somebody who chose Explore on the landing and has no account (nudge.ts). */
 export const TourNudge = (): React.ReactElement | null => {
   const [isOver, setIsOver] = useState(() => !isNudgeVisit({
-    isEnabled: isFeatureEnabled('onboarding'),
     answer: answerAtLoad,
     isPresetLink: hasPresetLink(window.location.search),
   }))

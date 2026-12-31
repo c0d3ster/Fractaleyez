@@ -1,6 +1,5 @@
 import type { LayerType } from '../config/configDefaults'
 import type { EffectSwitchKey } from '../config/effects'
-import type { FeatureFlag } from '../config/featureFlags'
 import type { LayerSubTab } from '../components/config/subTabs'
 import type { MicOutcome, TourEvent, TourPick } from './tourEvents'
 import type { TourTarget } from './tourTargets'
@@ -81,10 +80,6 @@ export type StepPart = {
   isExtra?: boolean
   /** Only offered while there is somebody in the Video to find. */
   needsPeople?: boolean
-  /** Left out while this is off, since the control isn't there. */
-  flag?: FeatureFlag
-  /** Has no hint while this is off, since what it is about isn't there. */
-  hintFlag?: FeatureFlag
 }
 
 /** What the tour opens: a section of the sidebar, or a page of the menu sheet. */
@@ -206,7 +201,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     ...layerStep('fractal', hasShape),
     name: 'Fractal',
     parts: [
-      { line: 'Pick a Type that calls to you.', target: 'types-fractal', subTabs: { sheet: 'type' }, isOver: hasPicked('fractalType'), flag: 'fractalTypes' },
+      { line: 'Pick a Type that calls to you.', target: 'types-fractal', subTabs: { sheet: 'type' }, isOver: hasPicked('fractalType') },
       { line: 'Now pick a shape.', target: 'shapes', subTabs: { sheet: 'shape' }, isOver: hasShape },
       { line: 'Drag Morph to glide between shapes, or drag in the pad to find your own.', target: 'morph', subTabs: { sheet: 'shape' }, isOver: hasPicked('glide'), isExtra: true },
     ],
@@ -215,7 +210,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     ...layerStep('orbit', hasPicked('knob')),
     name: 'Orbit',
     parts: [
-      { line: 'Pick a Type for your orbit.', target: 'types-orbit', subTabs: { sheet: 'shape' }, isOver: hasPicked('orbitType'), flag: 'orbitTypes' },
+      { line: 'Pick a Type for your orbit.', target: 'types-orbit', subTabs: { sheet: 'shape' }, isOver: hasPicked('orbitType') },
       // Not the sprites: at the default size nobody can tell one from another. The logo step is where a picture is chosen.
       { line: 'Now turn a knob and see what it does. Each Type reads them its own way.', target: 'knobs', subTabs: { sidebar: 'shape', sheet: 'shape' }, isOver: hasPicked('knob') },
     ],
@@ -247,8 +242,6 @@ export const TOUR_STEPS: readonly TourStep[] = [
         target: 'region-video',
         isOver: hasPicked('region'),
         needsPeople: true,
-        flag: 'peopleRegions',
-        hintFlag: 'peopleEffects',
       },
       {
         line: 'Now choose what moves behind everything. Or turn the camera on and step inside the visual yourself.',
@@ -321,13 +314,3 @@ export const TOUR_STEPS: readonly TourStep[] = [
     closesSheet: true,
   },
 ]
-
-/** The steps without what isn't released on this page. */
-export const withFlags = (steps: readonly TourStep[], isEnabled: (flag: FeatureFlag) => boolean): readonly TourStep[] =>
-  steps.map((step) => {
-    const isOff = (flag: FeatureFlag | undefined): boolean => flag !== undefined && !isEnabled(flag)
-    const [first, ...rest] = step.parts
-      .filter(({ flag }) => !isOff(flag))
-      .map((part) => (isOff(part.hintFlag) ? { ...part, hint: undefined } : part))
-    return first ? { ...step, parts: [first, ...rest] } : step
-  })

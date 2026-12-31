@@ -6,7 +6,7 @@ The orbit layer drew one thing, Barry Martin's Hopalong attractor, shaped by fiv
 
 ## Status
 
-Two types are in (`src/visualization/orbit-types/`), behind the `orbitTypes` feature flag:
+Two types are in (`src/visualization/orbit-types/`):
 
 | Type | Rule | Look |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Two types are in (`src/visualization/orbit-types/`), behind the `orbitTypes` fea
 
 How it fits together:
 
-- `orbit.kind` stores the type's index in `ORBIT_TYPES` (append only, like `fractal.family`). It is a pad item, so it gets no slider row; the Type row (`OrbitTypePicker`) sits above the knobs in the sidebar, the expanded window and the mobile Orbit page. With the flag off the picker is hidden and `activeOrbitType` draws Hopalong whatever a preset says.
+- `orbit.kind` stores the type's index in `ORBIT_TYPES` (append only, like `fractal.family`). It is a pad item, so it gets no slider row; the Type row (`OrbitTypePicker`) sits above the knobs in the sidebar, the expanded window and the mobile Orbit page.
 - `HopalongVisualizer.generateOrbit` asks the active type to place the points through a `write(layer, index, x, y)` callback, then fits them to the screen. A type only places x and y: the depth travel, recycling behind the camera, spin and colors are the same for every type.
 - A type can rename and redescribe any knob (`OrbitType.knobs`); the desktop rows and the mobile one-slider buttons read them through `orbitKnobText`. Keep the five slots as close to Hopalong's meaning as the type allows (Radius stays the size of the opening, Sharpness stays sharpness, Drift stays "0 is most symmetric"), remapping only where the type needs it.
 - Each type has its own `defaults`, kept the same as Hopalong's where it can be, on the same ranges. Switching types keeps every knob both types name the same (Radius, Sharpness and Drift between Hopalong and Golden) and sets the ones the new type reads differently to its defaults (`knobsAfterSwitch`). Presets keep whatever knobs they saved.

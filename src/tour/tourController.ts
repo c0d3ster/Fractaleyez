@@ -46,7 +46,6 @@ export type TourControllerDeps = {
   events?: Pick<TourEvents, 'subscribe'>
   /** Reports how far visitors get. */
   track?: TrackEvent
-  steps?: readonly TourStep[]
 }
 
 /**
@@ -54,18 +53,16 @@ export type TourControllerDeps = {
  * thing it sets itself is the premium options' unlock.
  */
 export class TourController {
-  private readonly steps: readonly TourStep[]
   private readonly listeners = new Set<() => void>()
   private snapshot: TourSnapshot
   private stopEvents: (() => void) | null = null
 
   constructor(private readonly deps: TourControllerDeps) {
-    this.steps = deps.steps ?? TOUR_STEPS
     this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, progress: NO_PROGRESS, mic: null, run: 0, isFirstTour: false, isResumed: false }
   }
 
   get stepCount(): number {
-    return this.steps.length
+    return TOUR_STEPS.length
   }
 
   /** The same object until something changes. */
@@ -90,7 +87,7 @@ export class TourController {
    * there is one, or the tour has no such step (it was kept by another version). Nothing is reported: the start and the step already were.
    */
   resume = (stepId: TourStepId, isFirstTour: boolean): boolean => {
-    const stepIndex = this.steps.findIndex(({ id }) => id === stepId)
+    const stepIndex = TOUR_STEPS.findIndex(({ id }) => id === stepId)
     const { status, run } = this.snapshot
     if (status !== 'idle' || run > 0 || stepIndex === -1) return false
     this.enterStep(stepIndex, { status: 'active', run: run + 1, isFirstTour, isResumed: true, mic: this.deps.readMic?.() ?? this.snapshot.mic }, false)
@@ -178,7 +175,7 @@ export class TourController {
   }
 
   private nextStep = (stepIndex: number): void => {
-    if (stepIndex + 1 < this.steps.length) this.enterStep(stepIndex + 1)
+    if (stepIndex + 1 < TOUR_STEPS.length) this.enterStep(stepIndex + 1)
     else this.bowOut()
   }
 
@@ -192,7 +189,7 @@ export class TourController {
   }
 
   private stepAt = (index: number): TourStep => {
-    const step = this.steps[index]
+    const step = TOUR_STEPS[index]
     if (!step) throw new Error(`The tour has no step ${index}`)
     return step
   }
