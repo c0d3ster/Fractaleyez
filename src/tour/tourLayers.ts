@@ -30,6 +30,10 @@ export type TourLayersHost<Look> = {
   turnsLayersOn: () => boolean
   /** Switches every effect off, in the live config like the layers. */
   clearEffects: () => void
+  /** Leaves only Wob Wob on: the layers move with the beat, and nothing hides the shapes being picked. */
+  calmEffects: () => void
+  /** Puts on the clip with somebody in it, for the people's effects. */
+  showPerson: () => void
   /** Turns Sway all the way up, so steering is easy to see. Part of the look from then on, and of what a skip gives back. */
   raiseSway: () => void
   /** Runs `then` now, or once a premium preview has put back its own look, which would undo anything written before that. */
@@ -69,14 +73,16 @@ export class TourLayers<Look> {
       this.showOnly(FIRST_LAYER)
       // After the layers: a change of theirs would drop it while it is still queued.
       this.events.mute(this.host.raiseSway)
+      this.events.mute(this.host.calmEffects)
     }
-    const { layer, clearsEffects } = step
+    const { layer, clearsEffects, showsPerson } = step
     const turnsOn = layer !== undefined && this.host.turnsLayersOn() ? layer : null
-    if (!clearsEffects && turnsOn === null) return
+    if (!clearsEffects && !showsPerson && turnsOn === null) return
     this.host.afterPreview(() => {
       // The tour may have gone on while the preview ran.
       if (!this.isActive || run !== this.run || stepIndex !== this.stepIndex) return
       if (clearsEffects) this.events.mute(this.host.clearEffects)
+      if (showsPerson) this.events.mute(this.host.showPerson)
       if (turnsOn !== null) this.switchTo(turnsOn, true)
     })
   }

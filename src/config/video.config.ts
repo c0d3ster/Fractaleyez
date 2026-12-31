@@ -32,6 +32,9 @@ export const clipUrl = (clip: string, fullRes: boolean = wantsFullRes()): string
 }
 
 // The built-in clips whose people were found ahead of time (`pnpm clip-outlines`), so the people model never has to look at them.
+/** A clip with somebody in it from start to end, for the tour to show what the people's effects do. */
+export const PERSON_CLIP = 'shuffling.mp4'
+
 const CLIPS_WITH_OUTLINES: ReadonlySet<string> = new Set(['galaxy.mp4', 'earth.mp4', 'shuffling.mp4'])
 
 /** Where a clip's saved outlines are, or null for a clip or a camera without any. */

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
-import { ALL_EFFECT_KEYS } from '../../config/effects'
+import { ALL_EFFECT_KEYS, type EffectSwitchKey } from '../../config/effects'
+import { PERSON_CLIP } from '../../config/video.config'
 import { userConfig } from '../../config/user.config'
 import { tour, TourLayers } from '../../tour'
 import { tourDimming } from '../../tour/tourDimming'
@@ -31,6 +32,14 @@ export const useTourLayers = (): void => {
   })
 
   useEffect(() => {
+    /** Has only these on. */
+    const keepEffects = (kept: readonly EffectSwitchKey[]): void => {
+      const { effects, auto } = window.config
+      ALL_EFFECT_KEYS
+        // Auto can hold the kaleidoscope on over its switch; setting it takes the effects back from Auto.
+        .filter((key) => effects[key].value !== kept.includes(key) || (key === 'kaleidoscope' && auto.effects.value))
+        .forEach((key) => latest.current.updateConfigItem('effects', key, kept.includes(key)))
+    }
     const layers = new TourLayers<ConfigSnapshot>({
       getLayers: () => window.config.layers,
       setLayerEnabled: (id, enabled) => latest.current.setLayerEnabled(id, enabled),
@@ -40,13 +49,9 @@ export const useTourLayers = (): void => {
       raiseSway: () => latest.current.updateConfigItem('user', 'sway', userConfig.sway_MAX),
       turnsLayersOn: isMobileShell,
       afterPreview,
-      clearEffects: () => {
-        const { effects, auto } = window.config
-        ALL_EFFECT_KEYS
-          // Auto can hold the kaleidoscope on over its switch; setting it takes the effects back from Auto.
-          .filter((key) => effects[key].value || (key === 'kaleidoscope' && auto.effects.value))
-          .forEach((key) => latest.current.updateConfigItem('effects', key, false))
-      },
+      clearEffects: () => keepEffects([]),
+      showPerson: () => latest.current.updateVideoClips([PERSON_CLIP]),
+      calmEffects: () => keepEffects(['wobWob']),
     }, tourDimming, tourEvents)
     const follow = (): void => layers.follow(tour.getSnapshot())
     follow()

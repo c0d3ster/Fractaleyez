@@ -4,7 +4,7 @@ import type { AppConfig } from '../../config/configDefaults'
 import { hasType, isTypeOn } from '../../config/layerStack'
 import type { TourSnapshot } from '../../tour'
 import { stepAdvance } from '../../tour/stepAdvance'
-import { frontLayerOf, hintOf, menuHintOf, partOf, textOf, trailOf } from '../../tour/tourPlaces'
+import { frontLayerOf, hintOf, menuHintOf, offLineOf, partOf, textOf, trailOf } from '../../tour/tourPlaces'
 import type { MenuPage, StepMenu, TourShell } from '../../tour/tourSteps'
 import type { TourTarget } from '../../tour/tourTargets'
 import { useMobileShell } from '../../utils/useMobileShell'
@@ -62,7 +62,7 @@ const findSpot = (names: readonly TourTarget[], viewport: Rect): (FoundTarget & 
 
 /**
  * Opens the menu where the step is, and says what to outline, what the eye goes beside and what it says. Only the start of a step, or a Next
- * within it, opens and folds anything. When the step asks for its next part the menu stays as it is, and only scrolls to it.
+ * within it, folds anything. When the step asks for its next part the menu goes to the tab that part is under, and scrolls to it.
  */
 export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
   const { status, step, beat, run } = snapshot
@@ -81,8 +81,7 @@ export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
   const partKey = `${stepKey}-${beat}`
   /** A part that comes by itself, after the one before it was done. */
   const isFollowUp = beat > 0 && part.isOver !== undefined
-  const canUnfold = shell === 'sidebar'
-  const page: MenuPage | null = layer ?? (isFollowUp && !canUnfold ? readMenu(0) : menu)?.page ?? null
+  const page: MenuPage | null = layer ?? menu?.page ?? null
   const firstSubTab = step.parts[0].subTabs?.[shell]
 
   const closesSheet = status === 'active' && step.closesSheet === true && shell === 'sheet'
@@ -102,6 +101,12 @@ export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
     const timer = window.setTimeout(() => setOpenedKey(openKey), OPENING_MS)
     return () => window.clearTimeout(timer)
   }, [openKey])
+
+  // Parts only change with Next or once the visitor has let go, so this never pulls a tab away from under them.
+  const subTab = part.subTabs?.[shell]
+  useEffect(() => {
+    if (isActive && layer && subTab && beat > 0) showSubTab(layer, subTab)
+  }, [isActive, partKey])
 
   const readTrail = (): TourTarget[] => {
     if (!isActive) return []
@@ -251,5 +256,5 @@ export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
     return menu ? menuHintOf(menu, ownHint, target) : ownHint
   }
   const menuNote = menu && target === menu.target ? menu.note : undefined
-  return { spot, beside: anchor?.rect ?? null, line, hint: readHint(), note: spot?.away ? AWAY_NOTE[spot.away] : menuNote }
+  return { spot, beside: anchor?.rect ?? null, line: layer && !isLayerOn ? offLineOf(layer) : line, hint: readHint(), note: spot?.away ? AWAY_NOTE[spot.away] : menuNote }
 }

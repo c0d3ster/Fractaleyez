@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { configDefaults, type LayerType } from '../config/configDefaults'
 import { setEnabledInStack } from '../config/layerStack'
 import type { TourSnapshot } from './tourController'
-import { countOf, frontLayerOf, hintOf, isTaskDone, menuHintOf, partOf, textOf, trailOf, wantedBeat } from './tourPlaces'
+import { countOf, frontLayerOf, hintOf, isTaskDone, menuHintOf, offLineOf, partOf, textOf, trailOf, wantedBeat } from './tourPlaces'
 import { type MenuInput, NO_PROGRESS, type StepMenu, type StepPart, type StepProgress, TOUR_STEPS, type TourShell, type TourStep, type TourStepId, withEvent, withFlags } from './tourSteps'
 import type { TourEvent, TourPick } from './tourEvents'
 
@@ -25,14 +25,23 @@ const SOMEBODY = { hasPeople: true }
 const NOBODY = { hasPeople: false }
 
 describe('wantedBeat', () => {
-  it.each([
-    ['fractal', 'fractalType', 'shape', 'glide'],
-    ['orbit', 'orbitType', 'sprite', 'knob'],
-  ] as const)('%s: a Type, what comes after it, then the extra, where it stays', (id, first, second, extra) => {
-    expect(wantedBeat(at(id, 0), NOBODY)).toBe(0)
-    expect(wantedBeat(at(id, 0, picked(first)), NOBODY)).toBe(1)
-    expect(wantedBeat(at(id, 1, picked(first, second)), NOBODY)).toBe(2)
-    expect(wantedBeat(at(id, 2, picked(first, second, extra)), NOBODY)).toBe(2)
+  it('fractal: a Type, a shape, then the extra, where it stays', () => {
+    expect(wantedBeat(at('fractal', 0), NOBODY)).toBe(0)
+    expect(wantedBeat(at('fractal', 0, picked('fractalType')), NOBODY)).toBe(1)
+    expect(wantedBeat(at('fractal', 1, picked('fractalType', 'shape')), NOBODY)).toBe(2)
+    expect(wantedBeat(at('fractal', 2, picked('fractalType', 'shape', 'glide')), NOBODY)).toBe(2)
+  })
+
+  it('orbit: a Type, then a knob, where it stays', () => {
+    expect(wantedBeat(at('orbit', 0), NOBODY)).toBe(0)
+    expect(wantedBeat(at('orbit', 0, picked('orbitType')), NOBODY)).toBe(1)
+    expect(wantedBeat(at('orbit', 1, picked('orbitType', 'knob')), NOBODY)).toBe(1)
+  })
+
+  it('logo: a picture, then a Type, where it stays', () => {
+    expect(wantedBeat(at('logo', 0), NOBODY)).toBe(0)
+    expect(wantedBeat(at('logo', 0, picked('logo')), NOBODY)).toBe(1)
+    expect(wantedBeat(at('logo', 1, picked('logo', 'logoType')), NOBODY)).toBe(1)
   })
 
   it('goes straight to the extra when the task was done out of order', () => {
@@ -41,7 +50,6 @@ describe('wantedBeat', () => {
 
   it('has no extra to offer for what the visitor did already', () => {
     expect(wantedBeat(at('fractal', 1, picked('fractalType', 'glide')), NOBODY)).toBe(1)
-    expect(wantedBeat(at('orbit', 1, picked('knob', 'orbitType', 'sprite')), NOBODY)).toBe(1)
   })
 
   it('stays at the last part while the task isn\'t done, with the layer off', () => {
@@ -49,10 +57,12 @@ describe('wantedBeat', () => {
   })
 
   it('offers the people only with somebody in the Video, and takes that back when they are gone', () => {
-    expect(wantedBeat(at('video', 0, picked('clip')), NOBODY)).toBe(0)
-    expect(wantedBeat(at('video', 0, picked('clip')), SOMEBODY)).toBe(1)
-    expect(wantedBeat(at('video', 1, picked('clip')), NOBODY)).toBe(0)
+    // Nobody yet: the clip is still loading.
+    expect(wantedBeat(at('video', 0), NOBODY)).toBe(0)
     expect(wantedBeat(at('video', 0), SOMEBODY)).toBe(0)
+    expect(wantedBeat(at('video', 0, picked('region')), SOMEBODY)).toBe(1)
+    expect(wantedBeat(at('video', 0, picked('clip')), NOBODY)).toBe(1)
+    expect(wantedBeat(at('video', 1, picked('region', 'clip')), NOBODY)).toBe(1)
   })
 
   it('effects: two of them before the palettes, whatever comes first', () => {
@@ -81,10 +91,10 @@ describe('countOf', () => {
     expect(countOf(at('fractal', 1), NOBODY)).toEqual({ number: 2, total: 3 })
     expect(countOf(at('layers', 2), NOBODY)).toEqual({ number: 3, total: 3 })
     expect(countOf(at('video', 0), SOMEBODY)).toEqual({ number: 1, total: 2 })
-    expect(countOf(at('video', 0), NOBODY)).toBeUndefined()
+    expect(countOf(at('video', 1), NOBODY)).toBeUndefined()
     // Up while it is being taken back.
-    expect(countOf(at('video', 1), NOBODY)).toEqual({ number: 2, total: 2 })
-    expect(countOf(at('logo', 0), NOBODY)).toBeUndefined()
+    expect(countOf(at('video', 0), NOBODY)).toEqual({ number: 1, total: 2 })
+    expect(countOf(at('steering', 0), NOBODY)).toBeUndefined()
   })
 })
 
@@ -92,14 +102,14 @@ describe('withFlags', () => {
   it('leaves out what isn\'t released, and starts at what is left', () => {
     const steps = withFlags(TOUR_STEPS, () => false)
     expect(stepOf('fractal', steps).parts.map(({ target }) => target)).toEqual(['shapes', 'morph'])
-    expect(stepOf('orbit', steps).parts.map(({ target }) => target)).toEqual(['sprites', 'knobs'])
+    expect(stepOf('orbit', steps).parts.map(({ target }) => target)).toEqual(['knobs'])
     expect(stepOf('video', steps).parts.map(({ target }) => target)).toEqual(['clips'])
     expect(withFlags(TOUR_STEPS, () => true)).toEqual(TOUR_STEPS)
   })
 
   it('doesn\'t send anybody to a People tab that isn\'t there', () => {
     const { parts } = stepOf('video', withFlags(TOUR_STEPS, (flag) => flag !== 'peopleEffects'))
-    expect(parts[1]).toMatchObject({ target: 'region-video', hint: undefined })
+    expect(parts[0]).toMatchObject({ target: 'region-video', hint: undefined })
   })
 })
 
@@ -138,17 +148,16 @@ describe('trailOf', () => {
 
   it('leads back through the sidebar', () => {
     expect(trail('fractal', 'sidebar')).toEqual(['types-fractal', 'section-fractal', 'sidebar-tab'])
-    expect(trail('orbit', 'sidebar', true, 1)).toEqual(['sprites', 'tab-orbit-sprites', 'section-orbit', 'sidebar-tab'])
-    expect(trail('orbit', 'sidebar', true, 2)[1]).toBe('tab-orbit-shape')
-    expect(trail('video', 'sidebar', true, 1)).toEqual(['region-video', 'section-video', 'sidebar-tab'])
+    expect(trail('orbit', 'sidebar', true, 1)).toEqual(['knobs', 'tab-orbit-shape', 'section-orbit', 'sidebar-tab'])
+    expect(trail('video', 'sidebar')).toEqual(['region-video', 'section-video', 'sidebar-tab'])
   })
 
   it('leads back through the menu sheet to the dock', () => {
     expect(trail('fractal', 'sheet')).toEqual(['types-fractal', 'tab-fractal-type', 'section-fractal', 'layer-fractal', 'menu-layers', 'dock-fractal'])
     expect(trail('fractal', 'sheet', true, 1).slice(0, 2)).toEqual(['shapes', 'tab-fractal-shape'])
-    expect(trail('orbit', 'sheet', true, 1).slice(0, 2)).toEqual(['sprites', 'tab-orbit-sprites'])
+    expect(trail('orbit', 'sheet', true, 1).slice(0, 2)).toEqual(['knobs', 'tab-orbit-shape'])
     expect(trail('logo', 'sheet').slice(0, 2)).toEqual(['logo-images', 'tab-logo-image'])
-    expect(trail('video', 'sheet').slice(0, 2)).toEqual(['clips', 'tab-video-clips'])
+    expect(trail('video', 'sheet', true, 1).slice(0, 2)).toEqual(['clips', 'tab-video-clips'])
   })
 
   it('starts with the layer\'s switch while it is off', () => {
@@ -161,7 +170,8 @@ describe('hintOf', () => {
   const step = { layer: 'fractal', part: partOf(at('fractal', 0)), hint: undefined } as const
 
   it('says how to turn the layer on', () => {
-    expect(hintOf({ ...step, shell: 'sidebar', isLayerOn: false, found: 'switch-fractal' })).toBe('Press A, or click its icon, to turn Fractal on.')
+    expect(hintOf({ ...step, shell: 'sidebar', isLayerOn: false, found: 'switch-fractal' })).toBe('Press A, or click its icon, to turn it on.')
+    expect(offLineOf('fractal')).toBe('First, turn Fractal on.')
     expect(hintOf({ ...step, shell: 'sheet', isLayerOn: false, found: 'switch-fractal' })).toContain('Tap its icon')
   })
 

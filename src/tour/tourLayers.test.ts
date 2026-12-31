@@ -6,6 +6,7 @@ import { isTypeOn, setEnabledInStack } from '../config/layerStack'
 import { readPreset } from '../config/loadedPreset'
 import { toStoredConfig } from '../config/storedConfig'
 import { userConfig } from '../config/user.config'
+import { PERSON_CLIP } from '../config/video.config'
 import { DIMMED, TourDimming } from './tourDimming'
 import { TourController } from './tourController'
 import { type TourEvent, TourEvents } from './tourEvents'
@@ -42,6 +43,15 @@ const setup = ({ isSignedIn = false, isPhone = false, config = fresh() }: { isSi
         live = { ...live, effects: { ...live.effects, [effect]: { ...live.effects[effect], value: false } } }
         events.emit({ type: 'effect', effect, on: false })
       })
+    },
+    calmEffects: () => {
+      ALL_EFFECT_KEYS.forEach((effect) => {
+        live = { ...live, effects: { ...live.effects, [effect]: { ...live.effects[effect], value: effect === 'wobWob' } } }
+      })
+    },
+    showPerson: () => {
+      live = { ...live, video: { ...live.video, clips: [PERSON_CLIP] } }
+      events.emit({ type: 'pick', pick: 'clip' })
     },
     raiseSway: () => {
       live = { ...live, user: { ...live.user, sway: { ...live.user.sway, value: live.user.sway.max } } }
@@ -133,14 +143,15 @@ describe('the tour\'s layers', () => {
     expect(on()).toEqual(['orbit', 'logo', 'video'])
   })
 
-  it('switches every effect off once, as the effects step starts, without passing for the visitor', () => {
+  it('leaves only Wob Wob on as it starts, and switches it off too as the effects step starts, without passing for the visitor', () => {
     const config = fresh()
     config.effects.glow.value = true
+    config.effects.kaleidoscope.value = true
     const { tour, goTo, getConfig, heard, load } = setup({ config })
     const effectsOn = (): string[] => ALL_EFFECT_KEYS.filter((key) => getConfig().effects[key].value)
     tour.restart()
     goTo('layers')
-    expect(effectsOn()).toContain('glow')
+    expect(effectsOn()).toEqual(['wobWob'])
     goTo('effects')
     expect(effectsOn()).toEqual([])
     expect(heard).toEqual([])
@@ -148,6 +159,16 @@ describe('the tour\'s layers', () => {
     tour.handle({ type: 'effect', effect: 'glow', on: true })
     goTo('steering')
     expect(effectsOn()).toEqual(['glow'])
+  })
+
+  it('puts on the clip with somebody in it as the video step starts, which is no pick of the visitor\'s', () => {
+    const { tour, goTo, getConfig, heard } = setup()
+    tour.restart()
+    goTo('logo')
+    expect(getConfig().video.clips).not.toEqual([PERSON_CLIP])
+    goTo('video')
+    expect(getConfig().video.clips).toEqual([PERSON_CLIP])
+    expect(heard).toEqual([])
   })
 
   it('shows every layer that is on at its own strength from the layers step on, and turns none on', () => {
@@ -276,9 +297,12 @@ describe('the tour\'s dimming', () => {
     expect(dims().logo).toBeCloseTo(DIMMED)
     expect(getConfig()).toBe(before)
     expect(toStoredConfig(getConfig())).toEqual(stored)
-    // All but the Sway the tour starts with.
-    const { user } = untouched
-    expect(toStoredConfig(getConfig())).toEqual(toStoredConfig({ ...untouched, user: { ...user, sway: { ...user.sway, value: userConfig.sway_MAX } } }))
+    // All but what the tour sets itself: the Sway, the effects and the clip with somebody in it.
+    const own = structuredClone(untouched)
+    own.user.sway.value = userConfig.sway_MAX
+    ALL_EFFECT_KEYS.forEach((key) => { own.effects[key].value = key === 'wobWob' })
+    own.video.clips = [PERSON_CLIP]
+    expect(toStoredConfig(getConfig())).toEqual(toStoredConfig(own))
     expect(baseline).toEqual(untouched)
   })
 
@@ -330,7 +354,6 @@ describe('a step reached during a premium preview', () => {
 
   it('does neither once the tour has left that step', () => {
     const config = fresh()
-    config.effects.glow.value = true
     const { tour, goTo, on, getConfig, startPreview, endPreview } = setup({ config, isPhone: true })
     tour.restart()
     goTo('layers')
@@ -338,7 +361,7 @@ describe('a step reached during a premium preview', () => {
     goTo('effects')
     tour.next()
     endPreview()
-    expect(getConfig().effects.glow.value).toBe(true)
+    expect(getConfig().effects.wobWob.value).toBe(true)
     tour.restart()
     startPreview(getConfig())
     goTo('video')
