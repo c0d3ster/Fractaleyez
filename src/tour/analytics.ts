@@ -1,4 +1,4 @@
-import { track } from '@vercel/analytics'
+import { type BeforeSend, track } from '@vercel/analytics'
 
 import type { TourStepId } from './tourSteps'
 
@@ -6,7 +6,7 @@ import type { TourStepId } from './tourSteps'
 // picked, or anything about who the visitor is.
 
 export type MicSource = 'landing' | 'tour'
-/** dismissed: the prompt was closed without an answer. */
+/** dismissed: the prompt was closed without an answer. Only Chromium says so; elsewhere that reads as denied. */
 export type MicAnswer = 'granted' | 'denied' | 'dismissed' | 'unavailable'
 /** first: this browser's first tour. */
 type TourRun = 'first' | 'replay'
@@ -30,15 +30,21 @@ export type AnalyticsEvent =
 
 export type TrackEvent = (event: AnalyticsEvent) => void
 
+/** The page's address can name a preset (`?preset=<pack slug>/<preset name>`), so no query string is ever sent. */
+export const withoutQuery: BeforeSend = (event) => ({ ...event, url: event.url.replace(/\?[^#]*/, '') })
+
 /**
  * `track` drops what comes before <Analytics /> has mounted, and the landing comes long before it. This is the queue the package makes
  * itself then, and its script sends what is in it.
  */
 const ensureQueue = (): void => {
-  window.va ??= (...params): void => {
+  if (window.va) return
+  window.va = (...params): void => {
     window.vaq ??= []
     window.vaq.push(params)
   }
+  // First in the queue: the script applies it only to what comes after.
+  window.va('beforeSend', withoutQuery)
 }
 
 /** Reports an event. One that fails or is blocked is lost without a word: the visitor's click matters more. */
