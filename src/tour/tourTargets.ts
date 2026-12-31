@@ -25,7 +25,6 @@ export type TourTarget =
   | 'shapes'
   /** The Morph slider and the Shape pad. */
   | 'morph'
-  | 'sprites'
   /** The orbit's five knobs. */
   | 'knobs'
   | 'logo-images'

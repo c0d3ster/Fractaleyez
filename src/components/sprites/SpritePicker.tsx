@@ -51,7 +51,7 @@ export type SpritePickerProps = {
   /** "particle" or "logo", for the hints. */
   noun: string
   /** What the tour's guide knows it by. */
-  target: TourTarget
+  target?: TourTarget
   guest?: GuestUpload
 }
 
@@ -382,7 +382,7 @@ export const SpritePicker = ({
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      {...tourTarget(target)}
+      {...(target && tourTarget(target))}
     >
       <div className='sprite-picker__switch' role='tablist' aria-label='Image source'>
         {SPRITE_SOURCES.map(({ id, label }) => (

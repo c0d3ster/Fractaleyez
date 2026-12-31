@@ -760,7 +760,6 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
       window.config = n
       return n
     })
-    tellTour({ type: 'pick', pick: 'sprite' })
   }, [])
 
   const updateColorList = useCallback((item: 'palette' | 'customStops', values: string[]) => {

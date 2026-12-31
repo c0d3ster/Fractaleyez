@@ -388,8 +388,8 @@ describe('when a step is done', () => {
   it.each([
     ['fractal', 'shape'],
     ['fractal', 'glide'],
-    ['orbit', 'sprite'],
-    ['logo', 'logo'],
+    ['orbit', 'knob'],
+    ['logo', 'logoType'],
     ['video', 'clip'],
   ] as const)('%s: with its layer on and a %s picked, in either order', (id, pick) => {
     const pickFirst = setup()
@@ -504,7 +504,7 @@ describe('when a step is done', () => {
     const { tour, on, goTo, isDoneAfter } = setup()
     on.add('fractal').add('orbit')
     goTo('fractal')
-    isDoneAfter({ type: 'pick', pick: 'sprite' })
+    isDoneAfter({ type: 'pick', pick: 'knob' })
     tour.next()
     expect(tour.getSnapshot()).toMatchObject({ step: { id: 'orbit' }, isStepDone: false })
     expect(isDoneAfter({ type: 'layer', layer: 'orbit', on: true })).toBe(false)

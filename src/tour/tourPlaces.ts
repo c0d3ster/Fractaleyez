@@ -20,13 +20,14 @@ export const partOf = ({ step: { parts }, beat }: Pick<TourSnapshot, 'step' | 'b
 export const wantedBeat = ({ step: { parts }, beat, progress, isStepDone }: Pick<TourSnapshot, 'step' | 'beat' | 'progress' | 'isStepDone'>, offer: PartOffer): number => {
   const isLeft = ({ isOver }: StepPart): boolean => isOver?.(progress) === false
   if (!isStepDone) {
-    const left = parts.findIndex((part) => !part.isExtra && isLeft(part))
+    const left = parts.findIndex((part, index) => !part.isExtra && isLeft(part) && (index === beat || isOffered(part, offer)))
     return left === -1 ? beat : left
   }
   const extra = parts.findIndex((part, index) => part.isExtra && isOffered(part, offer) && (index === beat || isLeft(part)))
   if (extra !== -1) return extra
-  // An extra that can't be done any more gives way to what came before it.
-  return parts[beat]?.isExtra ? Math.max(0, parts.findIndex(({ isExtra }) => isExtra) - 1) : beat
+  // A part that can't be done any more gives way to the one that always can.
+  const current = parts[beat]
+  return current && !isOffered(current, offer) ? Math.max(0, parts.findIndex(({ needsPeople }) => !needsPeople)) : beat
 }
 
 /** Whether what the step asks for right now was done, so there is nothing left to say but to go on. */
@@ -81,13 +82,16 @@ type HintInput = {
   found: TourTarget | null
 }
 
+/** What the eye says while a step's layer is off, since nothing else in the step can be done before that. `hintOf` says how. */
+export const offLineOf = (layer: LayerType): string => `First, turn ${LAYER_REGISTRY[layer].label} on.`
+
 /** The small line under what the eye says: how to turn the layer on, or how to get back to the step. */
 export const hintOf = ({ layer, part, hint, shell, isLayerOn, isInStack = true, found }: HintInput): string | undefined => {
   const { label, hotkey } = LAYER_REGISTRY[layer]
   if (found === 'sidebar-tab') return `Open the Menu to go on. This step is under ${label}.`
   if (found === `dock-${layer}`) return `Press and hold the ${label} button to go on.`
   if (!isLayerOn && !isInStack) return shell === 'sidebar' ? `Press ${hotkey.toUpperCase()}, or use + Add layer, to turn ${label} on.` : `Tap + Add layer to bring ${label} in.`
-  if (!isLayerOn) return shell === 'sidebar' ? `Press ${hotkey.toUpperCase()}, or click its icon, to turn ${label} on.` : `Tap its icon to turn ${label} on.`
+  if (!isLayerOn) return shell === 'sidebar' ? `Press ${hotkey.toUpperCase()}, or click its icon, to turn it on.` : 'Tap its icon to turn it on.'
   if (found === null || found === part.target) return hint
   const subTab = part.subTabs?.[shell]
   return `It's under ${subTab && found === `tab-${layer}-${subTab}` ? SUB_TAB_LABELS[subTab] : label}.`

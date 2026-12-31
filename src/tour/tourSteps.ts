@@ -122,6 +122,8 @@ export type TourStep = {
   menu?: (input: MenuInput) => StepMenu | null
   /** Closes the phone's menu sheet as it starts: an open one pauses the gestures. */
   closesSheet?: boolean
+  /** Puts on the clip with somebody in it as it starts. */
+  showsPerson?: boolean
   /** Switches every effect off as it starts, so each one turned on shows what it does alone. */
   clearsEffects?: boolean
   /** The main button on the last part, when it isn't "Next". */
@@ -201,45 +203,49 @@ export const TOUR_STEPS: readonly TourStep[] = [
     ],
   },
   {
-    ...layerStep('orbit', hasPicked('sprite')),
+    ...layerStep('orbit', hasPicked('knob')),
     name: 'Orbit',
     parts: [
       { line: 'Pick a Type for your orbit.', target: 'types-orbit', subTabs: { sheet: 'shape' }, isOver: hasPicked('orbitType'), flag: 'orbitTypes' },
-      { line: 'Now select a sprite to set in motion.', target: 'sprites', subTabs: { sidebar: 'sprites', sheet: 'sprites' }, isOver: hasPicked('sprite') },
-      { line: 'Turn a knob and see what it does. Each Type reads them its own way.', target: 'knobs', subTabs: { sidebar: 'shape', sheet: 'shape' }, isOver: hasPicked('knob'), isExtra: true },
+      // Not the sprites: at the default size nobody can tell one from another. The logo step is where a picture is chosen.
+      { line: 'Now turn a knob and see what it does. Each Type reads them its own way.', target: 'knobs', subTabs: { sidebar: 'shape', sheet: 'shape' }, isOver: hasPicked('knob') },
     ],
   },
   {
-    ...layerStep('logo', hasPicked('logo')),
+    ...layerStep('logo', hasPicked('logoType')),
     name: 'Logo',
-    parts: [{
-      line: 'This eye can stay with you, or show me a mark of your own.',
-      hint: 'Upload your own under Yours.',
-      target: 'logo-images',
-      subTabs: { sidebar: 'image', sheet: 'image' },
-      isOver: hasPicked('logo'),
-    }],
+    parts: [
+      {
+        line: 'This eye can stay with you, or show me a mark of your own.',
+        hint: 'Upload your own under Yours.',
+        target: 'logo-images',
+        subTabs: { sidebar: 'image', sheet: 'image' },
+        isOver: hasPicked('logo'),
+      },
+      { line: 'Now give it a Type: still, endlessly zooming, or blooming into copies.', target: 'types-logo', isOver: hasPicked('logoType') },
+    ],
   },
   {
     ...layerStep('video', hasVideo),
     name: 'Video',
+    // First what a clip of the visitor's own choice may have nobody for.
+    showsPerson: true,
     parts: [
-      {
-        line: 'Choose what moves behind everything. Or turn the camera on and step inside the visual yourself.',
-        target: 'clips',
-        subTabs: { sidebar: 'clips', sheet: 'clips' },
-        isOver: hasVideo,
-      },
       // The Video's own button: it is in view in both menus, and its layer is the one that isn't dimmed.
       {
-        line: 'Try playing a layer only on the people.',
+        line: 'There\'s someone in here. Try playing a layer only on them.',
         hint: 'Every layer has this button. The People tab has effects for their outline.',
         target: 'region-video',
         isOver: hasPicked('region'),
-        isExtra: true,
         needsPeople: true,
         flag: 'peopleRegions',
         hintFlag: 'peopleEffects',
+      },
+      {
+        line: 'Now choose what moves behind everything. Or turn the camera on and step inside the visual yourself.',
+        target: 'clips',
+        subTabs: { sidebar: 'clips', sheet: 'clips' },
+        isOver: hasVideo,
       },
     ],
   },
