@@ -291,6 +291,17 @@ describe('the tour\'s dimming', () => {
     expect(dimming.apply(layers)).toBe(first)
     expect(dimming.apply({ ...layers })).not.toBe(first)
   })
+
+  it('leaves a hidden layer out of the picture and out of nothing else', () => {
+    const dimming = new TourDimming()
+    const { layers } = fresh()
+    const drawn = dimming.apply(layers, 'logo')
+    expect(drawn.logo.opacity.value).toBe(0)
+    expect(drawn.orbit).toBe(layers.meta.orbit)
+    expect(layers.meta.logo.opacity.value).toBeGreaterThan(0)
+    expect(dimming.apply(layers, 'logo')).toBe(drawn)
+    expect(dimming.apply(layers)).toBe(layers.meta)
+  })
 })
 
 describe('a step reached during a premium preview', () => {
