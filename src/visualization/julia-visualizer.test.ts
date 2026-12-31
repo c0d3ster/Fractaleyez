@@ -209,3 +209,16 @@ describe('JuliaVisualizer settle', () => {
     expect(after.c).toEqual(before.c)
   })
 })
+
+describe('JuliaVisualizer picked shape', () => {
+  it('keeps a shape picked right after the Tour value changed', () => {
+    const { viz } = build(0)
+    for (let frame = 0; frame < 5; frame++) viz.update(FRAME_MS, quiet)
+    const { config } = window
+    const { tour } = config.fractal
+    tour.value = tour.value === tour.max ? tour.min : tour.max
+    viz.setShape(0.1, 0.2)
+    viz.update(FRAME_MS, quiet)
+    expect(viz.getShape()).toMatchObject({ manual: true, homeRe: 0.1, homeIm: 0.2 })
+  })
+})

@@ -811,6 +811,8 @@ export class JuliaVisualizer {
     // The pad may pick a shape while the layer is hidden and not updating, right after a Type change: take the new type first, so the
     // shape lands in its plane and the next update keeps it.
     this.syncFamily()
+    // A pick is newer than a Tour value the next update has not seen (a look put back with its shape), so that must not hand the shape back.
+    if (this.lastTourValue !== null) this.lastTourValue = this.sections.fractal.tour.value
     if (!this.manual) {
       const current = tourPoint(this.family.tour, this.tourGlider.position)
       this.manualRe = current.re
