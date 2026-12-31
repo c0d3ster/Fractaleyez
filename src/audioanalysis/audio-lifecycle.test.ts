@@ -136,8 +136,16 @@ describe('AudioLifecycle', () => {
     expect(deps.onMicOutcome.mock.calls).toEqual([['denied'], ['granted']])
   })
 
-  it.each([['prompt', 'dismissed'], ['denied', 'denied']])('tells a closed prompt from a refusal: %s is %s', async (state, answer) => {
-    const { deps } = setup({ permission: { state, onchange: null }, micResults: ['NotAllowedError'] })
+  it.each([
+    ['prompt', 'Permission dismissed', 'dismissed'],
+    ['prompt', 'Permission denied', 'denied'],
+    ['granted', 'Permission denied by system', 'denied'],
+    ['denied', 'Permission denied', 'denied'],
+  ])('tells a closed prompt from a refusal: state %s, "%s" is %s', async (state, message, answer) => {
+    const { deps } = setup({ start: false, permission: { state, onchange: null } })
+    deps.connectMicrophone.mockImplementationOnce(() => Promise.reject(Object.assign(new Error(message), { name: 'NotAllowedError' })))
+    const lifecycle = new AudioLifecycle(deps)
+    lifecycle.start()
     await flush()
     expect(deps.onMicOutcome.mock.calls).toEqual([[answer]])
   })
@@ -146,6 +154,21 @@ describe('AudioLifecycle', () => {
     const { deps } = setup({ micResults: [error] })
     await flush()
     expect(deps.onMicOutcome.mock.calls).toEqual([['unavailable']])
+  })
+
+  it('standing by asks for nothing until the hint is pressed, not on a tap or a return to the page', async () => {
+    const { lifecycle, deps, lastHint } = setup({ start: false })
+    lifecycle.standBy()
+    await flush()
+    expect(lastHint()).toBe('tap')
+    lifecycle.gesture()
+    lifecycle.setVisible(false)
+    lifecycle.setVisible(true)
+    expect(deps.connectMicrophone).not.toHaveBeenCalled()
+    expect(lifecycle.retry()).toBe(true)
+    await flush()
+    expect(deps.connectMicrophone).toHaveBeenCalledOnce()
+    expect(lastHint()).toBeNull()
   })
 
   it('asks for nothing before start', () => {

@@ -11,20 +11,22 @@ describe('createMicRequest', () => {
 
   it('passes a click and a sign-in on in the same call', () => {
     const mic = createMicRequest()
-    const requester = { request: vi.fn(() => true), start: vi.fn(() => true) }
+    const requester = { request: vi.fn(() => true), start: vi.fn(() => true), standBy: vi.fn() }
     mic.setRequester(requester)
     expect(mic.request()).toBe(true)
     expect(requester.request).toHaveBeenCalledOnce()
     expect(requester.start).not.toHaveBeenCalled()
     mic.startIfWaiting()
     expect(requester.start).toHaveBeenCalledOnce()
+    mic.standBy()
+    expect(requester.standBy).toHaveBeenCalledOnce()
   })
 
   it('reports the answer to a request from the landing or the tour, and to no other', () => {
     const track = vi.fn()
     const mic = createMicRequest(track)
     const request = vi.fn(() => true)
-    mic.setRequester({ request, start: () => true })
+    mic.setRequester({ request, start: () => true, standBy: () => undefined })
     mic.request('landing')
     expect(track).not.toHaveBeenCalled()
     expect(mic.setAnswer('dismissed')).toBe('denied')
