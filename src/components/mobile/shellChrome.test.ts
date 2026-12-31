@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CONTROLS_FADE_MS, controlsVisibility } from '../../config/mobileControls.config'
 import type { Schedule } from './longPress'
-import { badgeState, barState, ChromeInputs, createIdleFade, restFade, wakeTouch } from './shellChrome'
+import { badgeState, barState, ChromeInputs, createIdleFade, isDockPointedAt, restFade, wakeTouch } from './shellChrome'
 import { toggleNote } from './BottomBar'
 
 const fakeClock = (): { schedule: Schedule; advance: (ms: number) => void } => {
@@ -40,6 +40,19 @@ describe('barState', () => {
   it('slides away during a gesture and while the info line shows', () => {
     expect(barState(inputs({ gestureActive: true }))).toBe('away')
     expect(barState(inputs({ infoActive: true }))).toBe('away')
+  })
+
+  it('shows the faded dock while the tour points at it, except under a gesture or the info line', () => {
+    expect(barState(inputs({ idle: true, dockPointedAt: true }))).toBe('shown')
+    expect(barState(inputs({ idle: true, dockPointedAt: true, gestureActive: true }))).toBe('faded')
+    expect(barState(inputs({ idle: true, dockPointedAt: true, infoActive: true }))).toBe('faded')
+    expect(badgeState(inputs({ idle: true, dockPointedAt: true }))).toBe('faded')
+  })
+
+  it('knows a dock target by its name', () => {
+    expect(isDockPointedAt('dock-fractal')).toBe(true)
+    expect(isDockPointedAt('sidebar-tab')).toBe(false)
+    expect(isDockPointedAt(undefined)).toBe(false)
   })
 
   it('stays faded in Full when a gesture or the info line comes while it is faded', () => {
