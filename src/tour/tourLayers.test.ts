@@ -17,6 +17,8 @@ const fresh = (): AppConfig => structuredClone(configDefaults)
 /** A tour over a config of its own, wired as in the app. */
 const setup = ({ isSignedIn = false, isPhone = false, config = fresh() }: { isSignedIn?: boolean; isPhone?: boolean; config?: AppConfig } = {}) => {
   let live = config
+  let held: (() => void)[] | null = null
+  let beforePreview = config
   const events = new TourEvents()
   const heard: TourEvent[] = []
   events.subscribe((event) => heard.push(event))
@@ -32,6 +34,7 @@ const setup = ({ isSignedIn = false, isPhone = false, config = fresh() }: { isSi
     saveLook: () => (isSignedIn ? live : null),
     restoreLook: (look) => { live = look },
     turnsLayersOn: () => isPhone,
+    afterPreview: (then) => (held ? held.push(then) : then()),
     clearEffects: () => {
       ALL_EFFECT_KEYS.forEach((effect) => {
         live = { ...live, effects: { ...live.effects, [effect]: { ...live.effects[effect], value: false } } }
@@ -45,6 +48,17 @@ const setup = ({ isSignedIn = false, isPhone = false, config = fresh() }: { isSi
     heard,
     set,
     load: (next: AppConfig): void => { live = next },
+    startPreview: (look: AppConfig): void => {
+      beforePreview = live
+      live = look
+      held = []
+    },
+    endPreview: (): void => {
+      live = beforePreview
+      const waiting = held ?? []
+      held = null
+      waiting.forEach((then) => then())
+    },
     getConfig: (): AppConfig => live,
     on: (): LayerType[] => TYPES.filter((layer) => isTypeOn(live.layers, layer)),
     goTo: (id: TourStepId): void => { while (tour.getSnapshot().step.id !== id) tour.next() },
@@ -209,5 +223,49 @@ describe('the tour\'s dimming', () => {
     const first = dimming.apply(layers)
     expect(dimming.apply(layers)).toBe(first)
     expect(dimming.apply({ ...layers })).not.toBe(first)
+  })
+})
+
+describe('a step reached during a premium preview', () => {
+  it('switches its layer on once the preview has put the look back', () => {
+    const { tour, goTo, on, startPreview, endPreview } = setup({ isPhone: true })
+    tour.restart()
+    goTo('fractal')
+    startPreview(fresh())
+    tour.next()
+    endPreview()
+    expect(on()).toEqual(['fractal', 'orbit', 'logo'])
+  })
+
+  it('switches the effects off once the preview has put them back', () => {
+    const config = fresh()
+    config.effects.glow.value = true
+    const { tour, goTo, getConfig, heard, startPreview, endPreview } = setup({ config })
+    tour.restart()
+    goTo('layers')
+    startPreview(fresh())
+    goTo('effects')
+    endPreview()
+    expect(getConfig().effects.glow.value).toBe(false)
+    expect(heard).toEqual([])
+  })
+
+  it('does neither once the tour has left that step', () => {
+    const config = fresh()
+    config.effects.glow.value = true
+    const { tour, goTo, on, getConfig, startPreview, endPreview } = setup({ config, isPhone: true })
+    tour.restart()
+    goTo('layers')
+    startPreview(fresh())
+    goTo('effects')
+    tour.next()
+    endPreview()
+    expect(getConfig().effects.glow.value).toBe(true)
+    tour.restart()
+    startPreview(getConfig())
+    goTo('video')
+    tour.skip()
+    endPreview()
+    expect(on()).toEqual(['logo'])
   })
 })
