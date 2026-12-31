@@ -69,7 +69,7 @@ export class PremiumOptionError extends Error {
   readonly code = 'premium_option'
 
   constructor(groups: readonly OptionGroup[]) {
-    super(`This look uses ${groups.map((group) => OPTION_NOUNS[group]).join(' and ')} your plan doesn't include. Switch to a free one, turn ${groups.length > 1 ? 'those layers' : 'that layer'} off, or upgrade to save it.`)
+    super(`This look uses ${groups.map((group) => OPTION_NOUNS[group]).join(' and ')} your plan doesn't include. Switch to a free one, or upgrade to save it.`)
     this.name = 'PremiumOptionError'
   }
 
