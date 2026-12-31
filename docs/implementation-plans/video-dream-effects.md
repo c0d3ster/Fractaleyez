@@ -17,6 +17,7 @@ All run in the video layer's own pass, on the video frame before it reaches the 
 - **Flow warp.** Bend the image along its own gradients (or along a slowly drifting noise field), which gives the melting, breathing look.
 - **Color shift.** Rotate hue by brightness and edge strength, using the shared Color config palette so the video matches the rest of the show.
 - **Detail boost.** Sharpen and raise local contrast at a few scales, which brings out the texture that the feedback then amplifies.
+- **Pixel sort.** Each pixel swaps with the one below it when that one is brighter, a little more every frame, so bright areas drip down into long vertical streaks while dark areas hold still. It runs on the feedback buffer, since it needs last frame's result. A buildup lengthens the streaks and a drop lets them snap back. The idea is the pixel sorting example on `webgl-shaders.com` (LGPL, so it is read for the method and written fresh).
 
 ## Audio
 
@@ -24,7 +25,7 @@ Like the other layers, it should move with the music. The audio multipliers set 
 
 ## Controls
 
-Keep it simple, like the fractal Type picker: one **Dream** switch on the video layer with a single **Intensity** slider that drives all the effects together, and the individual effects (Persistence, Edge glow, Warp, Color shift) in the expanded view for people who want to tune them.
+Keep it simple, like the fractal Type picker: one **Dream** switch on the video layer with a single **Intensity** slider that drives all the effects together, and the individual effects (Persistence, Edge glow, Warp, Color shift, Pixel sort) in the expanded view for people who want to tune them.
 
 ## Fitting the pipeline
 
