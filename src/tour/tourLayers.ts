@@ -17,12 +17,15 @@ export type TourLayersHost<Look> = {
   turnsLayersOn: () => boolean
   /** Switches every effect off, in the live config like the layers. */
   clearEffects: () => void
+  /** Runs `then` now, or once a premium preview has put back its own look, which would undo anything written before that. */
+  afterPreview: (then: () => void) => void
 }
 
 /** What the tour does to the layers, following its snapshot: switches in the live config, so every control stays truthful, and the dimming in the picture only. */
 export class TourLayers<Look> {
   private run = 0
   private stepIndex = 0
+  private isActive = false
   private look: Look | null = null
 
   constructor(
@@ -33,7 +36,8 @@ export class TourLayers<Look> {
 
   follow = ({ status, run, stepIndex, step }: TourSnapshot): void => {
     this.dimming.setFocus(status === 'active' ? step.layer ?? null : null)
-    if (status !== 'active') {
+    this.isActive = status === 'active'
+    if (!this.isActive) {
       const { look } = this
       this.look = null
       if (status === 'skipped' && look !== null) this.host.restoreLook(look)
@@ -48,9 +52,15 @@ export class TourLayers<Look> {
       this.look ??= this.host.saveLook()
       this.showOnly(FIRST_LAYER)
     }
-    if (step.clearsEffects) this.events.mute(this.host.clearEffects)
-    const { layer } = step
-    if (layer && this.host.turnsLayersOn()) this.switchTo(layer, true)
+    const { layer, clearsEffects } = step
+    const turnsOn = layer !== undefined && this.host.turnsLayersOn() ? layer : null
+    if (!clearsEffects && turnsOn === null) return
+    this.host.afterPreview(() => {
+      // The tour may have gone on while the preview ran.
+      if (!this.isActive || run !== this.run || stepIndex !== this.stepIndex) return
+      if (clearsEffects) this.events.mute(this.host.clearEffects)
+      if (turnsOn !== null) this.switchTo(turnsOn, true)
+    })
   }
 
   private showOnly = (layer: LayerType): void => {

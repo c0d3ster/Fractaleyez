@@ -37,6 +37,7 @@ export const useTourLayers = (): void => {
       saveLook: () => (latest.current.isSignedIn ? latest.current.snapshotConfig() : null),
       restoreLook: (look) => afterPreview(() => latest.current.revertConfig(look)),
       turnsLayersOn: isMobileShell,
+      afterPreview,
       clearEffects: () => {
         const { effects, auto } = window.config
         ALL_EFFECT_KEYS
