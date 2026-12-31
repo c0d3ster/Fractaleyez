@@ -1,5 +1,6 @@
 import './loader.css'
 
+import { afterStartup } from '../utils/afterStartup'
 import { cameraSource } from '../visualization/camera-source'
 import { startupTimeline } from '../visualization/perf/startup'
 import { peopleRegions, type PeopleSourceKind, type RegionsHold, type RegionsState } from '../visualization/person-mask'
@@ -7,7 +8,7 @@ import { HandOff } from './hand-off'
 import { type EyeSpot, type HandOffLook, TILT_DEG } from './hand-off-look'
 import { Landing, type LandingActions, type LandingChoice } from './landing'
 import { LoaderProgress } from './progress'
-import { letterLook } from './title-look'
+import { letterKeyframes, letterLook, TITLE_MS } from './title-look'
 
 const TITLE = 'FRACTALEYEZ'
 const EYE_URL = '/fractaleye.png'
@@ -22,11 +23,30 @@ const FADE_MS = 1000
 const PERSPECTIVE_PX = 1100
 /** With the regions ready (or none to wait for), how long to wait for a layer that is slow to load before showing the visual without it. */
 const LAYERS_WAIT_MS = 8000
+/** With the title done, how long the visual may wait for the UI to mount under the black, so its fade doesn't land on that work. */
+const UI_WAIT_MS = 3000
 /** A camera that takes longer than this to start is waiting for the viewer's answer. One already allowed is quicker. */
 const CAMERA_PROMPT_MS = 1500
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => {
   window.setTimeout(resolve, ms)
+})
+
+/** A frame longer than this shows as a hitch in what moves. */
+const HITCH_MS = 60
+const SMOOTH_MS = 500
+
+/** Resolves once the page has drawn without a hitch for SMOOTH_MS. */
+const untilSmooth = (): Promise<void> => new Promise((resolve) => {
+  let last = performance.now()
+  let since = last
+  const check = (now: number): void => {
+    if (now - last > HITCH_MS) since = now
+    last = now
+    if (now - since >= SMOOTH_MS) resolve()
+    else window.requestAnimationFrame(check)
+  }
+  window.requestAnimationFrame(check)
 })
 
 const element = (className: string, ...children: Node[]): HTMLDivElement => {
@@ -183,14 +203,19 @@ export class BootLoader {
     if (landing) {
       // Behind everything else in it, and a sheet of its own, so the hand-off can fade the whole screen from whatever it is at.
       this.root.prepend(element('loader__black'))
-      void startupTimeline.reached('meaningful').then(this.veil)
     }
     this.lastFrameAt = performance.now()
     this.draw(this.lastFrameAt)
     document.body.appendChild(this.root)
+    const title = landing ? this.playTitle() : Promise.resolve()
+    if (landing) {
+      void Promise.all([title, startupTimeline.reached('meaningful')])
+        .then(() => Promise.race([afterStartup().then(untilSmooth), wait(UI_WAIT_MS)]))
+        .then(this.veil)
+    }
     this.hold = source ? peopleRegions.hold(source, clips) : null
     void (this.hold?.ready ?? Promise.resolve())
-      .then(() => Promise.race([startupTimeline.reached('meaningful'), wait(LAYERS_WAIT_MS)]))
+      .then(() => Promise.all([title, Promise.race([startupTimeline.reached('meaningful'), wait(LAYERS_WAIT_MS)])]))
       .then(() => {
         this.isDone = true
       })
@@ -286,7 +311,8 @@ export class BootLoader {
     const progress = this.progress.step({ ...state, isDone: this.isDone }, deltaMs)
     this.cameraWaitMs = cameraSource.getState().status === 'starting' ? this.cameraWaitMs + deltaMs : 0
     this.lastFrameAt = now
-    this.drawTitle(progress)
+    // The landing's plays by itself (playTitle).
+    if (!this.landing) this.drawTitle(progress)
     this.setStatus(this.describe(state.phase === 'downloading' ? state.percent : null))
     this.root?.setAttribute('aria-valuenow', String(Math.round(progress * 100)))
     if (progress < 1) return
@@ -324,6 +350,15 @@ export class BootLoader {
     window.removeEventListener('keydown', holdKey, true)
     this.landingListeners.forEach((listener) => listener())
     this.landingListeners.clear()
+  }
+
+  /** Brings the landing's title into focus at its own pace. Resolves once it is there. */
+  private playTitle = (): Promise<void> => {
+    const isStill = prefersReducedMotion()
+    this.letters.forEach((letter, index) => {
+      letter.animate(letterKeyframes(index, this.letters.length, isStill), { duration: TITLE_MS, fill: 'both' })
+    })
+    return wait(TITLE_MS)
   }
 
   private drawTitle = (progress: number): void => {

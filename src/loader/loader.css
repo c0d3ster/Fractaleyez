@@ -306,3 +306,52 @@
     transform: rotateX(-8deg) rotateY(-28deg);
   }
 }
+
+/* The eye in the exact middle of the screen, where the welcome's eye takes over from it and the visual turns around: the title has the
+   room over it and the choices the same room under it. A screen too short for that keeps the three together. */
+@media (min-height: 580px) {
+  .loader--first {
+    --inset-y: max(20px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+    --inset-x: max(24px, env(safe-area-inset-left), env(safe-area-inset-right));
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+    justify-items: center;
+    padding: var(--inset-y) var(--inset-x);
+  }
+
+  .loader--first .loader__title {
+    align-self: end;
+    margin-top: 0;
+  }
+
+  .loader--first .loader__eye {
+    margin: 0;
+  }
+
+  .loader--first .loader__foot {
+    align-self: start;
+    margin-top: 0;
+  }
+}
+
+@media (min-height: 580px) and (max-height: 720px) and (min-width: 641px) {
+  .loader--first {
+    --eye: min(46vw, 28vh);
+  }
+
+  .loader__note--music {
+    bottom: 14px;
+  }
+}
+
+@media (max-width: 640px) and (min-height: 580px) {
+  .loader--first .loader__foot {
+    align-self: end;
+  }
+}
+
+@media (max-width: 640px) and (min-height: 580px) and (max-height: 740px) {
+  .loader--first {
+    --eye: min(58vw, 24vh);
+  }
+}

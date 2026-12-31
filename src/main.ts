@@ -446,6 +446,12 @@ const waitForBootPreset = async (): Promise<BootPreset | null> => {
   }
 }
 
+/** Resolves once what is in the page now has been drawn, or soon in a tab that draws nothing. */
+const nextPaint = (): Promise<void> => new Promise((resolve) => {
+  requestAnimationFrame(() => window.setTimeout(resolve, 0))
+  window.setTimeout(resolve, 200)
+})
+
 const startVisualsOnBootPreset = async (): Promise<void> => {
   const preset = await waitForBootPreset()
   if (preset) {
@@ -466,6 +472,8 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
         track: trackEvent,
       },
     })
+    // Building the visuals holds the main thread for most of a second, so the landing is drawn first.
+    await nextPaint()
   }
   try {
     startVisuals()

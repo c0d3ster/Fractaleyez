@@ -19,8 +19,8 @@ export type Placement = { eye: Point; bubble: BubblePlace | null }
 
 export const BUBBLE_WIDTH = 330
 export const PHONE_BUBBLE_WIDTH = 262
-export const EYE_WIDTH = 56
-export const PHONE_EYE_WIDTH = 48
+export const EYE_WIDTH = 72
+export const PHONE_EYE_WIDTH = 56
 
 /** Between the eye and the bubble, where the tail is. */
 export const TAIL_GAP_PX = 12
