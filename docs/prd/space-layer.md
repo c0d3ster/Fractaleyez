@@ -51,6 +51,8 @@ Every layer today is abstract (fractal, attractor particles, video, logo). There
 | Nebulae | layered-noise billboards | energy brightens them |
 | Comets | a head and a particle tail away from the nearest sun | none at first |
 
+Reference for Suns: the Flaring star example on `webgl-shaders.com` draws a corona and flares from noise read along the radius and the angle, in about 75 lines (LGPL, so it is read for the method and written fresh).
+
 Each type is a module behind one contract (`spawn`, `update`, `draw`), like orbit types, so types ship as separate PRs. Procedural bodies load no textures, so they stay out of startup.
 
 ## Scenes
