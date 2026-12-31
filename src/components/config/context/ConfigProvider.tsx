@@ -27,6 +27,7 @@ import { isLiveClip, LIVE_CLIP } from '../../../config/video.config'
 import { tourLogo } from '../../../tour/tour'
 import { type LiveLook, type TourSave, usePendingPreset } from './usePendingPreset'
 import type { SavedAnswer } from './flushPendingPreset'
+import { lookLoad } from './lookLoad'
 import { getResolvedSpriteUrl, keepSprite, warmSpriteCache } from '../../../utils/spriteCache'
 import {
   mergeUserSettings,
@@ -1256,23 +1257,28 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
 
   /** The live config as a preset stores it, with where the camera and both bearings are. */
   const storeLive = useCallback(
-    (): StoredConfig => toStoredConfig(withUserReference(window.config), window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle),
+    (keepsUserReference: boolean = true): StoredConfig =>
+      toStoredConfig(keepsUserReference ? withUserReference(window.config) : window.config, window.getVirtualCameraPosition?.(), userHeading.angle, logoHeading.angle),
     [withUserReference],
   )
 
   const readLook = useCallback((): LiveLook => ({
-    config: storeLive(),
+    // The server takes `@user` from an admin only, so anybody else keeps what it stands for on their screen.
+    config: storeLive(isAdmin),
     logo: window.config.logo.sprite.value[0],
     sourcePresetId: activePresetIdRef.current ?? undefined,
-  }), [storeLive])
+    shown: JSON.stringify(toStoredConfig(withUserReference(window.config))),
+  }), [storeLive, withUserReference, isAdmin])
 
   const showTourSave = useCallback(async ({ id, name, updatedAt = null }: SavedAnswer, saved: Record<string, unknown>): Promise<void> => {
     // What was just saved is current, so it loads without a request.
     writeCachedPresetBody(id, { config: saved, updatedAt })
     refreshPresets()
     refreshAccount()
+    // A look changed since stays: the preset is in the list.
+    if (!lookLoad.allows(JSON.stringify(toStoredConfig(withUserReference(window.config))))) return
     await retrieveConfigPreset({ currentTarget: { dataset: { name, id } } })
-  }, [retrieveConfigPreset])
+  }, [retrieveConfigPreset, withUserReference])
 
   const tourSave = usePendingPreset({ viewerId, getToken, readLook, onSaved: showTourSave })
 

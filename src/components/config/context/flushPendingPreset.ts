@@ -2,13 +2,13 @@ import axios from 'axios'
 
 import { configDefaults } from '../../../config/configDefaults'
 import { type Entitlements, hasRoomFor, isPremiumOptionRefusal, isPremiumPreviewRefusal, isQuotaExceeded, PREMIUM_PREVIEW_MESSAGE, quotaMessage, type Usage } from '../../../config/plans.config'
-import type { PendingPreset, PendingPresetStore } from '../../../utils/pendingPreset'
+import type { PendingPreset, PendingPresetStore, SavedAnswer } from '../../../utils/pendingPreset'
 import { isNameConflict } from '../../../utils/presetLabel'
 
-export type SavedAnswer = { id: string; name: string; updatedAt?: string | null; isOwn?: boolean }
+export type { SavedAnswer }
 
 export type FlushDeps = {
-  store: Pick<PendingPresetStore, 'read' | 'update' | 'clear'>
+  store: Pick<PendingPresetStore, 'read' | 'update' | 'clear' | 'noteSaved' | 'readSaved'>
   /** One at a time, across tabs. */
   lock: <T>(run: () => Promise<T>) => Promise<T>
   /** Also creates the user, the first time. */
@@ -21,17 +21,25 @@ export type FlushDeps = {
 
 /** Everything but `saved` leaves the pending preset as it is. */
 export type FlushResult =
-  /** There is none, or another tab saved it. */
+  /** There is none. */
   | { status: 'none' }
   | { status: 'saved'; pending: PendingPreset; saved: SavedAnswer }
   | { status: 'nameTaken'; message: string }
   /** The plan doesn't allow it: the quota is used up, or the tour allowance is. */
   | { status: 'upgrade'; message: string }
+  /** The server won't take it as it is, so trying again changes nothing. */
+  | { status: 'refused'; message: string }
   | { status: 'failed'; message: string }
 
 const NAME_TAKEN = 'You already have a preset with that name. Pick another.'
 const NAME_TOO_CLOSE = 'That name is too close to another preset\'s. Pick another.'
 const FAILED = 'It could not be saved. It is still kept on this device, so you can try again.'
+
+/** Answers that don't change on another try. A 401, 408 or 429 can. */
+const PERMANENT = [400, 403, 413, 415, 422]
+
+const reasonOf = (data: unknown): string | null =>
+  typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string' && data.error ? data.error : null
 
 const failureOf = (error: unknown): FlushResult => {
   const { status, data }: { status?: number; data?: unknown } = axios.isAxiosError(error) ? error.response ?? {} : {}
@@ -41,6 +49,8 @@ const failureOf = (error: unknown): FlushResult => {
   if (isPremiumPreviewRefusal(data)) return { status: 'upgrade', message: PREMIUM_PREVIEW_MESSAGE }
   if (isPremiumOptionRefusal(data)) return { status: 'upgrade', message: data.error }
   console.error('Could not save the preset from the tour:', error)
+  const reason = reasonOf(data)
+  if (status !== undefined && PERMANENT.includes(status) && reason !== null) return { status: 'refused', message: reason }
   return { status: 'failed', message: FAILED }
 }
 
@@ -61,11 +71,17 @@ const placeLogo = async (pending: PendingPreset, { store, readLogo, uploadLogo, 
   return { ...pending, ...changes }
 }
 
-/** Saves the pending preset to the account that is signed in, and forgets it once it is. */
-export const flushPendingPreset = (deps: FlushDeps): Promise<FlushResult> => deps.lock(async () => {
+/**
+ * Saves the pending preset to the account that is signed in, and forgets it once it is. `awaited` is the one the caller expects to find:
+ * when another tab saved it first, this one gets that save's answer.
+ */
+export const flushPendingPreset = (deps: FlushDeps, awaited: number | null = deps.store.read()?.keptAt ?? null): Promise<FlushResult> => deps.lock(async () => {
   // Read inside the lock: another tab may just have saved it.
   const pending = deps.store.read()
-  if (!pending) return { status: 'none' }
+  if (!pending) {
+    const elsewhere = awaited === null ? null : deps.store.readSaved(awaited)
+    return elsewhere ? { status: 'saved', ...elsewhere } : { status: 'none' }
+  }
   try {
     const { entitlements = null, usage = null } = await deps.readAccount()
     // Before the upload, which would be used up for nothing.
@@ -74,6 +90,7 @@ export const flushPendingPreset = (deps: FlushDeps): Promise<FlushResult> => dep
     }
     const ready = await placeLogo(pending, deps)
     const saved = await deps.save(ready)
+    deps.store.noteSaved({ pending: ready, saved })
     deps.store.clear(pending.keptAt)
     return { status: 'saved', pending: ready, saved }
   } catch (error) {

@@ -23,6 +23,13 @@ export type PendingPreset = {
   wantsPlans?: boolean
 }
 
+export type SavedAnswer = { id: string; name: string; updatedAt?: string | null; isOwn?: boolean }
+
+/** The last one saved, as it was sent, and what the server answered: for another tab that was about to save it too. */
+export type SavedPending = { pending: PendingPreset; saved: SavedAnswer }
+
+const SAVED_PRESET_KEY = 'savedPendingPreset'
+
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -107,6 +114,31 @@ export class PendingPresetStore {
       // Blocked storage never held it.
     }
     this.tell()
+  }
+
+  noteSaved = (record: SavedPending): void => {
+    try {
+      this.storage?.setItem(SAVED_PRESET_KEY, JSON.stringify(record))
+    } catch {
+      // Blocked storage is not shared with another tab either.
+    }
+  }
+
+  /** The record of the one kept at `keptAt`, or null. */
+  readSaved = (keptAt: number): SavedPending | null => {
+    try {
+      const parsed: unknown = JSON.parse(this.storage?.getItem(SAVED_PRESET_KEY) ?? 'null')
+      if (!isRecord(parsed) || !isRecord(parsed.saved)) return null
+      const pending = parsePendingPreset(JSON.stringify(parsed.pending))
+      const { id, name, updatedAt, isOwn } = parsed.saved
+      if (pending?.keptAt !== keptAt || typeof id !== 'string' || typeof name !== 'string') return null
+      return {
+        pending,
+        saved: { id, name, ...(typeof updatedAt === 'string' && { updatedAt }), ...(typeof isOwn === 'boolean' && { isOwn }) },
+      }
+    } catch {
+      return null
+    }
   }
 
   subscribe = (listener: () => void): (() => void) => {
