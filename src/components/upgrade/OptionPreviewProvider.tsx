@@ -58,9 +58,9 @@ export const OptionPreviewBridge = ({ value, children }: { value: OptionPreviewC
 )
 
 const useAccessInput = (): OptionAccessInput => {
-  const { entitlements } = useConfigContext()
+  const { entitlements, isMaybeSignedIn } = useConfigContext()
   const tourUnlocked = useTourUnlocked()
-  return useMemo(() => ({ entitlements, tourUnlocked }), [entitlements, tourUnlocked])
+  return useMemo(() => ({ entitlements, tourUnlocked, isSignedIn: isMaybeSignedIn }), [entitlements, tourUnlocked, isMaybeSignedIn])
 }
 
 /** Runs the previews of premium options (types, later elements and effects) for every picker. */

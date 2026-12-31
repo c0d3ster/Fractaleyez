@@ -31,7 +31,7 @@ const setUp = (start: Partial<Config> = {}) => {
     recordPreview: (key: string): void => { previewed.add(key) },
   }
   const trial = new PreviewTrial<Look>({ ...deps, loadCount: () => loads })
-  const pickDeps = () => ({ access: { entitlements: { features: { allOptions } }, tourUnlocked }, getConfig: () => config, trial, lock, requestUpgrade })
+  const pickDeps = () => ({ access: { entitlements: { features: { allOptions } }, tourUnlocked, isSignedIn: false }, getConfig: () => config, trial, lock, requestUpgrade })
   return {
     lock, trial, requestUpgrade,
     /** The preset list's own preview, on the same lock. */
