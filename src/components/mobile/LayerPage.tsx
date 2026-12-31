@@ -11,8 +11,7 @@ import { FractalTypePicker } from '../config/FractalTypePicker'
 import { OrbitTypePicker } from '../config/OrbitTypePicker'
 import { PeopleConfigBody } from '../config/PeopleConfigBody'
 import { LayerHeader } from '../config/LayerHeader'
-import { type LayerSubTab, showsSubTabs, SUB_TAB_LABELS } from '../config/subTabs'
-import { useLayerSubTabs } from '../config/LayerTabs'
+import { LAYER_SUB_TABS, type LayerSubTab, resolveSubTab, SUB_TAB_LABELS } from '../config/subTabs'
 import { LogoPad } from '../config/LogoPad'
 import { LogoSpritePicker } from '../config/LogoSpritePicker'
 import { LogoTypePicker } from '../config/LogoTypePicker'
@@ -20,10 +19,9 @@ import { LogoMotionChips, LogoTypeKnobs } from '../config/LogoConfigBody'
 import { FractalTypeKnobs, OrbitTypeKnobs } from '../config/TypeKnobs'
 import { usePreviewLocked } from '../presets/previewLock'
 import { useInert } from '../../utils/useInert'
-import { LogoOutlineControls, LogoReachKnobs, showsLogoOutlines } from '../config/LogoOutlineControls'
+import { LogoOutlineControls, LogoReachKnobs } from '../config/LogoOutlineControls'
 import { tourTarget } from '../../tour/tourTargets'
 import { isLiveClip } from '../../config/video.config'
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { getBloomShape } from '../../visualization/layers/logo-bloom'
 import { ShapePad } from '../config/ShapePad'
 import { ParticleSpriteHud } from '../huds'
@@ -66,10 +64,10 @@ const LayerPageRow = ({ layer, onRemove }: { layer: LayerType; onRemove: () => v
 
 /**
  * The page's top: the back button beside the layer's header, which says which layer this is, and under it the sub-tabs as a segmented
- * control, when the layer has any. Both stay put while the page scrolls.
+ * control. Both stay put while the page scrolls.
  */
 export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: LayerPageHeadProps): React.ReactElement => {
-  const { tabs, current } = useLayerSubTabs(layer, subTab)
+  const current = resolveSubTab(layer, subTab)
   const { label } = LAYER_REGISTRY[layer]
   return (
     <div className='sheet-page-head sheet-page-head--layer'>
@@ -79,24 +77,22 @@ export const LayerPageHead = ({ layer, subTab, onSubTab, onBack, onRemove }: Lay
         </button>
         <LayerPageRow layer={layer} onRemove={onRemove} />
       </div>
-      {showsSubTabs(tabs) && (
-        <div className='sheet-segments' role='tablist' aria-label={`${label} sections`}>
-          {tabs.map((tab) => (
-            <button
-              key={tab}
-              type='button'
-              role='tab'
-              className='sheet-segment'
-              aria-selected={tab === current}
-              data-layer-subtab={tab}
-              {...tourTarget(`tab-${layer}-${tab}`)}
-              onClick={() => onSubTab(tab)}
-            >
-              {SUB_TAB_LABELS[tab]}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className='sheet-segments' role='tablist' aria-label={`${label} sections`}>
+        {LAYER_SUB_TABS[layer].map((tab) => (
+          <button
+            key={tab}
+            type='button'
+            role='tab'
+            className='sheet-segment'
+            aria-selected={tab === current}
+            data-layer-subtab={tab}
+            {...tourTarget(`tab-${layer}-${tab}`)}
+            onClick={() => onSubTab(tab)}
+          >
+            {SUB_TAB_LABELS[tab]}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -120,18 +116,13 @@ const lockReach = (item: string, slider: React.ReactElement): React.ReactElement
   (item === 'reach' ? <LogoReachKnobs>{slider}</LogoReachKnobs> : slider)
 
 /** Motion: the desktop's two pills (3D and Lean, or Lean and Cycle for a Bloom shape), then Size, Spin, Shake and the Outline Reach on the one slider, then the outline effects' chips. */
-const LogoMotion = (): React.ReactElement => {
-  // The Outline Reach is on the one slider only where the outline effects show at all.
-  const hasOutlines = useConfigSelector(({ logo }) => showsLogoOutlines(isFeatureEnabled('peopleEffects'), logo))
-  const { logoMotion } = ONE_SLIDER_SETS
-  return (
-    <>
-      <LogoMotionChips />
-      <OneSliderSection {...logoMotion} items={hasOutlines ? logoMotion.items : logoMotion.items.filter((item) => item !== 'reach')} wrapSlider={lockReach} />
-      <LogoOutlineControls withReach={false} />
-    </>
-  )
-}
+const LogoMotion = (): React.ReactElement => (
+  <>
+    <LogoMotionChips />
+    <OneSliderSection {...ONE_SLIDER_SETS.logoMotion} wrapSlider={lockReach} />
+    <LogoOutlineControls withReach={false} />
+  </>
+)
 
 /** Shape: the Bloom shape's four knobs; Single and Zoom have none, so it says where they come from. */
 const LogoShape = (): React.ReactElement => {
@@ -191,7 +182,7 @@ const VideoPage = (): React.ReactElement => (
   </div>
 )
 
-const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | null }): React.ReactElement | null => {
+const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab }): React.ReactElement | null => {
   switch (layer) {
   case 'fractal':
     return subTab === 'type' ? <FractalTypePicker expanded grid /> : <FractalShape />
@@ -223,7 +214,6 @@ const PageBody = ({ layer, subTab }: { layer: LayerType; subTab: LayerSubTab | n
       </>
     )
   case 'video':
-    // Clips | People, when the layer has its People tab.
     return subTab === 'people' ? <div className='menu-config-items video-people'><PeopleConfigBody /></div> : <VideoPage />
   default:
     return null
@@ -234,11 +224,11 @@ type LayerPageProps = { layer: LayerType; subTab: LayerSubTab | null }
 
 /** The layer's controls. Its header and sub-tabs are the sheet's head (LayerPageHead). */
 export const LayerPage = ({ layer, subTab }: LayerPageProps): React.ReactElement => {
-  const { current } = useLayerSubTabs(layer, subTab)
+  const current = resolveSubTab(layer, subTab)
   return (
-    <div className='menu-layer-page' {...tourTarget(`section-${layer}`)} data-layer-page={layer} data-layer-subtab-page={current ?? layer}>
+    <div className='menu-layer-page' {...tourTarget(`section-${layer}`)} data-layer-page={layer} data-layer-subtab-page={current}>
       {/* Keyed by sub-tab, so each one-slider section opens on its first setting. */}
-      <PageBody key={current ?? layer} layer={layer} subTab={current} />
+      <PageBody key={current} layer={layer} subTab={current} />
     </div>
   )
 }

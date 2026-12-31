@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react'
 
-import { FRACTAL_FAMILIES, fractalTypesEnabled, type FractalFamily } from '../../visualization/fractal-families'
+import { FRACTAL_FAMILIES, type FractalFamily } from '../../visualization/fractal-families'
 import { resolveColorState } from '../../config/colorState'
 import { tourTarget } from '../../tour/tourTargets'
 import { useAfterStartup } from '../../utils/afterStartup'
@@ -89,7 +89,7 @@ type FractalTypePickerProps = {
  * what it is in the info strip (a tooltip in the sidebar, which has none): the friendly name, then the math name and the map for anyone
  * who knows it, then a plain description.
  */
-const FractalTypePickerInner = ({ expanded = false, grid = false }: FractalTypePickerProps): React.ReactElement => {
+export const FractalTypePicker = ({ expanded = false, grid = false }: FractalTypePickerProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   const current = Math.round(useConfigSelector((config) => config.fractal.family.value))
   const { pick, pickerProps } = useOptionLock('fractalType')
@@ -140,7 +140,3 @@ const FractalTypePickerInner = ({ expanded = false, grid = false }: FractalTypeP
     </div>
   )
 }
-
-/** The Type picker, shown only once the Types are released (the `fractalTypes` feature flag). */
-export const FractalTypePicker = (props: FractalTypePickerProps): React.ReactElement | null =>
-  fractalTypesEnabled() ? <FractalTypePickerInner {...props} /> : null

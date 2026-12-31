@@ -110,7 +110,6 @@ Details:
 ### First-run detection
 
 - Show the landing when no onboarding flag is in localStorage, nobody is signed in, and the address is not a preset link. Signed in is read before Clerk loads (its `__client_uat` cookie), since the microphone decision is made at startup.
-- The landing ships behind an `onboarding` feature flag (`src/config/featureFlags.ts`) until the whole tour is in. With it off, first visits behave as today.
 - Set the flag when either choice is clicked, not on page load, so a bounce shows the landing again next time.
 - localStorage can be blocked or throw (private mode), as `previewRecord.ts` already handles. Then treat the visit as a first visit every time.
 
@@ -161,7 +160,7 @@ The Monetization PRD's M5.1 and M5.2 (`docs/prd/monetization.md`) join this stac
 ### M1: The landing
 
 Status: todo
-First-run detection, the microphone deferred on first visits, and the loading screen as the landing with its two choices, behind the `onboarding` flag.
+First-run detection, the microphone deferred on first visits, and the loading screen as the landing with its two choices.
 Acceptance: see M1.1 and M1.2.
 Depends on: none
 Open decision: none
@@ -197,7 +196,7 @@ Open decision: (deferred) whether the Vercel plan includes custom events (Pro an
 
 ## Proposed issues
 
-- **M1.1 First-run detection and the deferred microphone.** Acceptance: a first visit (no onboarding flag, not signed in as read from Clerk's cookie, not a preset link) is detected, with blocked localStorage treated as a first visit; behind the `onboarding` flag, a first visit doesn't request the microphone at load and shows no sound hint or mute icon, and a request made from a later click counts as the gesture; returning visitors and preset links keep today's request at load; bench scripts on fresh profiles seed the flag; unit tests for the detection and for the lifecycle's deferred request. Depends on: none.
+- **M1.1 First-run detection and the deferred microphone.** Acceptance: a first visit (no onboarding flag, not signed in as read from Clerk's cookie, not a preset link) is detected, with blocked localStorage treated as a first visit; a first visit doesn't request the microphone at load and shows no sound hint or mute icon, and a request made from a later click counts as the gesture; returning visitors and preset links keep today's request at load; bench scripts on fresh profiles seed the flag; unit tests for the detection and for the lifecycle's deferred request. Depends on: none.
 - **M1.2 The loading screen as the landing.** Acceptance: `BootLoader` shows on every first visit, with the visual loading behind it; when loading finishes the status line gives way to the tagline, "Show me the way", "Explore the visualizer" and the line about music, at desktop and phone sizes as on the canvas; Explore requests the microphone in its click, sets the flag and fades the loader out into free play; "Show me the way" sets the flag and behaves like Explore until M2.2; the hidden app takes no hotkeys or logo drags while the landing is up, and the UI underneath is inert; the people-region loading keeps working as today. Depends on: M1.1.
 - **M2.1 The eye guide component.** Acceptance: an SVG eye matching the logo, with the masked flat-line blink (the almond closes, the iris keeps its size, clipped) every 3 to 6 seconds and on demand, the 600ms awakening open, a gentle float, a glide to a `data-tour` target, and a speech bubble with step name, counter, sub-beats, a primary button and Skip tour; phone placement above the dock or above a raised menu sheet, clear of the badge, readout and mute button; reduced motion turns the blink and glide into fades; unit tests for the blink and placement logic. Depends on: M1.2.
 - **M2.2 Loader to guide hand-off.** Acceptance: choosing the tour stops the loader's spin facing the viewer while the title fades (0 to 700ms), then the eye blinks and shrinks to its welcome size (170px) as the visual fades in (700 to 1300ms), opens to Wide, and says the awakening line with Continue and Skip tour; Skip tour requests the microphone in its click; reduced motion uses a cross-fade. Depends on: M2.1.

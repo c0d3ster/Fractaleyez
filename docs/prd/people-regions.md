@@ -163,7 +163,7 @@ Regions are never switched off for being slow, because a People layer would then
 
 ## Rollout
 
-The region buttons sit behind a `peopleRegions` flag in `src/config/featureFlags.ts` until M3 is accepted. A preset that uses a region works with the flag off, and shows its buttons.
+The region buttons are on for everyone.
 
 Unattended sessions have no camera or real GPU. Criteria marked **Owner check** are run by Dakota on the X16 and the Mac before that PR merges, and the PR must list them as not yet run.
 
@@ -191,14 +191,14 @@ Open decision: none
 
 Status: todo
 Slow machines, offline use and long runs.
-Acceptance: M3.1 and M3.2 are done, and the flag can be turned on for everyone.
+Acceptance: M3.1 and M3.2 are done.
 Depends on: M2
 Open decision: none
 
 ## Proposed issues
 
-- **M1.1 Region data and compositor.** Add the flag, `region` on `LayerMeta`, and a mask texture and per-layer region in `composite.glsl.ts`, with a fake moving mask behind the mask interface. Acceptance: with every region on Everywhere, `scripts/bench/parity.js` shows pictures identical to main; tests cover saving and loading `region`, an unknown value and an old preset; with the fake mask, each blend matches the Region behavior table in screenshots attached to the PR; with no mask, every region draws as Everywhere; the mask interface hands back the camera frame with its mask; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Depends on: none.
-- **M1.2 Region button.** Add the button to the sidebar, the expanded view and the mobile layer page. Acceptance: a click cycles the three regions and the picture follows; it works by keyboard and names its state to a screen reader; it is hidden with the flag off, and with the camera off unless the preset uses a region; loading a preset that uses a region opens no camera prompt; guests can use it; a test shows Auto mode never changes a region. Depends on: M1.1.
+- **M1.1 Region data and compositor.** Add `region` on `LayerMeta`, and a mask texture and per-layer region in `composite.glsl.ts`, with a fake moving mask behind the mask interface. Acceptance: with every region on Everywhere, `scripts/bench/parity.js` shows pictures identical to main; tests cover saving and loading `region`, an unknown value and an old preset; with the fake mask, each blend matches the Region behavior table in screenshots attached to the PR; with no mask, every region draws as Everywhere; the mask interface hands back the camera frame with its mask; `pnpm typecheck`, `pnpm lint` and `pnpm test` pass. Depends on: none.
+- **M1.2 Region button.** Add the button to the sidebar, the expanded view and the mobile layer page. Acceptance: a click cycles the three regions and the picture follows; it works by keyboard and names its state to a screen reader; it is hidden with the camera off unless the preset uses a region; loading a preset that uses a region opens no camera prompt; guests can use it; a test shows Auto mode never changes a region. Depends on: M1.1.
 - **M2.1 Host the model.** A script uploads the FP16 model and the ONNX Runtime files to R2 under versioned names with a long cache life, and the Apache 2.0 notice is added. Needs Dakota to run the upload with the R2 keys. Acceptance: the script has a dry run that lists each file with its size and hash; a second run uploads nothing; after the upload, the app's origin can fetch every file. Depends on: none.
 - **M2.2 Mask worker.** Port the model code into a worker behind the mask interface, with cutoff 0.3 and newest-frame-only. Acceptance: decoding tests ported from the bench pass; a test shows frames arriving while the model is busy are skipped, not queued; a failed download or missing WebGPU reports a reason and leaves the visuals running. **Owner check:** the mask on a still photo matches the bench's. Depends on: M1.1, M2.1.
 - **M2.3 Live camera regions.** Connect the worker to `cameraSource` and the compositor, add download progress and the camera-on indicator, and report mask lag and masks a second in `?perf=1`. Acceptance: with no region in use, the model is at most downloaded in the background, never started, and the camera is released; blocking the camera draws every region as Everywhere; a test shows the camera picture changes only together with its mask while a region is in use, is live otherwise, and goes back to live if the worker stops answering; replaced camera frames are released. **Owner check:** with Video in front on Over and set to People, and Fractal behind it, the person appears over the fractal with no camera background; the outline stays on a fast moving person, with no trailing, and is mirrored correctly; edges look at least as good as Nano in the bench's live preview; the Targets are met on both laptops, with results added to `docs/experiments/`. Depends on: M1.2, M2.2.

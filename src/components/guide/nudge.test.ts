@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { canNudge, isNudgeVisit, type NudgeMoment, type NudgeVisit } from './nudge'
 
 describe('isNudgeVisit', () => {
-  const visit = (changes: Partial<NudgeVisit> = {}): boolean => isNudgeVisit({ isEnabled: true, answer: 'explore', isPresetLink: false, ...changes })
+  const visit = (changes: Partial<NudgeVisit> = {}): boolean => isNudgeVisit({ answer: 'explore', isPresetLink: false, ...changes })
 
   it('is a later visit of somebody who chose Explore', () => {
     expect(visit()).toBe(true)
@@ -13,9 +13,8 @@ describe('isNudgeVisit', () => {
     expect(visit({ answer })).toBe(false)
   })
 
-  it('is not one on a preset link, or with the flag off', () => {
+  it('is not one on a preset link', () => {
     expect(visit({ isPresetLink: true })).toBe(false)
-    expect(visit({ isEnabled: false })).toBe(false)
   })
 })
 

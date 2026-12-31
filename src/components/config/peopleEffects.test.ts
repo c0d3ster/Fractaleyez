@@ -1,28 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { configDefaults, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
+import { configDefaults, PeopleConfigSection } from '../../config/configDefaults'
 import type { RegionsState } from '../../visualization/person-mask'
-import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, outlineOwners, peopleDimmed, peopleNotice, pulsingOutlines, showsPeopleTab, trailChipText, trailClick, usesPeopleEffect } from './peopleEffects'
+import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, outlineOwners, peopleDimmed, peopleNotice, pulsingOutlines, trailChipText, trailClick } from './peopleEffects'
 
-const withTrail = (trail: PeopleTrail): PeopleConfigSection => ({ ...configDefaults.people, trail: { ...configDefaults.people.trail, value: trail } })
 const state = (changes: Partial<RegionsState> = {}): RegionsState => ({ phase: 'off', percent: 0, message: null, usesCamera: false, ...changes })
 
-describe('the People tab', () => {
-  it('shows with the flag on, whatever the look', () => {
-    expect(showsPeopleTab({ flagOn: true, current: withTrail('off'), loaded: withTrail('off') })).toBe(true)
-  })
-
-  it('shows with the flag off only for a look that uses an effect', () => {
-    expect(showsPeopleTab({ flagOn: false, current: withTrail('off'), loaded: withTrail('off') })).toBe(false)
-    expect(showsPeopleTab({ flagOn: false, current: withTrail('smear'), loaded: withTrail('smear') })).toBe(true)
-  })
-
-  it('stays when the preset\'s only effect is switched off, so the controls do not go from under the pointer', () => {
-    expect(showsPeopleTab({ flagOn: false, current: withTrail('off'), loaded: withTrail('echoes') })).toBe(true)
-  })
-
-  it('has everything off by default', () => {
-    expect(usesPeopleEffect(configDefaults.people)).toBe(false)
+describe('the Trail', () => {
+  it('is off by default', () => {
+    expect(configDefaults.people.trail.value).toBe('off')
   })
 })
 
@@ -143,14 +129,6 @@ describe('the Outline chips', () => {
     expect(configDefaults.people.contoursDirection.value).toBe('out')
   })
 
-  it('count as a people effect, each alone, so the tab shows for a look that has one with the flag off', () => {
-    OUTLINE_KEYS.forEach((key) => {
-      expect(usesPeopleEffect(withOutlines(key))).toBe(true)
-      expect(showsPeopleTab({ flagOn: false, current: withOutlines(key), loaded: withOutlines() })).toBe(true)
-    })
-    expect(showsPeopleTab({ flagOn: false, current: withOutlines(), loaded: withOutlines('glow') })).toBe(true)
-  })
-
   it('flash on a beat while they are on, like the beat-driven chips in Effects', () => {
     expect(pulsingOutlines(withOutlines(), free)).toEqual([])
     expect(pulsingOutlines(withOutlines('glow'), free)).toEqual(['glow'])
@@ -233,15 +211,6 @@ describe('the Follow chips', () => {
     expect(FOLLOW_KEYS).toEqual(['thirdEye', 'tunnel', 'lean'])
     expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].name)).toEqual(['Third eye', 'Tunnel', 'Lean'])
     expect(FOLLOW_KEYS.map((key) => configDefaults.people[key].value)).toEqual([false, false, false])
-  })
-
-  it('count as a people effect, each alone, so the tab shows for a look that has one with the flag off', () => {
-    FOLLOW_KEYS.forEach((key) => {
-      expect(usesPeopleEffect(withFollow(key))).toBe(true)
-      expect(showsPeopleTab({ flagOn: false, current: withFollow(key), loaded: withFollow() })).toBe(true)
-    })
-    expect(showsPeopleTab({ flagOn: false, current: withFollow(), loaded: withFollow('lean') })).toBe(true)
-    expect(showsPeopleTab({ flagOn: false, current: withFollow(), loaded: withFollow() })).toBe(false)
   })
 
   it('do not flash on a beat: they follow the person, not the music', () => {

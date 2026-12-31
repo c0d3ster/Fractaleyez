@@ -55,7 +55,7 @@ Blend modes decide how a layer combines with what is behind it. Pick one per lay
 
 The Fractal layer shows a Julia set that you fall into forever. The shape of the set comes from a point `c` on the complex plane, and Morph moves `c` along a path through that type's best shapes (for Classic: Airplane, Basilica, Rabbit, Dendrite, Siegel disk and more) so neighboring positions look related.
 
-- **Type** picks which kind of fractal is drawn (still in development: add `?flags=fractalTypes` to the address to try it). Each has its own path of shapes, shape map and named shapes:
+- **Type** picks which kind of fractal is drawn. Each has its own path of shapes, shape map and named shapes:
   - **Classic**: `z² + c`, mapped by the Mandelbrot set. Spirals, seahorses and lightning.
   - **Triad**: `z³ + c`, three-fold shapes from trefoils to pinwheels.
   - **Quad**: `z⁴ + c`, four-fold crosses, snowflakes and vortices.
@@ -124,7 +124,7 @@ The Morph slider and the Shape pad, described above.
 
 Variables in the algorithm that generates each layer of particles. Adjust them live to create unique visual progressions.
 
-**Type** (still in development: add `?flags=orbitTypes` to the address to try it) picks the shape the particles are placed in, each with a dot picture of it. The five knobs below are shared, but each type reads and names them its own way. Switching keeps the knobs both types name the same (Radius, Sharpness, Drift) and sets the others to the new type's defaults, and the old shape crossfades into the new one.
+**Type** picks the shape the particles are placed in, each with a dot picture of it. The five knobs below are shared, but each type reads and names them its own way. Switching keeps the knobs both types name the same (Radius, Sharpness, Drift) and sets the others to the new type's defaults, and the old shape crossfades into the new one.
 
 - **Hopalong**: Barry Martin's attractor, described below. Knob changes crossfade, and Switcheroo reshapes on the beat.
 - **Golden**: a tunnel of golden spirals, its seeds turning the golden angle like a sunflower's. **Radius** is the opening in the middle, **Arms** the number of spiral arms (always a Fibonacci number, 1 to 55), **Sharpness** how exactly the particles follow the arms, **Seeds** how far they gather into dots along them, and **Drift** how far the turn is detuned from the golden angle (the arms curl, straighten into spokes, then turn the other way). Its knobs morph live, and Switcheroo kicks the arms to alternate sides on each beat, harder the faster you travel, before they ease back.

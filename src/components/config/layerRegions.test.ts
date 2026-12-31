@@ -49,14 +49,8 @@ describe('region button', () => {
     expect(stackUsesRegion(removeFromStack(withRegion('fractal', 'people'), 'fractal'))).toBe(false)
   })
 
-  it('shows with the flag off only for a preset that uses a region', () => {
-    const used = withRegion('fractal', 'people')
-    expect(showsRegionButton({ flagOn: false, isVideoOn: true, current: plain, loaded: plain })).toBe(false)
-    expect(showsRegionButton({ flagOn: false, isVideoOn: false, current: used, loaded: used })).toBe(true)
-  })
-
   it('shows whenever Video is on, on a clip as well as the camera', () => {
-    expect([true, false].map((isVideoOn) => showsRegionButton({ flagOn: true, isVideoOn, current: plain, loaded: plain }))).toEqual([true, false])
+    expect([true, false].map((isVideoOn) => showsRegionButton({ isVideoOn, current: plain, loaded: plain }))).toEqual([true, false])
   })
 
   it('says why a region has nobody to show with Video off', () => {
@@ -65,16 +59,16 @@ describe('region button', () => {
   })
 
   it('shows with Video off when a layer uses a region', () => {
-    expect(showsRegionButton({ flagOn: true, isVideoOn: false, current: withRegion('orbit', 'background'), loaded: plain })).toBe(true)
+    expect(showsRegionButton({ isVideoOn: false, current: withRegion('orbit', 'background'), loaded: plain })).toBe(true)
   })
 
   it('stays when a click takes the region of the loaded preset back to Everywhere', () => {
-    expect(showsRegionButton({ flagOn: true, isVideoOn: false, current: plain, loaded: withRegion('fractal', 'background') })).toBe(true)
+    expect(showsRegionButton({ isVideoOn: false, current: plain, loaded: withRegion('fractal', 'background') })).toBe(true)
   })
 
   it('keeps the button after the viewer\'s own region is clicked away, until the next preset load', () => {
     const loaded = { ...plain }
-    const shows = (current: LayersConfigSection, baseline = loaded): boolean => showsRegionButton({ flagOn: true, isVideoOn: false, current, loaded: baseline })
+    const shows = (current: LayersConfigSection, baseline = loaded): boolean => showsRegionButton({ isVideoOn: false, current, loaded: baseline })
     expect(shows(loaded)).toBe(false)
     expect(shows(withRegion('fractal', 'background'))).toBe(true)
     expect(shows(loaded)).toBe(true)

@@ -9,10 +9,6 @@ import type { RegionsState } from '../../visualization/person-mask'
 export const FOLLOW_KEYS = ['thirdEye', 'tunnel', 'lean'] as const
 export type FollowKey = typeof FOLLOW_KEYS[number]
 
-/** Whether a look has a people effect on: a trail, an outline effect or a Follow effect, whether or not that one has a layer to act on. */
-export const usesPeopleEffect = (people: PeopleConfigSection): boolean =>
-  people.trail.value !== 'off' || usesOutlines(people) || FOLLOW_KEYS.some((key) => people[key].value)
-
 /** The outline effects, in the order of their chips. Each is a switch, and they combine. */
 export const OUTLINE_KEYS = ['contours', 'shockwave', 'glow', 'disperse'] as const
 export type OutlineKey = typeof OUTLINE_KEYS[number]
@@ -27,18 +23,6 @@ export const outlineOwners = (effects: Pick<PeopleConfigSection, OutlineKey>): {
   const on = OUTLINE_KEYS.filter((key) => effects[key].value)
   return { direction: ownerOf(on.filter((key) => key === 'contours' || key === 'shockwave')), reach: ownerOf(on) }
 }
-
-type PeopleTabConditions = {
-  flagOn: boolean
-  /** The people section now. */
-  current: PeopleConfigSection
-  /** The people section as the loaded preset had it. It keeps the tab in place when its only effect is switched off. */
-  loaded: PeopleConfigSection
-}
-
-/** Whether the Video layer has its People tab. With the `peopleEffects` flag off, only a look that uses an effect, or whose preset did, has it. */
-export const showsPeopleTab = ({ flagOn, current, loaded }: PeopleTabConditions): boolean =>
-  flagOn || usesPeopleEffect(current) || usesPeopleEffect(loaded)
 
 const CANNOT_RUN = 'This browser or graphics card cannot run the people model'
 

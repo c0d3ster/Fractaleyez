@@ -51,7 +51,7 @@ declare global {
     getManualShape?: () => StoredShape | null
     /** Switches a layer on or off in place; switching on one that is not in the stack brings it in (layerStack.ts). */
     setLayerEnabled?: (id: LayerId, enabled: boolean) => void
-    /** Limits a layer to the people on camera or to the background (the `peopleRegions` flag), for scripts/bench. */
+    /** Limits a layer to the people on camera or to the background, for scripts/bench. */
     setLayerRegion?: (id: LayerId, region: LayerRegion) => void
     /** Sets a layer's opacity, 0 to 1 (0 leaves it on but not drawn), for scripts/bench. */
     setLayerOpacity?: (id: LayerId, opacity: number) => void

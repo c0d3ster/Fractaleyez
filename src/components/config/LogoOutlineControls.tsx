@@ -4,7 +4,6 @@ import './EffectChips.css'
 import './PeopleConfigBody.css'
 
 import type { AppConfig, ContoursDirection, LogoConfigSection } from '../../config/configDefaults'
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { isTypeOn } from '../../config/layerStack'
 import { usesOutlines } from '../../visualization/layers/plan'
 import { OptionKnobs } from '../upgrade/OptionKnobs'
@@ -22,9 +21,6 @@ type Picked = Pick<LogoConfigSection, OutlineKey | 'contoursDirection'>
 const selectPicked = ({ logo: { contours, contoursDirection, shockwave, glow, disperse } }: AppConfig): Picked => ({ contours, contoursDirection, shockwave, glow, disperse })
 const selectIsLogoOn = ({ layers }: AppConfig): boolean => isTypeOn(layers, 'logo')
 const REACH_ONLY = ['reach'] as const
-
-/** Whether the logo's Motion tab has the outline effects: with the `peopleEffects` flag, or in a look that has one of them on. */
-export const showsLogoOutlines = (flagOn: boolean, logo: Pick<LogoConfigSection, OutlineKey>): boolean => flagOn || usesOutlines(logo)
 
 /** Which of the logo's outline controls have something to act on: the Out / In switch with Contours or Shockwave on (dimmed without), and the Reach with any of the four (not there without). */
 export const logoOutlineShown = (logo: Pick<LogoConfigSection, OutlineKey>): { direction: boolean; reach: boolean } => ({
@@ -45,7 +41,7 @@ export const LogoReachKnobs = ({ children }: { children: React.ReactNode }): Rea
  * no room until an effect is on. They are locked by plan like the people's.
  * `withReach` is off where the Reach is drawn elsewhere (the mobile page's one slider).
  */
-export const LogoOutlineControls = ({ withReach = true }: { withReach?: boolean }): React.ReactElement | null => {
+export const LogoOutlineControls = ({ withReach = true }: { withReach?: boolean }): React.ReactElement => {
   const info = useInfo()
   const updateInfo = useInfoUpdate()
   const { updateConfigItem } = useConfigContext()
@@ -74,7 +70,6 @@ export const LogoOutlineControls = ({ withReach = true }: { withReach?: boolean 
     }))
   }, [])
 
-  if (!showsLogoOutlines(isFeatureEnabled('peopleEffects'), logo)) return null
   const { contoursDirection } = logo
   const shown = logoOutlineShown(logo)
   const owner = outlineOwners(logo).direction

@@ -4,11 +4,11 @@ import { configDefaults, type LayerType } from '../config/configDefaults'
 import { setEnabledInStack } from '../config/layerStack'
 import type { TourSnapshot } from './tourController'
 import { countOf, frontLayerOf, hintOf, isTaskDone, menuHintOf, menuTrailOf, offLineOf, partOf, textOf, trailOf, wantedBeat } from './tourPlaces'
-import { type MenuInput, NO_PROGRESS, type StepMenu, type StepPart, type StepProgress, TOUR_STEPS, type TourShell, type TourStep, type TourStepId, withEvent, withFlags } from './tourSteps'
+import { type MenuInput, NO_PROGRESS, type StepMenu, type StepPart, type StepProgress, TOUR_STEPS, type TourShell, type TourStep, type TourStepId, withEvent } from './tourSteps'
 import type { TourEvent, TourPick } from './tourEvents'
 
-const stepOf = (id: TourStepId, steps: readonly TourStep[] = TOUR_STEPS): TourStep => {
-  const step = steps.find((each) => each.id === id)
+const stepOf = (id: TourStepId): TourStep => {
+  const step = TOUR_STEPS.find((each) => each.id === id)
   if (!step) throw new Error(id)
   return step
 }
@@ -95,21 +95,6 @@ describe('countOf', () => {
     // Up while it is being taken back.
     expect(countOf(at('video', 0), NOBODY)).toEqual({ number: 1, total: 2 })
     expect(countOf(at('steering', 0), NOBODY)).toBeUndefined()
-  })
-})
-
-describe('withFlags', () => {
-  it('leaves out what isn\'t released, and starts at what is left', () => {
-    const steps = withFlags(TOUR_STEPS, () => false)
-    expect(stepOf('fractal', steps).parts.map(({ target }) => target)).toEqual(['shapes', 'morph'])
-    expect(stepOf('orbit', steps).parts.map(({ target }) => target)).toEqual(['knobs'])
-    expect(stepOf('video', steps).parts.map(({ target }) => target)).toEqual(['clips'])
-    expect(withFlags(TOUR_STEPS, () => true)).toEqual(TOUR_STEPS)
-  })
-
-  it('doesn\'t send anybody to a People tab that isn\'t there', () => {
-    const { parts } = stepOf('video', withFlags(TOUR_STEPS, (flag) => flag !== 'peopleEffects'))
-    expect(parts[0]).toMatchObject({ target: 'region-video', hint: undefined })
   })
 })
 

@@ -3,15 +3,13 @@ import type { OnboardingAnswer } from '../../utils/firstVisit'
 // When the eye offers the tour to somebody who chose Explore on an earlier visit, kept free of React and the DOM so it can be tested.
 
 export type NudgeVisit = {
-  /** The `onboarding` flag. */
-  isEnabled: boolean
   /** The answer from an earlier visit; null with none, or with localStorage blocked. */
   answer: OnboardingAnswer | null
   isPresetLink: boolean
 }
 
 /** Whether this visit can have the offer at all. */
-export const isNudgeVisit = ({ isEnabled, answer, isPresetLink }: NudgeVisit): boolean => isEnabled && answer === 'explore' && !isPresetLink
+export const isNudgeVisit = ({ answer, isPresetLink }: NudgeVisit): boolean => answer === 'explore' && !isPresetLink
 
 export type NudgeMoment = {
   isVisualUp: boolean

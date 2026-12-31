@@ -1,4 +1,3 @@
-import { isFeatureEnabled } from '../../config/featureFlags'
 import { bubblesFamily } from './bubbles'
 import type { FractalFamily } from './family'
 import { exponentialFamily } from './exponential'
@@ -26,6 +25,3 @@ export const FRACTAL_FAMILIES: readonly FractalFamily[] = [quadraticFamily, cubi
 
 /** The family a stored `fractal.family` value names; anything unknown is the classic one. */
 export const getFractalFamily = (index: number): FractalFamily => FRACTAL_FAMILIES[Math.round(index)] ?? quadraticFamily
-
-/** Whether the Type picker is released (the `fractalTypes` feature flag). A preset draws its Type either way. */
-export const fractalTypesEnabled = (): boolean => isFeatureEnabled('fractalTypes')

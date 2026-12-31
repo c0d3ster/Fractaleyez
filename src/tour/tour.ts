@@ -1,6 +1,5 @@
 import { micRequest } from '../audioanalysis/mic-request'
 import { closeMenu } from '../components/mobile/menuBus'
-import { isFeatureEnabled } from '../config/featureFlags'
 import { isTypeOn } from '../config/layerStack'
 import { currentStart } from '../config/presetStart'
 import { toStoredConfig } from '../config/storedConfig'
@@ -8,7 +7,6 @@ import { markOnboardingSeen } from '../utils/firstVisit'
 import { resumeLogoStore } from '../utils/tourLogoStore'
 import { trackEvent } from './analytics'
 import { TourController } from './tourController'
-import { TOUR_STEPS, withFlags } from './tourSteps'
 import { tourEvents } from './tourEvents'
 import { TourLogo } from './tourLogo'
 import { tourResume } from './tourResume'
@@ -30,7 +28,6 @@ export const tour = new TourController({
   unlock: tourUnlock,
   events: tourEvents,
   track: trackEvent,
-  steps: withFlags(TOUR_STEPS, isFeatureEnabled),
 })
 
 export const tourLogo = new TourLogo({ getTour: tour.getSnapshot, createUrl: (logo) => URL.createObjectURL(logo) })

@@ -56,7 +56,6 @@ export const stackUsesRegion = (layers: LayersConfigSection): boolean =>
   layers.order.some((id) => layerMeta(layers, id).region !== 'everywhere')
 
 type RegionButtonConditions = {
-  flagOn: boolean
   /** Whether the Video layer is on with a clip or the camera, which is what people are found in. */
   isVideoOn: boolean
   /** The layers now. */
@@ -68,9 +67,8 @@ type RegionButtonConditions = {
 // The loaded layers under which a region was last in use. A preset load brings other ones, which ends it.
 let regionUsedUnder: LayersConfigSection | null = null
 
-/** Whether the layers show their region button. It is the same answer for every layer. With the flag off, only a preset that uses a region shows it. */
-export const showsRegionButton = ({ flagOn, isVideoOn, current, loaded }: RegionButtonConditions): boolean => {
-  if (!flagOn) return stackUsesRegion(loaded)
+/** Whether the layers show their region button. It is the same answer for every layer. */
+export const showsRegionButton = ({ isVideoOn, current, loaded }: RegionButtonConditions): boolean => {
   // Remembered so that a click back to Everywhere doesn't take the button from under the pointer.
   if (stackUsesRegion(current) || stackUsesRegion(loaded)) regionUsedUnder = loaded
   return isVideoOn || regionUsedUnder === loaded

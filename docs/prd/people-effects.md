@@ -96,7 +96,7 @@ The Video column gets two sub-tabs, **Clips** (what it shows today) and **People
 ### The same effects on the logo
 
 - The Logo layer has the four outline effects too, around the logo's own shape: Contours, Shockwave, Glow and Disperse, with its own Out / In switch and its own Outline Reach. They are separate settings from the people's, so both can be on with different looks.
-- They are on the logo's Motion tab, under Shake, which stays as it is: one row of chips, with the Out / In switch as a small pill at the end of the Outline heading's line (the People tab's is there too), and a Reach that takes no room until an effect is on. On a phone the Reach is a fourth setting on the page's one slider. Like the People tab they show with the `peopleEffects` flag, or in a look that has one on.
+- They are on the logo's Motion tab, under Shake, which stays as it is: one row of chips, with the Out / In switch as a small pill at the end of the Outline heading's line (the People tab's is there too), and a Reach that takes no room until an effect is on. On a phone the Reach is a fourth setting on the page's one slider.
 - The shape is the logo as drawn, every Type and copy: a Ring or a Spiral glows around each copy.
 - On Zoom the outline is the largest copy's. It stays with that copy until it has all but faded away (about a twentieth of it left), then moves to the next one in. At a large Size the copies outgrow the screen, the outline leaves it and the Glow washes over the picture.
 - Disperse breaks up less of a logo than of a person at the same settings, by how tall the logo is on the screen, so a small logo is not taken apart whole by a quiet hit. Where a piece has left, the stack without the logo shows.
@@ -152,7 +152,7 @@ Color echoes, Glow and Third eye are free, and the rest are Lucid. The logo's ou
 
 ## Rollout
 
-Behind a `peopleEffects` flag. As with regions, a preset that uses an effect works with the flag off and shows its controls.
+On for everyone, like the regions.
 
 Unattended sessions have no camera or real GPU. Criteria marked **Owner check** are run by Dakota on the X16, and on the MacBook Pro where they say so, before that PR merges, and the PR lists them as not yet run.
 
@@ -163,11 +163,11 @@ Everything builds on the preset loading work in #464. One stack: `M1 -> M2 -> M3
 ### M1: People tab and trails
 
 Status: code built, 2026-12-26 (#482). Owner checks are left.
-The tab, the `people` section, the flag, and the three trails on the live camera.
+The tab, the `people` section and the three trails on the live camera.
 Acceptance: each trail matches its row in Effects, with the fake mask in screenshots on the PR; Length works; with everything off `scripts/bench/parity.js` shows pictures identical to main; tests cover saving, loading, an old preset and an unknown value; the tab works by keyboard and on the mobile page; turning Trail off frees its memory. **Owner check:** each trail on a real person, with the frame rate within 10% on the X16 and the MacBook Pro.
 
 Built (#482):
-- The `people` section (`trail`, `trailLength`), stored with Video, and the `peopleEffects` flag. The Video column has Clips and People tabs in the sidebar, the expanded view and the mobile Video page. With the flag off the People tab shows only for a look whose preset uses an effect.
+- The `people` section (`trail`, `trailLength`), stored with Video. The Video column has Clips and People tabs in the sidebar, the expanded view and the mobile Video page.
 - Smear, Echoes and Color (`src/visualization/layers/person-trail.ts`). A trail is drawn into the Video layer's picture, behind the people in it, so it takes Video's opacity and blend mode. It shows off Video's region through a second composite program, used only on frames that have a trail.
 - A trail counts as using the mask (`effectsUseMask` in `plan.ts`): it starts the model, a preset link with one waits behind the loading screen, and the camera is released once it is off and has faded out.
 - The history holds one picture per new mask at 480 by 270, at most 68 of them (about 35 MB, a little over the 30 MB estimated above: it keeps every mask of a model that makes 30 a second). All of it is freed when Trail is off.
