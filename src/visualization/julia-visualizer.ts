@@ -379,7 +379,8 @@ export class JuliaVisualizer {
   // Shape source: by default the Tour slider walks the tour; dragging the shape pad (or choosing a
   // famous shape) switches to a manual point in the c plane until the Tour slider moves again.
   private tourGlider = new ShapeGlider()
-  private hasTourPosition = false
+  // Whether this Type has drawn a shape yet. The first one is placed at once; later ones are glided to.
+  private isShapePlaced = false
   private switcherooHop = 0
   private lastTourValue: number | null = null
   private viewRadius = W_START
@@ -573,7 +574,7 @@ export class JuliaVisualizer {
     this.manualHopRe = 0
     this.manualHopIm = 0
     this.switcherooHop = 0
-    this.hasTourPosition = false
+    this.isShapePlaced = false
     this.resetDive()
   }
 
@@ -755,7 +756,7 @@ export class JuliaVisualizer {
       return wasThere
     }
     // After a Type change the next update places the tour.
-    if (!this.hasTourPosition) return false
+    if (!this.isShapePlaced) return false
     const target = this.currentTourTarget()
     const isThere = this.tourGlider.position === target
     this.tourGlider.reset(target)
@@ -806,13 +807,14 @@ export class JuliaVisualizer {
   }
 
   // Switches the shape to a manual point in the c plane (clamped to the shape pad's map). The shape heads
-  // there at a Speed-based rate, also while the pointer is dragging, rather than snapping to it.
+  // there at a Speed-based rate, also while the pointer is dragging, rather than snapping to it. Only the first shape a Type draws starts
+  // on the point: there is nothing on screen to glide from.
   setShape(re: number, im: number): void {
     // The pad may pick a shape while the layer is hidden and not updating, right after a Type change: take the new type first, so the
     // shape lands in its plane and the next update keeps it.
     this.syncFamily()
     // A pick is newer than a Tour value the next update has not seen (a look put back with its shape), so that must not hand the shape back.
-    if (this.lastTourValue !== null) this.lastTourValue = this.sections.fractal.tour.value
+    this.lastTourValue = this.sections.fractal.tour.value
     if (!this.manual) {
       const current = tourPoint(this.family.tour, this.tourGlider.position)
       this.manualRe = current.re
@@ -848,23 +850,38 @@ export class JuliaVisualizer {
     this.switcherooHop = 0
   }
 
+  /**
+   * The point picked by hand, or null on the tour. A new Type or Tour value hands the shape back at the next update, which a hidden layer
+   * does not get, so those count here already: the point must not be stored with them.
+   */
+  getManualShape(): Complex | null {
+    const { family, tour } = this.sections.fractal
+    const isHandedBack = getFractalFamily(family.value) !== this.family || tour.value !== this.lastTourValue
+    return this.manual && !isHandedBack ? { re: this.manualHomeRe, im: this.manualHomeIm } : null
+  }
+
   // The shape's current c (before the small drift and audio offsets), whether it is manual, and the
   // current palette hue and saturation so the shape pad can match the visualizer's colors.
   getShape(): JuliaShape {
-    const hue = this.huePhase
-    const saturation = getDisplayedColor().saturation
-    if (this.hasShape) {
-      // The shape trails its target: in manual mode that is where the pointer last put it (plus any
-      // Switcheroo hop), on the tour it is the Tour slider's point plus the hop.
-      const tourTarget = tourPoint(this.family.tour, this.currentTourTarget())
-      const targetRe = this.manual ? this.manualHomeRe + this.manualHopRe : tourTarget.re
-      const targetIm = this.manual ? this.manualHomeIm + this.manualHopIm : tourTarget.im
-      // Home is the value a preset stores: the point you picked in manual mode, the Tour slider's own spot on the tour (no hop).
-      const home = this.manual ? { re: this.manualHomeRe, im: this.manualHomeIm } : tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition(this.sections.fractal.tour)))
-      return { re: this.shapeRe, im: this.shapeIm, manual: this.manual, hue, saturation, targetRe, targetIm, homeRe: home.re, homeIm: home.im }
+    const manual = this.getManualShape()
+    // Home is the value a preset stores: the point you picked in manual mode, the Tour slider's own spot on the tour (no hop).
+    const home = manual ?? tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition(this.sections.fractal.tour)))
+    // The shape trails its target: in manual mode that is where the pointer last put it (plus any
+    // Switcheroo hop), on the tour it is the Tour slider's point plus the hop.
+    const target = manual ? { re: manual.re + this.manualHopRe, im: manual.im + this.manualHopIm } : tourPoint(this.family.tour, this.currentTourTarget())
+    // Never drawn yet, it starts at home.
+    const now = this.hasShape ? { re: this.shapeRe, im: this.shapeIm } : home
+    return {
+      re: now.re,
+      im: now.im,
+      manual: manual !== null,
+      hue: this.huePhase,
+      saturation: getDisplayedColor().saturation,
+      targetRe: target.re,
+      targetIm: target.im,
+      homeRe: home.re,
+      homeIm: home.im,
     }
-    const start = tourPoint(this.family.tour, sliderToPath(this.family, getShapePosition(this.sections.fractal.tour)))
-    return { re: start.re, im: start.im, manual: false, hue, saturation, targetRe: start.re, targetIm: start.im, homeRe: start.re, homeIm: start.im }
   }
 
   // Shows the Tour slider where a Switcheroo hop has the shape headed, beside the slider's own thumb (which stays on the stored value),
@@ -1084,10 +1101,7 @@ export class JuliaVisualizer {
         this.switcherooHop = Math.abs(next) > hopPoints * SWITCHEROO_MAX_HOPS ? this.switcherooHop - direction : next
       }
       const targetTourPosition = this.currentTourTarget()
-      if (!this.hasTourPosition) {
-        this.tourGlider.reset(targetTourPosition)
-        this.hasTourPosition = true
-      }
+      if (!this.isShapePlaced) this.tourGlider.reset(targetTourPosition)
       const tourPosition = this.tourGlider.step(targetTourPosition, SHAPE_POINTS_PER_SEC_PER_SPEED * Math.max(SHAPE_MIN_SPEED, speed.value), shapeDt, (at) => this.tourPace(at))
       baseC = tourPoint(this.family.tour, tourPosition)
     } else {
@@ -1097,8 +1111,10 @@ export class JuliaVisualizer {
       } else if (freshBeat) {
         this.hopManualShape(speed.value)
       }
+      if (!this.isShapePlaced) this.settleShape()
       baseC = this.stepManualShape(speed.value, shapeDt)
     }
+    this.isShapePlaced = true
     this.publishTourGhost()
     this.shapeRe = baseC.re
     this.shapeIm = baseC.im

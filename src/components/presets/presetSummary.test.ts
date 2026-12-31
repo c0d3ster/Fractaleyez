@@ -27,6 +27,11 @@ describe('presetPicture', () => {
     expect(pictureOf({ ...outline, logo: { size: 2 }, layers: { order: ['logo', 'fractal', 'orbit'] } })).toMatchObject({ kind: 'fractal', family: 2 })
   })
 
+  it('draws the fractal at a shape picked by hand', () => {
+    expect(pictureOf({ fractal: { family: 2, shapeRe: 0.4, shapeIm: 0.1 } })).toMatchObject({ kind: 'fractal', shape: { re: 0.4, im: 0.1 } })
+    expect(pictureOf({ fractal: { family: 2 } })).toMatchObject({ kind: 'fractal', shape: null })
+  })
+
   it('is the clip only when Video is the front layer, or nothing else is on', () => {
     const outline = { fractal: { family: 2 }, logo: { size: 0.2 }, video: { clips: ['shuffling.mp4', 'earth.mp4'] } }
     expect(pictureOf(outline)).toMatchObject({ kind: 'fractal', family: 2 })
@@ -186,7 +191,7 @@ describe('toOutline', () => {
   it('keeps only the fields the preset list carries, and each layer section it has', () => {
     const stored = {
       user: { speed: 2 },
-      fractal: { family: 4, tour: 50, lockLayout: true },
+      fractal: { family: 4, tour: 50, lockLayout: true, shapeRe: 0.4, shapeIm: 0.1 },
       particle: { particles: 7500, particleSize: 40, sprites: ['a.png'] },
       orbit: { kind: 0, a: 5 },
       logo: { type: 'ring', size: 1, spinSpeed: 2 },
@@ -200,7 +205,7 @@ describe('toOutline', () => {
       color: { palette: ['ember'], saturation: 0.9, rangeEnd: 0.8, palettePhase: 0.5 },
       effects: { glow: true },
       layers: { order: ['logo'] },
-      fractal: { family: 4, tour: 50 },
+      fractal: { family: 4, tour: 50, shapeRe: 0.4, shapeIm: 0.1 },
       particle: { particles: 7500, particleSize: 40 },
       orbit: { kind: 0 },
       logo: { type: 'ring', size: 1 },

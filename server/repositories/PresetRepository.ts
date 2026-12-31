@@ -22,6 +22,8 @@ const OUTLINE_FIELDS = [
   'config.layers config.fractal.family config.fractal.tour config.orbit.kind config.particle.particles config.logo.type config.logo.zoom config.logo.sprite config.video.clips',
   // What its small picture picks between a logo and particles by: how big each is drawn.
   'config.particle.particleSize config.logo.size',
+  // A hand-picked shape, which its fractal's small picture is drawn at.
+  'config.fractal.shapeRe config.fractal.shapeIm',
   // Its feel: pace, colors and the effects that are on. Saturation used to live in the particle section, and older presets still store it there.
   'config.user.speed config.user.rotationSpeed config.color.palette config.color.saturation config.particle.saturation config.color.paletteHardEdge',
   // With the palette, what its color strip and its fractal's small picture in the list are drawn from.

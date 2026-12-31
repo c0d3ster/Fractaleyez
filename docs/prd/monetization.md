@@ -64,10 +64,10 @@ Legend: yes = available, locked = visible but disabled with an upgrade prompt.
 | Edit a free built-in preset | yes | yes | yes | yes | built |
 | Save a modified copy of a free built-in preset | locked | quota | quota | unlimited | built |
 | Modify a premium preset during its preview | locked | locked | n/a | n/a | built |
-| Custom fractal path (Shape pad's Manual mode) | locked | locked | yes | yes | built (client lock only) |
+| Custom fractal path (Shape pad's Manual mode) | locked | locked | yes | yes | built |
 | Free options (see Free and Lucid options) | yes | yes | yes | yes | M5 |
 | Lucid options | preview | preview | yes | yes | M5 |
-| Play a free or shared preset that uses a Lucid option | yes | yes | yes | yes | built |
+| Play a free or shared preset that uses a Lucid option or a hand-picked fractal shape | yes | yes | yes | yes | built |
 | Change that option's own knobs, or save a copy that still uses it | locked | locked | yes | yes | M5 |
 
 - **Locked means visible.** Hiding a control would hide what the paid tiers offer.
@@ -95,7 +95,7 @@ Legend: yes = available, locked = visible but disabled with an upgrade prompt.
 Server-side, in the service layer, through `EntitlementService`:
 
 - `PresetService.savePreset`: a new preset counts against `savedPresets`; overwriting an own preset never does. With `sourcePresetId`, refuses 403 `premium_preview` when every pack the source is in fails `canUsePack`.
-- `PresetService.savePreset` also refuses, with 403 `premium_option`, a Dream save that uses a Lucid option (Guests can't save at all), overwrites included. The free list is `FREE_OPTIONS` in `src/config/freeOptions.config.ts`; an option of a layer that is off doesn't count.
+- `PresetService.savePreset` also refuses, with 403 `premium_option`, a Dream save that uses a Lucid option (Guests can't save at all), overwrites included. The free list is `FREE_OPTIONS` in `src/config/freeOptions.config.ts`; an option of a layer that is off doesn't count. A hand-picked fractal shape is refused the same way, as an option group of its own (`fractalShape`) that `features.customFractalPath` opens instead of `features.allOptions`.
 - `UploadService`: each R2 upload is recorded in `Upload` and counted; the one `?kind=avatar` copy of the Clerk photo is free.
 - `PackService.createPack`: counts against `privatePacks` (packs have no visibility until #19, so `publicPacks` is not enforced yet), admin-only for premium or priced packs, sets `origin`.
 - Refusals are 403 with `code: 'quota_exceeded'`, `'premium_preview'` or `'premium_option'`. Admins have no limits.

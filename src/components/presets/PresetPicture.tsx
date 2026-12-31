@@ -30,12 +30,12 @@ const personPath = (): Path2D => {
 // The counts take the time and the colors do not, and the list draws its tiles again on every page and pack.
 const countsByShape = new Map<string, Float32Array>()
 
-const countsOf = ({ family: index, tour }: FractalPicture): Float32Array => {
-  const key = `${index}:${tour}`
+const countsOf = ({ family: index, tour, shape }: FractalPicture): Float32Array => {
+  const key = shape ? `${index}:${shape.re},${shape.im}` : `${index}:${tour}`
   const known = countsByShape.get(key)
   if (known) return known
   const family = getFractalFamily(index)
-  const counts = squareWithColor(family, SIZE, tourPoint(family.tour, sliderToPath(family, tour / 100)), MIN_COLORED_SHARE)
+  const counts = squareWithColor(family, SIZE, shape ?? tourPoint(family.tour, sliderToPath(family, tour / 100)), MIN_COLORED_SHARE)
   countsByShape.set(key, counts)
   return counts
 }

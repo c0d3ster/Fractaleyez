@@ -2,6 +2,7 @@ import type { AppConfig, LayerId, LayerRegion } from '../config/configDefaults'
 import type { ConfigSectionKey } from '../components/config/context/ConfigProvider'
 import type { ActiveGesture } from '../input/touchController'
 import type { ControlsMode } from '../config/mobileControls.config'
+import type { StoredShape } from '../config/storedConfig'
 import type { BeatTimeline, DrumKind, GridState, MusicalKey, SectionSlot, SectionState, TempoReading, RhythmLabel, RhythmPattern, RollLevel } from 'beatsense'
 import type { LagEstimate } from '../audioanalysis/lag-estimate'
 import type { LagMeasurement } from '../audioanalysis/lag-probe'
@@ -46,6 +47,8 @@ declare global {
     setGlowLevel?: (level: number | null) => void
     getJuliaShape?: () => JuliaShape | null
     clearJuliaShape?: () => void
+    /** The fractal shape picked by hand, as a preset stores it, or null when it is on the slider's path. */
+    getManualShape?: () => StoredShape | null
     /** Switches a layer on or off in place; switching on one that is not in the stack brings it in (layerStack.ts). */
     setLayerEnabled?: (id: LayerId, enabled: boolean) => void
     /** Limits a layer to the people on camera or to the background (the `peopleRegions` flag), for scripts/bench. */

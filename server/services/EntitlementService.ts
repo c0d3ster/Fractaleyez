@@ -3,7 +3,7 @@ import { presetRepository } from '../repositories/PresetRepository.js'
 import { packRepository } from '../repositories/PackRepository.js'
 import { uploadRepository } from '../repositories/UploadRepository.js'
 import { Entitlements, QUOTA_KEYS, QuotaKey, Usage, getEntitlements, hasRoomFor } from './entitlements.js'
-import { LockedOption, lockedOptionsIn, lockedOptionsMessage, OptionGroup } from '../../src/config/freeOptions.config.js'
+import { includesGroup, LockedOption, lockedOptionsIn, lockedOptionsMessage, OptionGroup } from '../../src/config/freeOptions.config.js'
 
 export type Viewer = {
   isAdmin: boolean
@@ -57,7 +57,7 @@ export class PremiumPreviewError extends Error {
   }
 }
 
-/** A save that uses an option (a type, for now) the plan doesn't include. Handlers answer 403 with `toJSON()`. */
+/** A save that uses an option (a type or a hand-picked fractal shape, for now) the plan doesn't include. Handlers answer 403 with `toJSON()`. */
 export class PremiumOptionError extends Error {
   readonly status = 403
   readonly code = 'premium_option'
@@ -97,7 +97,7 @@ export class EntitlementService {
 
   /** The options a preset config uses that the plan doesn't include. */
   lockedOptions(config: Record<string, unknown>, { entitlements }: Viewer): LockedOption[] {
-    return entitlements.features.allOptions ? [] : lockedOptionsIn(config)
+    return lockedOptionsIn(config).filter(({ group }) => !includesGroup(entitlements.features, group))
   }
 
   /** Throws PremiumOptionError when a preset config uses an option the plan doesn't include, apart from the ones in `kept`. */

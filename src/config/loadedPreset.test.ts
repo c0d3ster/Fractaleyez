@@ -12,12 +12,22 @@ describe('readPreset', () => {
   })
 
   it('starts centered and straight up when the preset stores neither', () => {
-    expect(readPreset({}).start).toEqual({ camera: { x: 0, y: 0 }, bearing: 0, logoBearing: null })
+    expect(readPreset({}).start).toEqual({ camera: { x: 0, y: 0 }, bearing: 0, logoBearing: null, shape: null })
   })
 
   it('starts a logo at its stored bearing, facing front when it stores none', () => {
     expect(readPreset({ logo: { type: 'single', bearing: 40 } }).start.logoBearing).toBeCloseTo((40 * Math.PI) / 180)
     expect(readPreset({ logo: { type: 'single' } }).start.logoBearing).toBe(0)
+  })
+
+  it('starts the fractal on a shape picked by hand, checked against the map of its own Type', () => {
+    const shapeOf = (fractal: Record<string, unknown>): unknown => readPreset({ fractal }).start.shape
+    expect(shapeOf({ shapeRe: 0.4, shapeIm: 5 })).toBeNull()
+    // Nebula, whose map runs to 8 folds.
+    expect(shapeOf({ family: 8, shapeRe: 0.4, shapeIm: 5 })).toEqual({ re: 0.4, im: 5 })
+    // A Type from a newer version draws as Classic, where the point would be another shape.
+    expect(shapeOf({ family: 99, shapeRe: 0.4, shapeIm: 0.5 })).toBeNull()
+    expect(shapeOf({ tour: 10 })).toBeNull()
   })
 
   it('gives a layer the preset does not have its defaults, the default clips included, and leaves it out of the stack', () => {

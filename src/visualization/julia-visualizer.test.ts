@@ -221,4 +221,77 @@ describe('JuliaVisualizer picked shape', () => {
     viz.update(FRAME_MS, quiet)
     expect(viz.getShape()).toMatchObject({ manual: true, homeRe: 0.1, homeIm: 0.2 })
   })
+
+  const PICKED = { re: 0.1, im: 0.2 }
+
+  it('starts on it when it is the first shape drawn, with nothing to glide from', () => {
+    const { viz } = build(0)
+    viz.setShape(PICKED.re, PICKED.im)
+    expect(viz.getManualShape()).toEqual(PICKED)
+    expect(viz.getShape()).toMatchObject({ ...PICKED, manual: true })
+    viz.update(FRAME_MS, quiet)
+    expect(viz.getShape()).toMatchObject(PICKED)
+  })
+
+  it('starts on it with a new Type, and takes over from the tour smoothly on the same one', () => {
+    const { viz } = build(0)
+    viz.update(FRAME_MS, quiet)
+    const { re, im } = viz.getShape()
+    viz.setShape(PICKED.re, PICKED.im)
+    viz.update(FRAME_MS, quiet)
+    expect(viz.getShape().re).toBeCloseTo(re, 2)
+    expect(viz.getShape().im).toBeCloseTo(im, 2)
+
+    const { config } = window
+    config.fractal.family.value = 1
+    viz.setShape(PICKED.re, PICKED.im)
+    viz.update(FRAME_MS, quiet)
+    expect(viz.getShape()).toMatchObject({ ...PICKED, manual: true })
+  })
+
+  it('goes straight there from the old look, whatever the slider of the new one says', () => {
+    const { viz } = build(0)
+    viz.update(FRAME_MS, quiet)
+    const from = viz.getShape()
+    const { config } = window
+    const { tour } = config.fractal
+    tour.value = tour.max
+    viz.setShape(PICKED.re, PICKED.im)
+    const total = Math.hypot(PICKED.re - from.re, PICKED.im - from.im)
+    for (let frame = 0; frame < 600; frame++) {
+      viz.update(FRAME_MS, quiet)
+      const { re, im } = viz.getShape()
+      // On the line between the two.
+      expect(Math.hypot(re - from.re, im - from.im) + Math.hypot(PICKED.re - re, PICKED.im - im)).toBeCloseTo(total, 6)
+    }
+    expect(viz.getShape().re).toBeCloseTo(PICKED.re, 6)
+    expect(viz.getShape().im).toBeCloseTo(PICKED.im, 6)
+  })
+
+  it('is no longer the shape once the Type or the Tour value is another, also before the next frame', () => {
+    const { viz } = build(0)
+    viz.update(FRAME_MS, quiet)
+    const { config } = window
+    const { family, tour } = config.fractal
+    viz.setShape(PICKED.re, PICKED.im)
+    tour.value = tour.max
+    expect(viz.getManualShape()).toBeNull()
+    expect(viz.getShape().manual).toBe(false)
+    viz.setShape(PICKED.re, PICKED.im)
+    expect(viz.getManualShape()).toEqual(PICKED)
+    family.value = 1
+    expect(viz.getManualShape()).toBeNull()
+    viz.update(FRAME_MS, quiet)
+    expect(viz.getManualShape()).toBeNull()
+  })
+
+  it('is given up by clearShape, for a layer that has not drawn yet too', () => {
+    const { viz } = build(0)
+    const { homeRe, homeIm } = viz.getShape()
+    viz.setShape(PICKED.re, PICKED.im)
+    viz.clearShape()
+    expect(viz.getManualShape()).toBeNull()
+    viz.update(FRAME_MS, quiet)
+    expect(viz.getShape()).toMatchObject({ re: homeRe, im: homeIm, manual: false })
+  })
 })

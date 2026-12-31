@@ -449,7 +449,7 @@ const waitForBootPreset = async (): Promise<BootPreset | null> => {
 const startVisualsOnBootPreset = async (): Promise<void> => {
   const preset = await waitForBootPreset()
   if (preset) {
-    bootOnPreset(preset.id, preset.config)
+    bootOnPreset(preset.id, preset.config, preset.start.shape)
     startupTimeline.mark('boot-preset')
     // Without WebGPU only the clips with saved outlines have people, and with Video off there is nobody to find, so there is nothing to wait for.
     const { layers, video, people } = preset.config

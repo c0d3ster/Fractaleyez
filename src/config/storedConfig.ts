@@ -20,9 +20,14 @@ import {
 } from './configDefaults'
 import { TAU, wrapAngle } from './heading'
 import { DEFAULT_LAYER_ORDER, isLayerType } from './layers'
+import type { PresetStart } from './loadedPreset'
+import type { MapView } from '../visualization/fractal-families'
 
 /** Where the camera pad starts when a preset loads, in pad units (within +/- Sway). Absent means centered. */
 export type StoredCamera = { x: number; y: number }
+
+/** A fractal shape picked by hand on the Shape pad: a point on the map of its Type, which means nothing on another Type's. */
+export type StoredShape = { re: number; im: number }
 
 /**
  * `order` lists only the layers in the stack, and only when their relative order differs from the default. `meta` holds a layer's
@@ -48,7 +53,8 @@ export type StoredConfig = {
   // The camera pad's starting spot and the Rotation bearing (degrees clockwise from up) ride along in user; they are not
   // sliders, so the loader reads them separately.
   user?: Partial<ItemValues<UserConfigSection>> & { cameraX?: number; cameraY?: number; bearing?: number }
-  fractal?: Partial<ItemValues<FractalConfigSection>>
+  // A shape picked by hand rides along the same way; a preset on the slider's path stores none.
+  fractal?: Partial<ItemValues<FractalConfigSection>> & { shapeRe?: number; shapeIm?: number }
   audio?: Partial<ItemValues<AudioConfigSection>>
   effects?: Partial<ItemValues<EffectsConfigSection>>
   color?: Partial<ItemValues<ColorConfigSection>>
@@ -134,23 +140,35 @@ export const bearingStart = (storedSection: unknown): number => {
 }
 
 /** A bearing (radians) as stored: degrees clockwise from up, left out when it points straight up. */
-export const toStoredBearing = (angle: number | undefined): { bearing: number } | undefined => {
-  if (angle === undefined) return undefined
+export const toStoredBearing = (angle: number | null | undefined): { bearing: number } | undefined => {
+  if (angle === null || angle === undefined) return undefined
   const degrees = roundStored(wrapAngle(angle) * DEGREES_PER_RADIAN) % 360
   return degrees === 0 ? undefined : { bearing: degrees }
 }
 
+/** The shape a preset's stored fractal section was picked at by hand, or null when it has none that is on its Type's map. */
+export const shapeStart = (storedFractal: unknown, { reMin, reMax, imMin, imMax }: MapView): StoredShape | null => {
+  const { shapeRe, shapeIm } = isRecord(storedFractal) ? storedFractal : {}
+  if (typeof shapeRe !== 'number' || typeof shapeIm !== 'number') return null
+  const isOnMap = shapeRe >= reMin && shapeRe <= reMax && shapeIm >= imMin && shapeIm <= imMax
+  return isOnMap ? { re: shapeRe, im: shapeIm } : null
+}
+
+/** Not rounded like the rest: the zoom dives so deep that a small step in the shape is another picture. */
+const toStoredFractalShape = (shape: StoredShape | null | undefined): { shapeRe: number; shapeIm: number } | undefined =>
+  shape ? { shapeRe: shape.re, shapeIm: shape.im } : undefined
+
 /**
  * Only the layers in the stack are stored: the sections of any other are left out, and load as their defaults. A layer that is off but in the
- * stack is stored like the rest, marked off.
+ * stack is stored like the rest, marked off. `start` is what the config does not hold (currentStart); whatever it leaves out is not stored.
  */
-export const toStoredConfig = (config: AppConfig, camera?: StoredCamera, bearing?: number, logoBearing?: number): StoredConfig => {
+export const toStoredConfig = (config: AppConfig, { camera, bearing, logoBearing, shape }: Partial<PresetStart> = {}): StoredConfig => {
   const { user, fractal, audio, effects, color, particle, orbit, video, people, logo, layers, auto } = config
   const stacked = (key: LayerType): boolean => layers.order.includes(key)
   const storedLayers = toStoredLayers(layers)
   return {
     user: { ...valuesOf(user), ...toStoredCamera(camera, user.sway.value), ...toStoredBearing(bearing) },
-    ...(stacked('fractal') && { fractal: valuesOf(fractal) }),
+    ...(stacked('fractal') && { fractal: { ...valuesOf(fractal), ...toStoredFractalShape(shape) } }),
     audio: valuesOf(audio),
     effects: valuesOf(effects),
     color: valuesOf(color),

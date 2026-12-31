@@ -5,6 +5,7 @@ import type { LayerId, LayerType } from '../../config/configDefaults'
 import { type LayerSections, layerSections } from '../../config/layerSections'
 import { getParticleCrossfadeDurationMs } from '../../config/visualizer.config'
 import { isLayerOn, isTypeOn } from '../../config/layerStack'
+import type { StoredShape } from '../../config/storedConfig'
 import { QualityProfile } from '../../config/quality.config'
 import type { ScreenPoint } from '../../input/logoDragGeometry'
 import { stepDisplayedColor } from '../../config/displayedColor'
@@ -118,8 +119,6 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     if (layer instanceof VideoLayer) layer.setUploadFps(videoUploadFps)
     if (layer instanceof LogoLayer) layer.setBloomCap(logoBloomCopies)
   }
-  // A shape picked on the pad before any fractal exists, applied to the first one built.
-  let pendingShape: { re: number; im: number } | null = null
   // A layer that is fading out keeps the settings it was on with (LeavingConfig).
   const leaving = new LeavingConfig((id) => compositor.isShowing(id))
   const sectionsOf = (id: LayerId): LayerSections => layerSections(id, () => leaving.configFor(id))
@@ -130,11 +129,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     logo: (id) => new LogoLayer(renderer, sectionsOf(id), () => !firstLayerShown),
   }, (id, layer) => {
     // The other fractal Types compile in the background, one at a time (see warm).
-    if (layer instanceof FractalLayer) {
-      warm(layer.warmNext)
-      if (pendingShape) layer.setShape(pendingShape.re, pendingShape.im)
-      pendingShape = null
-    }
+    if (layer instanceof FractalLayer) warm(layer.warmNext)
     if (!profile) return
     applyProfileTo(layer, profile)
     applyRampedTo(id, layer, ramped)
@@ -321,16 +316,24 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
   // The shape pad's bridge (the pad can live in a popup window, like the camera pad): the front-most enabled fractal, or one that is off when
   // none is on, so a shape can be picked before it is switched on.
   const padFractal = (): FractalLayer | null => steeringFractal() ?? stack.frontMost(FractalLayer, isBuilt)
-  window.setJuliaShape = (re: number, im: number) => {
+  // The shape asked for (null is the slider's path) while no fractal can take it: the stack has not had one yet, or the one it had is still
+  // fading out on the shape it was on with. The first frame that finds one gives it over.
+  let pendingShape: StoredShape | null | undefined
+  const givePendingShape = (): void => {
     const fractal = padFractal()
-    if (fractal) fractal.setShape(re, im)
-    else pendingShape = { re, im }
+    if (pendingShape === undefined || !fractal || fractal.isLeaving()) return
+    if (pendingShape) fractal.setShape(pendingShape.re, pendingShape.im)
+    else fractal.clearShape()
+    pendingShape = undefined
   }
+  const askShape = (shape: StoredShape | null): void => {
+    pendingShape = shape
+    givePendingShape()
+  }
+  window.setJuliaShape = (re: number, im: number) => askShape({ re, im })
   window.getJuliaShape = () => padFractal()?.getShape() ?? null
-  window.clearJuliaShape = () => {
-    pendingShape = null
-    padFractal()?.clearShape()
-  }
+  window.clearJuliaShape = () => askShape(null)
+  window.getManualShape = () => (pendingShape === undefined ? padFractal()?.getManualShape() ?? null : pendingShape)
 
   // The tier sets how much each layer and effect spends; it is applied now and again whenever Auto or the user changes it. What would show as
   // a jump (the fractal's and the glow's resolution, the logo's filter) moves toward the new tier over a few tenths of a second instead
@@ -365,6 +368,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
     render: (deltaTime, audio) => {
       const { order } = window.config.layers
       stack.sync(order)
+      givePendingShape()
       leaving.record(order)
       stepPeople(deltaTime)
       stepFollow(deltaTime)
@@ -419,6 +423,7 @@ export const createLayerPipeline = (quality: QualityController): LayerPipeline =
       delete window.setJuliaShape
       delete window.getJuliaShape
       delete window.clearJuliaShape
+      delete window.getManualShape
       window.removeEventListener('resize', onResize)
       unsubscribeQuality()
       quality.setVideoDropProvider(null)
