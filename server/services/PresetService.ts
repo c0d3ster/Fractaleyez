@@ -189,17 +189,15 @@ export class PresetService {
     // An exact stored-name row wins over a legacy spelling that merely normalizes to the same name.
     const ownRows = (await presetRepository.findVisibleTo(userId)).filter((row) => row.userId === userId)
     const own = ownRows.find((row) => row.name === name) ?? ownRows.find((row) => normalizePresetName(row.name) === name)
-    // The preset that has the account's tour allowance, looked up only when the save depends on it.
-    const needsTourPreset = tourSave || entitlementService.lockedOptions(config, viewer).length > 0
-    const tourPreset = needsTourPreset ? await presetRepository.findTourSave(userId) : null
-    const isTourPreset = own !== undefined && tourPreset !== null && String(own._id) === String(tourPreset._id)
+    // That row with its whole config, read only when the save depends on it.
+    const needsStored = tourSave || entitlementService.lockedOptions(config, viewer).length > 0
+    const stored = own && needsStored ? await presetRepository.findById(String(own._id)) : null
     // Sent again because the first answer never arrived: it is saved already.
-    const sent = tourSave && !force && own ? await presetRepository.findById(String(own._id)) : null
-    if (sent && isDeepStrictEqual(sent.config, config)) return sent
-    const usesAllowance = tourSave && tourPreset === null
-    // Overwriting an own preset is checked too: after a downgrade it still loads, but can't be saved again with the option. The tour's
-    // preset keeps the ones it has.
-    if (!usesAllowance) entitlementService.assertOptionsAllowed(config, viewer, isTourPreset ? lockedOptionsIn(tourPreset.config) : [])
+    if (tourSave && !force && stored && isDeepStrictEqual(stored.config, config)) return stored
+    const usesAllowance = tourSave && await presetRepository.findTourSave(userId) === null
+    // An overwrite keeps the options the preset already uses, so it stays editable after a downgrade, after the tour, and when an option it
+    // was saved with is no longer free. One it didn't have is refused.
+    if (!usesAllowance) entitlementService.assertOptionsAllowed(config, viewer, stored ? lockedOptionsIn(stored.config) : [])
     if (!own) {
       await entitlementService.assertRoomFor(userId, 'savedPresets', viewer)
     }

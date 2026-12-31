@@ -6,7 +6,7 @@ export interface IPreset extends Document {
   sprite: string
   config: Record<string, unknown>
   userId?: string
-  /** Saved at the end of the tour with the account's one allowance: it may keep a Lucid option on any plan. */
+  /** Saved at the end of the tour with the account's one allowance to use Lucid options on any plan. */
   tourSave?: boolean
   updatedAt?: Date // set by `timestamps`; legacy documents have none until they are next written
 }

@@ -390,10 +390,37 @@ describe('PresetService#savePreset Lucid options', () => {
     await expect(save(GOLDEN)).resolves.toBe(saved)
   })
 
-  it('refuses overwriting an own preset with a Lucid option too', async () => {
-    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([row('x', 'user_1')])
-    await expect(save(GOLDEN, true)).rejects.toMatchObject(refused)
-    expect(presetRepository.upsert).not.toHaveBeenCalled()
+  describe('over an own preset', () => {
+    /** The account's preset `x`, as it is stored. */
+    const hasPreset = (config: Record<string, unknown>): void => {
+      const own = row('x', 'user_1')
+      vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([own])
+      vi.mocked(presetRepository.findById).mockReset().mockImplementation(async (id) => (id === String(own._id) ? { ...own, config } as unknown as IPreset : null))
+    }
+
+    it('keeps the ones it already uses, with the rest of the look changed', async () => {
+      hasPreset({ logo: { type: 'tree' }, orbit: { kind: 1 }, fractal: { shapeRe: -0.7, shapeIm: 0.2 } })
+      await expect(save({ logo: { type: 'tree', size: 2 }, orbit: { kind: 1, a: 3 }, fractal: { shapeRe: -0.7, shapeIm: 0.2, tour: 10 } }, true)).resolves.toBe(saved)
+      await expect(save({ logo: { type: 'tree' } }, true)).resolves.toBe(saved)
+    })
+
+    it('refuses one it does not use, also another of the same kind', async () => {
+      hasPreset({ logo: { type: 'tree' } })
+      await expect(save({ logo: { type: 'spiral' } }, true)).rejects.toMatchObject(refused)
+      await expect(save({ logo: { type: 'tree' }, ...GOLDEN }, true)).rejects.toMatchObject(refused)
+      await expect(save({ logo: { type: 'tree' }, fractal: { shapeRe: -0.7, shapeIm: 0.2 } }, true)).rejects.toMatchObject(refused)
+      expect(presetRepository.upsert).not.toHaveBeenCalled()
+    })
+
+    it('does not count one on a layer that is off as used', async () => {
+      hasPreset({ ...GOLDEN, layers: { meta: { orbit: { enabled: false } } } })
+      await expect(save(GOLDEN, true)).rejects.toMatchObject(refused)
+    })
+
+    it('still asks before it overwrites', async () => {
+      hasPreset(GOLDEN)
+      await expect(save(GOLDEN)).rejects.toMatchObject({ status: 409 })
+    })
   })
 })
 
@@ -409,10 +436,11 @@ describe('PresetService#savePreset tour save', () => {
   /** The account's tour preset, under the name `x`. */
   const hasTourPreset = (config: Record<string, unknown>): IPreset => {
     const own = row('x', 'user_1')
+    const other = row('other', 'user_1')
     const preset = { ...own, config, tourSave: true } as unknown as IPreset
-    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([own, row('other', 'user_1')])
+    vi.mocked(presetRepository.findVisibleTo).mockResolvedValue([own, other])
     vi.mocked(presetRepository.findTourSave).mockResolvedValue(preset)
-    vi.mocked(presetRepository.findById).mockResolvedValue(preset)
+    vi.mocked(presetRepository.findById).mockImplementation(async (id) => (id === String(other._id) ? { ...other, config: {} } as unknown as IPreset : preset))
     return preset
   }
 
