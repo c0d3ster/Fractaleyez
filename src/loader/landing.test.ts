@@ -70,6 +70,14 @@ describe('Landing', () => {
     expect(calls).toEqual(['dismiss'])
   })
 
+  it('records a tour whose guide never came as explore, so a later visit offers it', () => {
+    const { landing, calls } = setup()
+    landing.loaded()
+    landing.choose('tour')
+    landing.giveUp()
+    expect(calls).toEqual(['seen tour', 'hand-off', 'microphone without a click', 'seen explore'])
+  })
+
   it('does not come back once it was dismissed without a choice', () => {
     const { landing } = setup()
     landing.leave()

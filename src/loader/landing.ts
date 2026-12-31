@@ -53,4 +53,10 @@ export class Landing {
   leave = (): void => {
     this.phase = 'leaving'
   }
+
+  /** The tour's guide never came. They land in free play without having had the tour, so a later visit offers it. */
+  giveUp = (): void => {
+    attempt(this.actions.startMicrophone)
+    attempt(() => this.actions.markSeen('explore'))
+  }
 }
