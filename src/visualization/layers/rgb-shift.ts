@@ -10,9 +10,9 @@ import { outlineVertexShader } from './person-outlines.glsl'
 import { RgbShiftPass } from './rgb-shift-pass'
 
 // RGB Shift: between hits the picture is untouched. A hit throws a red, a green and a blue copy of it out in three fixed directions a
-// third of a turn apart (red up, green down and left, blue down and right), by how hard the hit is and further the louder the music, each
+// third of a turn apart (red up, green down and left, blue down and right), by how hard the hit is, further the louder the music and the faster the visual, each
 // color a few degrees off every time; they come back in quickly, fading as they do. The distance is in screen heights and grows toward
-// the edges of the screen. Speed sets how quickly they come back, so the effect keeps the pace of the visual. It is a pass of its own
+// the edges of the screen. Speed also sets how quickly they come back, so the effect keeps the pace of the visual. It is a pass of its own
 // after the other effects, there only while the effect is on or fading out, so the kaleidoscope's mirrors, a shockwave and the glow get
 // copies too.
 
@@ -21,8 +21,12 @@ export const RGB_SHIFT_BEAT = 0.018
 /** The softest hit throws the copies this share of that, a slight shift (4 pixels at 1080p); the hardest throws them all of it. */
 export const RGB_SHIFT_SOFTEST = 0.2
 /** Louder music throws every hit further: this much more per unit of the music's speed multiplier above 1, up to RGB_SHIFT_LOUDEST times as far. */
-export const RGB_SHIFT_PER_MUSIC = 0.12
+export const RGB_SHIFT_PER_MUSIC = 0.2
 export const RGB_SHIFT_LOUDEST = 2
+/** A faster visual throws them further too, by the same factor that shortens the way back, but a slow one never less than this share. */
+export const RGB_SHIFT_SLOWEST_THROW = 0.7
+/** Music and Speed together throw at most this many times as far (48 pixels at 1080p at the middle distance, for the hardest hit). */
+export const RGB_SHIFT_FURTHEST = 2.5
 /** The copies are at full brightness while they are further out than this share of where their hit threw them, and fade out below it, so they are gone by the time they are back. */
 export const RGB_SHIFT_FADE_BELOW = 0.5
 /** Turning the effect on or off fades it in or out over this long, so it never snaps. */
@@ -47,7 +51,7 @@ export type PerColor = readonly [number, number, number]
 export type RgbShiftState = {
   /** 0 with the effect off, 1 with it fully in. */
   level: number
-  /** How far out the last hits have thrown the copies: 0 with none, 1 for the hardest hit in quiet music, up to RGB_SHIFT_LOUDEST in loud. */
+  /** How far out the last hits have thrown the copies: 0 with none, 1 for the hardest hit in quiet music, up to RGB_SHIFT_FURTHEST in loud music on a fast visual. */
   spread: number
   /** What the spread is moving toward: where the last hit throws the copies until the spread gets there, then 0. */
   pull: number
@@ -67,7 +71,7 @@ export const RGB_SHIFT_AT_REST: RgbShiftState = { level: 0, spread: 0, pull: 0, 
 export type RgbShiftPace = {
   /** How long the copies take to come back in. */
   backMs: number
-  /** How many times as far a hit throws them, 1 in quiet music. */
+  /** How many times as far a hit throws them, 1 in quiet music at the default Speed. */
   throwBy: number
 }
 
@@ -75,15 +79,17 @@ export const RGB_SHIFT_OWN_PACE: RgbShiftPace = { backMs: RGB_SHIFT_BACK_MS, thr
 
 /**
  * The pace for a Speed as set and the music's speed multiplier (1 when quiet, `getMusicSpeedMultiplier`). The copies come back in sooner
- * on a faster visual (by the square root of Speed over its default, so 4 times the Speed halves the time), and louder music throws them
- * further.
+ * on a faster visual (by the square root of Speed over its default, so 4 times the Speed halves the time) and are thrown further by the
+ * same factor, and louder music throws them further again.
  */
 export const rgbShiftPace = (speed: number, musicMultiplier: number): RgbShiftPace => {
   const pace = Math.sqrt(Math.max(0, Number.isFinite(speed) ? speed : userConfig.speed_DEFAULT) / userConfig.speed_DEFAULT)
   const music = Number.isFinite(musicMultiplier) ? Math.max(1, musicMultiplier) : 1
+  const bySpeed = Math.min(RGB_SHIFT_PACE_RANGE, Math.max(RGB_SHIFT_SLOWEST_THROW, pace))
+  const byMusic = Math.min(RGB_SHIFT_LOUDEST, 1 + (music - 1) * RGB_SHIFT_PER_MUSIC)
   return {
     backMs: RGB_SHIFT_BACK_MS / Math.min(RGB_SHIFT_PACE_RANGE, Math.max(1 / RGB_SHIFT_PACE_RANGE, pace)),
-    throwBy: Math.min(RGB_SHIFT_LOUDEST, 1 + (music - 1) * RGB_SHIFT_PER_MUSIC),
+    throwBy: Math.min(RGB_SHIFT_FURTHEST, bySpeed * byMusic),
   }
 }
 
@@ -128,8 +134,8 @@ export const stepRgbShift = (
   }
 }
 
-/** How far out the copies are, in screen heights, for a spread (0 with no hit, 1 for the hardest in quiet music, more in loud). */
-export const rgbShiftAmount = (spread: number): number => RGB_SHIFT_BEAT * Math.min(RGB_SHIFT_LOUDEST, Math.max(0, spread))
+/** How far out the copies are, in screen heights, for a spread (0 with no hit, 1 for the hardest in quiet music at the default Speed, more in loud music or on a faster visual). */
+export const rgbShiftAmount = (spread: number): number => RGB_SHIFT_BEAT * Math.min(RGB_SHIFT_FURTHEST, Math.max(0, spread))
 
 /**
  * How bright the copies are, 0 to 1: nothing with no hit, so the picture is untouched between hits, and fading as they come back in. The
