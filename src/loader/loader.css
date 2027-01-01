@@ -32,7 +32,7 @@
 
 .loader__letter {
   display: inline-block;
-  will-change: transform, opacity;
+  will-change: transform, opacity, filter;
 }
 
 .loader__eye {
