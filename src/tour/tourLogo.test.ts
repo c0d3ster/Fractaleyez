@@ -52,3 +52,27 @@ describe('TourLogo', () => {
     expect(logo.isOpen()).toBe(true)
   })
 })
+
+describe('the logo of a tour a reload cut off', () => {
+  it('is that tour\'s one logo again, at the address the page started with', () => {
+    const { tour, logo } = setup()
+    let told = 0
+    logo.subscribe(() => { told++ })
+    logo.adopt('blob:booted', picture, 1)
+    tour.resume('logo', true)
+    expect(logo.getUrl()).toBe('blob:booted')
+    expect(logo.getImage('blob:booted')).toBe(picture)
+    expect(logo.isOpen()).toBe(false)
+    expect(told).toBe(1)
+  })
+
+  it('leaves a tour taken from the start after it its own upload', async () => {
+    const { tour, logo, goToLogo } = setup()
+    logo.adopt('blob:booted', picture, 1)
+    tour.resume('orbit', true)
+    goToLogo()
+    expect(logo.isOpen()).toBe(true)
+    expect(await logo.upload(convert)).toBe('blob:1')
+    expect(logo.getImage('blob:booted')).toBe(picture)
+  })
+})

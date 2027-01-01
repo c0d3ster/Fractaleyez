@@ -93,7 +93,7 @@ export class TourController {
     const stepIndex = this.steps.findIndex(({ id }) => id === stepId)
     const { status, run } = this.snapshot
     if (status !== 'idle' || run > 0 || stepIndex === -1) return false
-    this.enterStep(stepIndex, { status: 'active', run: 1, isFirstTour, isResumed: true, mic: this.deps.readMic?.() ?? this.snapshot.mic }, false)
+    this.enterStep(stepIndex, { status: 'active', run: run + 1, isFirstTour, isResumed: true, mic: this.deps.readMic?.() ?? this.snapshot.mic }, false)
     return true
   }
 

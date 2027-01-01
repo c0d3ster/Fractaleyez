@@ -7,8 +7,8 @@ export type TourLogoDeps = {
 
 /**
  * The one logo a visitor without an account may upload on a tour, during its Logo step. It shows from an address that only lasts for this
- * page. The save step keeps the image itself with the pending preset (utils/tourLogoStore.ts); before that a reload loses it, and the
- * tour goes on with the logo it had (tour.ts).
+ * page, so the image itself is kept too (utils/tourLogoStore.ts): for a reload while the tour is on (tour.ts), and by the save step with
+ * the pending preset.
  */
 export class TourLogo {
   private readonly listeners = new Set<() => void>()
@@ -55,6 +55,14 @@ export class TourLogo {
     } finally {
       this.tell()
     }
+  }
+
+  /** Takes back the logo of a tour that a reload cut off, at the address the page booted with. It is the one logo of the tour's `run`. */
+  adopt = (url: string, logo: Blob, run: number): void => {
+    this.url = url
+    this.images.set(url, logo)
+    this.usedRun = run
+    this.tell()
   }
 
   private tell = (): void => [...this.listeners].forEach((listener) => listener())

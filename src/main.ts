@@ -39,6 +39,7 @@ import { tourEvents } from './tour/tourEvents'
 import { tourResume } from './tour/tourResume'
 import { isFirstVisit, markOnboardingSeen } from './utils/firstVisit'
 import { isSigningUp, pendingPreset } from './utils/pendingPreset'
+import { resumeLogoStore } from './utils/tourLogoStore'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
@@ -455,12 +456,28 @@ const nextPaint = (): Promise<void> => new Promise((resolve) => {
   window.setTimeout(resolve, 200)
 })
 
+/** The longest the tour's own logo is waited for, so a browser that is slow to open its storage doesn't hold the visuals back. */
+const TOUR_LOGO_WAIT_MS = 1000
+
+/** The logo uploaded on the tour, kept in this browser, or null without one. */
+const readTourLogo = async (): Promise<Blob | null> => {
+  try {
+    return await Promise.race([
+      resumeLogoStore.read(),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), TOUR_LOGO_WAIT_MS)),
+    ])
+  } catch (err: unknown) {
+    console.warn('The tour\'s logo could not be read; starting without it', err)
+    return null
+  }
+}
+
 /**
  * The look of a tour that a reload cut off, to start on so the tour can go on (tour.ts picks it up once the UI is there). Null on any other
  * load: a shared link or a first visit, which have their own start, and a sign-up that left the save step, whose return saves the look
- * and ends the tour (usePendingPreset).
+ * and ends the tour (usePendingPreset). A logo uploaded on the tour comes back with it.
  */
-const readTourLook = (): ReadPreset | null => {
+const readTourLook = async (): Promise<ReadPreset | null> => {
   const place = tourResume.read()
   if (!place) return null
   const pending = pendingPreset.read()
@@ -470,8 +487,16 @@ const readTourLook = (): ReadPreset | null => {
   }
   try {
     const look = readPreset(place.config)
-    tourResume.markBooted(place)
-    return look
+    const image = place.hasLogo ? await readTourLogo() : null
+    if (!image) {
+      tourResume.markBooted(place)
+      return look
+    }
+    // The image gets an address of this page's, as it had on the one that was reloaded.
+    const url = URL.createObjectURL(image)
+    tourResume.markBooted(place, { url, image })
+    const { logo } = look.config
+    return { ...look, config: { ...look.config, logo: { ...logo, sprite: { ...logo.sprite, value: [url] } } } }
   } catch (err: unknown) {
     console.warn('The tour\'s look could not be read; starting on the default look', err)
     tourResume.clear()
@@ -481,7 +506,7 @@ const readTourLook = (): ReadPreset | null => {
 
 const startVisualsOnBootPreset = async (): Promise<void> => {
   const linked = await waitForBootPreset()
-  const preset = linked ?? readTourLook()
+  const preset = linked ?? await readTourLook()
   if (preset) {
     if (linked) bootOnPreset(linked.id, linked.config, linked.start.shape)
     else bootOnLook(preset.config, preset.start.shape)

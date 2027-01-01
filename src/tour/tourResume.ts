@@ -5,8 +5,8 @@ import type { TourStepId } from './tourSteps'
 
 export const TOUR_RESUME_KEY = 'tourResume'
 
-/** How long after it was kept a reload still goes back into the tour. A tab opened again later starts as any other visit. */
-export const RESUME_WINDOW_MS = 60 * 60 * 1000
+/** How long after it was kept a reload still goes back into the tour: a tab left open overnight, or one a phone put away. */
+export const RESUME_WINDOW_MS = 24 * 60 * 60 * 1000
 
 export type TourPlace = {
   /** The step it was on. A reload starts that step over. */
@@ -16,7 +16,14 @@ export type TourPlace = {
   keptAt: number
   /** The look, as presets store it (config/storedConfig.ts). */
   config: Record<string, unknown>
+  /** Its logo was uploaded on the tour: the config has none, and the image is kept beside it (utils/tourLogoStore.ts). */
+  hasLogo: boolean
 }
+
+/** The tour's own logo as the page shows it after a reload: an address that only lasts for this page, and the image behind it. */
+export type BootedLogo = { url: string; image: Blob }
+
+export type BootedTour = { place: TourPlace; logo: BootedLogo | null }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -28,10 +35,10 @@ export const parseTourPlace = (raw: string | null, now: number): TourPlace | nul
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!isRecord(parsed)) return null
-    const { step, isFirstTour, keptAt, config } = parsed
+    const { step, isFirstTour, keptAt, config, hasLogo } = parsed
     if (typeof step !== 'string' || !step || typeof keptAt !== 'number' || !isRecord(config)) return null
     if (now - keptAt < 0 || now - keptAt >= RESUME_WINDOW_MS) return null
-    return { step: step as TourStepId, isFirstTour: isFirstTour === true, keptAt, config }
+    return { step: step as TourStepId, isFirstTour: isFirstTour === true, keptAt, config, hasLogo: hasLogo === true }
   } catch {
     return null
   }
@@ -39,7 +46,7 @@ export const parseTourPlace = (raw: string | null, now: number): TourPlace | nul
 
 /** The one place kept. Where storage is blocked nothing is, and a reload ends the tour. */
 export class TourResumeStore {
-  private booted: TourPlace | null = null
+  private booted: BootedTour | null = null
 
   constructor(private readonly storage: StorageLike | null, private readonly now: () => number = Date.now) {}
 
@@ -68,13 +75,13 @@ export class TourResumeStore {
     }
   }
 
-  /** The page started on this place's look, so the tour is to go on from it. */
-  markBooted = (place: TourPlace): void => {
-    this.booted = place
+  /** The page started on this place's look, with the tour's own logo when it had one, so the tour is to go on from it. */
+  markBooted = (place: TourPlace, logo: BootedLogo | null = null): void => {
+    this.booted = { place, logo }
   }
 
-  /** The place the page started on, once: null on a page that started any other way. */
-  takeBooted = (): TourPlace | null => {
+  /** What the page started on, once: null on a page that started any other way. */
+  takeBooted = (): BootedTour | null => {
     const { booted } = this
     this.booted = null
     return booted
