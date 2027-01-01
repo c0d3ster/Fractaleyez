@@ -30,7 +30,7 @@ const TARGET_GAP_PX = 14
 /** The room kept over the dock for its on/off note and mute button (MobileShell.css: 42px, 10px up). Kept even while neither shows, so the eye doesn't hop when one does. */
 export const DOCK_NOTE_ROOM_PX = 52
 /** The bubble's name, a line and its buttons. With less room than this it may cover the obstacles instead. */
-export const MIN_BUBBLE_HEIGHT_PX = 130
+export const MIN_BUBBLE_HEIGHT_PX = 138
 /** Keeps the tail off the bubble's round corners. */
 const TAIL_INSET_PX = 20
 
