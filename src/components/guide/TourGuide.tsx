@@ -3,7 +3,7 @@ import React, { Suspense, useEffect, useRef, useState, useSyncExternalStore } fr
 import { audioAnalysis } from '../../audio'
 import { micRequest } from '../../audioanalysis/mic-request'
 import { bootLoader } from '../../loader'
-import { tour, type TourSnapshot } from '../../tour'
+import { resumeTour, tour, type TourSnapshot } from '../../tour'
 import { stepAdvance } from '../../tour/stepAdvance'
 import { countOf, isTaskDone, type PartOffer } from '../../tour/tourPlaces'
 import { tourEvents } from '../../tour/tourEvents'
@@ -64,6 +64,8 @@ export const TourGuide = (): React.ReactElement | null => {
   const [isLoaded, setIsLoaded] = useState(false)
   const guideRef = useRef<EyeGuideHandle>(null)
   useTourLayers()
+  // After the layers follow the tour, so they see it go on.
+  useEffect(resumeTour, [])
 
   const { status, step, beat, isStepDone, run, progress: { picks } } = snapshot
   const isActive = status === 'active'

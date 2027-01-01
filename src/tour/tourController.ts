@@ -2,7 +2,7 @@ import type { LayerType } from '../config/configDefaults'
 import type { TrackEvent } from './analytics'
 import type { MicOutcome, TourEvent, TourEvents } from './tourEvents'
 import type { TourUnlock } from './tourUnlock'
-import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, withEvent } from './tourSteps'
+import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, type TourStepId, withEvent } from './tourSteps'
 
 /** Set once this browser has started a tour. */
 export const TOUR_TAKEN_KEY = 'tourTaken'
@@ -28,6 +28,8 @@ export type TourSnapshot = {
   run: number
   /** Whether this browser had never started a tour before this one. A replay never is. */
   isFirstTour: boolean
+  /** Picked back up after a reload (`resume`), on the look the visitor had made, instead of started from the first step. */
+  isResumed: boolean
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
@@ -59,7 +61,7 @@ export class TourController {
 
   constructor(private readonly deps: TourControllerDeps) {
     this.steps = deps.steps ?? TOUR_STEPS
-    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, progress: NO_PROGRESS, mic: null, run: 0, isFirstTour: false }
+    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, progress: NO_PROGRESS, mic: null, run: 0, isFirstTour: false, isResumed: false }
   }
 
   get stepCount(): number {
@@ -80,7 +82,19 @@ export class TourController {
   restart = (): void => {
     const isFirstTour = this.recordStart()
     this.deps.track?.({ name: 'Tour started', run: isFirstTour ? 'first' : 'replay' })
-    this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour, mic: this.deps.readMic?.() ?? this.snapshot.mic })
+    this.enterStep(0, { status: 'active', run: this.snapshot.run + 1, isFirstTour, isResumed: false, mic: this.deps.readMic?.() ?? this.snapshot.mic })
+  }
+
+  /**
+   * Goes on with the tour a reload cut off, from the start of the step it was on. Only on a page that has had no tour yet. False when
+   * there is one, or the tour has no such step (it was kept by another version). Nothing is reported: the start and the step already were.
+   */
+  resume = (stepId: TourStepId, isFirstTour: boolean): boolean => {
+    const stepIndex = this.steps.findIndex(({ id }) => id === stepId)
+    const { status, run } = this.snapshot
+    if (status !== 'idle' || run > 0 || stepIndex === -1) return false
+    this.enterStep(stepIndex, { status: 'active', run: 1, isFirstTour, isResumed: true, mic: this.deps.readMic?.() ?? this.snapshot.mic }, false)
+    return true
   }
 
   /** The next step, or the bow out after the last one. A part that is only read (the layers step's) goes on to the step's next one first. */
@@ -171,10 +185,10 @@ export class TourController {
   /** Nothing of the last step is left behind it. */
   private bowOut = (): void => this.enterStep(0, { status: 'bowOut' })
 
-  private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}): void => {
+  private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}, isReported = true): void => {
     this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, progress: NO_PROGRESS })
     const { status, step } = this.snapshot
-    if (status === 'active') this.deps.track?.({ name: 'Tour step reached', step: step.id, run: this.runKind() })
+    if (status === 'active' && isReported) this.deps.track?.({ name: 'Tour step reached', step: step.id, run: this.runKind() })
   }
 
   private stepAt = (index: number): TourStep => {

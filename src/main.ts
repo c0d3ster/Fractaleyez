@@ -12,10 +12,11 @@ import { nextEffectState } from './config/effectToggle'
 import { isFeatureEnabled } from './config/featureFlags'
 import { readHotkey } from './config/hotkeys'
 import { isLayerOn, isTypeOn } from './config/layerStack'
-import { bootConfig, bootOnPreset } from './config/bootConfig'
+import { bootConfig, bootOnLook, bootOnPreset } from './config/bootConfig'
 import { BootPreset, hasPresetLink, loadBootPreset } from './config/bootPreset'
 import { bootLoader } from './loader'
 import { logoFollows, peopleSourceKind, usesPeopleMask } from './visualization/layers/plan'
+import { type ReadPreset, readPreset } from './config/loadedPreset'
 import { applyPresetStart } from './config/presetStart'
 import { configDefaults, LayerType } from './config/configDefaults'
 import { createLayerPipeline, LayerPipeline, prefetchClip, prefetchLogo, releasePrefetchedLogo } from './visualization/layers'
@@ -35,7 +36,9 @@ import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag
 import { startWheelZoom } from './input/wheelZoom'
 import { trackEvent } from './tour/analytics'
 import { tourEvents } from './tour/tourEvents'
+import { tourResume } from './tour/tourResume'
 import { isFirstVisit, markOnboardingSeen } from './utils/firstVisit'
+import { isSigningUp, pendingPreset } from './utils/pendingPreset'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
 
 startupTimeline.mark('main')
@@ -452,10 +455,36 @@ const nextPaint = (): Promise<void> => new Promise((resolve) => {
   window.setTimeout(resolve, 200)
 })
 
+/**
+ * The look of a tour that a reload cut off, to start on so the tour can go on (tour.ts picks it up once the UI is there). Null on any other
+ * load: a shared link or a first visit, which have their own start, and a sign-up that left the save step, whose return saves the look
+ * and ends the tour (usePendingPreset).
+ */
+const readTourLook = (): ReadPreset | null => {
+  const place = tourResume.read()
+  if (!place) return null
+  const pending = pendingPreset.read()
+  if (isPresetLink || waitsForMicRequest || (pending !== null && isSigningUp(pending))) {
+    tourResume.clear()
+    return null
+  }
+  try {
+    const look = readPreset(place.config)
+    tourResume.markBooted(place)
+    return look
+  } catch (err: unknown) {
+    console.warn('The tour\'s look could not be read; starting on the default look', err)
+    tourResume.clear()
+    return null
+  }
+}
+
 const startVisualsOnBootPreset = async (): Promise<void> => {
-  const preset = await waitForBootPreset()
+  const linked = await waitForBootPreset()
+  const preset = linked ?? readTourLook()
   if (preset) {
-    bootOnPreset(preset.id, preset.config, preset.start.shape)
+    if (linked) bootOnPreset(linked.id, linked.config, linked.start.shape)
+    else bootOnLook(preset.config, preset.start.shape)
     startupTimeline.mark('boot-preset')
     // Without WebGPU only the clips with saved outlines have people, and with Video off there is nobody to find, so there is nothing to wait for.
     const { layers, video, people } = preset.config

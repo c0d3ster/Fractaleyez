@@ -138,6 +138,52 @@ describe('TourController', () => {
   })
 })
 
+describe('going on after a reload', () => {
+  it('starts the step it was on over, as the same kind of tour, and reports nothing again', () => {
+    const { tour, unlock, tracked, stepId } = setup()
+    expect(tour.resume('orbit', true)).toBe(true)
+    expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 2, beat: 0, isStepDone: false, run: 1, isFirstTour: true, isResumed: true })
+    expect(unlock.isUnlocked()).toBe(true)
+    expect(tracked).toEqual([])
+    tour.next()
+    expect(stepId()).toBe('logo')
+    expect(tracked).toEqual([{ name: 'Tour step skipped', how: 'next', step: 'orbit', run: 'first' }, { name: 'Tour step reached', step: 'logo', run: 'first' }])
+  })
+
+  it('hears what the visitor does from there', () => {
+    const { tour, on, isDoneAfter } = setup()
+    tour.resume('orbit', false)
+    on.add('orbit')
+    expect(isDoneAfter({ type: 'pick', pick: 'knob' })).toBe(true)
+  })
+
+  it('reads how the microphone was answered on this page', () => {
+    const tour = new TourController({ storage: null, isLayerOn: () => true, readMic: () => 'granted' })
+    tour.resume('sound', true)
+    expect(tour.getSnapshot().mic).toBe('granted')
+  })
+
+  it('is refused for a step the tour doesn\'t have, and on a page that has had a tour', () => {
+    const { tour } = setup()
+    expect(tour.resume('nowhere' as TourStepId, true)).toBe(false)
+    expect(tour.getSnapshot().status).toBe('idle')
+    tour.restart()
+    expect(tour.resume('orbit', true)).toBe(false)
+    tour.skip()
+    tour.dismiss()
+    expect(tour.resume('orbit', true)).toBe(false)
+    expect(tour.getSnapshot().status).toBe('idle')
+  })
+
+  it('makes a tour started after it a replay from the first step', () => {
+    const { tour, stepId } = setup()
+    tour.resume('effects', true)
+    tour.restart()
+    expect(stepId()).toBe('sound')
+    expect(tour.getSnapshot()).toMatchObject({ run: 2, isFirstTour: false, isResumed: false })
+  })
+})
+
 describe('the bow out', () => {
   it('ends the save step once the look is saved, whether or not a sign-up asked for it', () => {
     [true, false].forEach((bowsOut) => {
