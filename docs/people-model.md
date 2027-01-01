@@ -71,7 +71,14 @@ The light one stays, or comes back, when:
 - it stays below 8 masks a second for 3 seconds (`PeopleRegions.judgeModel`). Auto quality waits for that before it lowers a tier;
 - the quality is set to Saver by hand, for as long as it is.
 
-The model in use goes on until the other has an outline. After the first two it stays light until the page is loaded again. If the light one fails, the large one stays.
+The model in use goes on until the other has an outline. If the light one fails, the large one stays.
+
+After the first two the large one is tried again (`PEOPLE_RETRY_*` in `quality.config.ts`):
+
+- 15 seconds after the light one took over, counted only while there are pictures to look at. Picking a higher quality by hand tries it at once. Auto's own steps up do not, since the try could undo the step.
+- One that was too slow runs out of sight first, beside the light one, which stays on screen. It takes over after 8 masks a second or more for 3 seconds, once it has warmed up. If it is still too slow it stops, and nothing on screen shows the try. The try counts as a load, so Auto does not take its hitches for a heavy scene.
+- One that failed starts again and takes over with its first outline. Only a failure that can clear is tried (a download, a worker that hung), not a machine without WebGPU. A preview tries too, and fails each time.
+- Each try that does not hold doubles the wait, up to 4 minutes. Once the large one has been in use for 30 seconds, the wait is 15 seconds again.
 
 - Its two files are part of the build, not in the bucket: webpack puts them in `public/people-model/`, named by their contents. The download is about 4 MB. They work on previews, and browsers keep them for a year, since a changed file has a new name (`vercel.json`). They are downloaded ahead of time before the large model's (`light-preload.ts`), except on data saver, mobile data, and where the large model is kept already.
 - It does not tell people apart: each patch of the mask counts as one person (`light-mask.ts`), so two who overlap are one until they part. Small patches are left out.

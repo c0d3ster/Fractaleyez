@@ -48,6 +48,8 @@ export type PeopleMaskModel = Pick<WorkerPersonMask, 'start' | 'stop' | 'getStat
   canLighten?: () => boolean
   preferLight?: (isPreferred: boolean) => void
   isSwitching?: () => boolean
+  tryFull?: () => void
+  isTrying?: () => boolean
   isLight?: () => boolean
 }
 
