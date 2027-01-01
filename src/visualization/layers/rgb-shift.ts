@@ -16,9 +16,9 @@ import { RgbShiftPass } from './rgb-shift-pass'
 // after the other effects, there only while the effect is on or fading out, so the kaleidoscope's mirrors, a shockwave and the glow get
 // copies too.
 
-/** How far the hardest hit throws the copies in quiet music, at the middle distance from the center, in screen heights (19 pixels at 1080p). */
-export const RGB_SHIFT_BEAT = 0.018
-/** The softest hit throws the copies this share of that, a slight shift (4 pixels at 1080p); the hardest throws them all of it. */
+/** How far the hardest hit throws the copies in quiet music, at the middle distance from the center, in screen heights (24 pixels at 1080p). */
+export const RGB_SHIFT_BEAT = 0.0225
+/** The softest hit throws the copies this share of that, a slight shift (5 pixels at 1080p); the hardest throws them all of it. */
 export const RGB_SHIFT_SOFTEST = 0.2
 /** Louder music throws every hit further: this much more per unit of the music's speed multiplier above 1, up to RGB_SHIFT_LOUDEST times as far. */
 export const RGB_SHIFT_PER_MUSIC = 0.2
@@ -28,7 +28,7 @@ export const RGB_SHIFT_PER_SPEED = 0.25
 export const RGB_SHIFT_FASTEST = 3
 /** A slower one throws them less far: this much less per unit of Speed below its default (0.7 times as far at Speed 0). */
 export const RGB_SHIFT_PER_SPEED_BELOW = 0.15
-/** Music and Speed together throw at most this many times as far (76 pixels at 1080p at the middle distance, for the hardest hit). */
+/** Music and Speed together throw at most this many times as far (97 pixels at 1080p at the middle distance, for the hardest hit). */
 export const RGB_SHIFT_FURTHEST = 4
 /** The copies are at full brightness while they are further out than this share of where their hit threw them, and fade out below it, so they are gone by the time they are back. */
 export const RGB_SHIFT_FADE_BELOW = 0.5
