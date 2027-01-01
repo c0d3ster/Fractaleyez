@@ -22,6 +22,32 @@
   min-width: 0;
 }
 
+/* The Out / In pill at the end of a group's name: the outline takes its shape, and it keeps its place on the line. */
+.people-group__head > .option-knobs--locked {
+  --premium-outline-radius: 999px;
+  flex: none;
+  /* The pill's own margin, outside the outline instead of in it. */
+  margin-top: .5rem;
+}
+
+.people-group__head > .option-knobs--locked .option-knobs__body {
+  display: flex;
+}
+
+.people-group__head > .option-knobs--locked .people-switch {
+  margin-top: 0;
+}
+
+/* The phone's pages end where their controls do, and would cut off an outline around them. */
+.menu-layer-page .option-knobs--locked {
+  --premium-outline-inset: 0px;
+}
+
+/* The logo's Reach comes straight under its outline chips, whose own outlines it would touch. */
+[data-logo-reach] > .option-knobs--locked {
+  margin-top: .5rem;
+}
+
 /* Locked from outside by a preview (lockAround.ts), which dims what it locks: that needs a box. */
 .option-knobs[inert] {
   display: block;

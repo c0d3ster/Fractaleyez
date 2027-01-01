@@ -20,7 +20,7 @@ import { LogoMotionChips, LogoTypeKnobs } from '../config/LogoConfigBody'
 import { FractalTypeKnobs, OrbitTypeKnobs } from '../config/TypeKnobs'
 import { usePreviewLocked } from '../presets/previewLock'
 import { useInert } from '../../utils/useInert'
-import { LogoOutlineControls, showsLogoOutlines } from '../config/LogoOutlineControls'
+import { LogoOutlineControls, LogoReachKnobs, showsLogoOutlines } from '../config/LogoOutlineControls'
 import { tourTarget } from '../../tour/tourTargets'
 import { isLiveClip } from '../../config/video.config'
 import { isFeatureEnabled } from '../../config/featureFlags'
@@ -116,6 +116,9 @@ const FractalShape = (): React.ReactElement => {
   )
 }
 
+const lockReach = (item: string, slider: React.ReactElement): React.ReactElement =>
+  (item === 'reach' ? <LogoReachKnobs>{slider}</LogoReachKnobs> : slider)
+
 /** Motion: the desktop's two pills (3D and Lean, or Lean and Cycle for a Bloom shape), then Size, Spin, Shake and the Outline Reach on the one slider, then the outline effects' chips. */
 const LogoMotion = (): React.ReactElement => {
   // The Outline Reach is on the one slider only where the outline effects show at all.
@@ -124,7 +127,7 @@ const LogoMotion = (): React.ReactElement => {
   return (
     <>
       <LogoMotionChips />
-      <OneSliderSection {...logoMotion} items={hasOutlines ? logoMotion.items : logoMotion.items.filter((item) => item !== 'reach')} />
+      <OneSliderSection {...logoMotion} items={hasOutlines ? logoMotion.items : logoMotion.items.filter((item) => item !== 'reach')} wrapSlider={lockReach} />
       <LogoOutlineControls withReach={false} />
     </>
   )

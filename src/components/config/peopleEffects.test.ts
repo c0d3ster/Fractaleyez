@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { configDefaults, PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
 import type { RegionsState } from '../../visualization/person-mask'
-import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, peopleDimmed, peopleNotice, pulsingOutlines, showsPeopleTab, trailChipText, trailClick, usesPeopleEffect } from './peopleEffects'
+import { FOLLOW_KEYS, FollowKey, followChipText, followClick, followDimmed, OUTLINE_KEYS, OutlineKey, outlineChipText, outlineClick, outlineOwners, peopleDimmed, peopleNotice, pulsingOutlines, showsPeopleTab, trailChipText, trailClick, usesPeopleEffect } from './peopleEffects'
 
 const withTrail = (trail: PeopleTrail): PeopleConfigSection => ({ ...configDefaults.people, trail: { ...configDefaults.people.trail, value: trail } })
 const state = (changes: Partial<RegionsState> = {}): RegionsState => ({ phase: 'off', percent: 0, message: null, usesCamera: false, ...changes })
@@ -23,6 +23,30 @@ describe('the People tab', () => {
 
   it('has everything off by default', () => {
     expect(usesPeopleEffect(configDefaults.people)).toBe(false)
+  })
+})
+
+describe('the outline effect a shared control answers to', () => {
+  const withOn = (...on: OutlineKey[]): PeopleConfigSection => {
+    const people = structuredClone(configDefaults.people)
+    on.forEach((key) => {
+      people[key].value = true
+    })
+    return people
+  }
+
+  it('is none while none is on, which leaves the control open', () => {
+    expect(outlineOwners(withOn())).toEqual({ direction: null, reach: null })
+  })
+
+  it('is a free one when there is one, so what it shares stays usable', () => {
+    expect(outlineOwners(withOn('contours', 'glow'))).toEqual({ direction: 'contours', reach: 'glow' })
+    expect(outlineOwners(withOn('glow'))).toEqual({ direction: null, reach: 'glow' })
+  })
+
+  it('is a premium one when only those read it', () => {
+    expect(outlineOwners(withOn('shockwave', 'disperse'))).toEqual({ direction: 'shockwave', reach: 'shockwave' })
+    expect(outlineOwners(withOn('disperse'))).toEqual({ direction: null, reach: 'disperse' })
   })
 })
 

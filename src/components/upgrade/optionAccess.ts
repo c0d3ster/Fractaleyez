@@ -11,7 +11,7 @@ export type OptionAccessInput = {
 }
 
 /** What a tour opens. A new group stays locked during it unless it is added here. */
-const TOUR_GROUPS: readonly OptionGroup[] = ['fractalType', 'orbitType', 'logoType', 'fractalShape']
+const TOUR_GROUPS: readonly OptionGroup[] = ['fractalType', 'orbitType', 'logoType', 'fractalShape', 'peopleTrail', 'peopleOutline', 'peopleFollow', 'logoOutline']
 
 /** The one rule for whether an option can be used. The server has its own for saves, which the tour doesn't change. */
 export const optionAccess = (group: OptionGroup, option: number | string, { entitlements, tourUnlocked, isSignedIn }: OptionAccessInput): OptionAccess => {

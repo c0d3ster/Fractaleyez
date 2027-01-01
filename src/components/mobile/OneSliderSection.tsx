@@ -20,7 +20,10 @@ import { getOrbitType, orbitKnobText, type OrbitKnob } from '../../visualization
 // clip; LayerPage.css), so it is never left faded.
 const BUTTON_MARGIN_PX = 56
 
-type OneSliderSectionProps = OneSliderSet
+type OneSliderSectionProps = OneSliderSet & {
+  /** Puts something around the large slider, by the setting it is for (a lock for one of them). */
+  wrapSlider?: (item: string, slider: React.ReactElement) => React.ReactElement
+}
 
 type SectionValues = Record<string, number>
 
@@ -35,7 +38,7 @@ const nameOf = (section: OneSliderSet['section'], item: string, orbitKind: numbe
   return section === 'orbit' ? orbitKnobText(getOrbitType(orbitKind), item, stored).name : stored.name
 }
 
-export const OneSliderSection = ({ section, items, label }: OneSliderSectionProps): React.ReactElement => {
+export const OneSliderSection = ({ section, items, label, wrapSlider }: OneSliderSectionProps): React.ReactElement => {
   const { updateConfigItem } = useConfigContext()
   // The setting picked last time this section was shown, so reopening the menu lands back on it.
   const [picked, setPicked] = useState<string | null>(() => rememberedSliderItem(section))
@@ -68,6 +71,7 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
     firstRef.current = false
   }, [selected])
 
+  const slider = <ConfigSectionItems name={section} only={[selected]} onChange={updateConfigItem} />
   return (
     <div className='one-slider' data-one-slider={section}>
       <div
@@ -94,7 +98,7 @@ export const OneSliderSection = ({ section, items, label }: OneSliderSectionProp
         ))}
       </div>
       <div className='sheet-slider' role='tabpanel'>
-        <ConfigSectionItems name={section} only={[selected]} onChange={updateConfigItem} />
+        {wrapSlider ? wrapSlider(selected, slider) : slider}
       </div>
     </div>
   )

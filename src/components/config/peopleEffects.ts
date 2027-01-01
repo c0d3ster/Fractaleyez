@@ -1,4 +1,5 @@
 import type { PeopleConfigSection, PeopleTrail } from '../../config/configDefaults'
+import { isFreeOption } from '../../config/freeOptions.config'
 import { usesOutlines } from '../../visualization/layers/plan'
 import type { RegionsState } from '../../visualization/person-mask'
 
@@ -15,6 +16,17 @@ export const usesPeopleEffect = (people: PeopleConfigSection): boolean =>
 /** The outline effects, in the order of their chips. Each is a switch, and they combine. */
 export const OUTLINE_KEYS = ['contours', 'shockwave', 'glow', 'disperse'] as const
 export type OutlineKey = typeof OUTLINE_KEYS[number]
+
+const ownerOf = (on: readonly OutlineKey[]): OutlineKey | null => on.find((key) => isFreeOption('peopleOutline', key)) ?? on[0] ?? null
+
+/**
+ * Which outline effect each of the controls they share answers to, for its lock (OptionKnobs): of the ones that are on and read it a free one
+ * first, since that keeps the control open on every plan. Null with none on. The people's and the logo's effects share their free list.
+ */
+export const outlineOwners = (effects: Pick<PeopleConfigSection, OutlineKey>): { direction: OutlineKey | null; reach: OutlineKey | null } => {
+  const on = OUTLINE_KEYS.filter((key) => effects[key].value)
+  return { direction: ownerOf(on.filter((key) => key === 'contours' || key === 'shockwave')), reach: ownerOf(on) }
+}
 
 type PeopleTabConditions = {
   flagOn: boolean
