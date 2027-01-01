@@ -26,9 +26,9 @@ export const RGB_SHIFT_FADE_MS = 250
 /** The three directions take this long to turn once. */
 export const RGB_SHIFT_TURN_MS = 14000
 /** A hit throws the copies out over this long (about two thirds of the way). */
-export const RGB_SHIFT_OUT_MS = 60
+export const RGB_SHIFT_OUT_MS = 30
 /** They come back in over this long (about two thirds of the way) at the default Speed: nearly gone within half a second, so the picture is sharp again before the next hit at most tempos. */
-export const RGB_SHIFT_BACK_MS = 300
+export const RGB_SHIFT_BACK_MS = 250
 /** Speed changes the way back by at most this factor either way: half as long on a fast visual, twice as long on a still one. */
 export const RGB_SHIFT_PACE_RANGE = 2
 /** Each unit of Rotation away from its default turns the directions this much faster or slower. */
