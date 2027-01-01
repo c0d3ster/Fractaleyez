@@ -224,7 +224,7 @@ describe('describeFeel', () => {
   })
 
   it('reads the defaults for what a preset does not store', () => {
-    expect(describeFeel({})).toBe('steady, glowing, swirling, shape-shifting, Rainbow colors')
+    expect(describeFeel({})).toBe('steady, glowing, shape-shifting, color-shifting, Rainbow colors')
   })
 
   it('names a slow, muted preset with no effects as such', () => {
