@@ -15,7 +15,7 @@ import { SaveForm } from './SaveForm'
 import { isRetry, oneAtATime } from './saveStepRules'
 import type { SpeechBubbleProps } from './SpeechBubble'
 
-const DEFAULT_NAME = 'My visual'
+export const DEFAULT_NAME = 'My visual'
 export const THIRD_EYE_REASON = 'Lucid and Third Eye keep every Type and effect open, ready to tweak and save.'
 
 export type SaveStep = {
@@ -88,21 +88,25 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
     if (isSignedIn) requestUpgrade(THIRD_EYE_REASON)
     else clerk.openSignIn()
   })
-  const leave = (): void => {
+  const leave = (name: string): void => {
     if (isSignedIn) {
       tourSave.putOff()
       // Not saved, so their own look comes back, as on a skip.
       lookBack.ask()
+    } else if (!previewLock.isLocked()) {
+      // The eye offers it once they have an account.
+      void keep(name, { isSigningUp: false })
     }
     tour.next()
   }
 
   const { result, isSaving } = tourSave
   const isTaken = presets.some(({ name }) => toLabel(name) === DEFAULT_NAME)
+  const initialName = isTaken ? freeName(DEFAULT_NAME, presets) : DEFAULT_NAME
   const form = (
     <SaveForm
       key={run}
-      initialName={isTaken ? freeName(DEFAULT_NAME, presets) : DEFAULT_NAME}
+      initialName={initialName}
       saveLabel={isSignedIn ? 'Save' : 'Create account and save'}
       leaveLabel='Not now'
       isSaving={isSaving || isBusy}
@@ -121,7 +125,7 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
   return {
     bubble: isSheetOpen
       ? { primary: undefined, onSkip: undefined }
-      : { primary: { label: 'Save it', onClick: reopen }, skipLabel: 'Not now', onSkip: leave },
+      : { primary: { label: 'Save it', onClick: reopen }, skipLabel: 'Not now', onSkip: () => leave(initialName) },
     sheet: (
       <BottomSheet open={isSheetOpen} onClose={() => setIsSheetOpen(false)} label='Save your visual' head={<span className='save-sheet__title'>Save your visual</span>} className='save-sheet'>
         {form}

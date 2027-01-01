@@ -7,6 +7,8 @@ import { ConfigSnapshot, PresetRetrieveEvent, PresetMeta, PackMeta } from '../co
 import { resolveUserName } from '../../utils/userReference'
 import { presetsForViewer } from './guestPresets'
 import { PresetPicture } from './PresetPicture'
+import { tourTarget } from '../../tour/tourTargets'
+import { usePresetSpotlight } from './presetSpotlight'
 import { pageOf, savedPreset } from './savedPreset'
 import { usePremiumTrial } from './usePremiumTrial'
 import { PremiumTrialModal } from './PremiumTrialModal'
@@ -18,13 +20,13 @@ import { describeFeel, describeLayers, describePack, type LayerSummary, packLaye
 
 export type PresetSelection = { name: string; label: string; pack: string; isOwn: boolean; isBuiltIn?: boolean }
 
+/** How long a preset that was just saved stays lit in the list. */
+const SAVED_FLASH_MS = 1800
+
 const premiumPackReason = (packName: string): string =>
   `${packName} is a premium pack. Lucid and Third Eye include every built-in premium pack.`
 
 /** Every pack a preset is listed under; a preset can be in several. */
-/** How long a preset that was just saved stays lit in the list. */
-const SAVED_FLASH_MS = 1800
-
 const packsOf = ({ pack, packs }: PresetMeta): string[] => (packs?.length ? packs : pack ? [pack] : [])
 
 type PresetsProps = {
@@ -101,10 +103,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   // preset that lands on a later page is not taken for lost.
   const listedBefore = useRef<typeof presets | null>(null)
   const [justSaved, setJustSaved] = useState<string | null>(null)
-  useEffect(() => {
-    const saved = savedPreset(listedBefore.current, presets)
-    listedBefore.current = presets
-    if (!saved) return
+  const showSaved = (saved: PresetMeta): void => {
     const pack = activePack === 'All' || packsOf(saved).includes(activePack) ? activePack : 'All'
     const shown = pack === 'All' ? presets : presets.filter((preset) => packsOf(preset).includes(pack))
     if (pack !== activePack) {
@@ -114,8 +113,19 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
     }
     setPage(pageOf(shown.indexOf(saved), itemsPerPage))
     setJustSaved(saved.id ?? saved.name)
+  }
+  useEffect(() => {
+    const saved = savedPreset(listedBefore.current, presets)
+    listedBefore.current = presets
+    if (saved) showSaved(saved)
     // Only the preset list changing is a save: the pack or the page changing later must not send the list back here.
   }, [presets])
+  const spotlight = usePresetSpotlight()
+  const spotlit = spotlight === null ? undefined : presets.find(({ id }) => id === spotlight)
+  useEffect(() => {
+    if (spotlit) showSaved(spotlit)
+    // Once, as soon as it is listed: after that the visitor can turn the page.
+  }, [spotlit?.id])
   useEffect(() => {
     if (justSaved === null) return
     // In the one long list (the mobile sheet) it is scrolled to instead of paged to.
@@ -239,6 +249,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
                     className={`preset-item${isPremium ? ' preset-item--premium' : ''}${justSaved === (id ?? name) ? ' preset-item--saved' : ''}`}
                     data-name={name}
                     data-id={id ?? ''}
+                    {...(preset === spotlit && tourTarget('saved-preset'))}
                     onClick={() => handlePresetClick(preset, event)}
                     {...info(summary?.text || resolveUserName(label, userName), summary && {
                       layers: summary.layers.map(({ layer }) => layer),

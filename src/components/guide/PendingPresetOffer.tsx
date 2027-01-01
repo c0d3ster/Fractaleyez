@@ -12,11 +12,12 @@ import { SaveForm } from './SaveForm'
 import type { SpeechBubbleProps } from './SpeechBubble'
 import { useDialogOpen } from './useDialogOpen'
 import { THIRD_EYE_REASON } from './useSaveStep'
+import { useShowSavedPreset } from './useShowSavedPreset'
 import { useVisualUp } from './useVisualUp'
 import './TourNudge.css'
 
-/** On, or on its parting line or bow out, which have the eye. */
-const hasTourUp = (): boolean => ['active', 'skipped', 'bowOut'].includes(tour.getSnapshot().status)
+/** On, or on its parting line, closing or bow out, which have the eye. */
+const hasTourUp = (): boolean => ['active', 'skipped', 'closing', 'bowOut'].includes(tour.getSnapshot().status)
 
 const wakeUp = (guide: EyeGuideHandle | null): void => guide?.awaken()
 
@@ -71,6 +72,8 @@ export const PendingPresetOffer = (): React.ReactElement | null => {
   const { requestUpgrade } = useUpgrade()
   const pending = useSyncExternalStore(pendingPreset.subscribe, pendingPreset.read)
   const hasTour = useSyncExternalStore(tour.subscribe, hasTourUp)
+
+  useShowSavedPreset()
 
   const answered = useRef(result)
   useEffect(() => {

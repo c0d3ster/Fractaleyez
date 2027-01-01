@@ -40,7 +40,7 @@ describe('TourController', () => {
     expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 0, beat: 0, isStepDone: false })
   })
 
-  it('goes through every step in order with Next, bows out, and is then done', () => {
+  it('goes through every step in order with Next, closes, bows out, and is then done', () => {
     const { tour, stepId } = setup()
     tour.restart()
     const seen: TourStepId[] = []
@@ -50,9 +50,11 @@ describe('TourController', () => {
     }
     expect(seen).toEqual(['sound', 'fractal', 'orbit', 'logo', 'video', 'layers', 'effects', 'steering', 'setup', 'save'])
     expect(seen).toHaveLength(tour.stepCount)
-    expect(tour.getSnapshot()).toMatchObject({ status: 'bowOut', stepIndex: 0, beat: 0, isStepDone: false })
+    expect(tour.getSnapshot()).toMatchObject({ status: 'closing', stepIndex: 0, beat: 0, isStepDone: false })
     tour.next()
     tour.skip()
+    expect(tour.getSnapshot().status).toBe('closing')
+    tour.finishClosing()
     expect(tour.getSnapshot().status).toBe('bowOut')
     tour.finishBowOut()
     expect(tour.getSnapshot().status).toBe('done')
@@ -190,8 +192,29 @@ describe('the bow out', () => {
       const { tour, goTo } = setup()
       goTo('save')
       tour.finishSave(bowsOut)
-      expect(tour.getSnapshot().status).toBe('bowOut')
+      expect(tour.getSnapshot()).toMatchObject({ status: 'closing', isSaved: true })
     })
+  })
+
+  it('knows when the look was not saved, also after a tour that was', () => {
+    const { tour, goTo } = setup()
+    goTo('save')
+    tour.finishSave(false)
+    tour.restart()
+    goTo('save')
+    tour.next()
+    expect(tour.getSnapshot()).toMatchObject({ status: 'closing', isSaved: false })
+  })
+
+  it('starts the closing over when a sign-up from it saves the look, once', () => {
+    const { tour, goTo } = setup()
+    goTo('save')
+    tour.next()
+    tour.finishSave(true)
+    expect(tour.getSnapshot()).toMatchObject({ status: 'closing', isSaved: true })
+    const before = tour.getSnapshot()
+    tour.finishSave(true)
+    expect(tour.getSnapshot()).toBe(before)
   })
 
   it('plays without a tour on the page a sign-up came back to, and only for one', () => {
@@ -199,7 +222,7 @@ describe('the bow out', () => {
     tour.finishSave(false)
     expect(tour.getSnapshot().status).toBe('idle')
     tour.finishSave(true)
-    expect(tour.getSnapshot()).toMatchObject({ status: 'bowOut', run: 0 })
+    expect(tour.getSnapshot()).toMatchObject({ status: 'closing', run: 0 })
   })
 
   it('does not cut off a tour that is on another step, or the parting line', () => {
@@ -217,6 +240,7 @@ describe('the bow out', () => {
     const { tour, goTo } = setup()
     goTo('save')
     tour.next()
+    tour.finishClosing()
     tour.finishBowOut()
     tour.finishSave(true)
     expect(tour.getSnapshot().status).toBe('done')
@@ -232,6 +256,7 @@ describe('the bow out', () => {
     goTo('save')
     tour.next()
     tour.restart()
+    tour.finishClosing()
     tour.finishBowOut()
     expect(tour.getSnapshot()).toMatchObject({ status: 'active', stepIndex: 0 })
   })
@@ -303,7 +328,7 @@ describe('the premium options\' unlock', () => {
     }
     expect(unlock.isUnlocked()).toBe(true)
     tour.next()
-    expect(tour.getSnapshot().status).toBe('bowOut')
+    expect(tour.getSnapshot().status).toBe('closing')
     expect(unlock.isUnlocked()).toBe(false)
   })
 

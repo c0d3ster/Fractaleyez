@@ -5,7 +5,7 @@ import { hasType, isTypeOn } from '../../config/layerStack'
 import type { TourSnapshot } from '../../tour'
 import { stepAdvance } from '../../tour/stepAdvance'
 import { frontLayerOf, hintOf, menuHintOf, menuTrailOf, offLineOf, partOf, textOf, trailOf } from '../../tour/tourPlaces'
-import type { MenuPage, StepMenu, TourShell } from '../../tour/tourSteps'
+import type { MenuPage, StepMenu, TourShell, TourStep } from '../../tour/tourSteps'
 import type { TourTarget } from '../../tour/tourTargets'
 import { useMobileShell } from '../../utils/useMobileShell'
 import { useConfigSelector } from '../config/context/useConfigSelector'
@@ -38,6 +38,9 @@ export type StepSpot = {
   away: FoundTarget['away']
 }
 
+/** What the eye needs to know of a step to find its place, also of one that isn't the tour's own (closing.ts). */
+export type PlacedStep = Pick<TourSnapshot, 'status' | 'beat' | 'run'> & { step: Pick<TourStep, 'layer' | 'parts' | 'menu' | 'closesSheet'> & { id: string } }
+
 type Anchor = { target: TourTarget; rect: Rect }
 
 type StepPlaceView = {
@@ -64,7 +67,7 @@ const findSpot = (names: readonly TourTarget[], viewport: Rect): (FoundTarget & 
  * Opens the menu where the step is, and says what to outline, what the eye goes beside and what it says. Only the start of a step, or a Next
  * within it, folds anything. When the step asks for its next part the menu goes to the tab that part is under, and scrolls to it.
  */
-export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
+export const useStepPlace = (snapshot: PlacedStep): StepPlaceView => {
   const { status, step, beat, run } = snapshot
   const isPhone = useMobileShell()
   const shell: TourShell = isPhone ? 'sheet' : 'sidebar'
@@ -98,7 +101,7 @@ export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
     if (!openKey) return undefined
     if (page) {
       if (shell === 'sheet') openMenu(page)
-      else if (isFollowUp && page !== 'layers') unfoldSection(page)
+      else if (isFollowUp && page !== 'layers' && page !== 'presets') unfoldSection(page)
       else openSidebar(page)
       if (layer && firstSubTab) showSubTab(layer, firstSubTab)
     }

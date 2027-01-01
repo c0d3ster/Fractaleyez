@@ -8,10 +8,11 @@ import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, type TourSte
 export const TOUR_TAKEN_KEY = 'tourTaken'
 
 /**
- * idle: no tour. active: on a step. skipped: over early, the eye's parting line is up until `dismiss`. bowOut: past the last step, the eye
- * says goodbye and goes back into the logo until `finishBowOut`. done: free play after that.
+ * idle: no tour. active: on a step. skipped: over early, the eye's parting line is up until `dismiss`. closing: past the last step, the eye
+ * shows where the saved look and the account are until `finishClosing`. bowOut: it says goodbye and goes back into the logo until
+ * `finishBowOut`. done: free play after that.
  */
-export type TourStatus = 'idle' | 'active' | 'skipped' | 'bowOut' | 'done'
+export type TourStatus = 'idle' | 'active' | 'skipped' | 'closing' | 'bowOut' | 'done'
 
 export type TourSnapshot = {
   status: TourStatus
@@ -30,6 +31,8 @@ export type TourSnapshot = {
   isFirstTour: boolean
   /** Picked back up after a reload (`resume`), on the look the visitor had made, instead of started from the first step. */
   isResumed: boolean
+  /** From the closing on: whether the look is in an account. */
+  isSaved: boolean
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
@@ -58,7 +61,7 @@ export class TourController {
   private stopEvents: (() => void) | null = null
 
   constructor(private readonly deps: TourControllerDeps) {
-    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, progress: NO_PROGRESS, mic: null, run: 0, isFirstTour: false, isResumed: false }
+    this.snapshot = { status: 'idle', stepIndex: 0, step: this.stepAt(0), beat: 0, isStepDone: false, progress: NO_PROGRESS, mic: null, run: 0, isFirstTour: false, isResumed: false, isSaved: false }
   }
 
   get stepCount(): number {
@@ -94,7 +97,7 @@ export class TourController {
     return true
   }
 
-  /** The next step, or the bow out after the last one. A part that is only read (the layers step's) goes on to the step's next one first. */
+  /** The next step, or the closing after the last one. A part that is only read (the layers step's) goes on to the step's next one first. */
   next = (): void => {
     const { status, stepIndex, step: { parts }, beat } = this.snapshot
     if (status !== 'active') return
@@ -124,6 +127,7 @@ export class TourController {
   giveUp = (): void => {
     if (this.snapshot.status === 'active') this.update({ status: 'skipped' })
     this.dismiss()
+    this.finishClosing()
     this.finishBowOut()
   }
 
@@ -133,16 +137,26 @@ export class TourController {
   }
 
   /**
-   * The look from the save step is in an account. On that step this ends the tour. `bowsOut` is for a sign-up that left the page and came
+   * The look from the save step is in an account. On that step this ends the tour, and a sign-up from the
+   * closing starts that over. `bowsOut` is for a sign-up that left the page and came
    * back to one with no tour on it: the eye still says goodbye there. A page that ran a tour has had its ending, so a save that lands later
    * says no second goodbye.
    */
   finishSave = (bowsOut: boolean): void => {
-    const { status, step, run } = this.snapshot
+    const { status, step, run, isSaved } = this.snapshot
+    if (status === 'closing' && !isSaved) {
+      this.close(true)
+      return
+    }
     const isOnSaveStep = status === 'active' && step.id === 'save'
     if (!isOnSaveStep && !(bowsOut && status === 'idle' && run === 0)) return
     this.deps.track?.({ name: 'Tour step completed', step: 'save', ...(isOnSaveStep && { run: this.runKind() }) })
-    this.bowOut()
+    this.close(true)
+  }
+
+  /** Everything was shown: the eye says goodbye. */
+  finishClosing = (): void => {
+    if (this.snapshot.status === 'closing') this.update({ status: 'bowOut' })
   }
 
   /** The eye is back in the logo. */
@@ -176,11 +190,11 @@ export class TourController {
 
   private nextStep = (stepIndex: number): void => {
     if (stepIndex + 1 < TOUR_STEPS.length) this.enterStep(stepIndex + 1)
-    else this.bowOut()
+    else this.close(false)
   }
 
   /** Nothing of the last step is left behind it. */
-  private bowOut = (): void => this.enterStep(0, { status: 'bowOut' })
+  private close = (isSaved: boolean): void => this.enterStep(0, { status: 'closing', isSaved })
 
   private enterStep = (stepIndex: number, changes: Partial<TourSnapshot> = {}, isReported = true): void => {
     this.update({ ...changes, stepIndex, step: this.stepAt(stepIndex), beat: 0, isStepDone: false, progress: NO_PROGRESS })

@@ -14,7 +14,7 @@ export type PartOffer = {
 const isOffered = ({ needsPeople }: StepPart, { hasPeople }: PartOffer): boolean => !needsPeople || hasPeople
 
 /** The part a step is on. */
-export const partOf = ({ step: { parts }, beat }: Pick<TourSnapshot, 'step' | 'beat'>): StepPart => parts[beat] ?? parts[0]
+export const partOf = ({ step: { parts }, beat }: { step: Pick<TourSnapshot['step'], 'parts'>; beat: number }): StepPart => parts[beat] ?? parts[0]
 
 /** The part a step should be on: the first that wasn't done, and once the step's task is, the extra. It stays where it is with none left. */
 export const wantedBeat = ({ step: { parts }, beat, progress, isStepDone }: Pick<TourSnapshot, 'step' | 'beat' | 'progress' | 'isStepDone'>, offer: PartOffer): number => {

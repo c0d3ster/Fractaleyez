@@ -4,6 +4,7 @@ import { SignInButton, UserButton, useUser } from '@clerk/clerk-react'
 import './TopBar.css'
 
 import { startTour } from '../../tour'
+import { tourTarget } from '../../tour/tourTargets'
 import { useCanTakeTour } from '../guide'
 import { TourIcon } from './TourIcon'
 import { PROFILE_PAGES } from '../settings/profilePages'
@@ -65,23 +66,27 @@ export const TopBar = (): React.ReactElement => {
       <div className={contentClasses}>
         {isLoaded && (
           isSignedIn
-            ? <UserButton appearance={{ elements: { avatarBox: { width: 56, height: 56 } } }}>
-              {PROFILE_PAGES.map(({ label, url, Icon, Page }) => (
-                <UserButton.UserProfilePage key={url} label={label} url={url} labelIcon={<Icon />}>
-                  <Page />
-                </UserButton.UserProfilePage>
-              ))}
-              {canTakeTour && (
-                <UserButton.MenuItems>
-                  <UserButton.Action label='Take the tour' labelIcon={<TourIcon />} onClick={startTour} />
-                </UserButton.MenuItems>
-              )}
-            </UserButton>
+            ? (
+              <div {...tourTarget('account')}>
+                <UserButton appearance={{ elements: { avatarBox: { width: 56, height: 56 } } }}>
+                  {PROFILE_PAGES.map(({ label, url, Icon, Page }) => (
+                    <UserButton.UserProfilePage key={url} label={label} url={url} labelIcon={<Icon />}>
+                      <Page />
+                    </UserButton.UserProfilePage>
+                  ))}
+                  {canTakeTour && (
+                    <UserButton.MenuItems>
+                      <UserButton.Action label='Take the tour' labelIcon={<TourIcon />} onClick={startTour} />
+                    </UserButton.MenuItems>
+                  )}
+                </UserButton>
+              </div>
+            )
             : (
               <>
                 {canTakeTour && <button type='button' className='topbar-signin-btn' onClick={startTour}>Take the tour</button>}
                 <SignInButton mode='modal'>
-                  <button className='topbar-signin-btn'>Sign In</button>
+                  <button className='topbar-signin-btn' {...tourTarget('account')}>Sign In</button>
                 </SignInButton>
               </>
             )

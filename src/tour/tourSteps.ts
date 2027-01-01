@@ -83,7 +83,7 @@ export type StepPart = {
 }
 
 /** What the tour opens: a section of the sidebar, or a page of the menu sheet. */
-export type MenuPage = 'layers' | 'user' | 'color' | 'effects' | LayerType
+export type MenuPage = 'presets' | 'layers' | 'user' | 'color' | 'effects' | LayerType
 
 /** Where a step that isn't about one layer is in the menu. */
 export type StepMenu = {
@@ -201,7 +201,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
     ...layerStep('fractal', hasShape),
     name: 'Fractal',
     parts: [
-      { line: 'Pick a Type that calls to you.', target: 'types-fractal', subTabs: { sheet: 'type' }, isOver: hasPicked('fractalType') },
+      {
+        line: 'Pick a Type that calls to you.',
+        hint: 'Scroll to see more.',
+        // A phone shows every Type at once.
+        onPhone: { hint: '' },
+        target: 'types-fractal',
+        subTabs: { sheet: 'type' },
+        isOver: hasPicked('fractalType'),
+      },
       { line: 'Now pick a shape.', target: 'shapes', subTabs: { sheet: 'shape' }, isOver: hasShape },
       { line: 'Drag Morph to glide between shapes, or drag in the pad to find your own.', target: 'morph', subTabs: { sheet: 'shape' }, isOver: hasPicked('glide'), isExtra: true },
     ],

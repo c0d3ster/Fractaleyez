@@ -41,6 +41,12 @@
   pointer-events: none;
 }
 
+/* The tour's eye points at it. */
+html[data-tour-spot='account'] .mobile-badge {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .mobile-bar {
   position: fixed;
   left: 0;
