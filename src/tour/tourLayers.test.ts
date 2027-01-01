@@ -248,6 +248,57 @@ describe('the tour\'s layers', () => {
   })
 })
 
+describe('a tour picked up after a reload', () => {
+  /** The page as it boots on the look kept at the reload. */
+  const reloaded = (make: (config: AppConfig) => AppConfig, isPhone = false) => {
+    const kept: Record<string, unknown> = JSON.parse(JSON.stringify(toStoredConfig(make(fresh()))))
+    return setup({ isPhone, config: readPreset(kept).config })
+  }
+  const onlyOn = (...shown: LayerType[]) => (config: AppConfig): AppConfig =>
+    ({ ...config, layers: TYPES.reduce((layers, type) => setEnabledInStack(layers, type, shown.includes(type)), config.layers) })
+
+  it('leaves the layers, the Sway and the effects as the visitor had them', () => {
+    const { tour, getConfig, on, heard } = reloaded((config) => ({
+      ...onlyOn('logo', 'fractal')(config),
+      user: { ...config.user, sway: { ...config.user.sway, value: 0.25 } },
+      effects: { ...config.effects, glow: { ...config.effects.glow, value: true } },
+    }))
+    const before = getConfig()
+    tour.resume('orbit', true)
+    expect(getConfig()).toBe(before)
+    expect(on()).toEqual(['fractal', 'logo'])
+    expect(heard).toEqual([])
+  })
+
+  it('still sets the step up: its layer on a phone, and the effects off for the effects step', () => {
+    const phone = reloaded(onlyOn('logo', 'fractal'), true)
+    phone.tour.resume('orbit', true)
+    expect(phone.on()).toEqual(['fractal', 'orbit', 'logo'])
+    expect(phone.heard).toEqual([])
+
+    const effects = reloaded((config) => ({ ...config, effects: { ...config.effects, glow: { ...config.effects.glow, value: true } } }))
+    effects.tour.resume('effects', true)
+    expect(ALL_EFFECT_KEYS.filter((effect) => effects.getConfig().effects[effect].value)).toEqual([])
+  })
+
+  it('dims around the step\'s layer, and goes on as any tour', () => {
+    const { tour, dims, on } = reloaded(onlyOn('logo', 'fractal'), true)
+    tour.resume('orbit', true)
+    expect(dims().orbit).toBe(1)
+    expect(dims().fractal).toBeCloseTo(DIMMED)
+    tour.next()
+    expect(on()).toEqual(['fractal', 'orbit', 'logo'])
+    expect(dims().logo).toBe(1)
+  })
+
+  it('starts from the logo alone again when the tour is taken from the start', () => {
+    const { tour, on } = reloaded(onlyOn('logo', 'fractal', 'orbit'))
+    tour.resume('logo', true)
+    tour.restart()
+    expect(on()).toEqual(['logo'])
+  })
+})
+
 describe('the tour\'s dimming', () => {
   const ALL = { fractal: 1, orbit: 1, logo: 1, video: 1 }
 

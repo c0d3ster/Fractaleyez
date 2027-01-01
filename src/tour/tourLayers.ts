@@ -53,7 +53,7 @@ export class TourLayers<Look> {
     private readonly events: Pick<TourEvents, 'mute'>,
   ) {}
 
-  follow = ({ status, run, stepIndex, step }: TourSnapshot): void => {
+  follow = ({ status, run, stepIndex, step, isResumed }: TourSnapshot): void => {
     this.dimming.setFocus(status === 'active' ? step.layer ?? null : null)
     this.isActive = status === 'active'
     if (!this.isActive) {
@@ -70,10 +70,13 @@ export class TourLayers<Look> {
     if (isStart) {
       // Started over halfway, the look to come back to is still the one from before the tour.
       this.look ??= this.host.saveLook()
-      this.showOnly(FIRST_LAYER)
-      // After the layers: a change of theirs would drop it while it is still queued.
-      this.events.mute(this.host.raiseSway)
-      this.events.mute(this.host.calmEffects)
+      // Picked up after a reload, the page is already on what the visitor had made of these.
+      if (!isResumed) {
+        this.showOnly(FIRST_LAYER)
+        // After the layers: a change of theirs would drop it while it is still queued.
+        this.events.mute(this.host.raiseSway)
+        this.events.mute(this.host.calmEffects)
+      }
     }
     const { layer, clearsEffects, showsPerson } = step
     const turnsOn = layer !== undefined && this.host.turnsLayersOn() ? layer : null

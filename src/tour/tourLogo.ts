@@ -7,7 +7,8 @@ export type TourLogoDeps = {
 
 /**
  * The one logo a visitor without an account may upload on a tour, during its Logo step. It shows from an address that only lasts for this
- * page. The save step keeps the image itself with the pending preset (utils/tourLogoStore.ts), since a reload ends the tour anyway.
+ * page. The save step keeps the image itself with the pending preset (utils/tourLogoStore.ts); before that a reload loses it, and the
+ * tour goes on with the logo it had (tour.ts).
  */
 export class TourLogo {
   private readonly listeners = new Set<() => void>()
