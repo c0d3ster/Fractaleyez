@@ -35,12 +35,12 @@ describe('LoaderProgress', () => {
 describe('letterLook', () => {
   it('starts large, dim and blurred, spread out from the middle', () => {
     const [first, middle, last] = [0, 5, 10].map((index) => letterLook(0, index, COUNT))
-    expect(middle).toEqual({ offsetEm: 0, scale: 1.6, blurPx: 10.5, opacity: 0.4 })
+    expect(middle).toEqual({ offsetEm: 0, scale: 1.6, blurPx: 24, opacity: 0.05 })
     expect(first?.offsetEm).toBe(-(last?.offsetEm ?? 0))
   })
 
-  it('is sharp from a third of the way, while the letters are still drawing together', () => {
-    const { blurPx, offsetEm } = letterLook(0.35, 10, COUNT)
+  it('is sharp from halfway, while the letters are still drawing together', () => {
+    const { blurPx, offsetEm } = letterLook(0.5, 10, COUNT)
     expect(blurPx).toBe(0)
     expect(offsetEm).toBeGreaterThan(0.5)
   })

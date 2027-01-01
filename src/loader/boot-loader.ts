@@ -152,6 +152,7 @@ export class BootLoader {
   private status!: HTMLDivElement
   private letters: HTMLSpanElement[] = []
   private hold: RegionsHold | null = null
+  private titleIn: Promise<void> = Promise.resolve()
   private landing: Landing | null = null
   private readonly landingListeners = new Set<() => void>()
   private readonly progress = new LoaderProgress()
@@ -181,6 +182,9 @@ export class BootLoader {
   /** Whether the landing is up, from its loading to the answer to the guide's welcome. */
   isLanding = (): boolean => this.landing !== null && this.landing.getPhase() !== 'leaving'
 
+  /** Resolves once the landing's title is in focus, at once without a landing. Mounting the UI during it would make it stutter. */
+  whenTitleIn = (): Promise<void> => this.titleIn
+
   /** Runs `listener` when the landing goes away, or now when there is none. Returns the unsubscribe. */
   afterLanding = (listener: () => void): (() => void) => {
     if (!this.isLanding()) {
@@ -208,9 +212,10 @@ export class BootLoader {
     this.draw(this.lastFrameAt)
     document.body.appendChild(this.root)
     const title = landing ? this.playTitle() : Promise.resolve()
+    this.titleIn = title
     if (landing) {
       void Promise.all([title, startupTimeline.reached('meaningful')])
-        .then(() => Promise.race([afterStartup().then(untilSmooth), wait(UI_WAIT_MS)]))
+        .then(() => Promise.race([startupTimeline.reached('ui').then(afterStartup).then(untilSmooth), wait(UI_WAIT_MS)]))
         .then(this.veil)
     }
     this.hold = source ? peopleRegions.hold(source, clips) : null

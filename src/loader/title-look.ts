@@ -1,7 +1,7 @@
-const SHARP_AT = 0.35
-const BRIGHT_AT = 0.4
-const START_BLUR_PX = 10.5
-const START_OPACITY = 0.4
+const SHARP_AT = 0.5
+const BRIGHT_AT = 0.55
+const START_BLUR_PX = 24
+const START_OPACITY = 0.05
 const START_SPREAD_EM = 1.1
 const START_GROWTH = 0.6
 
@@ -15,7 +15,7 @@ const KEYFRAMES = 28
 
 /**
  * How a letter of the title looks at a point of the loading (0 to 1): it starts large, dim, blurred and past the edges, and zooms into focus.
- * It is sharp and bright early on, and the letters keep drawing together to the end, so the title is the progress bar.
+ * It is sharp and bright from about halfway, and the letters keep drawing together to the end, so the title is the progress bar.
  */
 export const letterLook = (progress: number, index: number, count: number): LetterLook => {
   const spread = (1 - progress) ** 2.2
