@@ -79,6 +79,11 @@ export class PeopleFinder {
 
   isSwitching = (): boolean => this.model.isSwitching?.() ?? false
 
+  /** Tries a large model that was too slow or failed again now, instead of after its wait. */
+  tryFull = (): void => this.model.tryFull?.()
+
+  isTrying = (): boolean => this.model.isTrying?.() ?? false
+
   isLight = (): boolean => this.model.isLight?.() ?? false
 
   prepareOffline = (): Promise<boolean> => this.model.prepareOffline()

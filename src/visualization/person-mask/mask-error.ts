@@ -22,6 +22,12 @@ export const MASK_FAILURES = [
 
 export type MaskFailure = typeof MASK_FAILURES[number]
 
+// The others come from this GPU or this build, so they fail the same way every time.
+const CLEARING = new Set<MaskFailure>(['download', 'model', 'device-lost', 'worker', 'timeout'])
+
+/** Whether trying again can work. */
+export const canFailureClear = (reason: MaskFailure): boolean => CLEARING.has(reason)
+
 /** An error that knows which failure it is. */
 export class MaskError extends Error {
   constructor(readonly reason: MaskFailure, message: string) {

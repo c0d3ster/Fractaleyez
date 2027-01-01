@@ -128,6 +128,15 @@ export const AUTO_VIDEO_DROP_LIMIT = 0.03
 export const AUTO_MASK_SLOW_PER_S = 8
 export const AUTO_MASK_GOOD_PER_S = 12
 
+// The large people model, once too slow or failed, is tried again after this long. Each try it does not hold doubles the wait, up to the
+// max, and once it has been the one in use for `PEOPLE_RETRY_HOLD_MS` the wait is back to the base.
+export const PEOPLE_RETRY_BASE_MS = AUTO_RETRY_BASE_MS
+export const PEOPLE_RETRY_MAX_MS = AUTO_RETRY_MAX_MS
+export const PEOPLE_RETRY_HOLD_MS = 30000
+// One that was too slow is tried out of sight, beside the light one, and takes over only after `AUTO_MASK_SLOW_PER_S` masks a second or
+// more for this long.
+export const PEOPLE_TRIAL_MS = AUTO_SLOW_FOR_MS
+
 /** How Auto's cost estimate sees the scene; mirrors the parts of `window.config` that set how heavy it is. */
 export type SceneCostInputs = {
   fractal: boolean

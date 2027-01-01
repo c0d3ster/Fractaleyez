@@ -2,14 +2,14 @@ import * as THREE from 'three'
 
 import { clipOutlinesUrl } from '../../config/video.config'
 import { isPhone } from '../../utils/isPhone'
-import { AUTO_MASK_SLOW_PER_S, AUTO_SLOW_FOR_MS } from '../../config/quality.config'
+import { AUTO_MASK_SLOW_PER_S, AUTO_SLOW_FOR_MS, QUALITY_TIERS, QualityTier } from '../../config/quality.config'
 import { cameraSource, CameraSource } from '../camera-source'
 import { stepOpacity } from '../layers/fade'
 import { loadTracker } from '../load-tracker'
 import { perfProbe } from '../perf'
 import { qualityController } from '../quality-controller'
 import { CameraCapture, CameraPicture } from './camera-capture'
-import type { MaskFailure } from './mask-error'
+import { canFailureClear, MaskFailure } from './mask-error'
 import { MaskRate } from './mask-rate'
 import type { Mask, PersonShape } from './masks'
 import { preloadLightModel } from './light-preload'
@@ -106,8 +106,6 @@ const FAILURES: Partial<Record<MaskFailure, string>> = {
   'no-address': 'The people model is not set up on this site',
   download: 'The people model did not download',
 }
-// The others come from this GPU or this build, so they fail the same way every time.
-const RETRYABLE = new Set<MaskFailure>(['download', 'model', 'device-lost', 'worker', 'timeout'])
 
 type PeopleRegionsOptions = {
   mask?: PeopleMaskModel
@@ -117,6 +115,8 @@ type PeopleRegionsOptions = {
   now?: () => number
   /** Whether the viewer wants the light model where the large one would run, too. */
   prefersLight?: () => boolean
+  /** The quality the viewer picked by hand, or null on Auto. Picking a higher one tries a large model that was too slow again at once. */
+  pickedTier?: () => QualityTier | null
 }
 
 /**
@@ -153,18 +153,23 @@ export class PeopleRegions {
   private readonly holds = new Set<{ targets: readonly PeopleTarget[]; settle: () => void }>()
   private cameraWaitMs = 0
   private readonly prefersLight: () => boolean
+  private readonly pickedTier: () => QualityTier | null
+  private lastPicked: QualityTier | null = null
+  // Ends the load that a trial of the large model counts as, so Auto does not take its hitches for a heavy scene.
+  private endTrialLoad: (() => void) | null = null
   // How long the large model has been too slow, without a break.
   private slowMs = 0
   private wasLight = false
   // Kept while the camera is only being retried, so the failure does not blink away every couple of seconds.
   private cameraError: string | null = null
 
-  constructor({ mask = new WorkerPersonMask(), saved, camera = cameraSource, now = () => performance.now(), prefersLight = () => false }: PeopleRegionsOptions = {}) {
+  constructor({ mask = new WorkerPersonMask(), saved, camera = cameraSource, now = () => performance.now(), prefersLight = () => false, pickedTier = () => null }: PeopleRegionsOptions = {}) {
     this.mask = new PeopleFinder(mask, saved)
     this.camera = camera
     this.capture = new CameraCapture(camera)
     this.now = now
     this.prefersLight = prefersLight
+    this.pickedTier = pickedTier
     this.picture.generateMipmaps = false
   }
 
@@ -255,6 +260,7 @@ export class PeopleRegions {
     const isReady = this.mask.getState(holdsCamera ? null : undefined).status === 'ready'
     const isWaiting = this.isInUse && isReady && (!this.view || (holdsCamera && !this.hasCameraPicture))
     this.cameraWaitMs = isWaiting ? this.cameraWaitMs + Math.min(deltaTime, GAP_MAX_MS) : 0
+    this.trackTrial()
     this.publish()
     this.settleHolds()
     return this.isShowing ? this.view : null
@@ -284,6 +290,7 @@ export class PeopleRegions {
     this.cameraError = null
     this.capture.stop()
     this.mask.stop()
+    this.trackTrial()
     this.clearView()
   }
 
@@ -315,6 +322,7 @@ export class PeopleRegions {
     this.clearKeepTimers()
     this.isRunning = true
     this.mask.preferLight(this.prefersLight())
+    this.followPick()
     const isCameraNext = source?.kind === 'clip' && source.isCameraNext === true
     const held = [...this.holds].flatMap(({ targets }) => targets)
     const shown = source ? [source.kind === 'clip' ? source.name : null] : []
@@ -377,6 +385,22 @@ export class PeopleRegions {
     this.view = { picture: this.picture, arrivedAt, clip, mask, cells, people, isSaved: this.mask.isSaved(), strength: stepOpacity(before, target, deltaTime, FADE_MS) }
   }
 
+  /** A higher quality picked by hand is a reason to try the large model again. Auto's own steps are not: the try could undo the step. */
+  private followPick = (): void => {
+    const picked = this.pickedTier()
+    const isHigher = picked !== null && this.lastPicked !== null && QUALITY_TIERS.indexOf(picked) > QUALITY_TIERS.indexOf(this.lastPicked)
+    this.lastPicked = picked
+    if (isHigher) this.mask.tryFull()
+  }
+
+  private trackTrial = (): void => {
+    const isTrying = this.mask.isTrying()
+    if (isTrying) this.endTrialLoad ??= loadTracker.begin('people model')
+    if (isTrying || !this.endTrialLoad) return
+    this.endTrialLoad()
+    this.endTrialLoad = null
+  }
+
   /** Goes to the light model once the large one has been too slow for a while. What is loading slows it too, but only for a moment. */
   private judgeModel = (deltaTime: number): void => {
     if (this.mask.isLight() !== this.wasLight) {
@@ -415,7 +439,7 @@ export class PeopleRegions {
     if (!this.isInUse) return { ...OFF, usesCamera }
     const mask = this.mask.getState()
     if (mask.status === 'failed') {
-      const canRetry = !this.hasRetried && RETRYABLE.has(mask.reason)
+      const canRetry = !this.hasRetried && canFailureClear(mask.reason)
       return { ...OFF, phase: 'failed', message: FAILURES[mask.reason] ?? 'The people model stopped working', canRetry }
     }
     if (camera.status === 'live') this.cameraError = null
@@ -475,6 +499,10 @@ export const peopleRegions = new PeopleRegions({
   mask: createModel(),
   ...(fakeMask === null && { saved: new SavedOutlines(clipOutlinesUrl) }),
   prefersLight: () => qualityController.getSetting() === 'saver',
+  pickedTier: () => {
+    const setting = qualityController.getSetting()
+    return setting === 'auto' ? null : setting
+  },
 })
 
 /** Whether people can be found in these clips or the camera: neither the model, where it is needed, nor the camera has failed. */

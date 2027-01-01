@@ -5,6 +5,7 @@ import { LIVE_CLIP } from '../../config/video.config'
 import { configDefaults } from '../../config/configDefaults'
 import { CameraSource, cameraSource } from '../camera-source'
 import { VideoLayer } from '../layers/video-layer'
+import type { QualityTier } from '../../config/quality.config'
 import { QualityController } from '../quality-controller'
 import { CAMERA_KEEP_MS, CAMERA_WAIT_MS, MODEL_KEEP_MS, PeopleRegions, PeopleSource } from './people-regions'
 import { ModelPicker } from './model-picker'
@@ -1045,6 +1046,7 @@ describe('PeopleRegions: a slow model', () => {
     let regions: PeopleRegions
     let quality: QualityController
     let isLightPreferred = false
+    let pickedTier: QualityTier | null = null
     let isOnThroughout = true
     let isEverBehind = false
     let shownAt = 0
@@ -1053,10 +1055,11 @@ describe('PeopleRegions: a slow model', () => {
     beforeEach(async () => {
       at = 0
       isLightPreferred = false
+      pickedTier = null
       isOnThroughout = true
       isEverBehind = false
       shownAt = 0
-      regions = new PeopleRegions({ mask: new ModelPicker(new WorkerPersonMask('https://files.test'), createLightPersonMask()), now: () => clock, prefersLight: () => isLightPreferred })
+      regions = new PeopleRegions({ mask: new ModelPicker(new WorkerPersonMask('https://files.test'), createLightPersonMask()), now: () => clock, prefersLight: () => isLightPreferred, pickedTier: () => pickedTier })
       running.push(regions)
       quality = new QualityController()
       quality.setMaskRateProvider(regions.getModelRate)
@@ -1077,11 +1080,11 @@ describe('PeopleRegions: a slow model', () => {
       worker.onmessage({ data: { type: 'mask', frame: frames.at(-1).frame, mask: { data: new Uint8Array(4).fill(255), width: 2, height: 2 }, people: [] } })
     }
 
-    /** A camera at 30 a second, with each model's masks this many frames apart. The workers are the light model, the large one, and the light one again. */
+    /** A camera at 30 a second, with each model's masks this many frames apart. The workers are the light model, the large one, the light one again, and the large one again. */
     const play = (seconds: number, fullTakes: number, lightTakes = 3): void => {
       for (let frame = 0; frame < RATE * seconds; frame++, at++) {
         if (frame % 2 === 0) newPicture()
-        if (frame % fullTakes === fullTakes - 1) answerWorker(workers[1])
+        if (frame % fullTakes === fullTakes - 1) [workers[1], workers[3]].forEach(answerWorker)
         if (frame % lightTakes === lightTakes - 1) [workers[0], workers[2]].forEach(answerWorker)
         const view = step(regions, true, 1000 / RATE)
         if (at > lightTakes) isOnThroughout &&= view !== null
@@ -1135,6 +1138,67 @@ describe('PeopleRegions: a slow model', () => {
       play(2, 12)
       play(10, 6)
       expect([regions.isLight(), workers.length]).toEqual([false, 2])
+    })
+
+    it('tries the large one again after a while, and goes back to it once it keeps up', () => {
+      play(1, 12)
+      ready(1)
+      play(10, 12)
+      ready(2)
+      play(10, 12)
+      expect([regions.isLight(), workers.length]).toEqual([true, 3])
+      // Whatever slowed it has gone.
+      play(10, 3)
+      expect([regions.isLight(), workers.length]).toEqual([true, 4])
+      ready(3)
+      play(3, 3)
+      expect(regions.isLight()).toBe(true)
+      play(5, 3)
+      expect([regions.isLight(), isOnThroughout, isEverBehind]).toEqual([false, true, false])
+      expect(workers[2]?.terminate).toHaveBeenCalled()
+    })
+
+    it('keeps the light one on screen through a try that is still too slow', () => {
+      play(1, 12)
+      ready(1)
+      play(10, 12)
+      ready(2)
+      play(20, 12)
+      expect(workers).toHaveLength(4)
+      ready(3)
+      play(10, 12)
+      expect([regions.isLight(), isOnThroughout, isEverBehind]).toEqual([true, true, false])
+      expect(workers[3]?.terminate).toHaveBeenCalled()
+    })
+
+    it('tries the large one at once when a higher quality is picked by hand', () => {
+      play(1, 12)
+      ready(1)
+      play(10, 12)
+      ready(2)
+      play(5, 12)
+      expect(workers).toHaveLength(3)
+      pickedTier = 'balanced'
+      play(1, 12)
+      pickedTier = 'quality'
+      play(1, 12)
+      expect(workers).toHaveLength(4)
+    })
+
+    it('goes back to it on Saver, and to the large one when Saver is left', () => {
+      play(1, 3)
+      ready(1)
+      play(5, 3)
+      isLightPreferred = true
+      play(1, 3)
+      ready(2)
+      play(5, 3)
+      expect(regions.isLight()).toBe(true)
+      isLightPreferred = false
+      play(1, 3)
+      ready(3)
+      play(3, 3)
+      expect([regions.isLight(), isOnThroughout, isEverBehind]).toEqual([false, true, false])
     })
 
     it('goes back to it on Saver, however fast the large one is', () => {

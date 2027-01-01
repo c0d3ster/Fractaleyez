@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { PEOPLE_RETRY_BASE_MS, PEOPLE_RETRY_HOLD_MS, PEOPLE_TRIAL_MS } from '../../config/quality.config'
+import type { MaskFailure } from './mask-error'
 import { ModelPicker } from './model-picker'
 import type { MaskedFrame } from './person-mask-source'
 import type { PeopleMaskModel, PersonMaskState } from './worker-person-mask'
@@ -31,8 +33,8 @@ const fakeModel = () => {
       model.state = { status: 'ready' }
       model.latest = Object.assign(Object.create(null), { arrivedAt })
     },
-    fail: () => {
-      model.state = { status: 'failed', reason: 'no-webgpu', message: '' }
+    fail: (reason: MaskFailure = 'no-webgpu') => {
+      model.state = { status: 'failed', reason, message: '' }
       model.latest = null
     },
   }
@@ -162,7 +164,7 @@ describe('ModelPicker: going back to the light model', () => {
     expect(picker.getLatest()).toBe(light.latest)
   })
 
-  it('is for good after a slow stretch, also when the regions are off and on again', () => {
+  it('lasts after a slow stretch, also when the regions are off and on again', () => {
     startFull()
     picker.lighten()
     step()
@@ -211,6 +213,122 @@ describe('ModelPicker: going back to the light model', () => {
     step()
     expect(light.stop).toHaveBeenCalledTimes(2)
     expect([picker.isSwitching(), picker.getLatest()]).toEqual([false, full.latest])
+  })
+})
+
+describe('ModelPicker: trying the large model again', () => {
+  // The model's own warm-up, before its rate is known.
+  const WARM_UP_MS = 3000
+  let clock = 0
+
+  beforeEach(() => {
+    clock = 0
+  })
+
+  /** Pictures for this long, one a step. A model that is looking makes a mask of every `fullEvery`th (or every one, for the light model). */
+  const watch = (ms: number, fullEvery = 2): void => {
+    for (let passed = 0; passed < ms; passed += STEP_MS) {
+      clock += STEP_MS
+      const [fullSeen, lightSeen] = [full.update.mock.calls.length, light.update.mock.calls.length]
+      picker.update(FRAME, STEP_MS, clock)
+      const index = Math.round(clock / STEP_MS)
+      if (full.update.mock.calls.length > fullSeen && full.state.status !== 'idle' && index % fullEvery === 0) full.show(clock)
+      if (light.update.mock.calls.length > lightSeen && light.state.status !== 'idle') light.show(clock)
+    }
+  }
+
+  /** The light model in use, after the large one was too slow. */
+  const goLight = (): void => {
+    startFull()
+    picker.lighten()
+    step()
+    light.show()
+    step()
+  }
+
+  it('starts it out of sight after the wait, and changes over once it has kept up', () => {
+    goLight()
+    watch(PEOPLE_RETRY_BASE_MS - 100)
+    expect([full.start.mock.calls.length, picker.isTrying()]).toEqual([1, false])
+    watch(200)
+    expect([full.start.mock.calls.length, picker.isTrying(), picker.isLight()]).toEqual([2, true, true])
+    watch(WARM_UP_MS + PEOPLE_TRIAL_MS - 500)
+    expect([picker.isTrying(), picker.getLatest()]).toEqual([true, light.latest])
+    watch(1000)
+    expect([picker.isTrying(), picker.isLight(), picker.getLatest()]).toEqual([false, false, full.latest])
+  })
+
+  it('stays light when it is still too slow, and waits twice as long for the next try', () => {
+    goLight()
+    watch(PEOPLE_RETRY_BASE_MS + 100, 10)
+    expect(picker.isTrying()).toBe(true)
+    watch(WARM_UP_MS + 500, 10)
+    expect([picker.isTrying(), picker.isLight(), full.state.status]).toEqual([false, true, 'idle'])
+    watch(PEOPLE_RETRY_BASE_MS * 2 - 1500, 10)
+    expect(full.start).toHaveBeenCalledTimes(2)
+    watch(2000, 10)
+    expect(full.start).toHaveBeenCalledTimes(3)
+  })
+
+  it('waits the first wait again once it has held', () => {
+    goLight()
+    watch(PEOPLE_RETRY_BASE_MS + WARM_UP_MS + PEOPLE_TRIAL_MS + 500)
+    expect(picker.isLight()).toBe(false)
+    watch(PEOPLE_RETRY_HOLD_MS)
+    picker.lighten()
+    watch(PEOPLE_RETRY_BASE_MS + 500)
+    expect(picker.isTrying()).toBe(true)
+  })
+
+  it('tries at once when asked', () => {
+    goLight()
+    picker.tryFull()
+    watch(100)
+    expect(picker.isTrying()).toBe(true)
+  })
+
+  it('does not count the wait down with nothing to look at, and starts a trial over', () => {
+    goLight()
+    for (let passed = 0; passed < PEOPLE_RETRY_BASE_MS * 2; passed += STEP_MS) picker.idle(STEP_MS)
+    watch(100)
+    expect(full.start).toHaveBeenCalledOnce()
+    watch(PEOPLE_RETRY_BASE_MS)
+    expect(picker.isTrying()).toBe(true)
+    picker.update(null, STEP_MS)
+    expect([picker.isTrying(), full.state.status]).toEqual([false, 'idle'])
+    watch(100)
+    expect(picker.isTrying()).toBe(true)
+  })
+
+  it('leaves the light model be while that is preferred', () => {
+    goLight()
+    picker.preferLight(true)
+    watch(PEOPLE_RETRY_BASE_MS + 1000)
+    expect(full.start).toHaveBeenCalledOnce()
+    picker.preferLight(false)
+    watch(100)
+    expect(picker.isTrying()).toBe(true)
+  })
+
+  it('starts one that failed again when the failure can clear', () => {
+    startFull()
+    full.fail('download')
+    step()
+    light.show()
+    watch(PEOPLE_RETRY_BASE_MS + 100)
+    expect([full.start.mock.calls.length, picker.isTrying()]).toEqual([2, false])
+    full.show(clock)
+    watch(100)
+    expect(picker.isLight()).toBe(false)
+  })
+
+  it('never starts one that cannot run here again', () => {
+    startFull()
+    full.fail('no-webgpu')
+    step()
+    light.show()
+    watch(PEOPLE_RETRY_BASE_MS * 20)
+    expect(full.start).toHaveBeenCalledOnce()
   })
 })
 
