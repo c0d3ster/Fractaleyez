@@ -10,6 +10,7 @@ import type { DrawBehind } from './outline-pass'
 import { OutlineFrame, OutlineSettings, PersonOutlines } from './person-outlines'
 import { usesOutlines } from './plan'
 import { RgbShift, rgbShiftPace } from './rgb-shift'
+import { getMusicSpeedMultiplier } from '../music-speed'
 import { autoMode } from '../../automode'
 import { audioAnalysis } from '../../audio'
 
@@ -244,7 +245,7 @@ export class PostEffects {
     const { x: bufferWidth, y: bufferHeight } = this.renderer.getDrawingBufferSize(this.bufferSize)
     const drawRgbShift = this.rgbShift.step(
       deltaMs, window.config.effects.rgbShift.value, audio, bufferWidth / Math.max(1, bufferHeight),
-      rgbShiftPace(window.config.user.speed.value, window.config.user.rotationSpeed.value),
+      rgbShiftPace(window.config.user.speed.value, getMusicSpeedMultiplier(audio)),
     )
     // The last pass that draws is the one that draws to the screen.
     this.glowPass.renderToScreen = !drawRgbShift
