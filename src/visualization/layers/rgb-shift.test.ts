@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  RGB_SHIFT_AT_REST, RGB_SHIFT_BACK_MS, RGB_SHIFT_BEAT, RGB_SHIFT_FADE_BELOW, RGB_SHIFT_FADE_MS, RGB_SHIFT_FURTHEST, RGB_SHIFT_LOUDEST, RGB_SHIFT_OWN_PACE, RGB_SHIFT_PER_MUSIC,
-  RGB_SHIFT_REACH_WOBBLE, RGB_SHIFT_SLOWEST_THROW, RGB_SHIFT_SOFTEST, RGB_SHIFT_TURN_WOBBLE_MAX, RGB_SHIFT_TURN_WOBBLE_MIN, rgbShiftAmount, rgbShiftPace, rgbShiftStrength, stepRgbShift,
+  RGB_SHIFT_AT_REST, RGB_SHIFT_BACK_MS, RGB_SHIFT_BEAT, RGB_SHIFT_FADE_BELOW, RGB_SHIFT_FADE_MS, RGB_SHIFT_FASTEST, RGB_SHIFT_FURTHEST, RGB_SHIFT_LOUDEST,
+  RGB_SHIFT_OWN_PACE, RGB_SHIFT_PER_MUSIC, RGB_SHIFT_REACH_WOBBLE, RGB_SHIFT_SOFTEST, RGB_SHIFT_TURN_WOBBLE_MAX, RGB_SHIFT_TURN_WOBBLE_MIN, rgbShiftAmount,
+  rgbShiftPace, rgbShiftStrength, stepRgbShift,
 } from './rgb-shift'
 import type { RgbShiftState } from './rgb-shift'
 
@@ -66,7 +67,7 @@ describe('stepRgbShift', () => {
   })
 
   it('throws every hit further in louder music', () => {
-    const loud = { ...RGB_SHIFT_OWN_PACE, throwBy: 1.5 }
+    const loud = { throwBy: 1.5 }
     const throwAt = (hit: number): number => stepRgbShift(ON, FRAME, true, hit, () => 0.5, loud).top
     expect(throwAt(1)).toBeCloseTo(1.5)
     expect(throwAt(0.01)).toBeCloseTo(stepRgbShift(ON, FRAME, true, 0.01, () => 0.5).top * 1.5)
@@ -164,16 +165,8 @@ describe('successive hits', () => {
 })
 
 describe('rgbShiftPace', () => {
-  it('is the effect\'s own pace at the default Speed in quiet music', () => {
+  it('is the effect\'s own throw at the default Speed in quiet music', () => {
     expect(rgbShiftPace(2, 1)).toEqual(RGB_SHIFT_OWN_PACE)
-  })
-
-  it('brings the copies back sooner on a faster visual and later on a slower one, within half and double', () => {
-    expect(rgbShiftPace(8, 1).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS / 2)
-    expect(rgbShiftPace(20, 1).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS / 2)
-    expect(rgbShiftPace(0.5, 1).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS * 2)
-    expect(rgbShiftPace(0, 1).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS * 2)
-    expect(rgbShiftPace(4, 1).backMs).toBeLessThan(RGB_SHIFT_BACK_MS)
   })
 
   it('throws further the louder the music, up to twice as far', () => {
@@ -183,16 +176,21 @@ describe('rgbShiftPace', () => {
     expect(rgbShiftPace(2, 0.2).throwBy).toBe(1)
   })
 
-  it('throws further the faster the visual, and a little less far on a slow one', () => {
-    expect(rgbShiftPace(4.5, 1).throwBy).toBeCloseTo(1.5)
-    expect(rgbShiftPace(8, 1).throwBy).toBeCloseTo(2)
-    expect(rgbShiftPace(20, 1).throwBy).toBeCloseTo(2)
-    expect(rgbShiftPace(1, 1).throwBy).toBeCloseTo(Math.SQRT1_2)
-    expect(rgbShiftPace(0, 1).throwBy).toBeCloseTo(RGB_SHIFT_SLOWEST_THROW)
+  it('throws further the faster the visual: 3 times as far at Speed 10 as at Speed 2, and no further above that', () => {
+    expect(rgbShiftPace(4, 1).throwBy).toBeCloseTo(1.5)
+    expect(rgbShiftPace(6, 1).throwBy).toBeCloseTo(2)
+    expect(rgbShiftPace(10, 1).throwBy).toBeCloseTo(3)
+    expect(rgbShiftPace(20, 1).throwBy).toBe(RGB_SHIFT_FASTEST)
+  })
+
+  it('throws a little less far on a slow visual, never less than 0.7 times', () => {
+    expect(rgbShiftPace(1, 1).throwBy).toBeCloseTo(0.85)
+    expect(rgbShiftPace(0, 1).throwBy).toBeCloseTo(0.7)
+    expect(rgbShiftPace(-5, 1).throwBy).toBeCloseTo(0.7)
   })
 
   it('multiplies the two, within the furthest throw', () => {
-    expect(rgbShiftPace(4.5, 3).throwBy).toBeCloseTo(1.5 * (1 + 2 * RGB_SHIFT_PER_MUSIC))
+    expect(rgbShiftPace(4, 3).throwBy).toBeCloseTo(1.5 * (1 + 2 * RGB_SHIFT_PER_MUSIC))
     expect(rgbShiftPace(20, 100).throwBy).toBe(RGB_SHIFT_FURTHEST)
   })
 
@@ -200,11 +198,11 @@ describe('rgbShiftPace', () => {
     expect(rgbShiftPace(Number.NaN, Number.NaN)).toEqual(RGB_SHIFT_OWN_PACE)
   })
 
-  it('steps the state at that pace: a quicker way back on a faster visual', () => {
-    const peak = { ...ON, spread: 1 }
-    const fast = stepRgbShift(peak, 200, true, null, Math.random, rgbShiftPace(8, 1))
+  it('leaves the way back alone: the same time at any Speed', () => {
+    const peak = { ...ON, spread: 1, top: 1 }
+    const fast = stepRgbShift(peak, 200, true, null, Math.random, rgbShiftPace(10, 1))
     const slow = stepRgbShift(peak, 200, true, null, Math.random, rgbShiftPace(0.5, 1))
-    expect(fast.spread).toBeLessThan(slow.spread)
+    expect(fast.spread).toBeCloseTo(slow.spread)
   })
 })
 
