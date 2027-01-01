@@ -331,6 +331,97 @@ describe('PeopleRegions: a hold', () => {
   })
 })
 
+describe('PeopleRegions: waiting for an effect to show', () => {
+  const watch = (regions: PeopleRegions): { isShown: boolean | null } => {
+    const seen: { isShown: boolean | null } = { isShown: null }
+    void regions.whenShown().then((isShown) => {
+      seen.isShown = isShown
+    })
+    return seen
+  }
+
+  it('waits for the model and the camera, until the first mask', async () => {
+    const regions = makeRegions()
+    const seen = watch(regions)
+    step(regions, false)
+    step(regions)
+    answer({ type: 'progress', loaded: 25, total: 100 })
+    for (let ms = 0; ms <= CAMERA_WAIT_MS * 2; ms += 200) step(regions, true, 200)
+    answer({ type: 'ready' })
+    step(regions)
+    await flush()
+    newPicture()
+    step(regions)
+    await flush()
+    expect(seen.isShown).toBeNull()
+    answerNewest()
+    step(regions)
+    await flush()
+    expect(seen.isShown).toBe(true)
+    // With the people on screen already, the next effect shows at once.
+    const next = watch(regions)
+    step(regions)
+    await flush()
+    expect(next.isShown).toBe(true)
+  })
+
+  it('says no when the model fails, and yes after another try that works', async () => {
+    const regions = makeRegions()
+    const seen = watch(regions)
+    step(regions)
+    answer({ type: 'failed', reason: 'download', message: 'offline' })
+    step(regions)
+    await flush()
+    expect(seen.isShown).toBe(false)
+    regions.retry()
+    const again = watch(regions)
+    step(regions)
+    await flush()
+    expect(again.isShown).toBeNull()
+    answer({ type: 'ready' })
+    step(regions)
+    await flush()
+    newPicture()
+    step(regions)
+    answerNewest()
+    step(regions)
+    await flush()
+    expect(again.isShown).toBe(true)
+  })
+
+  it('says no when the camera is blocked', async () => {
+    getUserMedia.mockRejectedValue(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }))
+    const regions = makeRegions()
+    const seen = watch(regions)
+    step(regions)
+    answer({ type: 'ready' })
+    step(regions)
+    await flush()
+    step(regions)
+    await flush()
+    expect([seen.isShown, regions.getState().phase]).toEqual([false, 'failed'])
+  })
+
+  it('gives up on a camera nobody answers for, and on a look that has nobody to look for', async () => {
+    getUserMedia.mockReturnValue(new Promise(() => undefined))
+    const unanswered = await startReady()
+    const unused = makeRegions()
+    const seen = [watch(unanswered), watch(unused)]
+    for (let ms = 0; ms < CAMERA_WAIT_MS - 200; ms += 200) {
+      step(unanswered, true, 200)
+      step(unused, true, 200, null)
+    }
+    await flush()
+    expect(seen.map(({ isShown }) => isShown)).toEqual([null, null])
+    for (let ms = 0; ms < 400; ms += 200) {
+      step(unanswered, true, 200)
+      step(unused, true, 200, null)
+    }
+    await flush()
+    expect(seen.map(({ isShown }) => isShown)).toEqual([false, false])
+  })
+})
+
 describe('PeopleRegions: offline', () => {
   it('tries again when the network is back', async () => {
     const mask = new WorkerPersonMask('https://files.test')
