@@ -16,6 +16,24 @@ const run = (from: RgbShiftState, ms: number, hit: number | null = null, random:
   return state
 }
 
+/** The furthest out the copies get in the `ms` after a hit of `hit` lands on `from`. */
+const furthest = (from: RgbShiftState, ms: number, hit: number): number => {
+  let state = stepRgbShift(from, FRAME, true, hit, () => 0.5)
+  let peak = state.spread
+  for (let elapsed = FRAME; elapsed < ms; elapsed += FRAME) {
+    state = stepRgbShift(state, FRAME, true, null, () => 0.5)
+    peak = Math.max(peak, state.spread)
+  }
+  return peak
+}
+
+/** The state when the copies from a hit of `hit` on `from` are furthest out: the frame they start back in. */
+const atPeak = (from: RgbShiftState, hit: number): RgbShiftState => {
+  let state = stepRgbShift(from, FRAME, true, hit, () => 0.5)
+  while (state.pull > 0) state = stepRgbShift(state, FRAME, true, null, () => 0.5)
+  return state
+}
+
 describe('stepRgbShift', () => {
   it('fades in over the fade time and stays in', () => {
     const half = stepRgbShift(RGB_SHIFT_AT_REST, RGB_SHIFT_FADE_MS / 2, true)
@@ -44,16 +62,18 @@ describe('stepRgbShift', () => {
   })
 
   it('throws the copies out to the strength of the hit, a soft hit less far than a hard one', () => {
-    const hard = run(ON, 300, 1)
-    const soft = run(ON, 300, 0.4)
-    expect(Math.max(hard.spread, run(ON, 200, 1).spread)).toBeGreaterThan(0.8)
-    expect(run(ON, 200, 0.4).spread).toBeLessThan(0.7)
-    expect(run(ON, 200, 0.01).top).toBeGreaterThan(RGB_SHIFT_SOFTEST)
-    expect(soft.spread).toBeLessThan(hard.spread)
+    expect(furthest(ON, 300, 1)).toBeGreaterThan(0.9)
+    expect(furthest(ON, 300, 0.4)).toBeLessThan(0.7)
+    expect(furthest(ON, 300, 0.01)).toBeGreaterThan(RGB_SHIFT_SOFTEST * 0.9)
+    expect(atPeak(ON, 0.01).top).toBeGreaterThan(RGB_SHIFT_SOFTEST)
+  })
+
+  it('gets there quickly: most of the way out within 50 ms of the hit', () => {
+    expect(run(ON, 50, 1).spread).toBeGreaterThan(0.7)
   })
 
   it('comes back in over the back time: over half the throw is still out half a back time after the hit peaks, and it is gone soon after', () => {
-    const peak = run(ON, 200, 1)
+    const peak = atPeak(ON, 1)
     const later = run(peak, RGB_SHIFT_BACK_MS / 2)
     expect(later.spread).toBeLessThan(peak.spread)
     expect(later.spread).toBeGreaterThan(peak.spread * 0.5)
@@ -61,10 +81,10 @@ describe('stepRgbShift', () => {
   })
 
   it('goes back out from where it is when a hit lands while it is coming in', () => {
-    const comingIn = run(run(ON, 200, 1), RGB_SHIFT_BACK_MS / 2)
+    const comingIn = run(atPeak(ON, 1), RGB_SHIFT_BACK_MS / 2)
     const next = stepRgbShift(comingIn, FRAME, true, 1)
     expect(next.spread).toBeGreaterThan(comingIn.spread)
-    expect(run(comingIn, 150, 1).spread).toBeGreaterThan(0.8)
+    expect(furthest(comingIn, 200, 1)).toBeGreaterThan(0.9)
   })
 
   it('gives each color its own reach and turn on each hit, within the wobble', () => {
@@ -119,7 +139,7 @@ describe('successive hits', () => {
   })
 
   it('brings the copies back to full brightness on a hit softer than where they already are', () => {
-    const fading = run(run(ON, 200, 1), 120)
+    const fading = run(atPeak(ON, 1), RGB_SHIFT_BACK_MS / 4)
     expect(fading.spread).toBeGreaterThan(RGB_SHIFT_SOFTEST)
     const next = stepRgbShift(fading, FRAME, true, 0.01, () => 0.5)
     expect(rgbShiftStrength(next.level, next.spread, next.top)).toBeGreaterThan(0.9)
