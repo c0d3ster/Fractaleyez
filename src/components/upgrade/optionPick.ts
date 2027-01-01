@@ -15,8 +15,12 @@ export type OptionPick<Config> = {
   /** The options are switches that combine, so a click on one that is on turns it off. */
   combines?: boolean
   isOn: (config: Config) => boolean
-  /** Does what the click does, on the config as it is by then. A preview's time starts once this is done. */
-  apply: () => void | Promise<void>
+  /** Does what the click does, on the config as it is by then. */
+  apply: () => void
+  /** For an option that takes a while to show once it is on: a preview's time starts when this resolves. False when it can't show. */
+  whenShown?: () => Promise<boolean>
+  /** False while nothing would show the option (its layer is off): the upgrade prompt opens then, and no preview is used. */
+  hasLayer?: boolean
 }
 
 type OptionPickDeps<Config, Look extends { config: Config }> = {
@@ -33,7 +37,7 @@ type OptionPickDeps<Config, Look extends { config: Config }> = {
  * else puts the look from before the preview back first.
  */
 export const pickOption = <Config, Look extends { config: Config }>(pick: OptionPick<Config>, deps: OptionPickDeps<Config, Look>): void => {
-  const { group, option, name, combines = false, isOn, apply } = pick
+  const { group, option, name, combines = false, isOn, apply, whenShown, hasLayer = true } = pick
   const { access, getConfig, trial, lock, requestUpgrade } = deps
   const before = trial.getLook()
   if (lock.isLocked() && (before === null || lock.getOpenPicker() !== group)) {
@@ -44,15 +48,20 @@ export const pickOption = <Config, Look extends { config: Config }>(pick: Option
   const wasOn = isOn(getConfig())
   const isPreview = optionAccess(group, option, access) === 'locked' && !wasOn && !(before && isOn(before.config))
   if (isPreview) {
-    if (!trial.start({ key: optionPreviewKey(group, option), name, show: apply, openPicker: group })) requestUpgrade(premiumOptionReason(name))
+    const show = (): Promise<boolean> | undefined => {
+      apply()
+      return whenShown?.()
+    }
+    const isStarted = hasLayer && trial.start({ key: optionPreviewKey(group, option), name, show, openPicker: group })
+    if (!isStarted) requestUpgrade(premiumOptionReason(name))
     return
   }
   if (!before) {
-    void apply()
+    apply()
     return
   }
   if (wasOn && !combines) return
   trial.dismiss()
   // Going back can be all the click asked for: the type from before the preview, or the previewed chip turned off.
-  if (isOn(getConfig()) === wasOn) void apply()
+  if (isOn(getConfig()) === wasOn) apply()
 }

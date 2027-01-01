@@ -24,7 +24,7 @@ export type OptionPreviewContextValue = {
 
 /** Outside a provider (a test) a pick just applies; the server still refuses the save. */
 const OptionPreviewContext = React.createContext<OptionPreviewContextValue>({
-  pick: ({ apply }) => { void apply() },
+  pick: ({ apply }) => apply(),
   promptFor: null,
   dismiss: () => undefined,
 })
@@ -63,7 +63,7 @@ const useAccessInput = (): OptionAccessInput => {
   return useMemo(() => ({ entitlements, tourUnlocked, isSignedIn: isMaybeSignedIn }), [entitlements, tourUnlocked, isMaybeSignedIn])
 }
 
-/** Runs the previews of premium options (types, later elements and effects) for every picker. */
+/** Runs the previews of premium options (types and people effects, later elements) for every picker. */
 export const OptionPreviewProvider = ({ children }: { children: React.ReactNode }): React.ReactElement => {
   const { snapshotConfig, revertConfig } = useConfigContext()
   const { requestUpgrade } = useUpgrade()

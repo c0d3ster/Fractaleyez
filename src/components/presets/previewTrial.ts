@@ -8,8 +8,11 @@ export type Trial = {
   key: string
   /** What the prompt at the end calls it. */
   name: string
-  /** Puts it on screen. The time starts once this is done, so anything it waits for is not counted. */
-  show: () => void | Promise<void>
+  /**
+   * Puts it on screen. The time starts once this is done, so anything it waits for is not counted. False when it can't show here: the
+   * preview then ends at once.
+   */
+  show: () => void | Promise<boolean | void>
   /** The picker that stays usable while everything else is locked. Without one, all of the config is. */
   openPicker?: OptionGroup
 }
@@ -30,7 +33,8 @@ const IDLE: TrialState = { modalVisible: false, name: '', secondsLeft: null }
 
 /**
  * The premium preview: 15 seconds of something the plan doesn't include with the config controls locked, then a prompt, and the look from
- * before it once that is dismissed. Once per key per local day. Only one runs at a time, whichever window or picker started it (`PreviewLock`).
+ * before it once that is dismissed. Once per key per local day, counted from when it shows: one that never did, or was ended before, is
+ * still to come. Only one runs at a time, whichever window or picker started it (`PreviewLock`).
  */
 export class PreviewTrial<Look> {
   private state = IDLE
@@ -62,7 +66,6 @@ export class PreviewTrial<Look> {
     const { lock, snapshot, isPreviewedToday, recordPreview, loadCount } = this.deps
     if (isPreviewedToday(key)) return false
     this.clearTimers()
-    recordPreview(key)
     // First, so another preview has put its look back before this one takes its snapshot.
     lock.take(this.dismiss, openPicker)
     // The look from before the first preview, kept across back-to-back previews, unless a preset has loaded since.
@@ -72,8 +75,14 @@ export class PreviewTrial<Look> {
     }
     this.setState({ modalVisible: false, name, secondsLeft: null })
     const run = ++this.run
-    void Promise.resolve(show()).then(() => {
-      if (run === this.run) this.startCountdown()
+    void Promise.resolve(show()).then((shown) => {
+      if (run !== this.run) return
+      if (shown === false) {
+        this.dismiss()
+        return
+      }
+      recordPreview(key)
+      this.startCountdown()
     })
     return true
   }

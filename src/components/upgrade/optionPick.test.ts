@@ -47,10 +47,11 @@ const setUp = (start: Partial<Config> = {}) => {
     pickLogo: (logo: string) => pickOption({
       group: 'logoType', option: logo, name: logo, isOn: (c: Config) => c.logo === logo, apply: () => { config = { ...config, logo } },
     }, pickDeps()),
-    // No group of chips is on the lock yet, so the logo's names stand in for chips: `ring` is free, `tree` and `edge` are not.
-    clickChip: (chip: string) => pickOption({
-      group: 'logoType', option: chip, name: chip, combines: true, isOn: (c: Config) => c.chips.includes(chip),
+    /** An outline effect of the people: `glow` is free, the others are not. */
+    clickChip: (chip: string, more: { whenShown?: () => Promise<boolean>; hasLayer?: boolean } = {}) => pickOption({
+      group: 'peopleOutline', option: chip, name: chip, combines: true, isOn: (c: Config) => c.chips.includes(chip),
       apply: () => { config = { ...config, chips: config.chips.includes(chip) ? config.chips.filter((each) => each !== chip) : [...config.chips, chip] } },
+      ...more,
     }, pickDeps()),
   }
 }
@@ -192,34 +193,133 @@ describe('during a tour', () => {
 })
 
 describe('chips that combine', () => {
-  it('previews a premium chip on top of the ones that are on, and turning it off ends the preview', () => {
-    const page = setUp({ chips: ['ring'] })
-    page.clickChip('tree')
-    expect(page.config().chips).toEqual(['ring', 'tree'])
-    expect(page.lock.isLocked()).toBe(true)
-    page.clickChip('tree')
-    expect(page.config().chips).toEqual(['ring'])
+  it('previews a premium chip on top of the ones that are on for 15 s, then prompts, and turns it off again once dismissed', async () => {
+    const page = setUp({ chips: ['glow'] })
+    page.clickChip('contours')
+    expect(page.config().chips).toEqual(['glow', 'contours'])
+    expect(page.lock.getOpenPicker()).toBe('peopleOutline')
+    await runOut()
+    expect(page.trial.getState()).toMatchObject({ modalVisible: true, name: 'contours' })
+    page.trial.dismiss()
+    expect(page.config().chips).toEqual(['glow'])
+    expect(page.lock.isLocked()).toBe(false)
+    // Once a day; the next one has a preview of its own.
+    page.clickChip('contours')
+    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('contours'))
+    expect(page.config().chips).toEqual(['glow'])
+    page.clickChip('disperse')
+    expect(page.config().chips).toEqual(['glow', 'disperse'])
+  })
+
+  it('ends the preview when the previewed chip is turned off', () => {
+    const page = setUp({ chips: ['glow'] })
+    page.clickChip('contours')
+    page.clickChip('contours')
+    expect(page.config().chips).toEqual(['glow'])
     expect(page.lock.isLocked()).toBe(false)
   })
 
   it('ends the preview for a click on a free chip, which still does what it says', () => {
-    const off = setUp({ chips: ['ring'] })
-    off.clickChip('tree')
-    off.clickChip('ring')
+    const off = setUp({ chips: ['glow'] })
+    off.clickChip('contours')
+    off.clickChip('glow')
     expect(off.config().chips).toEqual([])
 
     const on = setUp()
-    on.clickChip('tree')
-    on.clickChip('ring')
-    expect(on.config().chips).toEqual(['ring'])
+    on.clickChip('contours')
+    on.clickChip('glow')
+    expect(on.config().chips).toEqual(['glow'])
     expect(on.lock.isLocked()).toBe(false)
   })
 
+  it('leaves a free chip on for good', async () => {
+    const page = setUp()
+    page.clickChip('glow')
+    await runOut()
+    expect(page.config().chips).toEqual(['glow'])
+    expect(page.lock.isLocked()).toBe(false)
+    expect(page.previewed.size).toBe(0)
+  })
+
   it('turns off a premium chip that came with a preset without a preview', () => {
-    const page = setUp({ chips: ['edge'] })
-    page.clickChip('edge')
+    const page = setUp({ chips: ['contours', 'shockwave'] })
+    page.clickChip('contours')
+    expect(page.config().chips).toEqual(['shockwave'])
+    expect(page.lock.isLocked()).toBe(false)
+    expect(page.previewed.size).toBe(0)
+  })
+})
+
+describe('an effect that takes a while to show', () => {
+  /** A people model that answers when told to. */
+  const model = () => {
+    let settle = (_isShown: boolean): void => undefined
+    const whenShown = vi.fn(() => new Promise<boolean>((resolve) => { settle = resolve }))
+    return { whenShown, answer: async (isShown: boolean): Promise<void> => { settle(isShown); await vi.advanceTimersByTimeAsync(0) } }
+  }
+
+  it('counts the 15 s from when it shows', async () => {
+    const page = setUp()
+    const { whenShown, answer } = model()
+    page.clickChip('contours', { whenShown })
+    await runOut()
+    expect(page.config().chips).toEqual(['contours'])
+    expect(page.lock.isLocked()).toBe(true)
+    expect(page.trial.getState()).toMatchObject({ modalVisible: false, secondsLeft: null })
+    await answer(true)
+    expect(page.trial.getState().secondsLeft).toBe(TRIAL_DURATION_S)
+    await runOut()
+    expect(page.trial.getState().modalVisible).toBe(true)
+  })
+
+  it('goes off again without using up its preview when it can\'t show here', async () => {
+    const page = setUp({ chips: ['glow'] })
+    const { whenShown, answer } = model()
+    page.clickChip('contours', { whenShown })
+    await answer(false)
+    expect(page.config().chips).toEqual(['glow'])
+    expect(page.lock.isLocked()).toBe(false)
+    expect(page.trial.getState().modalVisible).toBe(false)
+    page.clickChip('contours', { whenShown })
+    await answer(true)
+    expect(page.trial.getState().secondsLeft).toBe(TRIAL_DURATION_S)
+    expect(page.requestUpgrade).not.toHaveBeenCalled()
+  })
+
+  it('keeps its preview for later when it is turned off before it shows', async () => {
+    const page = setUp()
+    const { whenShown, answer } = model()
+    page.clickChip('contours', { whenShown })
+    page.clickChip('contours', { whenShown })
+    await answer(true)
     expect(page.config().chips).toEqual([])
     expect(page.lock.isLocked()).toBe(false)
+    expect(page.previewed.size).toBe(0)
+  })
+
+  it('is waited for only by a preview', () => {
+    const page = setUp()
+    const { whenShown } = model()
+    page.clickChip('glow', { whenShown })
+    page.subscribePlan()
+    page.clickChip('contours', { whenShown })
+    expect(page.config().chips).toEqual(['glow', 'contours'])
+    expect(whenShown).not.toHaveBeenCalled()
+  })
+
+  it('prompts at once, with its preview still to come, while its layer is off', () => {
+    const page = setUp()
+    page.clickChip('contours', { hasLayer: false })
+    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('contours'))
+    expect(page.config().chips).toEqual([])
+    expect(page.lock.isLocked()).toBe(false)
+    page.clickChip('contours')
+    expect(page.lock.isLocked()).toBe(true)
+    // A free one can be set up before its layer is on, and one that is on can always go off.
+    const other = setUp({ chips: ['disperse'] })
+    other.clickChip('glow', { hasLayer: false })
+    other.clickChip('disperse', { hasLayer: false })
+    expect(other.config().chips).toEqual(['glow'])
   })
 })
 
