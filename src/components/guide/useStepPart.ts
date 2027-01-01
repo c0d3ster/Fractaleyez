@@ -37,8 +37,13 @@ const usePeopleInVideo = (isActive: boolean): boolean => {
   return hasPeople
 }
 
+export type StepPartView = PartOffer & {
+  /** The step is about to ask for another of its parts, once the visitor has let go. */
+  isMovingOn: boolean
+}
+
 /** Has the step ask for its next part once the visitor has done this one and let go. Returns what it has to offer. */
-export const useStepPart = (snapshot: TourSnapshot, isOnScreen: boolean): PartOffer => {
+export const useStepPart = (snapshot: TourSnapshot, isOnScreen: boolean): StepPartView => {
   const { status, step, beat, run, progress } = snapshot
   const isPhone = useMobileShell()
   const hasPeople = usePeopleInVideo(status === 'active' && step.id === 'video')
@@ -49,5 +54,5 @@ export const useStepPart = (snapshot: TourSnapshot, isOnScreen: boolean): PartOf
     if (!isOnScreen || wanted === beat) return undefined
     return stepAdvance.whenQuiet(quietMs, () => tour.showPart(wanted))
   }, [isOnScreen, step, run, beat, wanted, quietMs])
-  return { hasPeople }
+  return { hasPeople, isMovingOn: isOnScreen && wanted !== beat }
 }
