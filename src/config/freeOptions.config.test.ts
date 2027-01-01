@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { FOLLOW_KEYS, OUTLINE_KEYS } from '../components/config/peopleEffects'
 import { FRACTAL_FAMILIES } from '../visualization/fractal-families'
 import { ORBIT_TYPES } from '../visualization/orbit-types'
 import { configDefaults } from './configDefaults'
 import { isFreeOption, lockedGroupsIn, lockedOptionsIn, lockedOptionsMessage } from './freeOptions.config'
 import { logoConfig } from './logo.config'
+import { peopleConfig } from './people.config'
 import { toStoredConfig } from './storedConfig'
 
 describe('the free options', () => {
+  it('are Color, Glow and Third eye of the people effects, and Glow around the logo', () => {
+    expect(peopleConfig.trail_OPTIONS.filter((trail) => isFreeOption('peopleTrail', trail))).toEqual(['off', 'color'])
+    expect(OUTLINE_KEYS.filter((key) => isFreeOption('peopleOutline', key))).toEqual(['glow'])
+    expect(OUTLINE_KEYS.filter((key) => isFreeOption('logoOutline', key))).toEqual(['glow'])
+    expect(FOLLOW_KEYS.filter((key) => isFreeOption('peopleFollow', key))).toEqual(['thirdEye'])
+  })
+
   it('are Classic, Hopalong, and Single, Zoom and Ring', () => {
     expect(FRACTAL_FAMILIES.filter((_, i) => isFreeOption('fractalType', i)).map(({ key }) => key)).toEqual(['quadratic'])
     expect(ORBIT_TYPES.filter((_, i) => isFreeOption('orbitType', i)).map(({ key }) => key)).toEqual(['hopalong'])
@@ -17,6 +26,9 @@ describe('the free options', () => {
     expect(isFreeOption('fractalType', configDefaults.fractal.family.defaultValue)).toBe(true)
     expect(isFreeOption('orbitType', configDefaults.orbit.kind.defaultValue)).toBe(true)
     expect(isFreeOption('logoType', configDefaults.logo.type.defaultValue)).toBe(true)
+    expect(isFreeOption('peopleTrail', configDefaults.people.trail.defaultValue)).toBe(true)
+    const switches = [...FOLLOW_KEYS, ...OUTLINE_KEYS].map((key) => configDefaults.people[key].defaultValue)
+    expect([...switches, ...OUTLINE_KEYS.map((key) => configDefaults.logo[key].defaultValue)]).not.toContain(true)
   })
 
   it('leave out anything not listed', () => {
@@ -58,7 +70,68 @@ describe('lockedGroupsIn', () => {
   })
 })
 
+describe('lockedOptionsIn, the people effects', () => {
+  const VIDEO = { video: { clips: ['dancer.mp4'] } }
+
+  it('knows every switch of the People tab and the logo, so a new one cannot be forgotten', () => {
+    OUTLINE_KEYS.filter((key) => key !== 'glow').forEach((key) => {
+      expect(lockedOptionsIn({ ...VIDEO, people: { [key]: true } })).toEqual([{ group: 'peopleOutline', option: key }])
+      expect(lockedOptionsIn({ logo: { [key]: true } })).toEqual([{ group: 'logoOutline', option: key }])
+    })
+    FOLLOW_KEYS.filter((key) => key !== 'thirdEye').forEach((key) => {
+      expect(lockedOptionsIn({ ...VIDEO, people: { [key]: true } })).toEqual([{ group: 'peopleFollow', option: key }])
+    })
+  })
+
+  it('finds every one a look uses, several of one group too', () => {
+    const people = { trail: 'smear', contours: true, shockwave: false, glow: true, disperse: true, thirdEye: true, tunnel: true, lean: false }
+    expect(lockedOptionsIn({ ...VIDEO, people, logo: { type: 'ring', shockwave: true, glow: true } })).toEqual([
+      { group: 'peopleTrail', option: 'smear' },
+      { group: 'peopleOutline', option: 'contours' },
+      { group: 'peopleOutline', option: 'disperse' },
+      { group: 'peopleFollow', option: 'tunnel' },
+      { group: 'logoOutline', option: 'shockwave' },
+    ])
+  })
+
+  it('finds none in a look with only the free ones, or with effects that are off', () => {
+    expect(lockedOptionsIn({ ...VIDEO, people: { trail: 'color', glow: true, thirdEye: true, contours: false }, logo: { glow: true, disperse: false } })).toEqual([])
+    expect(lockedOptionsIn({ ...VIDEO, people: { trail: 'off' } })).toEqual([])
+  })
+
+  it('reads a config as it is stored', () => {
+    const on = structuredClone(configDefaults)
+    on.people.contours.value = true
+    on.logo.disperse.value = true
+    on.layers = { ...on.layers, order: ['video', 'logo'] }
+    on.layers.meta.video.enabled.value = true
+    on.layers.meta.logo.enabled.value = true
+    expect(lockedGroupsIn(toStoredConfig(on))).toEqual(['peopleOutline', 'logoOutline'])
+    on.layers.meta.video.enabled.value = false
+    expect(lockedGroupsIn(toStoredConfig(on))).toEqual(['logoOutline'])
+    on.layers = { ...on.layers, order: [] }
+    expect(lockedGroupsIn(toStoredConfig(on))).toEqual([])
+  })
+
+  it('leaves out those of a Video or Logo layer that is off or not in the stack', () => {
+    const off = (layer: string): Record<string, unknown> => ({ layers: { meta: { [layer]: { enabled: false } } } })
+    const people = { trail: 'echoes', contours: true, lean: true }
+    expect(lockedOptionsIn({ ...VIDEO, people, ...off('video') })).toEqual([])
+    expect(lockedOptionsIn({ people })).toEqual([])
+    expect(lockedOptionsIn({ logo: { type: 'spiral', contours: true }, ...off('logo') })).toEqual([])
+    // Another layer that is off does not matter.
+    expect(lockedGroupsIn({ ...VIDEO, people, ...off('logo') })).toEqual(['peopleTrail', 'peopleOutline', 'peopleFollow'])
+  })
+})
+
 describe('lockedOptionsMessage', () => {
+  it('says how to go on without the effects, which are switches of their own', () => {
+    expect(lockedOptionsMessage(['peopleTrail'])).toBe('This look uses a trail effect your plan doesn\'t include. Switch the effect off, or upgrade to save it.')
+    expect(lockedOptionsMessage(['peopleOutline', 'peopleOutline'])).toBe('This look uses outline effects your plan doesn\'t include. Switch the effects off, or upgrade to save it.')
+    expect(lockedOptionsMessage(['peopleOutline', 'peopleFollow', 'logoOutline'])).toBe('This look uses an outline effect, a follow effect and a logo outline effect your plan doesn\'t include. Switch the effects off, or upgrade to save it.')
+    expect(lockedOptionsMessage(['orbitType', 'peopleOutline'])).toBe('This look uses an orbit type and an outline effect your plan doesn\'t include. Switch to a free one, turn that layer off, switch the effect off, or upgrade to save it.')
+  })
+
   it('says how to go on without the options', () => {
     expect(lockedOptionsMessage(['orbitType'])).toBe('This look uses an orbit type your plan doesn\'t include. Switch to a free one, turn that layer off, or upgrade to save it.')
     expect(lockedOptionsMessage(['fractalShape'])).toBe('This look uses a hand-picked fractal shape your plan doesn\'t include. Take the Shape pad off Manual, turn that layer off, or upgrade to save it.')
