@@ -148,7 +148,7 @@ A `people` section that belongs to the Video layer: `trail` (`off`, `smear`, `ec
 
 ## Plans
 
-Color echoes, Glow and Third eye are planned as free, and the rest as Lucid. The split, the 15s previews and the lock itself live in `docs/prd/monetization.md` (Free and Lucid options, M5.4), not here. Presets that use a Lucid effect play in full for everyone. During the demo everything is free behind the flag, and the flag comes off only once M5.4 there is in.
+Color echoes, Glow and Third eye are free, and the rest are Lucid. The logo's outline effects follow the same split. The split, the 15s previews and the lock itself live in `docs/prd/monetization.md` (Free and Lucid options, M5.4), not here. Presets that use a Lucid effect play in full for everyone.
 
 ## Rollout
 

@@ -16,7 +16,7 @@ import { isRetry, oneAtATime } from './saveStepRules'
 import type { SpeechBubbleProps } from './SpeechBubble'
 
 const DEFAULT_NAME = 'My visual'
-export const THIRD_EYE_REASON = 'Lucid and Third Eye keep every Type open, ready to tweak and save.'
+export const THIRD_EYE_REASON = 'Lucid and Third Eye keep every Type and effect open, ready to tweak and save.'
 
 export type SaveStep = {
   bubble: Partial<SpeechBubbleProps>

@@ -156,7 +156,7 @@ Pick the logo's Type and image (or upload one), then set Size, Spin Speed (0 is 
 
 Presets are saved visual setups, so anyone can jump straight into something good. They are grouped into packs, and some packs are premium: anyone can preview a premium preset for 15 seconds once a day, with its controls locked. Signed-in users can save their own presets and upload their own sprites and logos, and each account has a settings page for the crossfade duration, the frequency bands shown in the HUD, a personal logo and the quality tier (Auto by default, which steps down when frames run slow).
 
-Dream is the free plan. The paid plans, Lucid and Third Eye, raise the limits on saved presets and uploads and unlock premium packs.
+Dream is the free plan. The paid plans, Lucid and Third Eye, raise the limits on saved presets and uploads and unlock premium packs, every fractal, orbit and logo Type, and every effect on the people in the Video or around the logo. The free plan has some of each (of those effects Color, Glow and Third eye). The rest have a rainbow outline and can be previewed for 15 seconds once a day, and a preset that uses them plays in full for everyone.
 
 Presets store bare values only, so older presets keep working as new options are added. Missing options fall back to the defaults, and out-of-range values are kept as saved rather than clamped. If the API is unreachable, the app shows the preset lists and presets it last loaded in this browser.
 
