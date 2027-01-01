@@ -37,6 +37,9 @@ export type TourTarget =
   | 'save'
   | 'popout'
   | `dock-${LayerType | EffectSwitchKey}`
+  /** The dock's row of layer buttons, and its row of effect buttons. */
+  | 'dock-layers'
+  | 'dock-effects'
   | 'dock-menu'
   | 'menu-sheet'
   /** The way to the menu sheet's list of layers: its tab, or a layer page's back button. */

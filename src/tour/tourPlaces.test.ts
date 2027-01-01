@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { configDefaults, type LayerType } from '../config/configDefaults'
 import { setEnabledInStack } from '../config/layerStack'
 import type { TourSnapshot } from './tourController'
-import { countOf, frontLayerOf, hintOf, isTaskDone, menuHintOf, offLineOf, partOf, textOf, trailOf, wantedBeat } from './tourPlaces'
+import { countOf, frontLayerOf, hintOf, isTaskDone, menuHintOf, menuTrailOf, offLineOf, partOf, textOf, trailOf, wantedBeat } from './tourPlaces'
 import { type MenuInput, NO_PROGRESS, type StepMenu, type StepPart, type StepProgress, TOUR_STEPS, type TourShell, type TourStep, type TourStepId, withEvent, withFlags } from './tourSteps'
 import type { TourEvent, TourPick } from './tourEvents'
 
@@ -201,17 +201,53 @@ describe('the steps elsewhere in the menu', () => {
     return menu
   }
 
-  it('layers: the list on desktop; on a phone the Layers tab, with the front layer\'s page for its blend on the second beat', () => {
+  it('layers: the list on desktop; on a phone the Layers tab, then the front layer\'s page for its blend, then the dock', () => {
     const pages = (shell: TourShell, frontLayer: LayerType | null = 'orbit'): (string | undefined)[] => [0, 1, 2].map((beat) => menuOf('layers', { shell, beat, frontLayer }).page)
     expect(pages('sidebar')).toEqual(['layers', 'layers', 'layers'])
-    expect(pages('sheet')).toEqual(['layers', 'orbit', 'layers'])
-    expect(pages('sheet', null)).toEqual(['layers', 'layers', 'layers'])
+    expect(pages('sheet')).toEqual(['layers', 'orbit', undefined])
+    expect(pages('sheet', null)).toEqual(['layers', 'layers', undefined])
     expect(menuOf('layers', { shell: 'sheet', beat: 1 }).target).toBe('blend-orbit')
   })
 
-  it.each(['sidebar', 'sheet'] as const)('effects: the effects, then the palettes (%s)', (shell) => {
-    expect(menuOf('effects', { shell })).toMatchObject({ page: 'effects', target: 'effects' })
-    expect(menuOf('effects', { shell, beat: 1 })).toMatchObject({ page: 'color', target: 'palettes' })
+  it('effects: the effects, then the palettes', () => {
+    expect(menuOf('effects', { shell: 'sidebar' })).toMatchObject({ page: 'effects', target: 'effects' })
+    expect(menuOf('effects', { shell: 'sheet' })).toMatchObject({ target: 'dock-effects' })
+    expect(menuOf('effects', { shell: 'sidebar', beat: 1 })).toMatchObject({ page: 'color', target: 'palettes' })
+    expect(menuOf('effects', { shell: 'sheet', beat: 1 })).toMatchObject({ page: 'color', target: 'palettes' })
+  })
+
+  describe('on a phone\'s dock, with the sheet closed so the visual shows', () => {
+    const onDock = [['layers', 2, 'dock-layers', 'layers'], ['effects', 0, 'dock-effects', 'effects']] as const
+
+    it.each(onDock)('%s, part %i', (id, beat, dock, inSheet) => {
+      const menu = menuOf(id, { shell: 'sheet', beat })
+      expect(menu).toMatchObject({ target: dock, closesSheet: true })
+      expect(menu.page).toBeUndefined()
+      // The sheet's own controls do the same for a visitor who opened it, and its tabs lead back to them.
+      expect(menuTrailOf(menu).slice(0, 2)).toEqual([dock, inSheet])
+      expect(menuTrailOf(menu)).toContain('menu-layers')
+      expect(menuHintOf(menu, 'own', dock)).toBe('own')
+      expect(menuHintOf(menu, 'own', inSheet)).toBe('own')
+      expect(menuHintOf(menu, 'own', 'menu-layers')).toBe(`It's under ${stepOf(id).name}.`)
+    })
+
+    it('is only those parts, and never on desktop', () => {
+      const closing = TOUR_STEPS.flatMap(({ id, parts, menu }) => parts.flatMap((_, beat) => (['sheet', 'sidebar'] as const)
+        .filter((shell) => menu?.({ shell, beat, frontLayer: 'orbit' })?.closesSheet === true)
+        .map((shell) => `${id} ${beat} ${shell}`)))
+      expect(closing).toEqual(['layers 2 sheet', 'effects 0 sheet'])
+    })
+
+    it('says how to switch a layer there', () => {
+      const part = stepOf('layers').parts[2]
+      if (!part) throw new Error('layers')
+      expect(textOf({ part, isPhone: true, isLogoOn: false }).hint).toBe('Tap a layer\'s icon to turn it on or off.')
+      expect(textOf({ part, isPhone: false, isLogoOn: false }).hint).toBeUndefined()
+    })
+  })
+
+  it('points at the control, then along the way back', () => {
+    expect(menuTrailOf(menuOf('layers', { shell: 'sheet' }))).toEqual(['layers', 'menu-layers', 'dock-menu'])
   })
 
   it('says the way back', () => {

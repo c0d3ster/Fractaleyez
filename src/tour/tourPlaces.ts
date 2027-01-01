@@ -97,7 +97,10 @@ export const hintOf = ({ layer, part, hint, shell, isLayerOn, isInStack = true, 
   return `It's under ${subTab && found === `tab-${layer}-${subTab}` ? SUB_TAB_LABELS[subTab] : label}.`
 }
 
-/** The same for a step that is somewhere else in the menu. */
+/** What to point at for a step that is somewhere else in the menu, best first: its control, what does the same, then the way back. */
+export const menuTrailOf = ({ target, orElse = [], wayBack }: StepMenu): TourTarget[] => [target, ...orElse, ...wayBack]
+
+/** The small line under what the eye says for such a step: its own at the control or at what does the same, else the way back. */
 export const menuHintOf = ({ target, wayBack, label }: StepMenu, hint: string | undefined, found: TourTarget | null): string | undefined => {
   if (found === null || found === target || !wayBack.includes(found)) return hint
   if (found === 'sidebar-tab' || found === 'dock-menu') return `Open the Menu to go on. This step is under ${label}.`
