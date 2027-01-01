@@ -22,7 +22,8 @@ export const nextIdle = (): Promise<void> => new Promise((resolve) => {
 let startupOver = false
 const settled: Promise<void> = Promise.race([
   startupTimeline.reached('settled'),
-  new Promise<void>((resolve) => window.setTimeout(resolve, STARTUP_FALLBACK_MS)),
+  // Not window's: this runs as the file loads, also in a test, which has none.
+  new Promise<void>((resolve) => setTimeout(resolve, STARTUP_FALLBACK_MS)),
 ]).then(() => {
   startupOver = true
 })
