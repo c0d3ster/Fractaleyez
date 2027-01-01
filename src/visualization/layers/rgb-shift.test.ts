@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  RGB_SHIFT_AT_REST, RGB_SHIFT_BACK_MS, RGB_SHIFT_BEAT, RGB_SHIFT_FADE_BELOW, RGB_SHIFT_FADE_MS, RGB_SHIFT_LOUDEST, RGB_SHIFT_OWN_PACE, RGB_SHIFT_PER_MUSIC,
-  RGB_SHIFT_REACH_WOBBLE, RGB_SHIFT_SOFTEST, RGB_SHIFT_TURN_WOBBLE_MAX, RGB_SHIFT_TURN_WOBBLE_MIN, rgbShiftAmount, rgbShiftPace, rgbShiftStrength, stepRgbShift,
+  RGB_SHIFT_AT_REST, RGB_SHIFT_BACK_MS, RGB_SHIFT_BEAT, RGB_SHIFT_FADE_BELOW, RGB_SHIFT_FADE_MS, RGB_SHIFT_FURTHEST, RGB_SHIFT_LOUDEST, RGB_SHIFT_OWN_PACE, RGB_SHIFT_PER_MUSIC,
+  RGB_SHIFT_REACH_WOBBLE, RGB_SHIFT_SLOWEST_THROW, RGB_SHIFT_SOFTEST, RGB_SHIFT_TURN_WOBBLE_MAX, RGB_SHIFT_TURN_WOBBLE_MIN, rgbShiftAmount, rgbShiftPace, rgbShiftStrength, stepRgbShift,
 } from './rgb-shift'
 import type { RgbShiftState } from './rgb-shift'
 
@@ -176,11 +176,24 @@ describe('rgbShiftPace', () => {
     expect(rgbShiftPace(4, 1).backMs).toBeLessThan(RGB_SHIFT_BACK_MS)
   })
 
-  it('throws further the louder the music, up to the furthest', () => {
+  it('throws further the louder the music, up to twice as far', () => {
     expect(rgbShiftPace(2, 3).throwBy).toBeCloseTo(1 + 2 * RGB_SHIFT_PER_MUSIC)
-    expect(rgbShiftPace(2, 6).throwBy).toBeGreaterThan(rgbShiftPace(2, 3).throwBy)
+    expect(rgbShiftPace(2, 5).throwBy).toBeGreaterThan(rgbShiftPace(2, 3).throwBy)
     expect(rgbShiftPace(2, 100).throwBy).toBe(RGB_SHIFT_LOUDEST)
     expect(rgbShiftPace(2, 0.2).throwBy).toBe(1)
+  })
+
+  it('throws further the faster the visual, and a little less far on a slow one', () => {
+    expect(rgbShiftPace(4.5, 1).throwBy).toBeCloseTo(1.5)
+    expect(rgbShiftPace(8, 1).throwBy).toBeCloseTo(2)
+    expect(rgbShiftPace(20, 1).throwBy).toBeCloseTo(2)
+    expect(rgbShiftPace(1, 1).throwBy).toBeCloseTo(Math.SQRT1_2)
+    expect(rgbShiftPace(0, 1).throwBy).toBeCloseTo(RGB_SHIFT_SLOWEST_THROW)
+  })
+
+  it('multiplies the two, within the furthest throw', () => {
+    expect(rgbShiftPace(4.5, 3).throwBy).toBeCloseTo(1.5 * (1 + 2 * RGB_SHIFT_PER_MUSIC))
+    expect(rgbShiftPace(20, 100).throwBy).toBe(RGB_SHIFT_FURTHEST)
   })
 
   it('falls back to the defaults for a value that is not a number', () => {
@@ -201,11 +214,11 @@ describe('rgbShiftAmount and rgbShiftStrength', () => {
     expect(rgbShiftStrength(1, 0, 1)).toBe(0)
   })
 
-  it('throws the copies further the wider the spread, up to the furthest loud music reaches', () => {
+  it('throws the copies further the wider the spread, up to the furthest music and Speed reach', () => {
     expect(rgbShiftAmount(1)).toBeCloseTo(RGB_SHIFT_BEAT)
     expect(rgbShiftAmount(0.5)).toBeCloseTo(RGB_SHIFT_BEAT / 2)
     expect(rgbShiftAmount(1.5)).toBeCloseTo(RGB_SHIFT_BEAT * 1.5)
-    expect(rgbShiftAmount(50)).toBeCloseTo(RGB_SHIFT_BEAT * RGB_SHIFT_LOUDEST)
+    expect(rgbShiftAmount(50)).toBeCloseTo(RGB_SHIFT_BEAT * RGB_SHIFT_FURTHEST)
     expect(rgbShiftAmount(-1)).toBe(0)
   })
 
