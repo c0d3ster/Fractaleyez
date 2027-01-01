@@ -17,7 +17,9 @@ import { RgbShiftPass } from './rgb-shift-pass'
 
 /** How far the hardest hit throws the copies, at the middle distance from the center, in screen heights (19 pixels at 1080p). A softer hit throws them a share of this. */
 export const RGB_SHIFT_BEAT = 0.018
-/** The copies are at full brightness while the spread is above this, and fade out below it, so they are gone by the time they are back. */
+/** The softest hit still throws the copies this share of the way, so every beat shows; the hardest throws them all the way. */
+export const RGB_SHIFT_SOFTEST = 0.45
+/** The copies are at full brightness while they are further out than this share of where their hit threw them, and fade out below it, so they are gone by the time they are back. */
 export const RGB_SHIFT_FADE_BELOW = 0.5
 /** Turning the effect on or off fades it in or out over this long, so it never snaps. */
 export const RGB_SHIFT_FADE_MS = 250
@@ -49,8 +51,10 @@ export type RgbShiftState = {
   angle: number
   /** How far out the last hits have thrown the copies, 0 to 1. */
   spread: number
-  /** What the spread is moving toward: the last hit's strength until the spread gets there, then 0. */
+  /** What the spread is moving toward: where the last hit throws the copies until the spread gets there, then 0. */
   pull: number
+  /** How far out the last hit threw or found the copies: what their fade on the way back is measured against. */
+  top: number
   /** Each color's reach as a share of the spread, and where the last hit sent it. */
   reach: PerColor
   reachTo: PerColor
@@ -59,7 +63,7 @@ export type RgbShiftState = {
   turnTo: PerColor
 }
 
-export const RGB_SHIFT_AT_REST: RgbShiftState = { level: 0, angle: 0, spread: 0, pull: 0, reach: [1, 1, 1], reachTo: [1, 1, 1], turn: [0, 0, 0], turnTo: [0, 0, 0] }
+export const RGB_SHIFT_AT_REST: RgbShiftState = { level: 0, angle: 0, spread: 0, pull: 0, top: 0, reach: [1, 1, 1], reachTo: [1, 1, 1], turn: [0, 0, 0], turnTo: [0, 0, 0] }
 
 /** How the rest of the visual paces the effect, so it moves with the visual's own energy. */
 export type RgbShiftPace = {
@@ -91,8 +95,8 @@ const TURN = Math.PI * 2
 const perColor = (each: (index: number) => number): PerColor => [each(0), each(1), each(2)]
 
 /**
- * The state one frame on. `hit` is the strength (0 to 1) of a beat that landed this frame, or null. A hit sends the spread out toward its
- * strength from wherever it is, so one that lands while the copies are coming back in sends them out again from there, and gives each color
+ * The state one frame on. `hit` is the strength (0 to 1) of a beat that landed this frame, or null. A hit sends the spread out toward
+ * where its strength throws it (RGB_SHIFT_SOFTEST at least) from wherever it is, so one that lands while the copies are coming back in sends them out again from there, and gives each color
  * a new reach and turn of its own (`random` returns 0 to 1), so no two hits look the same. `pace` is how the Speed and Rotation set it.
  */
 export const stepRgbShift = (
@@ -105,7 +109,7 @@ export const stepRgbShift = (
   const isHit = hit !== null && hit > 0
   const reachTo = isHit ? perColor(() => 1 + (random() * 2 - 1) * RGB_SHIFT_REACH_WOBBLE) : state.reachTo
   const turnTo = isHit ? perColor(() => (random() * 2 - 1) * RGB_SHIFT_TURN_WOBBLE) : state.turnTo
-  const pull = isHit ? clamp01(hit) : state.pull
+  const pull = isHit ? RGB_SHIFT_SOFTEST + (1 - RGB_SHIFT_SOFTEST) * clamp01(hit) : state.pull
   const spread = follow(state.spread, pull, ms, RGB_SHIFT_OUT_MS, pace.backMs)
   return {
     level,
@@ -113,6 +117,8 @@ export const stepRgbShift = (
     spread,
     // Once the copies are nearly as far out as the hit sends them, they start back in.
     pull: spread >= pull * 0.95 ? 0 : pull,
+    // A hit softer than where the copies already are still counts from there, so it brings them back to full brightness.
+    top: isHit ? Math.max(pull, state.spread) : state.top,
     reach: perColor((index) => follow(state.reach[index]!, reachTo[index]!, ms, RGB_SHIFT_OUT_MS, RGB_SHIFT_OUT_MS)),
     reachTo,
     turn: perColor((index) => follow(state.turn[index]!, turnTo[index]!, ms, RGB_SHIFT_OUT_MS, RGB_SHIFT_OUT_MS)),
@@ -123,8 +129,13 @@ export const stepRgbShift = (
 /** How far out the copies are, in screen heights, for a spread (0 with no hit, 1 at the hardest). */
 export const rgbShiftAmount = (spread: number): number => RGB_SHIFT_BEAT * clamp01(spread)
 
-/** How bright the copies are, 0 to 1: nothing with no hit, so the picture is untouched between hits, and fading as they come back in. */
-export const rgbShiftStrength = (level: number, spread: number): number => clamp01(level) * clamp01(spread / RGB_SHIFT_FADE_BELOW)
+/**
+ * How bright the copies are, 0 to 1: nothing with no hit, so the picture is untouched between hits, and fading as they come back in. The
+ * fade is measured against where their own hit threw them (`top`), not the furthest throw there is, so a soft hit's copies are as bright
+ * as a hard one's, only closer in.
+ */
+export const rgbShiftStrength = (level: number, spread: number, top: number): number =>
+  top <= 0 ? 0 : clamp01(level) * clamp01(spread / (top * RGB_SHIFT_FADE_BELOW))
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D uPicture;
@@ -195,7 +206,7 @@ export class RgbShift {
     if (!draws) return false
     const { uAmount, uStrength, uAngle, uAspect, uReach, uTurn } = this.material.uniforms
     uAmount!.value = rgbShiftAmount(this.state.spread)
-    uStrength!.value = rgbShiftStrength(this.state.level, this.state.spread)
+    uStrength!.value = rgbShiftStrength(this.state.level, this.state.spread, this.state.top)
     uAngle!.value = this.state.angle
     uAspect!.value = aspect
     ;(uReach!.value as THREE.Vector3).fromArray(this.state.reach)

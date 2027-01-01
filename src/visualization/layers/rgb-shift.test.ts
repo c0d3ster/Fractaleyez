@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  RGB_SHIFT_AT_REST, RGB_SHIFT_BACK_MS, RGB_SHIFT_BEAT, RGB_SHIFT_FADE_BELOW, RGB_SHIFT_FADE_MS, RGB_SHIFT_OWN_PACE, RGB_SHIFT_REACH_WOBBLE, RGB_SHIFT_TURN_MAX,
+  RGB_SHIFT_AT_REST, RGB_SHIFT_BACK_MS, RGB_SHIFT_BEAT, RGB_SHIFT_FADE_BELOW, RGB_SHIFT_FADE_MS, RGB_SHIFT_OWN_PACE, RGB_SHIFT_REACH_WOBBLE, RGB_SHIFT_SOFTEST, RGB_SHIFT_TURN_MAX,
   RGB_SHIFT_TURN_MIN, RGB_SHIFT_TURN_MS, RGB_SHIFT_TURN_WOBBLE, rgbShiftAmount, rgbShiftPace, rgbShiftStrength, stepRgbShift,
 } from './rgb-shift'
 import type { RgbShiftState } from './rgb-shift'
@@ -47,7 +47,8 @@ describe('stepRgbShift', () => {
     const hard = run(ON, 300, 1)
     const soft = run(ON, 300, 0.4)
     expect(Math.max(hard.spread, run(ON, 200, 1).spread)).toBeGreaterThan(0.8)
-    expect(run(ON, 200, 0.4).spread).toBeLessThan(0.45)
+    expect(run(ON, 200, 0.4).spread).toBeLessThan(0.7)
+    expect(run(ON, 200, 0.01).top).toBeGreaterThan(RGB_SHIFT_SOFTEST)
     expect(soft.spread).toBeLessThan(hard.spread)
   })
 
@@ -84,6 +85,44 @@ describe('stepRgbShift', () => {
     const second = stepRgbShift(held, FRAME, true, 1, () => 1)
     expect(second.reachTo).not.toEqual(held.reachTo)
     expect(Math.abs(second.reach[0] - held.reach[0])).toBeLessThan(RGB_SHIFT_REACH_WOBBLE)
+  })
+})
+
+describe('successive hits', () => {
+  /** The brightest the copies get in the `ms` after a hit of `hit` lands on `from`, and the state at the end. */
+  const brightest = (from: RgbShiftState, ms: number, hit: number): { peak: number; state: RgbShiftState } => {
+    let state = stepRgbShift(from, FRAME, true, hit, () => 0.5)
+    let peak = rgbShiftStrength(state.level, state.spread, state.top)
+    for (let elapsed = FRAME; elapsed < ms; elapsed += FRAME) {
+      state = stepRgbShift(state, FRAME, true, null, () => 0.5)
+      peak = Math.max(peak, rgbShiftStrength(state.level, state.spread, state.top))
+    }
+    return { peak, state }
+  }
+
+  it('shows every hit of a steady beat at full brightness, soft ones included', () => {
+    let state = ON
+    for (const hit of [1, 0.25, 0.25, 0.6, 0.25, 0.25]) {
+      const beat = brightest(state, 470, hit)
+      expect(beat.peak).toBeGreaterThan(0.95)
+      state = beat.state
+    }
+  })
+
+  it('shows them on a fast beat too, where each lands while the last is still coming in', () => {
+    let state = ON
+    for (const hit of [1, 0.25, 0.25, 0.25]) {
+      const beat = brightest(state, 180, hit)
+      expect(beat.peak).toBeGreaterThan(0.95)
+      state = beat.state
+    }
+  })
+
+  it('brings the copies back to full brightness on a hit softer than where they already are', () => {
+    const fading = run(run(ON, 200, 1), 120)
+    expect(fading.spread).toBeGreaterThan(RGB_SHIFT_SOFTEST)
+    const next = stepRgbShift(fading, FRAME, true, 0.01, () => 0.5)
+    expect(rgbShiftStrength(next.level, next.spread, next.top)).toBeGreaterThan(0.9)
   })
 })
 
@@ -128,7 +167,7 @@ describe('rgbShiftPace', () => {
 describe('rgbShiftAmount and rgbShiftStrength', () => {
   it('leaves the picture untouched with no hit: no distance and no brightness', () => {
     expect(rgbShiftAmount(0)).toBe(0)
-    expect(rgbShiftStrength(1, 0)).toBe(0)
+    expect(rgbShiftStrength(1, 0, 1)).toBe(0)
   })
 
   it('throws the copies further the wider the spread, within the furthest distance', () => {
@@ -139,13 +178,19 @@ describe('rgbShiftAmount and rgbShiftStrength', () => {
   })
 
   it('shows the copies at full brightness while they are well out and fades them as they come back', () => {
-    expect(rgbShiftStrength(1, 1)).toBe(1)
-    expect(rgbShiftStrength(1, RGB_SHIFT_FADE_BELOW)).toBe(1)
-    expect(rgbShiftStrength(1, RGB_SHIFT_FADE_BELOW / 2)).toBeCloseTo(0.5)
+    expect(rgbShiftStrength(1, 1, 1)).toBe(1)
+    expect(rgbShiftStrength(1, RGB_SHIFT_FADE_BELOW, 1)).toBe(1)
+    expect(rgbShiftStrength(1, RGB_SHIFT_FADE_BELOW / 2, 1)).toBeCloseTo(0.5)
+  })
+
+  it('measures the fade against where the hit threw them, so a soft hit is as bright as a hard one', () => {
+    expect(rgbShiftStrength(1, 0.5, 0.5)).toBe(1)
+    expect(rgbShiftStrength(1, 0.125, 0.5)).toBeCloseTo(0.5)
+    expect(rgbShiftStrength(1, 0, 0)).toBe(0)
   })
 
   it('shows nothing while the effect is off, whatever the spread, and fades with it', () => {
-    expect(rgbShiftStrength(0, 1)).toBe(0)
-    expect(rgbShiftStrength(0.5, 1)).toBeCloseTo(0.5)
+    expect(rgbShiftStrength(0, 1, 1)).toBe(0)
+    expect(rgbShiftStrength(0.5, 1, 1)).toBeCloseTo(0.5)
   })
 })
