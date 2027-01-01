@@ -151,6 +151,7 @@ export class PeopleRegions {
   private keepTimers: ReturnType<typeof setTimeout>[] = []
   private hasRetried = false
   private readonly holds = new Set<{ targets: readonly PeopleTarget[]; settle: () => void }>()
+  private readonly shownWaits = new Set<{ unusedMs: number; settle: (isShown: boolean) => void }>()
   private cameraWaitMs = 0
   private readonly prefersLight: () => boolean
   private readonly pickedTier: () => QualityTier | null
@@ -206,6 +207,14 @@ export class PeopleRegions {
       },
     }
   }
+
+  /**
+   * For an effect or a region that was just switched on: resolves with true once it shows, and with false when it won't, since the model or
+   * the camera failed, the camera's prompt stays unanswered or the look finds nobody to look for.
+   */
+  whenShown = (): Promise<boolean> => new Promise((settle) => {
+    this.shownWaits.add({ unusedMs: 0, settle })
+  })
 
   /** Downloads the model in the background, so the first region has only to start it. No camera and no GPU work. */
   preload = (): void => this.mask.preload()
@@ -263,7 +272,20 @@ export class PeopleRegions {
     this.trackTrial()
     this.publish()
     this.settleHolds()
+    this.settleShownWaits(deltaTime)
     return this.isShowing ? this.view : null
+  }
+
+  private settleShownWaits = (deltaTime: number): void => {
+    const isShown = this.isShowing && this.view !== null
+    const isOver = this.state.phase === 'failed' || this.cameraWaitMs >= CAMERA_WAIT_MS
+    this.shownWaits.forEach((wait) => {
+      // The look reaches this a frame or so after the click that changed it, so not being in use yet only counts once it lasts.
+      wait.unusedMs = this.isShowing ? 0 : wait.unusedMs + Math.min(deltaTime, GAP_MAX_MS)
+      if (!isShown && !isOver && wait.unusedMs < CAMERA_WAIT_MS) return
+      this.shownWaits.delete(wait)
+      wait.settle(isShown)
+    })
   }
 
   private settleHolds = (): void => {
