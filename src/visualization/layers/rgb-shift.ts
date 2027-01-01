@@ -12,7 +12,7 @@ import { RgbShiftPass } from './rgb-shift-pass'
 // RGB Shift: between hits the picture is untouched. A hit throws a red, a green and a blue copy of it out in three fixed directions a
 // third of a turn apart (red up, green down and left, blue down and right), by how hard the hit is, further the louder the music and the faster the visual, each
 // color a few degrees off every time; they come back in quickly, fading as they do. The distance is in screen heights and grows toward
-// the edges of the screen. Speed also sets how quickly they come back, so the effect keeps the pace of the visual. It is a pass of its own
+// the edges of the screen. They always take the same time to come back. It is a pass of its own
 // after the other effects, there only while the effect is on or fading out, so the kaleidoscope's mirrors, a shockwave and the glow get
 // copies too.
 
@@ -23,10 +23,13 @@ export const RGB_SHIFT_SOFTEST = 0.2
 /** Louder music throws every hit further: this much more per unit of the music's speed multiplier above 1, up to RGB_SHIFT_LOUDEST times as far. */
 export const RGB_SHIFT_PER_MUSIC = 0.2
 export const RGB_SHIFT_LOUDEST = 2
-/** A faster visual throws them further too, by the same factor that shortens the way back, but a slow one never less than this share. */
-export const RGB_SHIFT_SLOWEST_THROW = 0.7
-/** Music and Speed together throw at most this many times as far (48 pixels at 1080p at the middle distance, for the hardest hit). */
-export const RGB_SHIFT_FURTHEST = 2.5
+/** A faster visual throws them further too: this much more per unit of Speed above its default (3 times as far at Speed 10), up to RGB_SHIFT_FASTEST times. */
+export const RGB_SHIFT_PER_SPEED = 0.25
+export const RGB_SHIFT_FASTEST = 3
+/** A slower one throws them less far: this much less per unit of Speed below its default (0.7 times as far at Speed 0). */
+export const RGB_SHIFT_PER_SPEED_BELOW = 0.15
+/** Music and Speed together throw at most this many times as far (76 pixels at 1080p at the middle distance, for the hardest hit). */
+export const RGB_SHIFT_FURTHEST = 4
 /** The copies are at full brightness while they are further out than this share of where their hit threw them, and fade out below it, so they are gone by the time they are back. */
 export const RGB_SHIFT_FADE_BELOW = 0.5
 /** Turning the effect on or off fades it in or out over this long, so it never snaps. */
@@ -35,10 +38,8 @@ export const RGB_SHIFT_FADE_MS = 250
 export const RGB_SHIFT_ANGLE = Math.PI / 2
 /** A hit throws the copies out over this long (about two thirds of the way). */
 export const RGB_SHIFT_OUT_MS = 30
-/** They come back in over this long (about two thirds of the way) at the default Speed: nearly gone within half a second, so the picture is sharp again before the next hit at most tempos. */
+/** They come back in over this long (about two thirds of the way), whatever the Speed: nearly gone within half a second, so the picture is sharp again before the next hit at most tempos. */
 export const RGB_SHIFT_BACK_MS = 250
-/** Speed changes the way back by at most this factor either way: half as long on a fast visual, twice as long on a still one. */
-export const RGB_SHIFT_PACE_RANGE = 2
 /** Each hit sends each color up to this share further or less far than the others. */
 export const RGB_SHIFT_REACH_WOBBLE = 0.12
 /** Each hit turns each color's direction between this far and this far off its own, either way, in radians (5 and 15 degrees). */
@@ -67,30 +68,24 @@ export type RgbShiftState = {
 
 export const RGB_SHIFT_AT_REST: RgbShiftState = { level: 0, spread: 0, pull: 0, top: 0, reach: [1, 1, 1], reachTo: [1, 1, 1], turn: [0, 0, 0], turnTo: [0, 0, 0] }
 
-/** How the rest of the visual and the music pace the effect, so it moves with their energy. */
+/** How the rest of the visual and the music scale the effect, so it moves with their energy. */
 export type RgbShiftPace = {
-  /** How long the copies take to come back in. */
-  backMs: number
-  /** How many times as far a hit throws them, 1 in quiet music at the default Speed. */
+  /** How many times as far a hit throws the copies, 1 in quiet music at the default Speed. */
   throwBy: number
 }
 
-export const RGB_SHIFT_OWN_PACE: RgbShiftPace = { backMs: RGB_SHIFT_BACK_MS, throwBy: 1 }
+export const RGB_SHIFT_OWN_PACE: RgbShiftPace = { throwBy: 1 }
 
 /**
- * The pace for a Speed as set and the music's speed multiplier (1 when quiet, `getMusicSpeedMultiplier`). The copies come back in sooner
- * on a faster visual (by the square root of Speed over its default, so 4 times the Speed halves the time) and are thrown further by the
- * same factor, and louder music throws them further again.
+ * The scale for a Speed as set and the music's speed multiplier (1 when quiet, `getMusicSpeedMultiplier`): a faster visual and louder
+ * music each throw the copies further, and the two multiply. How quickly they come back does not change.
  */
 export const rgbShiftPace = (speed: number, musicMultiplier: number): RgbShiftPace => {
-  const pace = Math.sqrt(Math.max(0, Number.isFinite(speed) ? speed : userConfig.speed_DEFAULT) / userConfig.speed_DEFAULT)
+  const above = (Number.isFinite(speed) ? Math.max(0, speed) : userConfig.speed_DEFAULT) - userConfig.speed_DEFAULT
   const music = Number.isFinite(musicMultiplier) ? Math.max(1, musicMultiplier) : 1
-  const bySpeed = Math.min(RGB_SHIFT_PACE_RANGE, Math.max(RGB_SHIFT_SLOWEST_THROW, pace))
+  const bySpeed = above >= 0 ? Math.min(RGB_SHIFT_FASTEST, 1 + above * RGB_SHIFT_PER_SPEED) : 1 + above * RGB_SHIFT_PER_SPEED_BELOW
   const byMusic = Math.min(RGB_SHIFT_LOUDEST, 1 + (music - 1) * RGB_SHIFT_PER_MUSIC)
-  return {
-    backMs: RGB_SHIFT_BACK_MS / Math.min(RGB_SHIFT_PACE_RANGE, Math.max(1 / RGB_SHIFT_PACE_RANGE, pace)),
-    throwBy: Math.min(RGB_SHIFT_FURTHEST, bySpeed * byMusic),
-  }
+  return { throwBy: Math.min(RGB_SHIFT_FURTHEST, bySpeed * byMusic) }
 }
 
 const perColor = (each: (index: number) => number): PerColor => [each(0), each(1), each(2)]
@@ -119,7 +114,7 @@ export const stepRgbShift = (
   const reachTo = isHit ? perColor(() => 1 + (random() * 2 - 1) * RGB_SHIFT_REACH_WOBBLE) : state.reachTo
   const turnTo = isHit ? perColor(() => turnWobble(random())) : state.turnTo
   const pull = isHit ? (RGB_SHIFT_SOFTEST + (1 - RGB_SHIFT_SOFTEST) * clamp01(hit)) * pace.throwBy : state.pull
-  const spread = follow(state.spread, pull, ms, RGB_SHIFT_OUT_MS, pace.backMs)
+  const spread = follow(state.spread, pull, ms, RGB_SHIFT_OUT_MS, RGB_SHIFT_BACK_MS)
   return {
     level,
     spread,
