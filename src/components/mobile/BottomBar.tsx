@@ -125,6 +125,7 @@ const LayerButtons = ({ onNote }: { onNote: (text: string) => void }): React.Rea
       aria-label='Layers'
       data-fade-left={fades.left ? 'on' : 'off'}
       data-fade-right={fades.right ? 'on' : 'off'}
+      {...tourTarget('dock-layers')}
     >
       {ids.map((id) => <LayerButton key={id} id={id} onNote={onNote} />)}
       <button type='button' className='mobile-bar__button mobile-bar__add' aria-label='Add layer' data-bar-add onClick={() => openMenu(ADD_LAYER_PAGE)}>
@@ -262,7 +263,7 @@ export const BottomBar = ({ state }: { state: BarState }): React.ReactElement =>
           <MenuIcon />
         </button>
       </div>
-      <div className='mobile-bar__row' role='group' aria-label='Effects'>
+      <div className='mobile-bar__row' role='group' aria-label='Effects' {...tourTarget('dock-effects')}>
         {ALL_EFFECT_KEYS.map((key) => (
           <EffectButton
             key={key}

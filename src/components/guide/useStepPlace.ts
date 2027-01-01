@@ -4,7 +4,7 @@ import type { AppConfig } from '../../config/configDefaults'
 import { hasType, isTypeOn } from '../../config/layerStack'
 import type { TourSnapshot } from '../../tour'
 import { stepAdvance } from '../../tour/stepAdvance'
-import { frontLayerOf, hintOf, menuHintOf, offLineOf, partOf, textOf, trailOf } from '../../tour/tourPlaces'
+import { frontLayerOf, hintOf, menuHintOf, menuTrailOf, offLineOf, partOf, textOf, trailOf } from '../../tour/tourPlaces'
 import type { MenuPage, StepMenu, TourShell } from '../../tour/tourSteps'
 import type { TourTarget } from '../../tour/tourTargets'
 import { useMobileShell } from '../../utils/useMobileShell'
@@ -18,7 +18,7 @@ import { usePageMoves } from './usePageMoves'
 
 /** How long the visitor has to have let go before the step moves on within itself, or the menu scrolls for it. */
 export const QUIET_MS = 2000
-/** While the menu opens only the step's own control counts, not the way back to it. */
+/** While the menu opens, or closes for a part on the dock, only the step's own control counts, not the way back to it. */
 const OPENING_MS = 1200
 /** How long nothing may have scrolled, slid or turned up for the eye to go somewhere. */
 const STILL_MS = 160
@@ -84,20 +84,24 @@ export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
   const page: MenuPage | null = layer ?? menu?.page ?? null
   const firstSubTab = step.parts[0].subTabs?.[shell]
 
-  const closesSheet = status === 'active' && step.closesSheet === true && shell === 'sheet'
+  // A part comes with Next or once the visitor has let go, so this never closes the sheet under them.
+  const closesSheet = status === 'active' && shell === 'sheet' && (step.closesSheet === true || menu?.closesSheet === true)
   useEffect(() => {
     if (closesSheet) closeMenu()
-  }, [closesSheet, run])
+  }, [closesSheet, partKey])
 
-  const openKey = isActive && page ? `${stepKey}-${page}` : null
+  // A part on the dock has no page: the sheet closing over it takes as long as one opening.
+  const openKey = isActive && (page || closesSheet) ? `${stepKey}-${page ?? 'dock'}` : null
   const [openedKey, setOpenedKey] = useState<string | null>(null)
   const isOpening = openKey !== null && openKey !== openedKey
   useEffect(() => {
-    if (!openKey || !page) return undefined
-    if (shell === 'sheet') openMenu(page)
-    else if (isFollowUp && page !== 'layers') unfoldSection(page)
-    else openSidebar(page)
-    if (layer && firstSubTab) showSubTab(layer, firstSubTab)
+    if (!openKey) return undefined
+    if (page) {
+      if (shell === 'sheet') openMenu(page)
+      else if (isFollowUp && page !== 'layers') unfoldSection(page)
+      else openSidebar(page)
+      if (layer && firstSubTab) showSubTab(layer, firstSubTab)
+    }
     const timer = window.setTimeout(() => setOpenedKey(openKey), OPENING_MS)
     return () => window.clearTimeout(timer)
   }, [openKey])
@@ -111,7 +115,7 @@ export const useStepPlace = (snapshot: TourSnapshot): StepPlaceView => {
   const readTrail = (): TourTarget[] => {
     if (!isActive) return []
     if (layer) return trailOf({ layer, part, shell, isLayerOn, isInStack })
-    return menu ? [menu.target, ...menu.wayBack] : []
+    return menu ? menuTrailOf(menu) : []
   }
 
   const goal = (layer ? part.target : menu?.target) ?? null

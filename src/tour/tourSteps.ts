@@ -95,8 +95,12 @@ export type StepMenu = {
   /** Opened when the step gets here. Without one the menu is left as it is. */
   page?: MenuPage
   target: TourTarget
+  /** What does the same as the target, for a visitor who is there instead: the menu sheet's own controls, when the step is on the dock. */
+  orElse?: readonly TourTarget[]
   /** The way back to the target, best first, for a visitor who closed the menu or went somewhere else in it. */
   wayBack: readonly TourTarget[]
+  /** Closes the phone's menu sheet as the part starts: it is done on the dock, with the whole visual in view. */
+  closesSheet?: boolean
   /** What the menu calls the page. */
   label?: string
   /** A smaller line under the hint, while the target can be seen. */
@@ -142,9 +146,13 @@ const hasTriedEffects = ({ effectsTried }: StepProgress): boolean => effectsTrie
 
 const hasPicked = (...wanted: readonly TourPick[]) => ({ picks }: StepProgress): boolean => wanted.some((pick) => picks.has(pick))
 
-/** The list of layers, and on a phone's second part the page of the front one, which has its blend picker. */
+/**
+ * The list of layers, and on a phone's second part the page of the front one, which has its blend picker. A phone's last part, turning
+ * layers on and off, is on the dock with the sheet closed, so the visual shows what each one adds.
+ */
 const layersMenu = ({ shell, beat, frontLayer }: MenuInput): StepMenu => {
   if (shell === 'sidebar') return { page: 'layers', target: 'layers', wayBack: ['sidebar-tab'], label: 'Layers' }
+  if (beat === 2) return { target: 'dock-layers', orElse: ['layers'], wayBack: ['menu-layers'], closesSheet: true, label: 'Layers' }
   const wayBack = ['menu-layers', 'dock-menu'] as const
   return beat === 1 && frontLayer
     ? { page: frontLayer, target: `blend-${frontLayer}`, wayBack: [`layer-${frontLayer}`, ...wayBack], label: 'Layers' }
@@ -162,8 +170,9 @@ const effectsMenu = ({ shell, beat }: MenuInput): StepMenu => {
       label: 'Color',
     }
   }
-  // With the sheet closed the dock's own effect buttons do as well, so nothing leads back to it.
-  return { page: 'effects', target: 'effects', wayBack: ['section-effects', ...(isSidebar ? ['sidebar-tab'] as const : ['menu-effects', 'menu-layers'] as const)], label: 'Effects' }
+  if (isSidebar) return { page: 'effects', target: 'effects', wayBack: ['section-effects', 'sidebar-tab'], label: 'Effects' }
+  // On a phone the dock's effect buttons, with the sheet closed: the sheet would cover what each effect does.
+  return { target: 'dock-effects', orElse: ['effects'], wayBack: ['menu-effects', 'menu-layers'], closesSheet: true, label: 'Effects' }
 }
 
 /** On desktop the camera pad, which moves along. A phone's sheet would be over the visual. */
@@ -255,7 +264,10 @@ export const TOUR_STEPS: readonly TourStep[] = [
     parts: [
       { line: 'Your layers stack front to back. Drag to change the order.' },
       { line: 'Each has its own strength and blend. Turn one down to let the ones behind show through.' },
-      { line: 'Fractal and orbit can crowd each other and the video. Keep what feels right, then we\'ll make it move.' },
+      {
+        line: 'Fractal and orbit can crowd each other and the video. Keep what feels right, then we\'ll make it move.',
+        onPhone: { hint: 'Tap a layer\'s icon to turn it on or off.' },
+      },
     ],
     menu: layersMenu,
     lastLabel: 'Looks right',
