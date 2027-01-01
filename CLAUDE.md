@@ -63,8 +63,10 @@ Deleting a Clerk account deletes its data: the `user.deleted` webhook calls `Acc
 
 `src/tour/` is the tour's logic, free of React and the DOM: `TourController` (which step and part it is on, what was done), `TOUR_STEPS` (`tourSteps.ts`, each step's `parts`: a line, what it points at, `isOver`, and `isExtra` for what is offered after the step's task) and `tourPlaces.ts` (`wantedBeat`: the part a step should be on). `src/components/guide/` shows it: the eye, its bubble and the outline.
 
-- It must never surprise: a step is left only with Next (`movesOnAfterMs` marks the two that move on by themselves), and nothing in the menu folds, closes or changes tab except as a step starts or with Next. What the tour does by itself within a step waits for `stepAdvance.whenQuiet` (no press, key or scroll for 2 s).
+- It must never surprise: a step is left only with Next (`movesOnAfterMs` marks the two that move on by themselves), and nothing in the menu folds, closes or changes tab except as a step starts or with Next. What the tour does by itself within a step waits for `stepAdvance.whenQuiet` (no press, key or scroll for 2 s). The eye only says "or press Next" when nothing more of the step is coming by itself.
 - It hears what the visitor does through `tourEvents`, emitted where the input arrives (`configEvents.ts` for config items). Anything the app writes by itself must go through `tourEvents.mute`.
+- On a phone a part can be done on the dock with the menu sheet closed (`StepMenu.closesSheet`: the Layers step's on and off, the effects), so the visual shows what changes. Its `orElse` names the sheet's own controls, for a visitor who opens it anyway.
+- A reload goes on with the tour. `tour.ts` keeps the step and the look as presets store it in `sessionStorage` (`tourResume.ts`) as each step starts and as the page is hidden; `main.ts` boots on that look (`bootOnLook`) and `resumeTour` enters the step again once the guide mounts (`TourController.resume`, which reports nothing and leaves the layers as they are). The tour's end clears it.
 - Controls are found by `data-tour` (`tourTargets.ts`), the same name in the sidebar and the menu sheet. `useStepPlace` tells a control that is scrolled away from one that isn't there, and gives the eye an anchor that only changes with the target, once nothing slides or scrolls.
 
 ### Billing
