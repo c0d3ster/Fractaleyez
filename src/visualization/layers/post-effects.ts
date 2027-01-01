@@ -9,7 +9,7 @@ import { KaleidoscopeEffect } from './kaleidoscope-effect'
 import type { DrawBehind } from './outline-pass'
 import { OutlineFrame, OutlineSettings, PersonOutlines } from './person-outlines'
 import { usesOutlines } from './plan'
-import { RgbShift } from './rgb-shift'
+import { RgbShift, rgbShiftPace } from './rgb-shift'
 import { autoMode } from '../../automode'
 import { audioAnalysis } from '../../audio'
 
@@ -242,7 +242,10 @@ export class PostEffects {
     const drawPeopleOutlines = this.stepOutlines(deltaMs, audio, outlines)
     const drawOutlines = this.stepLogoOutlines(deltaMs, audio, logoOutlines) || drawPeopleOutlines
     const { x: bufferWidth, y: bufferHeight } = this.renderer.getDrawingBufferSize(this.bufferSize)
-    const drawRgbShift = this.rgbShift.step(deltaMs, window.config.effects.rgbShift.value, audio.beat.value * audio.beat.energy, bufferWidth / Math.max(1, bufferHeight))
+    const drawRgbShift = this.rgbShift.step(
+      deltaMs, window.config.effects.rgbShift.value, audio, bufferWidth / Math.max(1, bufferHeight),
+      rgbShiftPace(window.config.user.speed.value, window.config.user.rotationSpeed.value),
+    )
     // The last pass that draws is the one that draws to the screen.
     this.glowPass.renderToScreen = !drawRgbShift
     this.plainPass.renderToScreen = !drawRgbShift

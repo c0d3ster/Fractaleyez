@@ -108,7 +108,7 @@ Preconfigured effects that change how the visuals respond to a beat. They can af
 | Glow | Scales the bloom post-processing effect proportionally to audio peak energy, making the entire scene glow brighter on louder sounds. It also makes the Logo glow. |
 | Cyclone | Splits particle layers into groups that rotate in alternating directions, creating a cyclone-like spin rather than uniform rotation. |
 | Shockwave | Triggers a radial shockwave post-processing effect from the center of the scene whenever the audio peak exceeds a high threshold. |
-| RGB Shift | Pulls red, green and blue a little apart in three slowly turning directions, further toward the edges of the screen and on each beat. |
+| RGB Shift | Red, green and blue copies of the picture come out from it in three slowly turning directions, further toward the edges of the screen and on each beat. The picture itself stays in place. |
 
 **Auto** hands the kaleidoscope to the song: mirrors build up through a buildup, land big on a drop (with one shockwave as they land) and go away in a groove or a break, switching on the beat. Changing the kaleidoscope yourself turns Auto off.
 
