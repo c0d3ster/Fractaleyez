@@ -1,5 +1,5 @@
 export const visualizerConfig = {
-  cyclone: true,
+  cyclone: false,
   wobwob: true,
   switcheroo: true,
   colorShift: true,
