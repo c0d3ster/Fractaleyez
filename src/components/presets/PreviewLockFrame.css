@@ -11,6 +11,13 @@
   cursor: not-allowed;
 }
 
+/* The frame's own sizes stop here: an outlined option inside it (the picker being previewed from) keeps its own. */
+.preview-lock--on .preview-lock-body {
+  --premium-outline-radius: initial;
+  --premium-outline-width: initial;
+  --premium-outline-inset: initial;
+}
+
 .preview-lock--peek {
   cursor: pointer;
 }
