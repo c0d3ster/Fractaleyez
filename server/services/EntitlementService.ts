@@ -57,7 +57,7 @@ export class PremiumPreviewError extends Error {
   }
 }
 
-/** A save that uses an option (a type or a hand-picked fractal shape, for now) the plan doesn't include. Handlers answer 403 with `toJSON()`. */
+/** A save that uses an option (a type, a people effect or a hand-picked fractal shape, for now) the plan doesn't include. Handlers answer 403 with `toJSON()`. */
 export class PremiumOptionError extends Error {
   readonly status = 403
   readonly code = 'premium_option'

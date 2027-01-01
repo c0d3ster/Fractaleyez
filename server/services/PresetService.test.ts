@@ -371,6 +371,33 @@ describe('PresetService#savePreset Lucid options', () => {
     await expect(save(picked)).resolves.toBe(saved)
   })
 
+  describe('the people effects', () => {
+    const withPeople = (people: Record<string, unknown>): Record<string, unknown> => ({ video: { clips: ['dancer.mp4'] }, people })
+
+    it.each([
+      ['a trail', withPeople({ trail: 'smear' }), 'a trail effect'],
+      ['Contours', withPeople({ contours: true }), 'an outline effect'],
+      ['Tunnel', withPeople({ tunnel: true }), 'a follow effect'],
+      ['Contours around the logo', { logo: { type: 'single', contours: true } }, 'a logo outline effect'],
+      ['two outline effects', withPeople({ contours: true, disperse: true, glow: true }), 'outline effects'],
+    ])('refuses a Dream save with %s and says what to do, and takes it from Lucid', async (_, config, words) => {
+      await expect(save(config)).rejects.toMatchObject({ ...refused, message: expect.stringContaining(`This look uses ${words} your plan`) })
+      expect(presetRepository.create).not.toHaveBeenCalled()
+      asUser('tier1')
+      await expect(save(config)).resolves.toBe(saved)
+    })
+
+    it('takes Color, Glow and Third eye from Dream, and Glow around the logo', async () => {
+      await expect(save({ ...withPeople({ trail: 'color', glow: true, thirdEye: true }), logo: { type: 'single', glow: true } })).resolves.toBe(saved)
+    })
+
+    it('does not count those of a Video layer that is off or not in the stack', async () => {
+      const people = { trail: 'echoes', contours: true }
+      await expect(save({ ...withPeople(people), layers: { meta: { video: { enabled: false } } } })).resolves.toBe(saved)
+      await expect(save({ people })).resolves.toBe(saved)
+    })
+  })
+
   it('refuses an option missing from the list', async () => {
     await expect(save({ orbit: { kind: 99 } })).rejects.toMatchObject(refused)
     await expect(save({ logo: { type: 'brandNew' } })).rejects.toMatchObject(refused)
@@ -410,6 +437,16 @@ describe('PresetService#savePreset Lucid options', () => {
       await expect(save({ logo: { type: 'tree' }, ...GOLDEN }, true)).rejects.toMatchObject(refused)
       await expect(save({ logo: { type: 'tree' }, fractal: { shapeRe: -0.7, shapeIm: 0.2 } }, true)).rejects.toMatchObject(refused)
       expect(presetRepository.upsert).not.toHaveBeenCalled()
+    })
+
+    it('goes by each people effect, not by its group', async () => {
+      const look = (on: Record<string, unknown>): Record<string, unknown> => ({ video: { clips: ['dancer.mp4'] }, people: on })
+      hasPreset(look({ contours: true, tunnel: true }))
+      await expect(save(look({ contours: true, tunnel: true, glow: true, reach: 40 }), true)).resolves.toBe(saved)
+      await expect(save(look({ contours: true }), true)).resolves.toBe(saved)
+      await expect(save(look({ contours: true, shockwave: true }), true)).rejects.toMatchObject(refused)
+      // Around the logo it is another effect.
+      await expect(save({ ...look({ contours: true }), logo: { contours: true } }, true)).rejects.toMatchObject(refused)
     })
 
     it('does not count one on a layer that is off as used', async () => {
@@ -453,7 +490,8 @@ describe('PresetService#savePreset tour save', () => {
   })
 
   it('takes a Lucid option from Dream and flags the preset', async () => {
-    await expect(save({ ...GOLDEN, ...SPIRAL, fractal: { shapeRe: -0.7, shapeIm: 0.2 } })).resolves.toBe(saved)
+    const people = { video: { clips: ['dancer.mp4'] }, people: { trail: 'smear', contours: true, disperse: true, lean: true } }
+    await expect(save({ ...GOLDEN, ...SPIRAL, ...people, fractal: { shapeRe: -0.7, shapeIm: 0.2 } })).resolves.toBe(saved)
     expect(presetRepository.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user_1', tourSave: true }))
   })
 
