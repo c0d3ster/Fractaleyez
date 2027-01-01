@@ -10,8 +10,8 @@ import { useUpgrade } from './UpgradeProvider'
 
 type OptionKnobsProps = {
   group: OptionGroup
-  /** The option in use that these controls belong to. */
-  option: number | string
+  /** The option in use that these controls belong to. Null with none in use, which leaves them open. */
+  option: number | string | null
   /** What the prompt calls it. */
   name: string
   children: React.ReactNode
@@ -25,7 +25,7 @@ export const OptionKnobs = ({ group, option, name, children }: OptionKnobsProps)
   const { isLocked } = useOptionLock(group)
   const isPreviewing = usePreviewLocked()
   const { requestUpgrade } = useUpgrade()
-  const locked = isLocked(option) && !isPreviewing
+  const locked = option !== null && isLocked(option) && !isPreviewing
   const bodyRef = useRef<HTMLDivElement>(null)
   useInert(bodyRef, locked)
   const handleClick = useCallback((): void => requestUpgrade(premiumOptionReason(name)), [requestUpgrade, name])

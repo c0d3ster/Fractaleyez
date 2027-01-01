@@ -3,9 +3,10 @@ import { useSyncExternalStore } from 'react'
 type Listener = () => void
 
 /**
- * Whether a tour has the premium options open: every Type, and the Shape pad's Manual. Premium packs stay locked. A store outside React,
- * like `previewLock`, because the tour sets it and the pickers and locks in the sidebar, the pop-out and the phone's pages read it. Only in
- * memory: a tour that goes on after a reload sets it again.
+ * Whether a tour has the premium options open: every Type, people effect and logo outline effect, and the Shape pad's Manual. Premium packs
+ * stay locked. A store outside React, like `previewLock`, because the tour sets it and the pickers and locks in the sidebar, the pop-out and
+ * the phone's pages read it. Only in memory: a tour that goes on after a
+ * reload sets it again.
  */
 export class TourUnlock {
   private unlocked = false

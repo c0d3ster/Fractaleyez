@@ -7,8 +7,17 @@ const GUEST = null
 const DREAM = { features: { allOptions: false, customFractalPath: false } }
 const LUCID = { features: { allOptions: true, customFractalPath: true } }
 
-const PREMIUM: [OptionGroup, number | string][] = [['fractalType', 1], ['orbitType', 1], ['logoType', 'tree'], ['fractalShape', MANUAL_SHAPE]]
-const FREE: [OptionGroup, number | string][] = [['fractalType', 0], ['orbitType', 0], ['logoType', 'ring']]
+const PREMIUM: [OptionGroup, number | string][] = [
+  ['fractalType', 1], ['orbitType', 1], ['logoType', 'tree'], ['fractalShape', MANUAL_SHAPE],
+  ['peopleTrail', 'smear'], ['peopleTrail', 'echoes'],
+  ['peopleOutline', 'contours'], ['peopleOutline', 'shockwave'], ['peopleOutline', 'disperse'],
+  ['peopleFollow', 'tunnel'], ['peopleFollow', 'lean'],
+  ['logoOutline', 'contours'], ['logoOutline', 'shockwave'], ['logoOutline', 'disperse'],
+]
+const FREE: [OptionGroup, number | string][] = [
+  ['fractalType', 0], ['orbitType', 0], ['logoType', 'ring'],
+  ['peopleTrail', 'off'], ['peopleTrail', 'color'], ['peopleOutline', 'glow'], ['peopleFollow', 'thirdEye'], ['logoOutline', 'glow'],
+]
 
 describe('optionAccess', () => {
   it.each(PREMIUM)('%s %s: locked for a guest and on Dream, and marked while a tour is on', (group, option) => {
