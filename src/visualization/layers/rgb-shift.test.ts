@@ -1,49 +1,142 @@
 import { describe, expect, it } from 'vitest'
 
-import { RGB_SHIFT_BEAT, RGB_SHIFT_FADE_MS, RGB_SHIFT_STEADY, RGB_SHIFT_TURN_MS, rgbShiftAmount, stepRgbShift } from './rgb-shift'
+import {
+  RGB_SHIFT_AT_REST, RGB_SHIFT_BACK_MS, RGB_SHIFT_BEAT, RGB_SHIFT_FADE_MS, RGB_SHIFT_OWN_PACE, RGB_SHIFT_REACH_WOBBLE, RGB_SHIFT_STEADY, RGB_SHIFT_TURN_MAX,
+  RGB_SHIFT_TURN_MIN, RGB_SHIFT_TURN_MS, RGB_SHIFT_TURN_WOBBLE, rgbShiftAmount, rgbShiftPace, stepRgbShift,
+} from './rgb-shift'
+import type { RgbShiftState } from './rgb-shift'
+
+const ON: RgbShiftState = { ...RGB_SHIFT_AT_REST, level: 1 }
+const FRAME = 1000 / 60
+
+/** The state after `ms` of frames, with a hit of `hit` on the first one. */
+const run = (from: RgbShiftState, ms: number, hit: number | null = null, random: () => number = () => 0.5): RgbShiftState => {
+  let state = stepRgbShift(from, FRAME, true, hit, random)
+  for (let elapsed = FRAME; elapsed < ms; elapsed += FRAME) state = stepRgbShift(state, FRAME, true, null, random)
+  return state
+}
 
 describe('stepRgbShift', () => {
   it('fades in over the fade time and stays in', () => {
-    const half = stepRgbShift({ level: 0, angle: 0 }, RGB_SHIFT_FADE_MS / 2, true)
+    const half = stepRgbShift(RGB_SHIFT_AT_REST, RGB_SHIFT_FADE_MS / 2, true)
     expect(half.level).toBeCloseTo(0.5)
     expect(stepRgbShift(half, RGB_SHIFT_FADE_MS, true).level).toBe(1)
   })
 
-  it('fades out the same way and ends at nothing', () => {
-    const half = stepRgbShift({ level: 1, angle: 1 }, RGB_SHIFT_FADE_MS / 2, false)
+  it('fades out the same way and ends at rest', () => {
+    const half = stepRgbShift({ ...ON, angle: 1 }, RGB_SHIFT_FADE_MS / 2, false)
     expect(half.level).toBeCloseTo(0.5)
-    expect(stepRgbShift(half, RGB_SHIFT_FADE_MS, false).level).toBe(0)
+    expect(stepRgbShift(half, RGB_SHIFT_FADE_MS, false)).toEqual({ ...RGB_SHIFT_AT_REST, angle: half.angle })
   })
 
   it('turns the directions once per turn time while it shows', () => {
-    const quarter = stepRgbShift({ level: 1, angle: 0 }, RGB_SHIFT_TURN_MS / 4, true)
-    expect(quarter.angle).toBeCloseTo(Math.PI / 2)
-    const whole = stepRgbShift({ level: 1, angle: 0 }, RGB_SHIFT_TURN_MS, true)
-    expect(whole.angle).toBeLessThan(Math.PI * 2)
+    expect(stepRgbShift(ON, RGB_SHIFT_TURN_MS / 4, true).angle).toBeCloseTo(Math.PI / 2)
+    expect(stepRgbShift(ON, RGB_SHIFT_TURN_MS, true).angle).toBeLessThan(Math.PI * 2)
   })
 
   it('holds still while it is off', () => {
-    expect(stepRgbShift({ level: 0, angle: 2 }, 1000, false)).toEqual({ level: 0, angle: 2 })
+    expect(stepRgbShift({ ...RGB_SHIFT_AT_REST, angle: 2 }, 1000, false, 1)).toEqual({ ...RGB_SHIFT_AT_REST, angle: 2 })
   })
 
-  it('takes a frame with no time, or time going backward, as no change', () => {
-    expect(stepRgbShift({ level: 0.4, angle: 1 }, 0, true)).toEqual({ level: 0.4, angle: 1 })
-    expect(stepRgbShift({ level: 0.4, angle: 1 }, -50, true)).toEqual({ level: 0.4, angle: 1 })
+  it('takes time going backward as no time', () => {
+    const state = { ...ON, level: 0.4, angle: 1 }
+    expect(stepRgbShift(state, -50, true)).toEqual(state)
+  })
+
+  it('throws the copies out to the strength of the hit, a soft hit less far than a hard one', () => {
+    const hard = run(ON, 300, 1)
+    const soft = run(ON, 300, 0.4)
+    expect(Math.max(hard.spread, run(ON, 200, 1).spread)).toBeGreaterThan(0.8)
+    expect(run(ON, 200, 0.4).spread).toBeLessThan(0.45)
+    expect(soft.spread).toBeLessThan(hard.spread)
+  })
+
+  it('comes back in slowly: over half the throw is still out one back time after the hit peaks', () => {
+    const peak = run(ON, 200, 1)
+    const later = run(peak, RGB_SHIFT_BACK_MS / 2)
+    expect(later.spread).toBeLessThan(peak.spread)
+    expect(later.spread).toBeGreaterThan(peak.spread * 0.5)
+    expect(run(peak, RGB_SHIFT_BACK_MS * 8).spread).toBeLessThan(0.01)
+  })
+
+  it('goes back out from where it is when a hit lands while it is coming in', () => {
+    const comingIn = run(run(ON, 200, 1), RGB_SHIFT_BACK_MS / 2)
+    const next = stepRgbShift(comingIn, FRAME, true, 1)
+    expect(next.spread).toBeGreaterThan(comingIn.spread)
+    expect(run(comingIn, 200, 1).spread).toBeGreaterThan(0.8)
+  })
+
+  it('gives each color its own reach and turn on each hit, within the wobble', () => {
+    const rolls = [0, 1, 0.5, 1, 0, 0.25]
+    let next = 0
+    const state = run(ON, 400, 1, () => rolls[next++ % rolls.length]!)
+    expect(state.reachTo).toEqual([1 - RGB_SHIFT_REACH_WOBBLE, 1 + RGB_SHIFT_REACH_WOBBLE, 1])
+    expect(state.turnTo[0]).toBeCloseTo(RGB_SHIFT_TURN_WOBBLE)
+    expect(state.turnTo[1]).toBeCloseTo(-RGB_SHIFT_TURN_WOBBLE)
+    state.reach.forEach((reach, index) => expect(reach).toBeCloseTo(state.reachTo[index]!, 2))
+    state.turn.forEach((turn, index) => expect(turn).toBeCloseTo(state.turnTo[index]!, 2))
+  })
+
+  it('keeps the last wobble until the next hit, then eases to a new one without a jump', () => {
+    const first = run(ON, 400, 1, () => 0)
+    const held = run(first, 400)
+    expect(held.reachTo).toEqual(first.reachTo)
+    const second = stepRgbShift(held, FRAME, true, 1, () => 1)
+    expect(second.reachTo).not.toEqual(held.reachTo)
+    expect(Math.abs(second.reach[0] - held.reach[0])).toBeLessThan(RGB_SHIFT_REACH_WOBBLE)
+  })
+})
+
+describe('rgbShiftPace', () => {
+  it('is the effect\'s own pace at the default Speed and Rotation', () => {
+    const pace = rgbShiftPace(2, 2)
+    expect(pace.backMs).toBeCloseTo(RGB_SHIFT_OWN_PACE.backMs)
+    expect(pace.turn).toBeCloseTo(1)
+  })
+
+  it('brings the copies back sooner on a faster visual and later on a slower one, within half and double', () => {
+    expect(rgbShiftPace(8, 2).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS / 2)
+    expect(rgbShiftPace(20, 2).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS / 2)
+    expect(rgbShiftPace(0.5, 2).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS * 2)
+    expect(rgbShiftPace(0, 2).backMs).toBeCloseTo(RGB_SHIFT_BACK_MS * 2)
+    expect(rgbShiftPace(4, 2).backMs).toBeLessThan(RGB_SHIFT_BACK_MS)
+  })
+
+  it('turns the directions the way Rotation does, a little faster the faster it turns, within its limits', () => {
+    expect(rgbShiftPace(2, 6).turn).toBeGreaterThan(1)
+    expect(rgbShiftPace(2, 6).turn).toBeLessThan(2)
+    expect(rgbShiftPace(2, -6).turn).toBeCloseTo(-rgbShiftPace(2, 6).turn)
+    expect(rgbShiftPace(2, 0).turn).toBeCloseTo(RGB_SHIFT_TURN_MIN)
+    expect(rgbShiftPace(2, 20).turn).toBeCloseTo(RGB_SHIFT_TURN_MAX)
+  })
+
+  it('falls back to the defaults for a value that is not a number', () => {
+    expect(rgbShiftPace(Number.NaN, Number.NaN)).toEqual(rgbShiftPace(2, 2))
+  })
+
+  it('steps the state at that pace: a quicker way back, and a turn that can run backward and stays in range', () => {
+    const peak = { ...RGB_SHIFT_AT_REST, level: 1, spread: 1 }
+    const fast = stepRgbShift(peak, 200, true, null, Math.random, rgbShiftPace(8, 2))
+    const slow = stepRgbShift(peak, 200, true, null, Math.random, rgbShiftPace(0.5, 2))
+    expect(fast.spread).toBeLessThan(slow.spread)
+    const back = stepRgbShift(peak, 1000, true, null, Math.random, rgbShiftPace(2, -2))
+    expect(back.angle).toBeGreaterThan(Math.PI)
+    expect(back.angle).toBeLessThan(Math.PI * 2)
   })
 })
 
 describe('rgbShiftAmount', () => {
-  it('is the steady split with no beat and widens with the beat', () => {
+  it('is the steady distance with no hit and grows with the spread', () => {
     expect(rgbShiftAmount(1, 0)).toBeCloseTo(RGB_SHIFT_STEADY)
     expect(rgbShiftAmount(1, 1)).toBeCloseTo(RGB_SHIFT_STEADY + RGB_SHIFT_BEAT)
     expect(rgbShiftAmount(1, 0.5)).toBeGreaterThan(rgbShiftAmount(1, 0))
   })
 
-  it('is nothing while the effect is off, whatever the beat', () => {
+  it('is nothing while the effect is off, whatever the spread', () => {
     expect(rgbShiftAmount(0, 1)).toBe(0)
   })
 
-  it('keeps a beat out of range within the widest split', () => {
+  it('keeps a spread out of range within the furthest distance', () => {
     expect(rgbShiftAmount(1, 5)).toBeCloseTo(RGB_SHIFT_STEADY + RGB_SHIFT_BEAT)
     expect(rgbShiftAmount(1, -1)).toBeCloseTo(RGB_SHIFT_STEADY)
   })
