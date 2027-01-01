@@ -47,6 +47,10 @@ export type TourTarget =
   /** The menu sheet's other tabs that a step is under. */
   | 'menu-color'
   | 'menu-effects'
+  /** The preset a tour saved, in the list. */
+  | 'saved-preset'
+  /** The sign-in or the avatar, top right. Shown while it is pointed at, though it hides by default. */
+  | 'account'
   /** The tab that opens the closed sidebar. */
   | 'sidebar-tab'
 

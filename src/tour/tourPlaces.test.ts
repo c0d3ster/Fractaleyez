@@ -110,6 +110,12 @@ describe('textOf', () => {
     })
   })
 
+  it('says the fractal Types scroll, except on a phone, which shows them all', () => {
+    const { parts: [part] } = stepOf('fractal')
+    expect(textOf({ part, isPhone: false, isLogoOn: false }).hint).toBe('Scroll to see more.')
+    expect(textOf({ part, isPhone: true, isLogoOn: false }).hint).toBeUndefined()
+  })
+
   it('mentions the logo only while it is there to drag', () => {
     const { parts: [part] } = stepOf('steering')
     ;[true, false].forEach((isPhone) => {

@@ -1,6 +1,7 @@
 import React from 'react'
 import { useUser } from '@clerk/clerk-react'
 
+import { tourTarget } from '../../tour/tourTargets'
 import { PersonIcon } from './EffectIcons'
 import { openAccount } from './menuBus'
 import type { BadgeState } from './shellChrome'
@@ -16,6 +17,7 @@ export const AccountBadge = ({ state }: { state: BadgeState }): React.ReactEleme
       data-mobile-badge={state}
       data-signed-in={isSignedIn ? 'yes' : 'no'}
       aria-label='Account'
+      {...tourTarget('account')}
       aria-hidden={state === 'faded'}
       onClick={() => openAccount()}
     >

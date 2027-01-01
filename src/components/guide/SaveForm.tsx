@@ -11,7 +11,7 @@ type SaveFormProps = {
   /** Why it isn't saved. */
   problem?: string
   onSave: (name: string) => void
-  onLeave: () => void
+  onLeave: (name: string) => void
   /** Leads to the plans. Without one there is no link. */
   onThirdEye?: (name: string) => void
 }
@@ -42,7 +42,7 @@ export const SaveForm = ({ initialName, saveLabel, leaveLabel, isSaving, problem
       />
       {problem && <p id={problemId} className='save-form__problem' role='alert'>{problem}</p>}
       <div className='save-form__buttons'>
-        <button type='button' className='speech-bubble__skip' disabled={isSaving} onClick={onLeave}>{leaveLabel}</button>
+        <button type='button' className='speech-bubble__skip' disabled={isSaving} onClick={() => onLeave(savedName || initialName)}>{leaveLabel}</button>
         <button type='submit' className='speech-bubble__primary' disabled={isSaving || !savedName}>{isSaving ? 'Saving...' : saveLabel}</button>
       </div>
       {onThirdEye && (

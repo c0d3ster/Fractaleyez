@@ -14,6 +14,7 @@ import { Spotlight } from './Spotlight'
 import { closeMenu } from '../mobile/menuBus'
 import { closeSidebar } from '../sidebar/sidebarBus'
 import { useBowOut } from './useBowOut'
+import { useClosing } from './useClosing'
 import { useEffectNote } from './useEffectNote'
 import { useSaveStep } from './useSaveStep'
 import { useSetupStep } from './useSetupStep'
@@ -28,7 +29,6 @@ import './TourGuide.css'
 const { handOff } = bootLoader
 
 const FAREWELL = 'As you wish. The visual is yours to wander. Come find me whenever you want a guide.'
-const GOODBYE = 'Your third eye stays open. Come back anytime.'
 /** Once a step's task is done, on those that wait for Next. */
 const PRAISE = 'Nice. Keep playing, or press Next.'
 
@@ -44,7 +44,6 @@ const skip = (): void => {
 const bubbleOf = (snapshot: TourSnapshot, offer: PartOffer, said: Pick<SpeechBubbleProps, 'line' | 'hint' | 'note'>): SpeechBubbleProps => {
   const { status, stepIndex, step, beat, isStepDone } = snapshot
   if (status === 'skipped') return { line: FAREWELL, primary: { label: 'Got it', onClick: tour.dismiss } }
-  if (status === 'bowOut') return { line: GOODBYE }
   const isLastPart = beat === step.parts.length - 1
   return {
     name: step.name,
@@ -56,7 +55,7 @@ const bubbleOf = (snapshot: TourSnapshot, offer: PartOffer, said: Pick<SpeechBub
   }
 }
 
-/** The tour as the visitor sees it: the eye with the step it is on, its parting line, or its bow out. */
+/** The tour as the visitor sees it: the eye with the step it is on, its parting line, the end of it, or its bow out. */
 export const TourGuide = (): React.ReactElement | null => {
   const snapshot = useSyncExternalStore(tour.subscribe, tour.getSnapshot)
   // The welcome's eye goes first.
@@ -70,16 +69,18 @@ export const TourGuide = (): React.ReactElement | null => {
   const { status, step, beat, isStepDone, run, progress: { picks } } = snapshot
   const isActive = status === 'active'
   const isBowOut = status === 'bowOut'
-  const isShown = isActive || status === 'skipped' || isBowOut
+  const isClosing = status === 'closing'
+  const isShown = isActive || status === 'skipped' || isClosing || isBowOut
   // After a sign-up that left the page, the save can be done before the visual is there to go back into.
   const isVisualUp = useVisualUp()
-  const isUp = isShown && isLoaded && welcome === 'off' && (!isBowOut || isVisualUp)
+  const isUp = isShown && isLoaded && welcome === 'off' && (!(isClosing || isBowOut) || isVisualUp)
   const isLeaving = useBowOut(isBowOut && isUp, guideRef)
 
   // Nothing is heard or moves on before the visitor can see the eye.
   const isOnScreen = isActive && isLoaded && welcome === 'off'
   const offer = useStepPart(snapshot, isOnScreen)
-  const { spot, beside, line, hint, note } = useStepPlace(snapshot)
+  const closing = useClosing(snapshot, isUp)
+  const { spot, beside, line, hint, note } = useStepPlace(closing.place ?? snapshot)
   const effectNote = useEffectNote(snapshot)
   const setup = useSetupStep(snapshot)
   const sound = useSoundStep(snapshot)
@@ -89,15 +90,17 @@ export const TourGuide = (): React.ReactElement | null => {
   // With the task done there is nothing left to find. Not while the step is about to ask for something more by itself: "or press Next"
   // followed by a new prompt reads as the tour going on without them.
   const said = isDone && !offer.isMovingOn && step.movesOnAfterMs === undefined ? { line: PRAISE } : { line, hint, note }
+  const endBubble: SpeechBubbleProps = isBowOut ? { line: closing.goodbye } : { line, hint, note, ...closing.bubble }
   // An effect's description gives way to what comes next once it was read.
   const isTelling = effectNote !== null && (effectNote.isFresh || (beat === 0 && !isDone))
-  const bubble: SpeechBubbleProps = {
+  const stepBubble: SpeechBubbleProps = {
     ...bubbleOf(snapshot, offer, isTelling ? { ...said, line: effectNote.text } : said),
     ...(isActive && cameraProblem !== null && picks.has('camera') && { hint: `${cameraProblem}. Pick a clip, or try the camera again.` }),
     ...sound,
     ...setup,
     ...save?.bubble,
   }
+  const bubble = isClosing || isBowOut ? endBubble : stepBubble
 
   useEffect(() => {
     if (!isShown || isLoaded) return

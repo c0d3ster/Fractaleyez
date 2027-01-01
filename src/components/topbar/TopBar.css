@@ -41,6 +41,21 @@
   pointer-events: none;
 }
 
+/* The tour's eye points at the account, which shows for as long as it does. */
+html[data-tour-spot='account'] .topbar-content {
+  opacity: 1;
+  animation: topbar-fade-in .3s;
+}
+
+html[data-tour-spot='account'] .topbar-content > * {
+  pointer-events: all;
+}
+
+/* The eye goes where Take the tour is. */
+html[data-tour-spot='account'] .topbar-signin-btn:not([data-tour]) {
+  visibility: hidden;
+}
+
 @keyframes topbar-fade-in {
   from { opacity: 0; }
   to   { opacity: 1; }
