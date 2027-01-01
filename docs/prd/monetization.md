@@ -65,10 +65,10 @@ Legend: yes = available, locked = visible but disabled with an upgrade prompt.
 | Save a modified copy of a free built-in preset | locked | quota | quota | unlimited | built |
 | Modify a premium preset during its preview | locked | locked | n/a | n/a | built |
 | Custom fractal path (Shape pad's Manual mode) | locked | locked | yes | yes | built |
-| Free options (see Free and Lucid options) | yes | yes | yes | yes | M5 |
-| Lucid options | preview | preview | yes | yes | M5 |
+| Free options (see Free and Lucid options) | yes | yes | yes | yes | built, elements M5.5 |
+| Lucid options | preview | preview | yes | yes | built, elements M5.5 |
 | Play a free or shared preset that uses a Lucid option or a hand-picked fractal shape | yes | yes | yes | yes | built |
-| Change that option's own knobs, or save a copy that still uses it | locked | locked | yes | yes | M5 |
+| Change that option's own knobs, or save a copy that still uses it | locked | locked | yes | yes | built, elements M5.5 |
 | Save over an own preset that already uses it | n/a | yes | yes | yes | built |
 
 - **Locked means visible.** Hiding a control would hide what the paid tiers offer.
@@ -81,13 +81,14 @@ Legend: yes = available, locked = visible but disabled with an upgrade prompt.
   | Orbit types | Hopalong | Golden and later types |
   | Logo types | Single, Zoom, Ring | Edge, Tree, Spiral |
   | Elements (`docs/prd/elements-layer.md`) | Rain | Lightning, Fire, Ice, Quake |
-  | People: Trail (`docs/prd/people-effects.md`) | Color echoes | Smear, Echoes |
-  | People: Outline | Glow | Contours, Shockwave |
-  | People: Follow | Third eye | Tunnel, Skeleton |
+  | People: Trail (`docs/prd/people-effects.md`) | Off, Color | Smear, Echoes |
+  | People: Outline | Glow | Contours, Shockwave, Disperse |
+  | People: Follow | Third eye | Tunnel, Lean and later ones |
+  | Logo: Outline (the same effects around the logo) | Glow | Contours, Shockwave, Disperse |
 
-- **Previewing a Lucid option.** Locked options stay in their pickers and chips with the rainbow outline (`premium-outline`). Picking one runs the premium preview that presets already have: 15s with the config locked, once per local day, then the upgrade prompt, and the look from before comes back. Only the picker it was picked from stays usable, to switch back or try another. The time starts when the option is on screen, not while its people model downloads, and an option that can't run on the machine uses no preview.
+- **Previewing a Lucid option.** Locked options stay in their pickers and chips with the rainbow outline (`premium-outline`). Picking one runs the premium preview that presets already have: 15s with the config locked, once per local day, then the upgrade prompt, and the look from before comes back. Only the picker it was picked from stays usable, to switch back or try another. The time starts when the option is on screen, not while its people model or the camera is still starting. One that never shows uses no preview: a machine that can't run the model shows its reason, and an effect switched off before it showed can be previewed later. While an effect has no layer to show on (Video off, or the logo for its own), picking it opens the upgrade prompt and its preview waits. Chips that combine preview on top of the ones that are on, and a locked one that is on can always be switched off.
 - **Presets that use Lucid options.** Loading does not change. Free and shared presets play as made for everyone, with no time limit, and a preset in a premium pack keeps its 15s preview. For Guest and Dream, a Lucid option in a free preset shows the rainbow outline with its own knobs locked, and every other control works. Saving a copy opens the upgrade prompt until that option is switched to a free one or off. This lets Lucid options be shared publicly (Reddit posts, demos).
-- **Adding the lock to a picker or chips.** `useOptionLock(group)` (`src/components/upgrade/OptionPreviewProvider.tsx`) gives the outline (`lockClass`), the props for the picker's root (`pickerProps`) and `pick`, which every click goes through (`combines` for chips). `optionAccess` is the rule under it (locked, marked or open): a new group stays locked during a tour unless it is added to its `TOUR_GROUPS`, and then its buttons also show `mark`. `OptionKnobs` wraps an option's own controls. Own controls are the five orbit knobs; the logo's four bloom knobs and Cycle; and the fractal's Morph slider and Shape pad, which move on that Type's own map.
+- **Adding the lock to a picker or chips.** `useOptionLock(group)` (`src/components/upgrade/OptionPreviewProvider.tsx`) gives the outline (`lockClass`), the props for the picker's root (`pickerProps`) and `pick`, which every click goes through (`combines` for chips). `optionAccess` is the rule under it (locked, marked or open): a new group stays locked during a tour unless it is added to its `TOUR_GROUPS`, and then its buttons also show `mark`. `OptionKnobs` wraps an option's own controls. Own controls are the five orbit knobs; the logo's four bloom knobs and Cycle; the fractal's Morph slider and Shape pad, which move on that Type's own map; and a trail's Length, Silhouette and Mask Layers. Contours and Shockwave share the Out / In switch and all four outline effects share Reach: each locks while only locked effects that are on read it, and stays open with Glow on.
 - **Unlocking over time.** New options stay behind their feature flags until this lock is in, so nothing free is taken away later. After launch, options move to the free list one at a time, each one something to announce.
 - **Later for options:** a rotating free option (one Lucid option free each week) and earned unlocks (finishing onboarding, sharing a clip, saving a first preset).
 
@@ -96,7 +97,7 @@ Legend: yes = available, locked = visible but disabled with an upgrade prompt.
 Server-side, in the service layer, through `EntitlementService`:
 
 - `PresetService.savePreset`: a new preset counts against `savedPresets`; overwriting an own preset never does. With `sourcePresetId`, refuses 403 `premium_preview` when every pack the source is in fails `canUsePack`.
-- `PresetService.savePreset` also refuses, with 403 `premium_option`, a Dream save that uses a Lucid option (Guests can't save at all). Overwriting an own preset keeps the Lucid options it already uses, so a preset stays editable after a downgrade, after the tour, or when an option it was saved with is no longer free (logo Edge, Tree and Spiral were free before M5); adding one it didn't have is refused, for the tour's preset too. The free list is `FREE_OPTIONS` in `src/config/freeOptions.config.ts`; an option of a layer that is off doesn't count. A hand-picked fractal shape is refused the same way, as an option group of its own (`fractalShape`) that `features.customFractalPath` opens instead of `features.allOptions`.
+- `PresetService.savePreset` also refuses, with 403 `premium_option`, a Dream save that uses a Lucid option (Guests can't save at all). Overwriting an own preset keeps the Lucid options it already uses, so a preset stays editable after a downgrade, after the tour, or when an option it was saved with is no longer free (logo Edge, Tree and Spiral were free before M5); adding one it didn't have is refused, for the tour's preset too. The free list is `FREE_OPTIONS` in `src/config/freeOptions.config.ts`; an option of a layer that is off or not in the stack doesn't count (the people effects belong to Video, the logo's outline effects to the logo). A hand-picked fractal shape is refused the same way, as an option group of its own (`fractalShape`) that `features.customFractalPath` opens instead of `features.allOptions`.
 - `UploadService`: each R2 upload is recorded in `Upload` and counted; the one `?kind=avatar` copy of the Clerk photo is free.
 - `PackService.createPack`: counts against `privatePacks` (packs have no visibility until #19, so `publicPacks` is not enforced yet), admin-only for premium or priced packs, sets `origin`.
 - Refusals are 403 with `code: 'quota_exceeded'`, `'premium_preview'` or `'premium_option'`. Admins have no limits.
@@ -148,7 +149,7 @@ Open decision: none
 
 ### M5: One lock for types and effects
 
-Status: todo
+Status: types and people effects built (M5.1, M5.2, M5.4), elements left (M5.5)
 The rules for free and Lucid options in Feature gating, for fractal types, orbit types, logo types, elements and people effects. See Proposed issues.
 Depends on: M3
 Open decision: none
