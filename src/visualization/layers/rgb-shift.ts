@@ -9,24 +9,24 @@ import { userConfig } from '../../config/user.config'
 import { outlineVertexShader } from './person-outlines.glsl'
 import { RgbShiftPass } from './rgb-shift-pass'
 
-// RGB Shift: the picture stays where it is, and a red, a green and a blue copy of it come out from it in three directions a third of a
-// turn apart that slowly turn together. The distance is in screen heights and grows toward the edges of the screen. A hit throws the
-// copies out by how hard it is, each color a little differently every time, and they come back in slowly. Speed sets how slowly and
-// Rotation how the directions turn, so the effect keeps the pace of the visual. It is a pass of its own after the
-// other effects, there only while the effect is on or fading out, so the kaleidoscope's mirrors, a shockwave and the glow are split too.
+// RGB Shift: between hits the picture is untouched. A hit throws a red, a green and a blue copy of it out in three directions a third of a
+// turn apart that slowly turn together, by how hard the hit is and each color a little differently every time; they come back in quickly,
+// fading as they do. The distance is in screen heights and grows toward the edges of the screen. Speed sets how quickly they come back and
+// Rotation how the directions turn, so the effect keeps the pace of the visual. It is a pass of its own after the other effects, there
+// only while the effect is on or fading out, so the kaleidoscope's mirrors, a shockwave and the glow get copies too.
 
-/** How far out the copies sit with no beat, at the middle distance from the center, in screen heights (4 pixels at 1080p). */
-export const RGB_SHIFT_STEADY = 0.004
-/** How much further the hardest hit throws them (15 pixels at 1080p). A softer hit throws them a share of this. */
-export const RGB_SHIFT_BEAT = 0.014
+/** How far the hardest hit throws the copies, at the middle distance from the center, in screen heights (19 pixels at 1080p). A softer hit throws them a share of this. */
+export const RGB_SHIFT_BEAT = 0.018
+/** The copies are at full brightness while the spread is above this, and fade out below it, so they are gone by the time they are back. */
+export const RGB_SHIFT_FADE_BELOW = 0.5
 /** Turning the effect on or off fades it in or out over this long, so it never snaps. */
 export const RGB_SHIFT_FADE_MS = 250
 /** The three directions take this long to turn once. */
 export const RGB_SHIFT_TURN_MS = 14000
 /** A hit throws the copies out over this long (about two thirds of the way). */
 export const RGB_SHIFT_OUT_MS = 60
-/** They come back in over this long (about two thirds of the way) at the default Speed, so at dance tempos the next hit catches them on the way in. */
-export const RGB_SHIFT_BACK_MS = 700
+/** They come back in over this long (about two thirds of the way) at the default Speed: nearly gone within half a second, so the picture is sharp again before the next hit at most tempos. */
+export const RGB_SHIFT_BACK_MS = 300
 /** Speed changes the way back by at most this factor either way: half as long on a fast visual, twice as long on a still one. */
 export const RGB_SHIFT_PACE_RANGE = 2
 /** Each unit of Rotation away from its default turns the directions this much faster or slower. */
@@ -120,12 +120,16 @@ export const stepRgbShift = (
   }
 }
 
-/** The distance in screen heights for a level and a spread (0 with no hit, 1 at the hardest). */
-export const rgbShiftAmount = (level: number, spread: number): number => level * (RGB_SHIFT_STEADY + RGB_SHIFT_BEAT * clamp01(spread))
+/** How far out the copies are, in screen heights, for a spread (0 with no hit, 1 at the hardest). */
+export const rgbShiftAmount = (spread: number): number => RGB_SHIFT_BEAT * clamp01(spread)
+
+/** How bright the copies are, 0 to 1: nothing with no hit, so the picture is untouched between hits, and fading as they come back in. */
+export const rgbShiftStrength = (level: number, spread: number): number => clamp01(level) * clamp01(spread / RGB_SHIFT_FADE_BELOW)
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D uPicture;
   uniform float uAmount;
+  uniform float uStrength;
   uniform float uAngle;
   uniform float uAspect;
   uniform vec3 uReach;
@@ -139,23 +143,23 @@ const fragmentShader = /* glsl */ `
   }
 
   void main() {
-    // Half the split at the center, growing to twice it near the corners, so the middle of the picture stays readable.
+    // Half the distance at the center, growing to twice it near the corners, so the middle of the picture stays readable.
     float size = uAmount * (0.5 + 2.0 * length((vUv - 0.5) * vec2(uAspect, 1.0)));
     vec2 toUv = vec2(size / uAspect, size);
     float red = texture2D(uPicture, vUv - heading(uAngle + uTurn.r) * toUv * uReach.r).r;
     float green = texture2D(uPicture, vUv - heading(uAngle + THIRD_TURN + uTurn.g) * toUv * uReach.g).g;
     float blue = texture2D(uPicture, vUv - heading(uAngle + 2.0 * THIRD_TURN + uTurn.b) * toUv * uReach.b).b;
-    // The picture itself stays where it is, and each color's copy only adds light where it reaches past it. Moving all three
-    // colors instead would leave nothing in place: a white dot would come apart into three colored ones.
+    // The picture itself stays where it is, sharp, and each color's copy only adds light where it reaches past it. With no hit the
+    // copies have no strength, so the output is the picture exactly.
     vec4 picture = texture2D(uPicture, vUv);
-    gl_FragColor = vec4(max(picture.rgb, vec3(red, green, blue)), picture.a);
+    gl_FragColor = vec4(max(picture.rgb, vec3(red, green, blue) * uStrength), picture.a);
   }
 `
 
 /** The RGB Shift effect: its pass for the composer, and the state that moves it. */
 export class RgbShift {
   private readonly material = new THREE.ShaderMaterial({
-    uniforms: { uPicture: { value: null }, uAmount: { value: 0 }, uAngle: { value: 0 }, uAspect: { value: 1 }, uReach: { value: new THREE.Vector3(1, 1, 1) }, uTurn: { value: new THREE.Vector3() } },
+    uniforms: { uPicture: { value: null }, uAmount: { value: 0 }, uStrength: { value: 0 }, uAngle: { value: 0 }, uAspect: { value: 1 }, uReach: { value: new THREE.Vector3(1, 1, 1) }, uTurn: { value: new THREE.Vector3() } },
     vertexShader: outlineVertexShader,
     fragmentShader,
     depthTest: false,
@@ -189,8 +193,9 @@ export class RgbShift {
     const draws = this.isShowing()
     this.pass.enabled = draws
     if (!draws) return false
-    const { uAmount, uAngle, uAspect, uReach, uTurn } = this.material.uniforms
-    uAmount!.value = rgbShiftAmount(this.state.level, this.state.spread)
+    const { uAmount, uStrength, uAngle, uAspect, uReach, uTurn } = this.material.uniforms
+    uAmount!.value = rgbShiftAmount(this.state.spread)
+    uStrength!.value = rgbShiftStrength(this.state.level, this.state.spread)
     uAngle!.value = this.state.angle
     uAspect!.value = aspect
     ;(uReach!.value as THREE.Vector3).fromArray(this.state.reach)
