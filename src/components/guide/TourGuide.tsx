@@ -84,8 +84,9 @@ export const TourGuide = (): React.ReactElement | null => {
   const save = useSaveStep(snapshot)
   const cameraProblem = useTourCamera(isActive && step.id === 'video')
   const isDone = isTaskDone(snapshot)
-  // With the task done there is nothing left to find.
-  const said = isDone && step.movesOnAfterMs === undefined ? { line: PRAISE } : { line, hint, note }
+  // With the task done there is nothing left to find. Not while the step is about to ask for something more by itself: "or press Next"
+  // followed by a new prompt reads as the tour going on without them.
+  const said = isDone && !offer.isMovingOn && step.movesOnAfterMs === undefined ? { line: PRAISE } : { line, hint, note }
   // An effect's description gives way to what comes next once it was read.
   const isTelling = effectNote !== null && (effectNote.isFresh || (beat === 0 && !isDone))
   const bubble: SpeechBubbleProps = {
