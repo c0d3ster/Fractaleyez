@@ -1,6 +1,7 @@
 import { execFileSync } from 'child_process'
 import { rmSync } from 'fs'
 import path from 'path'
+import { pathToFileURL } from 'url'
 import { describe, it, expect, afterAll } from 'vitest'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -21,7 +22,8 @@ describe('api/index.ts as Node loads it', () => {
       cwd: ROOT,
       stdio: 'pipe',
     })
-    const entry = path.join(OUT_DIR, 'api/index.js')
+    // As a URL: Node refuses to import a Windows path (C:\...).
+    const entry = pathToFileURL(path.join(OUT_DIR, 'api/index.js')).href
     const script = `const mod = await import(${JSON.stringify(entry)}); if (typeof mod.default !== 'function') throw new Error('api/index.ts must default-export the Express app'); console.log('loaded')`
     const output = execFileSync(process.execPath, ['--input-type=module', '--no-warnings', '-e', script], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
     expect(output.trim()).toBe('loaded')
