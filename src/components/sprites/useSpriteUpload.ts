@@ -72,7 +72,7 @@ export const useSpriteUpload = ({
       const refusal = refuseSpriteFile({ file, isSignedIn, isGuestAllowed: keepForGuest !== undefined, entitlements, usage, blockedReason })
       if (refusal) {
         showUploadError(refusal.message)
-        if (refusal.promptUpgrade) requestUpgrade(refusal.message, 'quota')
+        if (refusal.promptUpgrade) requestUpgrade(refusal.message, isSignedIn ? 'quota' : 'sign in')
         return
       }
 

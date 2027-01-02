@@ -37,6 +37,7 @@ import { startWheelZoom } from './input/wheelZoom'
 import { tourEvents } from './tour/tourEvents'
 import { tourResume } from './tour/tourResume'
 import { isFirstVisit, markOnboardingSeen } from './utils/firstVisit'
+import { isPhone } from './utils/isPhone'
 import { isSigningUp, pendingPreset } from './utils/pendingPreset'
 import { resumeLogoStore } from './utils/tourLogoStore'
 import { isMobileShell, subscribeMobileShell } from './utils/useMobileShell'
@@ -179,7 +180,8 @@ const visitReport = new VisitReport({
   track: trackEvent,
   lookAt: () => startupTimeline.at('meaningful'),
   quality: () => ({ tier: qualityController.getTier(), isAuto: qualityController.getSetting() === 'auto' }),
-  device: mobileShell ? 'phone' : 'desktop',
+  // The device, not the layout: a phone held sideways is still one.
+  device: isPhone() ? 'phone' : 'desktop',
 })
 
 // The draw loop's next frame, so a locked phone or a background tab can stop it (mobile only) and its return start it once.
@@ -404,6 +406,9 @@ const analyze = (): void => {
   if (deltaTime > 0 && deltaTime < FRAME_GAP_MS) {
     frameDeltaMs.push(deltaTime)
     if (frameDeltaMs.length > FRAME_DELTA_SAMPLES) frameDeltaMs.shift()
+  }
+  // Slower frames count here too, or the slowest devices would never report.
+  if (deltaTime > 0 && deltaTime < DISPLAY_GAP_MAX_MS) {
     visitReport.frame({
       deltaMs: deltaTime,
       isSoundStarted: audioLifecycle?.isStarted() ?? false,
