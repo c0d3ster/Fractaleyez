@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { trackEvent, withoutQuery } from './analytics'
+import { reportProblem, trackEvent, withoutQuery } from './trackEvent'
 
 describe('trackEvent', () => {
   afterEach(() => {
@@ -32,6 +32,18 @@ describe('trackEvent', () => {
     trackEvent({ name: 'Tour step skipped', step: 'orbit', how: 'next', run: 'first' })
     expect(va).toHaveBeenCalledWith('event', { name: 'Tour step skipped', data: { step: 'orbit', how: 'next', run: 'first' } })
     expect(page.vaq).toBeUndefined()
+  })
+
+  it('reports each problem once', () => {
+    const va = vi.fn()
+    vi.stubGlobal('window', { va })
+    reportProblem('graphics lost')
+    reportProblem('graphics lost')
+    reportProblem('preset not saved')
+    expect(va.mock.calls).toEqual([
+      ['event', { name: 'Problem', data: { what: 'graphics lost' } }],
+      ['event', { name: 'Problem', data: { what: 'preset not saved' } }],
+    ])
   })
 
   it('never throws, whatever is wrong with them', () => {

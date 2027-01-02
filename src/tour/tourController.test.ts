@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { LayerType } from '../config/configDefaults'
-import type { AnalyticsEvent } from './analytics'
+import type { AnalyticsEvent } from '../analytics'
 import { TOUR_TAKEN_KEY, TourController } from './tourController'
 import { type TourEvent, TourEvents } from './tourEvents'
 import { TOUR_STEPS, type TourStepId } from './tourSteps'

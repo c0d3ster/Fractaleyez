@@ -251,7 +251,7 @@ export const SpritePicker = ({
           className='sprite-picker__tile sprite-picker__tile--add sprite-picker__tile--premium premium-ring-host'
           aria-label='Upgrade for more uploads'
           {...info(`${message} Upgrade for more.`)}
-          onClick={() => requestUpgrade(message)}
+          onClick={() => requestUpgrade(message, 'quota')}
         >
           <span className='premium-ring' aria-hidden />
           <span className='sprite-picker__add-plus'>+</span>

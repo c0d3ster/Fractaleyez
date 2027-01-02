@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { trackEvent } from '../../analytics'
 import type { ConfigSnapshot } from '../config/context/ConfigProvider'
 import { isPreviewedToday, recordPreview } from './previewRecord'
 import { previewLock } from './previewLock'
@@ -6,6 +7,8 @@ import { revertInPlace } from './revertInPlace'
 import { PreviewTrial, type TrialState } from './previewTrial'
 
 type UsePremiumTrialOptions = {
+  /** What it previews, for the analytics. */
+  of: 'option' | 'preset'
   snapshotConfig: () => ConfigSnapshot
   revertConfig: (snapshot: ConfigSnapshot) => void
   /** See `PreviewTrial`'s `loadCount`. */
@@ -29,7 +32,10 @@ export const usePremiumTrial = (options: UsePremiumTrialOptions): PremiumTrial =
       else revertConfig(look)
     },
     isPreviewedToday: (key) => isPreviewedToday(key),
-    recordPreview: (key) => recordPreview(key),
+    recordPreview: (key) => {
+      recordPreview(key)
+      trackEvent({ name: 'Premium preview started', of: latest.current.of })
+    },
     loadCount: options.loadCount,
   }), [])
   const [trial] = useState(create)

@@ -65,7 +65,7 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
 
   const isBlocked = (): boolean => {
     if (!previewLock.isLocked()) return false
-    requestUpgrade(previewLockMessage())
+    requestUpgrade(previewLockMessage(), 'preview lock')
     return true
   }
   const keep = async (name: string, options: { isSigningUp: boolean; wantsPlans?: boolean }): Promise<void> => {
@@ -85,7 +85,7 @@ export const useSaveStep = ({ status, step, run }: TourSnapshot): SaveStep | nul
   const showPlans = (name: string): Promise<void> => guard(async () => {
     if (isBlocked()) return
     await keep(name, { isSigningUp: !isSignedIn, wantsPlans: !isSignedIn })
-    if (isSignedIn) requestUpgrade(THIRD_EYE_REASON)
+    if (isSignedIn) requestUpgrade(THIRD_EYE_REASON, 'tour')
     else clerk.openSignIn()
   })
   const leave = (name: string): void => {

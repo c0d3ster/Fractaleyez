@@ -1,4 +1,4 @@
-import { type AnalyticsEvent, type MicAnswer, type MicSource, trackEvent } from '../tour/analytics'
+import { type AnalyticsEvent, type MicAnswer, type MicSource, trackEvent } from '../analytics'
 import type { MicOutcome } from '../tour/tourEvents'
 
 /** The parts of the AudioLifecycle that ask for the microphone. */

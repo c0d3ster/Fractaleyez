@@ -228,7 +228,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
 
   const handlePick = useCallback((point: PadPoint, phase: 'start' | 'move'): void => {
     if (manualLocked) {
-      if (phase === 'start') requestUpgrade(MANUAL_UPGRADE_REASON)
+      if (phase === 'start') requestUpgrade(MANUAL_UPGRADE_REASON, 'premium option')
       return
     }
     // Not a config item, so ConfigProvider doesn't see it.
@@ -247,7 +247,7 @@ export const ShapePad = ({ compact = false }: ShapePadProps): React.ReactElement
   // Manual from Morph holds the shape that is showing; the pad, a chip or a drag then moves it.
   const handleManual = useCallback((): void => {
     if (manualLocked) {
-      requestUpgrade(MANUAL_UPGRADE_REASON)
+      requestUpgrade(MANUAL_UPGRADE_REASON, 'premium option')
       return
     }
     const shape = mainWindow().getJuliaShape?.()

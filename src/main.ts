@@ -1,4 +1,5 @@
 import { AudioSource, DEFAULT_ENABLED_BANDS, nameRhythm, RhythmLabel, RhythmLabeler, RhythmPattern, RollLevel } from 'beatsense'
+import { reportProblem, trackEvent, VisitReport } from './analytics'
 import { audioAnalysis, createReadWatch } from './audio'
 import { AudioFeed } from './audioanalysis/audio-feed'
 import { AudioLifecycle, MicPermission } from './audioanalysis/audio-lifecycle'
@@ -33,7 +34,6 @@ import { getControlsMode } from './components/mobile/controlsMode'
 import { isMenuOpen, subscribeMenuOpen, subscribeOpenAccount, subscribeOpenMenu } from './components/mobile/menuBus'
 import { getLogoCursor, isLogoDragActive, startLogoDrag } from './input/logoDrag'
 import { startWheelZoom } from './input/wheelZoom'
-import { trackEvent } from './tour/analytics'
 import { tourEvents } from './tour/tourEvents'
 import { tourResume } from './tour/tourResume'
 import { isFirstVisit, markOnboardingSeen } from './utils/firstVisit'
@@ -174,6 +174,14 @@ let idleSoundTimer = 0
 // the background. Both shells run the sound through it (asked for at load, a first-tap fallback, the sound hint).
 const mobileShell = isMobileShell()
 
+// How long the visit listens to music and how it runs, for the analytics.
+const visitReport = new VisitReport({
+  track: trackEvent,
+  lookAt: () => startupTimeline.at('meaningful'),
+  quality: () => ({ tier: qualityController.getTier(), isAuto: qualityController.getSetting() === 'auto' }),
+  device: mobileShell ? 'phone' : 'desktop',
+})
+
 // The draw loop's next frame, so a locked phone or a background tab can stop it (mobile only) and its return start it once.
 let frameRequest: number | null = null
 let drawingPaused = false
@@ -262,6 +270,7 @@ const startVisuals = (): void => {
   endStartupLoad = loadTracker.begin('startup')
   pipeline = startupTimeline.span('pipeline', () => createLayerPipeline(qualityController))
   releasePrefetchedLogo()
+  pipeline.canvas.addEventListener('webglcontextlost', () => reportProblem('graphics lost'))
   // Frames around a resize or a tab coming back say nothing about load; Auto waits them out.
   window.addEventListener('resize', qualityController.disturb)
   document.addEventListener('visibilitychange', qualityController.disturb)
@@ -395,6 +404,12 @@ const analyze = (): void => {
   if (deltaTime > 0 && deltaTime < FRAME_GAP_MS) {
     frameDeltaMs.push(deltaTime)
     if (frameDeltaMs.length > FRAME_DELTA_SAMPLES) frameDeltaMs.shift()
+    visitReport.frame({
+      deltaMs: deltaTime,
+      isSoundStarted: audioLifecycle?.isStarted() ?? false,
+      hasHeardSound: !audioFeed.isSilent(),
+      lastBeatAt: beatMonitor.getLastBeatTime(),
+    })
   }
 
   // Analyse once per frame; every layer and HUD reads this same snapshot
@@ -418,6 +433,8 @@ const analyze = (): void => {
   if (pipeline) {
     noteStartupFrame(now)
     noteMeaningfulFrame(pipeline.allLayersShown())
+    const people = peopleRegions.getState()
+    if (people.phase === 'failed' && !people.isCameraFailure) reportProblem('people model failed')
   }
   const submittedAt = performance.now()
   lagProbe.frameSubmitted(submittedAt)
@@ -532,6 +549,7 @@ const startVisualsOnBootPreset = async (): Promise<void> => {
     startVisuals()
   } catch (err: unknown) {
     console.error('The visuals could not start:', err)
+    reportProblem('visuals did not start')
     bootLoader.dismiss()
     // With no landing left to click, a first visit's microphone is asked for as at any other load.
     micRequest.startIfWaiting()

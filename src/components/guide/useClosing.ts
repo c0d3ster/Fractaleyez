@@ -69,7 +69,7 @@ export const useClosing = ({ status, run, isSaved }: TourSnapshot, isUp: boolean
   }
   const buttons: Record<ClosingStop, Partial<SpeechBubbleProps>> = {
     preset: { primary: { label: count + 1 < stops.length ? 'Next' : 'Got it', onClick: pass } },
-    plans: { primary: { label: 'See plans', onClick: () => requestUpgrade(THIRD_EYE_REASON) }, skipLabel: 'Done', onSkip: pass },
+    plans: { primary: { label: 'See plans', onClick: () => requestUpgrade(THIRD_EYE_REASON, 'tour') }, skipLabel: 'Done', onSkip: pass },
     signUp: { primary: { label: 'Create account', onClick: () => void signUp() }, skipLabel: 'Later', onSkip: pass },
   }
 

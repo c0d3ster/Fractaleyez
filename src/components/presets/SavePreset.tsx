@@ -1,4 +1,5 @@
 import React, { useState, useContext, useCallback, useEffect, useMemo, useRef } from 'react'
+import { reportProblem } from '../../analytics'
 import { useInfo } from '../config/info/info'
 import { ConfigContext } from '../config/context/ConfigProvider'
 import { PresetSelection } from './Presets'
@@ -84,12 +85,12 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
       return
     }
     if (atLimit) {
-      requestUpgrade(limitMessage)
+      requestUpgrade(limitMessage, 'quota')
       return
     }
     // The server would refuse these (premium_preview, premium_option); no need to ask.
     if (previewLock.isLocked()) {
-      requestUpgrade(previewLockMessage())
+      requestUpgrade(previewLockMessage(), 'preview lock')
       return
     }
     // An overwrite is left to the server: a preset keeps the premium options it already uses.
@@ -98,7 +99,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
       ? lockedGroupsIn(toStoredConfig(window.config, currentStart(window.config))).filter((group) => !includesGroup(entitlements.features, group))
       : []
     if (lockedGroups.length > 0) {
-      requestUpgrade(lockedOptionsMessage(lockedGroups))
+      requestUpgrade(lockedOptionsMessage(lockedGroups), 'premium option')
       return
     }
     setStatus('saving')
@@ -118,14 +119,16 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
         // The plan changed elsewhere, or the count was stale: re-read it and offer the upgrade.
         setStatus('idle')
         context.refreshAccount()
-        requestUpgrade(quotaMessage(e.response.data))
+        requestUpgrade(quotaMessage(e.response.data), 'quota')
       } else if (httpStatus === 403 && isPremiumPreviewRefusal(e?.response?.data)) {
         setStatus('idle')
-        requestUpgrade(PREMIUM_PREVIEW_MESSAGE)
+        requestUpgrade(PREMIUM_PREVIEW_MESSAGE, 'preview lock')
       } else if (httpStatus === 403 && isPremiumOptionRefusal(e?.response?.data)) {
         setStatus('idle')
-        requestUpgrade(e.response.data.error)
+        requestUpgrade(e.response.data.error, 'premium option')
       } else {
+        // A refused name is the visitor's to fix; no answer or a server error is ours.
+        if (httpStatus === undefined || httpStatus >= 500) reportProblem('preset not saved')
         const msg = e?.response?.data?.error ?? `Error (${httpStatus ?? 'network'})`
         setErrorMessage(msg)
         setStatus('error')
@@ -199,7 +202,7 @@ export const SavePreset = ({ prefill, onSaved }: SavePresetProps): React.ReactEl
           {atLimit && !packReserved ? (
             <p className='save-preset-pack-hint save-preset-pack-hint--action' role='status'>
               {limitMessage}{' '}
-              <button type='button' className='upgrade-link' onClick={() => requestUpgrade(limitMessage)}>Upgrade</button>
+              <button type='button' className='upgrade-link' onClick={() => requestUpgrade(limitMessage, 'quota')}>Upgrade</button>
             </p>
           ) : (
             <p

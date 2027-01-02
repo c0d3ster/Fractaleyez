@@ -1,5 +1,5 @@
 import type { LayerType } from '../config/configDefaults'
-import type { TrackEvent } from './analytics'
+import type { TrackEvent } from '../analytics'
 import type { MicOutcome, TourEvent, TourEvents } from './tourEvents'
 import type { TourUnlock } from './tourUnlock'
 import { NO_PROGRESS, type StepProgress, TOUR_STEPS, type TourStep, type TourStepId, withEvent } from './tourSteps'

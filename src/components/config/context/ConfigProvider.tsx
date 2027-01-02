@@ -5,6 +5,7 @@ import { configStore, presetBaselineStore } from './useConfigSelector'
 import { peopleRegions, type RegionsHold } from '../../../visualization/person-mask'
 import { peopleSourceKind, usesPeopleMask } from '../../../visualization/layers/plan'
 import { layerUndoStore } from './layerUndoStore'
+import { checkoutEnded, trackEvent } from '../../../analytics'
 import { clipEvent, itemEvent, layerEvents } from '../../../tour/configEvents'
 import { type TourEvent, tourEvents } from '../../../tour/tourEvents'
 import axios from 'axios'
@@ -59,7 +60,7 @@ import { isValidBandSelection } from 'beatsense'
 import { QUALITY_SETTING_DEFAULT } from '../../../config/quality.config'
 import { CONTROLS_MODE_DEFAULT } from '../../../config/mobileControls.config'
 import { getControlsMode, setControlsMode } from '../../mobile/controlsMode'
-import { Entitlements, Usage } from '../../../config/plans.config'
+import { BillingStatus, Entitlements, PlanId, Usage } from '../../../config/plans.config'
 import { qualityController } from '../../../visualization/quality-controller'
 import { startupTimeline } from '../../../visualization/perf/startup'
 
@@ -607,14 +608,20 @@ export const ConfigProvider = ({ children }: { children: React.ReactNode }): Rea
   useEffect(() => {
     if (!isSignedIn) return
     const url = new URL(window.location.href)
-    if (!url.searchParams.has(BILLING_RETURN_PARAM)) return
+    const billingReturn = url.searchParams.get(BILLING_RETURN_PARAM)
+    if (billingReturn === null) return
     url.searchParams.delete(BILLING_RETURN_PARAM)
     window.history.replaceState(window.history.state, '', url.toString())
+    const readPlan = async (): Promise<PlanId | null> => {
+      const token = await getToken()
+      if (!token) return null
+      return (await axios.get<BillingStatus>('/api/billing', { headers: { Authorization: `Bearer ${token}` } })).data.plan
+    }
     const reconcile = async (): Promise<void> => {
       try {
-        const token = await getToken()
-        if (token) await axios.get('/api/billing', { headers: { Authorization: `Bearer ${token}` } })
+        trackEvent(checkoutEnded(billingReturn, await readPlan()))
       } catch (err) {
+        trackEvent(checkoutEnded(billingReturn, null))
         console.error('Failed to reconcile billing after Checkout', err)
       }
       refreshAccount()

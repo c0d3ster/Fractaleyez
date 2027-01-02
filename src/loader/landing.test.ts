@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { AnalyticsEvent } from '../tour/analytics'
+import type { AnalyticsEvent } from '../analytics'
 import { Landing, type LandingChoice } from './landing'
 
 const setup = (overrides: { requestMicrophone?: () => void; markSeen?: (choice: LandingChoice) => void } = {}): { landing: Landing; calls: string[]; tracked: AnalyticsEvent[] } => {
