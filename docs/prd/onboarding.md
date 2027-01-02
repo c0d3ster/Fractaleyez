@@ -144,7 +144,7 @@ Details:
 
 ### Analytics
 
-- The app already ships `@vercel/analytics`. Log a custom event per step reached, skipped and completed, plus mic granted or denied and account created from the tour. The Vercel team is on Pro (since December 2026), which includes them, with up to 32 properties each.
+- The app already ships `@vercel/analytics`, and `src/analytics/trackEvent.ts` lists every custom event, the tour's and the rest of the app's (the upgrade funnel, listening time, one report per visit, and problems). Log a custom event per step reached, skipped and completed, plus mic granted or denied and account created from the tour. The Vercel team is on Pro (since December 2026), which includes them, with up to 32 properties each.
 
 ## Metrics
 

@@ -1,7 +1,7 @@
 // The landing's state, kept free of the DOM so it can be tested: a first visit's loading screen, which stays once loading is over and
 // waits for a choice.
 
-import type { TrackEvent } from '../tour/analytics'
+import type { TrackEvent } from '../analytics'
 
 /** loading: the title is still drawing together. landing: the choices are up, for as long as it takes. guiding: the tour was chosen, up to the answer to the guide's welcome. leaving: over (or the loader was dismissed). */
 export type LandingPhase = 'loading' | 'landing' | 'guiding' | 'leaving'

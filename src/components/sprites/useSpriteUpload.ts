@@ -72,7 +72,7 @@ export const useSpriteUpload = ({
       const refusal = refuseSpriteFile({ file, isSignedIn, isGuestAllowed: keepForGuest !== undefined, entitlements, usage, blockedReason })
       if (refusal) {
         showUploadError(refusal.message)
-        if (refusal.promptUpgrade) requestUpgrade(refusal.message)
+        if (refusal.promptUpgrade) requestUpgrade(refusal.message, 'quota')
         return
       }
 
@@ -105,7 +105,7 @@ export const useSpriteUpload = ({
             const body = axios.isAxiosError(err) ? err.response?.data : undefined
             if (isQuotaExceeded(body)) {
               showUploadError(quotaMessage(body))
-              requestUpgrade(quotaMessage(body))
+              requestUpgrade(quotaMessage(body), 'quota')
               refreshAccount()
               return
             }

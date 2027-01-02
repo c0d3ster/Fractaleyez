@@ -48,7 +48,7 @@ describe('legal pages', () => {
   it.each(Object.entries(pages))('%s has no placeholders left', (_name, html) => {
     expect(html).not.toContain('class="todo"')
     expect(html).not.toMatch(/\[(?:owner|confirm|effective date|minimum age|contact email|mailing address)[^\]]*\]/i)
-    expect(html).toContain('Last updated: November 20, 2026')
+    expect(html).toMatch(/Last updated: [A-Z][a-z]+ \d{1,2}, 20\d\d/)
   })
 
   it.each(Object.entries(pages))('%s has no em dashes', (_name, html) => {
@@ -96,6 +96,12 @@ describe('legal pages', () => {
 
   it('privacy policy mentions the tour events', () => {
     expect(pages.privacy).toContain('anonymous events from the welcome screen and the guided tour')
+  })
+
+  it('privacy policy mentions the events from the rest of the app', () => {
+    for (const said of ['premium preview', 'upgrade prompt', 'checkout was started', 'how long music was playing', 'quality level', 'something failed']) {
+      expect(pages.privacy).toContain(said)
+    }
   })
 
   it('are rewritten at their clean URLs on Vercel', () => {

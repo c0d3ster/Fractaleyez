@@ -63,7 +63,7 @@ export const PreviewLockFrame = ({ children, peekSelector, onPeek }: PreviewLock
     if ([...own].some((element) => element.contains(event.target as Node))) return
     const target = peekAt(event.clientX, event.clientY)
     if (target && onPeek) onPeek(target)
-    else requestUpgrade(openSelector ? PREMIUM_OPTION_PREVIEW_MESSAGE : PREMIUM_PREVIEW_MESSAGE)
+    else requestUpgrade(openSelector ? PREMIUM_OPTION_PREVIEW_MESSAGE : PREMIUM_PREVIEW_MESSAGE, 'preview lock')
   }, [peekAt, onPeek, requestUpgrade, openSelector])
 
   // A pointer cursor over a header that still opens, the not-allowed one elsewhere. Only runs while a preview is on.

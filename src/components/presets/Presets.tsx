@@ -78,7 +78,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
   }, [presets])
   const { requestUpgrade } = useUpgrade()
 
-  const { trial, modalVisible, name: trialPackName, secondsLeft } = usePremiumTrial({ snapshotConfig, revertConfig })
+  const { trial, modalVisible, name: trialPackName, secondsLeft } = usePremiumTrial({ of: 'preset', snapshotConfig, revertConfig })
 
   // Marks a preset premium when every pack it is in is premium. This is only a label: it never decides access.
   const isPremiumPreset = useCallback((preset: PresetMeta): boolean => {
@@ -155,7 +155,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
     if (locked) {
       // One preview per preset per day; after that a click goes straight to the upgrade prompt.
       if (!trial.start({ key: presetKey, name: locked, show: () => retrieveConfigPreset(event) })) {
-        requestUpgrade(premiumPackReason(resolveUserName(locked, userName)))
+        requestUpgrade(premiumPackReason(resolveUserName(locked, userName)), 'premium pack')
         return
       }
       setTrialPresetKey(presetKey)
@@ -296,7 +296,7 @@ const PresetsInner = ({ retrieveConfigPreset, snapshotConfig, revertConfig, pres
           onDismiss={trial.dismiss}
           onSubscribe={() => {
             trial.dismiss()
-            requestUpgrade(premiumPackReason(resolveUserName(trialPackName, userName)))
+            requestUpgrade(premiumPackReason(resolveUserName(trialPackName, userName)), 'preview end')
           }}
         />
       )}

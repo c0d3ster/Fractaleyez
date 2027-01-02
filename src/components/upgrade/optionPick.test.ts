@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UpgradeSource } from '../../analytics'
 import { PREMIUM_PREVIEW_MESSAGE } from '../../config/plans.config'
 import { PreviewLock } from '../presets/previewLock'
 import { PreviewTrial, TRIAL_DURATION_S } from '../presets/previewTrial'
@@ -18,7 +19,7 @@ const setUp = (start: Partial<Config> = {}) => {
   let loads = 0
   const previewed = new Set<string>()
   const lock = new PreviewLock()
-  const requestUpgrade = vi.fn<(reason: string) => void>()
+  const requestUpgrade = vi.fn<(reason: string, from: UpgradeSource) => void>()
   const revert = ({ config: before }: Look): void => {
     config = before
     loads++
@@ -90,7 +91,7 @@ describe('picking one of a list', () => {
     await runOut()
     page.trial.dismiss()
     page.pickOrbit(GOLDEN)
-    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('Golden'))
+    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('Golden'), 'premium option')
     expect(page.config().orbit).toBe(HOPALONG)
     expect(page.lock.isLocked()).toBe(false)
   })
@@ -205,7 +206,7 @@ describe('chips that combine', () => {
     expect(page.lock.isLocked()).toBe(false)
     // Once a day; the next one has a preview of its own.
     page.clickChip('contours')
-    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('contours'))
+    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('contours'), 'premium option')
     expect(page.config().chips).toEqual(['glow'])
     page.clickChip('disperse')
     expect(page.config().chips).toEqual(['glow', 'disperse'])
@@ -310,7 +311,7 @@ describe('an effect that takes a while to show', () => {
   it('prompts at once, with its preview still to come, while its layer is off', () => {
     const page = setUp()
     page.clickChip('contours', { hasLayer: false })
-    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('contours'))
+    expect(page.requestUpgrade).toHaveBeenCalledWith(expect.stringContaining('contours'), 'premium option')
     expect(page.config().chips).toEqual([])
     expect(page.lock.isLocked()).toBe(false)
     page.clickChip('contours')
@@ -328,7 +329,7 @@ describe('with a preset', () => {
     const page = setUp()
     page.presetTrial.start({ key: 'preset', name: 'Pack', show: () => page.loadPreset({ orbit: GOLDEN }) })
     page.pickLogo('ring')
-    expect(page.requestUpgrade).toHaveBeenCalledWith(PREMIUM_PREVIEW_MESSAGE)
+    expect(page.requestUpgrade).toHaveBeenCalledWith(PREMIUM_PREVIEW_MESSAGE, 'preview lock')
     expect(page.config().logo).toBe('single')
     expect(page.lock.getOpenPicker()).toBeNull()
   })

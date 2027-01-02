@@ -4,6 +4,7 @@ import classNames from 'classnames'
 import { useAuth } from '@clerk/clerk-react'
 import './PlanPage.css'
 
+import { trackEvent } from '../../analytics'
 import {
   BillingStatus,
   PaidPlanId,
@@ -78,9 +79,12 @@ export const usePlanBilling = (): PlanBilling => {
     }
   }, [getToken])
 
+  const currentPlan = billing?.plan ?? 'free'
   const run = useCallback(async (action: BillingAction): Promise<void> => {
     setPending(action)
     setError(null)
+    // Before the redirect, which could cut it off.
+    if (action.action === 'checkout') trackEvent({ name: 'Checkout started', plan: action.plan, kind: currentPlan === 'free' ? 'new' : 'change' })
     try {
       const token = await getToken()
       if (!token) throw new Error('Not signed in')
@@ -90,7 +94,7 @@ export const usePlanBilling = (): PlanBilling => {
       setError(errorMessageOf(err))
       setPending(null)
     }
-  }, [getToken])
+  }, [getToken, currentPlan])
 
   return { billing, error, pending, run }
 }

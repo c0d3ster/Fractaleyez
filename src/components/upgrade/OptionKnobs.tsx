@@ -28,7 +28,7 @@ export const OptionKnobs = ({ group, option, name, children }: OptionKnobsProps)
   const locked = option !== null && isLocked(option) && !isPreviewing
   const bodyRef = useRef<HTMLDivElement>(null)
   useInert(bodyRef, locked)
-  const handleClick = useCallback((): void => requestUpgrade(premiumOptionReason(name)), [requestUpgrade, name])
+  const handleClick = useCallback((): void => requestUpgrade(premiumOptionReason(name), 'premium option'), [requestUpgrade, name])
   return (
     <div className={`option-knobs${locked ? ' option-knobs--locked premium-outline' : ''}`} onClick={locked ? handleClick : undefined}>
       <div ref={bodyRef} className='option-knobs__body'>{children}</div>

@@ -43,7 +43,7 @@ const OptionPreviewPrompt = (): React.ReactElement | null => {
       onDismiss={dismiss}
       onSubscribe={() => {
         dismiss()
-        requestUpgrade(premiumOptionReason(promptFor))
+        requestUpgrade(premiumOptionReason(promptFor), 'preview end')
       }}
     />
   )
@@ -69,7 +69,7 @@ export const OptionPreviewProvider = ({ children }: { children: React.ReactNode 
   const { requestUpgrade } = useUpgrade()
   const access = useAccessInput()
   const hasAll = access.entitlements?.features.allOptions === true
-  const { trial, modalVisible, name } = usePremiumTrial({ snapshotConfig, revertConfig, loadCount: presetLoadCount })
+  const { trial, modalVisible, name } = usePremiumTrial({ of: 'option', snapshotConfig, revertConfig, loadCount: presetLoadCount })
 
   // The plan arrived (or was upgraded) during a preview: the option is theirs, so it stays.
   useEffect(() => {

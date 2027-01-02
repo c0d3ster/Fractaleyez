@@ -4,6 +4,7 @@ import type { PreviewLock } from '../presets/previewLock'
 import { optionPreviewKey } from '../presets/previewRecord'
 import type { PreviewTrial } from '../presets/previewTrial'
 import { optionAccess, type OptionAccessInput } from './optionAccess'
+import type { UpgradeContextValue } from './UpgradeProvider'
 
 /** A click on one option of a picker (one at a time) or of a set of chips (`combines`: each is a switch). */
 export type OptionPick<Config> = {
@@ -28,7 +29,7 @@ type OptionPickDeps<Config, Look extends { config: Config }> = {
   getConfig: () => Config
   trial: Pick<PreviewTrial<Look>, 'start' | 'dismiss' | 'getLook'>
   lock: Pick<PreviewLock, 'isLocked' | 'getOpenPicker'>
-  requestUpgrade: (reason: string) => void
+  requestUpgrade: UpgradeContextValue['requestUpgrade']
 }
 
 /**
@@ -41,7 +42,7 @@ export const pickOption = <Config, Look extends { config: Config }>(pick: Option
   const { access, getConfig, trial, lock, requestUpgrade } = deps
   const before = trial.getLook()
   if (lock.isLocked() && (before === null || lock.getOpenPicker() !== group)) {
-    requestUpgrade(PREMIUM_PREVIEW_MESSAGE)
+    requestUpgrade(PREMIUM_PREVIEW_MESSAGE, 'preview lock')
     return
   }
 
@@ -53,7 +54,7 @@ export const pickOption = <Config, Look extends { config: Config }>(pick: Option
       return whenShown?.()
     }
     const isStarted = hasLayer && trial.start({ key: optionPreviewKey(group, option), name, show, openPicker: group })
-    if (!isStarted) requestUpgrade(premiumOptionReason(name))
+    if (!isStarted) requestUpgrade(premiumOptionReason(name), 'premium option')
     return
   }
   if (!before) {

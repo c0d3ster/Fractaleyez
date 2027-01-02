@@ -80,8 +80,8 @@ export const PendingPresetOffer = (): React.ReactElement | null => {
     // The plans wait for the bow out, which a save sets off. Each result is answered once, also when a later tour ends.
     if (result === answered.current || (result?.status === 'saved' && hasTour)) return
     answered.current = result
-    if (result?.status === 'upgrade') requestUpgrade(result.message)
-    else if (result?.status === 'saved' && result.pending.wantsPlans) requestUpgrade(THIRD_EYE_REASON)
+    if (result?.status === 'upgrade') requestUpgrade(result.message, 'tour')
+    else if (result?.status === 'saved' && result.pending.wantsPlans) requestUpgrade(THIRD_EYE_REASON, 'tour')
   }, [result, hasTour, requestUpgrade])
 
   if (!isSignedIn || !pending || hasTour || isSaving || isPutOff) return null

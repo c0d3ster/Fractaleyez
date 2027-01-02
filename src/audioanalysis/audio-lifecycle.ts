@@ -4,7 +4,7 @@
 // browser's permission changes; a locked phone or a background tab pauses the drawing and picks the sound back up on return.
 // On a first visit nothing is asked at load: until `request` runs from a click (or `start`), no path connects, resumes the context or shows a hint.
 
-import type { MicAnswer } from '../tour/analytics'
+import type { MicAnswer } from '../analytics'
 
 /** The sound hint: tap to start the sound, sound blocked in the browser settings, or nothing (shown as text, then a mute icon; see sound-hint.ts). */
 export type SoundHint = 'tap' | 'blocked' | null

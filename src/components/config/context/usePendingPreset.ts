@@ -3,7 +3,7 @@ import axios from 'axios'
 
 import type { StoredConfig } from '../../../config/storedConfig'
 import type { Entitlements, Usage } from '../../../config/plans.config'
-import { trackEvent } from '../../../tour/analytics'
+import { trackEvent } from '../../../analytics'
 import { tour, tourLogo } from '../../../tour/tour'
 import { isSigningUp, type PendingPreset, pendingPreset } from '../../../utils/pendingPreset'
 import { tourLogoStore } from '../../../utils/tourLogoStore'

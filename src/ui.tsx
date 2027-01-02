@@ -6,7 +6,7 @@ import { Analytics } from '@vercel/analytics/react'
 import { ConfigProvider } from './components/config/context/ConfigProvider'
 import { App } from './components/App'
 import { watchInputType } from './components/config/inputType'
-import { withoutQuery } from './tour/analytics'
+import { withoutQuery } from './analytics'
 import { guardFileDrops } from './utils/fileDropGuard'
 import { startupTimeline } from './visualization/perf/startup'
 
