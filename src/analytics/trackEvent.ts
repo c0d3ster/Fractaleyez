@@ -16,9 +16,10 @@ type TourRun = 'first' | 'replay'
 
 /**
  * What opened the upgrade prompt. premium option: one that is locked, or was previewed today already. preview lock: something locked while
- * a preview runs. preview end: Subscribe, once its time was up. tour: See plans at the save step or after it.
+ * a preview runs. preview end: Subscribe, once its time was up. sign in: an upload that needs an account.
+ * tour: See plans at the save step or after it.
  */
-export type UpgradeSource = 'premium option' | 'premium pack' | 'preview lock' | 'preview end' | 'quota' | 'tour'
+export type UpgradeSource = 'premium option' | 'premium pack' | 'preview lock' | 'preview end' | 'quota' | 'sign in' | 'tour'
 
 /** graphics lost: the browser took the WebGL context away, so the visual stops. */
 export type Problem = 'visuals did not start' | 'graphics lost' | 'people model failed' | 'preset not saved'
