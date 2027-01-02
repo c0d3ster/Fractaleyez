@@ -160,10 +160,10 @@ Open decision: none
 ### M2: Distortion and rain on glass
 
 Status: todo
-The composite offset path and Rain's Glass part with beading, merging, sliding and dew build-up.
+The composite offset path and Rain's Glass part with beading, sliding and dew build-up, and merging if the droplets are kept on the CPU.
 Acceptance: droplets refract the layers below and nothing above; with no distorting layer `scripts/bench/parity.js` is identical; dew builds over time and droplets slide faster with energy; frame time stays in budget.
 Depends on: M1
-Open decision: none
+Open decision: Glass droplets on the CPU or on a shader grid, which never truly merges them (see Open questions)
 
 ### M3: Quality tiers
 
@@ -187,7 +187,7 @@ Status: todo
 Flames, Embers and Haze.
 Acceptance: flames rise from the bottom edge and follow the energy; haze bends only the layers below; flares stay within the flash limit.
 Depends on: M2, M4
-Open decision: none
+Open decision: whether Smoke is a fourth part (see Open questions)
 
 ### M6: Ice
 
